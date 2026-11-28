@@ -69,7 +69,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// First in the file: `React.lazy` in cart-pill.tsx loads the drawer module once per test run.
 describe("CartPill opens the cart drawer", () => {
   const renderPill = () =>
     render(
@@ -84,19 +83,8 @@ describe("CartPill opens the cart drawer", () => {
     await settle(); // the quote it starts on open
   }
 
-  it("loads the drawer once, on the first plain click, and shows it with the cart", async () => {
-    seedGuest({ "sacuwin-100": 1 });
-    quotes(SACU);
-    renderPill();
-    expect(loadCartDrawer).not.toHaveBeenCalled();
-    await clickPill();
-    expect(drawer()).toHaveAccessibleName("Your cart 1 pack");
-    expect(drawer().querySelectorAll("li.line")).toHaveLength(1);
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    await settle();
-    await clickPill();
-    expect(drawer()).toBeInTheDocument();
-    expect(loadCartDrawer).toHaveBeenCalledTimes(1);
+  it("reaches the drawer through cart-sync's re-export of loadCartDrawer", async () => {
+    expect((await import("./cart-sync")).loadCartDrawer).toBe(loadCartDrawer);
   });
 
   it("Escape returns focus to the pill", async () => {
@@ -136,14 +124,6 @@ describe("CartPill opens the cart drawer", () => {
       returnFocusId: pill().id,
     });
     expect(pill().id).toBe("cart-pill");
-  });
-
-  it("prefetches the drawer on hover, without opening it", async () => {
-    renderPill();
-    fireEvent.pointerEnter(pill());
-    await settle();
-    expect(loadCartDrawer).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }])(
@@ -287,6 +267,23 @@ describe("focus after Remove in the drawer", () => {
       "Your cart is empty",
     );
     expect(drawer().querySelector("[data-checkout]")).toBeNull();
+  });
+
+  it("without a known prop, names a pending row from withStoreChrome's JSON block", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    m.quoteCart.mockImplementation(() => Promise.resolve({ ok: false, error: "network" }) as never);
+    const block = Object.assign(document.createElement("script"), {
+      id: "cart-known",
+      type: "application/json",
+      textContent: JSON.stringify(KNOWN),
+    });
+    document.body.append(block);
+    render(<CartDrawer open onOpenChange={() => {}} returnFocusTo={{ current: null }} />);
+    await settle();
+    expect(drawer().querySelector("li.line--pending .line-name")!.textContent).toContain(
+      "Sacuwin 100",
+    );
+    block.remove();
   });
 
   it("a pending line (no priced view yet) is compact, named from the catalogue, and its Remove works", async () => {

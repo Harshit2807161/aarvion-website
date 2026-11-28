@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { lazy, type MouseEvent, Suspense, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/base/icon";
+import { announce } from "@/components/feedback/live-region";
 import { ROUTES } from "@/config/routes";
 import { cartCount } from "@/lib/cart/cart";
 import { cartStore } from "@/lib/cart/store";
 import { useCartLines } from "@/lib/cart/use-cart-lines";
+import { CART_SENTENCES } from "./cart-sentences";
 
 // The drawer loads through the CartSync chunk's `import()`, which first-load code already has, so
 // the pill adds no chunk-list entry of its own (cart-sync.tsx re-exports `loadCartDrawer`).
@@ -16,7 +18,23 @@ const load = () => import("./cart-sync").then((m) => m.loadCartDrawer());
 const CartDrawer = lazy(() =>
   load().catch(() => new Promise<never>(() => location.assign(ROUTES.cart))),
 );
-const prefetch = () => void load().catch(() => {});
+
+/**
+ * The Suspense fallback while the drawer's chunk loads on the first click (K7-M1): the pill is
+ * `aria-busy` (pressed in header.css) and, if it takes over 300 ms, says "Opening cart…".
+ */
+function Opening() {
+  useEffect(() => {
+    const pill = document.getElementById("cart-pill");
+    pill?.setAttribute("aria-busy", "true");
+    const slow = setTimeout(announce, 300, CART_SENTENCES.opening);
+    return () => {
+      clearTimeout(slow);
+      pill?.removeAttribute("aria-busy");
+    };
+  }, []);
+  return null;
+}
 
 /**
  * The header Cart pill, fed by the session cart. The link carries the full name ("Cart, 3 packs")
@@ -25,7 +43,8 @@ const prefetch = () => void load().catch(() => {});
  * changes, but not for the stored cart that appears after hydration.
  *
  * A plain primary click opens the cart drawer instead of leaving the page; the drawer loads on
- * the first open (`loadCartDrawer`), prefetched on hover, never with the page. A
+ * the first open (`loadCartDrawer`), never with the page (no hover prefetch: its 28 B went to the
+ * busy feedback below, to keep 300 B of ratchet room). A
  * modified or non-primary click, and any click on /cart itself, follows the link; if the chunk
  * fails to load, the click goes to /cart. Keep this trigger small: it is first-load code.
  */
@@ -63,7 +82,6 @@ export function CartPill() {
         className="sh-btn sh-cart"
         href={ROUTES.cart}
         onClick={onClick}
-        onPointerEnter={prefetch}
         aria-label={
           count === 0 ? "Cart, empty" : `Cart, ${count} ${count === 1 ? "pack" : "packs"}`
         }
@@ -80,7 +98,7 @@ export function CartPill() {
         </span>
       </Link>
       {open != null && (
-        <Suspense>
+        <Suspense fallback={<Opening />}>
           <CartDrawer open={open} onOpenChange={setOpen} returnFocusTo={ref} />
         </Suspense>
       )}

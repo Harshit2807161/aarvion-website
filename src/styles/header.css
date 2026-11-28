@@ -83,6 +83,8 @@
 .sh-acct[data-signed-in] .acct-dot { display: grid; }
 .sh-acct[data-signed-in] .acct-icon { display: none; }
 .sh-cart { position: relative; }
+/* The drawer is loading after the first click (CartPill): held pressed until it opens. */
+.sh-cart[aria-busy="true"] { transform: scale(0.97); background: var(--color-neutral-100); }
 .cart-count.bump { animation: bump 260ms var(--ease-out); }
 @keyframes bump { 40% { transform: scale(1.35); } }
 .sh-cart .cart-count {
