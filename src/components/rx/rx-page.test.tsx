@@ -8,15 +8,35 @@ import { fetchSessionState } from "@/components/auth/session-state";
 import { EmptyState } from "@/components/shell/empty-state";
 import type { RxListItem } from "./rx-api";
 import { listRx } from "./rx-api";
+import { RX_COPY } from "./rx-copy";
 import { RX_PAGE_COPY as C } from "./rx-page-copy";
 import { RxEmptyList, RxPage } from "./rx-page";
+import type { RxUploadFormProps } from "./rx-upload-form";
 
+const announce = vi.hoisted(() => vi.fn());
+vi.mock("@/components/feedback/live-region", () => ({ announce }));
 const openLogin = vi.hoisted(() => vi.fn());
 vi.mock("@/components/auth/account-pill", () => ({ openLogin }));
 vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
 const session = vi.mocked(fetchSessionState);
 vi.mock("./rx-api", () => ({ listRx: vi.fn() }));
 const list = vi.mocked(listRx);
+
+// The form is R6's (its own tests); here a stand-in that reports one upload.
+const UPLOADED = rxListItem({ id: "aaaaaaaaaaaaaaaaaaaaaaaa", patientName: "Meera Iyer" });
+function StubForm({ onUploaded, onCancel }: RxUploadFormProps) {
+  return (
+    <form id="rx-form">
+      <button type="button" onClick={() => onUploaded(UPLOADED)}>
+        stub send
+      </button>
+      <button type="button" onClick={onCancel}>
+        stub cancel
+      </button>
+    </form>
+  );
+}
+vi.mock("./load-rx-upload-form", () => ({ loadRxUploadForm: () => Promise.resolve(StubForm) }));
 
 const ITEMS: RxListItem[] = [
   rxListItem({ id: "000000000000000000000001", uploadedAt: "2026-11-12T20:00:00.000Z" }),
@@ -76,10 +96,29 @@ describe("RxPage", () => {
     await screen.findByRole("heading", { name: C.signInTitle });
     signedIn(ITEMS);
     await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
-    expect(await screen.findAllByRole("listitem")).toHaveLength(4);
+    expect(await screen.findByRole("button", { name: C.upload })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
     expect(text()).toContain("Approved · valid until 11 May 2027");
     // M2: the panel's Sign in is gone, so focus lands on the list's heading, not the header pill.
     expect(screen.getByRole("heading", { level: 2, name: C.title })).toHaveFocus();
+  });
+
+  it("keeps the list and an open form when a re-read after sign-in fails (M4)", async () => {
+    signedIn(ITEMS.slice(0, 1));
+    render(<RxPage />);
+    await screen.findAllByRole("listitem");
+    await userEvent.click(screen.getByRole("button", { name: C.upload }));
+    await screen.findByRole("button", { name: "stub send" });
+    list.mockResolvedValue({ ok: false, error: "network" });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    expect(await screen.findByText(C.loadFailed)).toBeInTheDocument();
+    expect(document.getElementById("rx-form")).not.toBeNull();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    signedIn(ITEMS.slice(0, 2));
+    await userEvent.click(screen.getByRole("button", { name: C.retry }));
+    await vi.waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(2));
+    expect(screen.queryByText(C.loadFailed)).toBeNull();
+    expect(document.getElementById("rx-form")).not.toBeNull();
   });
 
   it("offers a retry when the session or the list cannot be read", async () => {
@@ -91,20 +130,44 @@ describe("RxPage", () => {
     expect(await screen.findByRole("heading", { name: C.emptyTitle })).toBeInTheDocument();
   });
 
-  it("keeps the list with a note when a re-read fails, and shows no Upload another yet", async () => {
+  it("toggles the form and moves focus to its heading", async () => {
+    signedIn([]);
+    render(<RxPage />);
+    expect(await screen.findByRole("heading", { name: C.emptyTitle })).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: C.upload });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // M3: it names the form only while the form exists.
+    expect(toggle).not.toHaveAttribute("aria-controls");
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("heading", { name: C.formTitle })).toHaveFocus();
+    await screen.findByRole("button", { name: "stub cancel" });
+    expect(toggle).toHaveAttribute("aria-controls", "rx-form");
+    expect(document.getElementById("rx-form")).not.toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "stub cancel" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).not.toHaveAttribute("aria-controls");
+    expect(toggle).toHaveFocus();
+  });
+
+  it("an upload prepends the item, closes the form and says so", async () => {
     signedIn(ITEMS.slice(0, 1));
     render(<RxPage />);
     await screen.findAllByRole("listitem");
-    list.mockResolvedValue({ ok: false, error: "network" });
-    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
-    expect(await screen.findByText(C.loadFailed)).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
-    signedIn(ITEMS);
-    await userEvent.click(screen.getByRole("button", { name: C.retry }));
-    await vi.waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(4));
-    expect(screen.queryByText(C.loadFailed)).toBeNull();
-    // The rejected item's Upload another comes with the form (next part).
-    expect(screen.queryByRole("button", { name: C.uploadAnother })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: C.upload }));
+    await userEvent.click(await screen.findByRole("button", { name: "stub send" }));
+    const titles = screen.getAllByRole("listitem").map((li) => li.querySelector(".rx-title"));
+    expect(titles.map((t) => t?.textContent)).toEqual(["Meera Iyer", "Asha Rao"]);
+    expect(document.getElementById("rx-form")).toBeNull();
+    expect(screen.getByRole("button", { name: C.upload })).toHaveFocus();
+    expect(announce).toHaveBeenCalledWith(RX_COPY.sentFor("Meera Iyer"));
+  });
+
+  it("Upload another opens the form", async () => {
+    signedIn(ITEMS.slice(3));
+    render(<RxPage />);
+    await userEvent.click(await screen.findByRole("button", { name: C.uploadAnother }));
+    expect(screen.getByRole("heading", { name: C.formTitle })).toHaveFocus();
   });
 
   it("makes no banned claim", async () => {
