@@ -23,12 +23,13 @@ cases); product pages (`/product/<slug>`: gallery, buy box, strength switcher, f
 header search; the sign-in dialog and `/login` (OTP by email or phone, sign-up with consent);
 the policy pages (`/legal/{privacy,terms,returns-cancellation,shipping,prescription-policy,
 grievance}`) and `/contact`; `/sitemap.xml` and `/robots.txt`; 404 and error pages. Cart
-controls work on a session-only cart (a server cart is being built, below). `/cart`, `/account`
-and `/account/prescriptions` still 404 (`PENDING_ROUTES`): see "Deploy blockers".
+controls work on a session-only cart (a server cart is being built, below). `/account` still 404s
+(`PENDING_ROUTES`, with `/checkout`): see "Deploy blockers". `/account/prescriptions` (R7) lists
+the shopper's prescriptions and holds the upload form; signed out it asks them to sign in.
 
 Routes on `main`:
 - Pages: `/`, `/category/[slug]`, `/product/[slug]`, `/login`, `/contact`, `/legal/*`,
-  `/sitemap.xml`, `/robots.txt`, and the dev-only `/dev/styleguide`.
+  `/cart`, `/account/prescriptions`, `/sitemap.xml`, `/robots.txt`, and the dev-only `/dev/styleguide`.
 - APIs: `GET /api/health`, `POST /api/auth/otp/send`, `POST /api/auth/otp/verify`,
   `GET /api/auth/me`, `GET /api/auth/session`, `POST /api/auth/logout`, `GET /api/products`
   (search).
@@ -54,8 +55,8 @@ Collections: [architecture.md](dev/architecture.md#collections-and-indexes).
 
 Phase K+R: [superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md](superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md)
 (15 tasks K1–K7, R1–R7, the KR8 gate; provisional rulings in `decisions/rulings.md`). K1 (cart
-API) and R1–R3 are largely on `main`; K2 onward (shared cart store, drawer, `/cart`) and R4
-onward (review service, upload routes, `/account/prescriptions`) are not.
+API) and R1–R3 are largely on `main`; K2–K6 (`/cart`) and R4–R6 (upload routes, upload form) have
+merged, and K7 (the cart drawer, #259) has too; R7 (`/account/prescriptions`) lands with this change, which completes K1–K7 and R1–R7 ahead of the KR8 gate.
 
 Open PRs on 2026-11-28:
 - Phase K+R: #193 (R2, PDF check), #198 (R4, prescription records and staging slots), #199 (K1,
@@ -105,12 +106,12 @@ be checked in code.
 5. **The database must be seeded** (`pnpm db:indexes && pnpm seed`) in every Vercel scope before
    a build: every build reads the catalogue (owner action 5).
 6. **Cart, account, prescription upload and order tracking are not built, and there is no
-   sign-out.** `/cart`, `/account` and `/account/prescriptions` are in `PENDING_ROUTES`: the
-   header cart pill and Upload prescription link, the quick actions, the close, the footer and
-   the privacy page all link to them and 404, and order tracking (part of `/account`, P) does not exist. Since #173 a real
+   sign-out.** `/account` and `/checkout` are in `PENDING_ROUTES` (`/cart` and
+   `/account/prescriptions` have landed): the account pill, the footer and the privacy page link
+   to `/account` and 404, and order tracking (part of `/account`, P) does not exist. Since #173 a real
    sign-in exists, but no UI calls `POST /api/auth/logout`, so a shopper on a shared device has
    a 30-day sliding session, no way to end it and an Account button that 404s. Built in K2, R
-   and P (put a Sign out action in the account pill menu or `/account`); the H4 gate must refuse
+   and P (put a Sign out action in the account pill menu or `/account`; `RxPage` must then clear its list on sign-out, so patient names do not stay on a shared screen: R7 review M6, a P1 carry); the H4 gate must refuse
    a production build while `PENDING_ROUTES` is non-empty.
 7. **Online payments stay hidden** while `SITE_CONFIG.onlinePayments` is false (no UPI or card
    claims; the ordering steps, FAQ, footer, trust strip and Terms already branch on it). Flip it

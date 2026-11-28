@@ -30,11 +30,7 @@ export const ROUTES = {
 } as const;
 
 /** Linked from the chrome but not built yet; each owning task deletes its entry. */
-export const PENDING_ROUTES = [
-  "/checkout",
-  "/account",
-  "/account/prescriptions",
-] as const;
+export const PENDING_ROUTES = ["/checkout", "/account"] as const;
 
 /**
  * Ids of home-page sections that links already point at (`ROUTES.questions`, `ROUTES.faqWin2age`)
