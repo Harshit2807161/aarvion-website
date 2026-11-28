@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as sessionState from "@/components/auth/session-state";
@@ -10,6 +11,7 @@ import type { PricedLine } from "@/server/cart/service";
 import { cartTotals } from "@/server/catalogue/cart-totals";
 import { pricedLine, seedGuest } from "../../../tests/helpers/cart";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
+import { EmptyState } from "@/components/shell/empty-state";
 import { CartDrawer } from "./cart-drawer";
 import { CartPill } from "./cart-pill";
 import { loadCartDrawer } from "./load-cart-drawer";
@@ -334,5 +336,31 @@ describe("loading versus empty", () => {
     session.mockResolvedValue({ state: "unknown" } as never);
     await openDrawer();
     expect(drawer().textContent).toContain("Your cart is empty");
+  });
+});
+
+describe("the drawer's empty state and EmptyState stay alike (K7-M2)", () => {
+  /** Each element's tag and classes, in document order, from the outer `.empty` down. */
+  const skeleton = (root: Element) =>
+    [root, ...root.querySelectorAll("*")].map(
+      (el) => `${el.tagName.toLowerCase()}.${[...el.classList].sort().join(".")}`,
+    );
+
+  it("has EmptyState's markup, with the compact class and an h3 title", async () => {
+    session.mockResolvedValue({ state: "out" });
+    await openDrawer();
+    const ours = skeleton(drawer().querySelector(".empty")!);
+    const { container } = render(
+      <EmptyState count="0" title="t" actions={<Link href="/">a</Link>}>
+        b
+      </EmptyState>,
+    );
+    const theirs = skeleton(container.querySelector(".empty")!).map((s) =>
+      s === "div.empty" ? "div.empty.empty--compact" : s === "h2." ? "h3." : s,
+    );
+    // The drawer's link carries button classes; compare the structure around it.
+    expect(ours.map((s) => s.replace(/^a\..*/, "a"))).toEqual(
+      theirs.map((s) => s.replace(/^a\..*/, "a")),
+    );
   });
 });
