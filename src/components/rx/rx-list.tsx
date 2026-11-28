@@ -60,7 +60,8 @@ export function RxList({
   onUploadAnother,
 }: {
   items: readonly RxListItem[];
-  onUploadAnother: () => void;
+  /** Opens the upload form; without it a rejection shows no Upload another. */
+  onUploadAnother?: () => void;
 }) {
   return (
     <ul className="rx-list">
@@ -95,9 +96,11 @@ export function RxList({
               <Why icon="alert" bad>
                 <span className="block">{RX_COPY.reasons[rx.rejection?.reason ?? "other"]}</span>
                 {rx.rejection?.note ? <span className="block">{rx.rejection.note}</span> : null}
-                <button className="link" type="button" onClick={onUploadAnother}>
-                  {C.uploadAnother}
-                </button>
+                {onUploadAnother ? (
+                  <button className="link" type="button" onClick={onUploadAnother}>
+                    {C.uploadAnother}
+                  </button>
+                ) : null}
               </Why>
             ) : null}
           </li>
