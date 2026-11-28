@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as sessionState from "@/components/auth/session-state";
+import { LOGIN_EVENT } from "@/components/auth/account-pill";
 import { LiveRegion } from "@/components/feedback/live-region";
 import * as api from "@/lib/cart/api";
 import { cartStore, resetCartStore } from "@/lib/cart/store";
@@ -114,6 +115,24 @@ describe("CartPill opens the cart drawer", () => {
     await clickPill();
     fireEvent.click(screen.getByRole("button", { name: "One more Sacuwin 100" }));
     expect(pill()).toHaveAttribute("aria-label", "Cart, 2 packs");
+  });
+
+  it("a guest's Checkout closes the drawer and asks for sign-in, returning focus to the pill", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    quotes(SACU);
+    renderPill();
+    await clickPill();
+    const asked = vi.fn();
+    window.addEventListener(LOGIN_EVENT, asked);
+    fireEvent.click(drawer().querySelector("[data-checkout]")!);
+    await settle();
+    window.removeEventListener(LOGIN_EVENT, asked);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((asked.mock.calls[0]![0] as CustomEvent).detail).toEqual({
+      next: "/checkout",
+      returnFocusId: pill().id,
+    });
+    expect(pill().id).toBe("cart-pill");
   });
 
   it("prefetches the drawer on hover, without opening it", async () => {

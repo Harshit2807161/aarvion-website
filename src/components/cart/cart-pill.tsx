@@ -59,6 +59,7 @@ export function CartPill() {
     <>
       <Link
         ref={ref}
+        id="cart-pill" // the drawer's Checkout returns sign-in focus here (CART_PILL_ID)
         className="sh-btn sh-cart"
         href={ROUTES.cart}
         onClick={onClick}
