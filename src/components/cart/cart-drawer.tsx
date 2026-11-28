@@ -13,7 +13,7 @@ import { useCartView } from "@/lib/cart/use-cart-view";
 import { CART_COPY } from "./cart-copy";
 import { CartLineItem } from "./cart-line";
 import { CartLoading } from "./cart-page-loader";
-import { CheckoutLink, PendingLine } from "./cart-page-parts";
+import { CheckoutLink, PendingLine, type KnownProduct } from "./cart-page-parts";
 import { CartSummary } from "./cart-summary";
 import { useCartSession, useRemoveFocus } from "./use-cart-surface";
 
@@ -28,6 +28,8 @@ export type CartDrawerProps = {
   onOpenChange: (open: boolean) => void;
   /** The header pill: focus returns there on close (a mouse click does not focus it on Safari). */
   returnFocusTo: RefObject<HTMLElement | null>;
+  /** The cached catalogue's name and Rx flag per slug, so a row not priced yet shows its name (K7-M4). */
+  known?: Readonly<Record<string, KnownProduct>>;
 };
 
 /**
@@ -37,11 +39,12 @@ export type CartDrawerProps = {
  * stored guest cart is priced on open, "Loading your cart…" shows while the cart may still be a
  * signed-in one (one bounded check, never stuck), and after a Remove focus goes to the next line's
  * Remove, else the previous one's, else the empty state's link. Lines are in cart order (no Rx
- * groups); one the server has not priced yet is a compact `PendingLine` named by its slug (the
- * drawer has no catalogue). Changes speak through `announce()` only: the page's one live region
- * stays outside the dialog, and Radix leaves `aria-live` elements unhidden while it is open.
+ * groups); one the server has not priced yet is a compact `PendingLine` named from `known` (the
+ * cached catalogue, passed down by the header), else by its slug. Changes speak through
+ * `announce()` only: the page's one live region stays outside the dialog, and Radix leaves
+ * `aria-live` elements unhidden while it is open.
  */
-export function CartDrawer({ open, onOpenChange, returnFocusTo }: CartDrawerProps) {
+export function CartDrawer({ open, onOpenChange, returnFocusTo, known = {} }: CartDrawerProps) {
   const lines = useCartLines();
   const { lines: priced, totals, updating } = useCartView();
   const count = cartCount(lines);
@@ -122,7 +125,13 @@ export function CartDrawer({ open, onOpenChange, returnFocusTo }: CartDrawerProp
               return line ? (
                 <CartLineItem key={slug} line={line} variant="compact" heading="h3" />
               ) : (
-                <PendingLine key={slug} slug={slug} qty={lines[slug]!} compact />
+                <PendingLine
+                  key={slug}
+                  slug={slug}
+                  qty={lines[slug]!}
+                  known={known[slug]}
+                  compact
+                />
               );
             })}
           </ul>

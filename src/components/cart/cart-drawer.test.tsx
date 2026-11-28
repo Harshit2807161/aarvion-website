@@ -34,6 +34,7 @@ const session = vi.mocked(sessionState.fetchSessionState);
 const SACU = pricedLine(1);
 const WIN = pricedLine(1, { slug: "win2age", name: "Win2Age", mrpPaise: 30000 });
 const HYLO = pricedLine(1, { slug: "hyloage", name: "Hyloage", mrpPaise: 20000 });
+const KNOWN = { "sacuwin-100": { name: "Sacuwin 100", rx: true } };
 const viewOf = (lines: PricedLine[]) => ({ lines, totals: cartTotals(lines), removed: [] });
 const quotes = (...lines: PricedLine[]) =>
   m.quoteCart.mockImplementation(() => Promise.resolve({ ok: true, view: viewOf(lines) }));
@@ -172,7 +173,7 @@ function Harness() {
       <button ref={ref} type="button" onClick={() => setOpen(true)}>
         open
       </button>
-      <CartDrawer open={open} onOpenChange={setOpen} returnFocusTo={ref} />
+      <CartDrawer open={open} onOpenChange={setOpen} returnFocusTo={ref} known={KNOWN} />
       <LiveRegion />
     </>
   );
@@ -286,7 +287,7 @@ describe("focus after Remove in the drawer", () => {
     expect(drawer().querySelector("[data-checkout]")).toBeNull();
   });
 
-  it("a pending line (no priced view yet) is compact and its Remove works", async () => {
+  it("a pending line (no priced view yet) is compact, named from the catalogue, and its Remove works", async () => {
     seedGuest({ "sacuwin-100": 1 });
     m.quoteCart.mockImplementation(() => Promise.resolve({ ok: false, error: "network" }) as never);
     await openDrawer();
@@ -294,7 +295,8 @@ describe("focus after Remove in the drawer", () => {
     expect(row.querySelector(".line-remove span")).toBeNull(); // compact: no "Remove" text
     expect(drawer().textContent).toContain("Updating totals…");
     expect(drawer().textContent).not.toContain("₹");
-    fireEvent.click(screen.getByRole("button", { name: "Remove sacuwin-100 from cart" }));
+    expect(row.querySelector(".line-name")!.textContent).toContain("Sacuwin 100"); // not the slug (K7-M4)
+    fireEvent.click(screen.getByRole("button", { name: "Remove Sacuwin 100 from cart" }));
     await settle();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "Browse medicines" }));
   });
