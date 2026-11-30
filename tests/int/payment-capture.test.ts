@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as payAgain } from "@/app/api/orders/[number]/pay/route";
 import { POST as verify } from "@/app/api/payments/verify/route";
 import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
 import { USERS_COLLECTION } from "@/server/auth/users";
@@ -455,5 +456,96 @@ describe("POST /api/payments/verify", () => {
     }
     expect((await reread(order)).status).toBe("pending_payment");
     expect(getDeps().payments.kind).toBe("fake");
+  });
+});
+
+const payReq = (number: string, opts: { cookie?: string | null; origin?: string | null } = {}) =>
+  payAgain(
+    jsonReq("POST", `/api/orders/${number}/pay`, undefined, {
+      cookie: opts.cookie === null ? undefined : (opts.cookie ?? s.cookie),
+      ...(opts.origin === undefined ? {} : { origin: opts.origin }),
+    }),
+    { params: Promise.resolve({ number }) },
+  );
+
+describe("POST /api/orders/[number]/pay", () => {
+  it("hands off the order's stored gateway order again, creating none, the cookie slid", async () => {
+    const order = await prepaidOrder();
+    const create = vi.spyOn(getDeps().payments, "createOrder");
+    clock.advance(2 * 60_000);
+    const res = await payReq(order.number);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("set-cookie")).toMatch(/^__Host-aarv_sid=/);
+    expect(await json(res)).toEqual({
+      gatewayOrderId: order.payment.gatewayOrderId,
+      amountPaise: 77400,
+      keyId: "fake",
+      number: order.number,
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("creates the gateway order from a fresh read when placement could not", async () => {
+    const order = await prepaidOrder();
+    await (
+      await getDb()
+    )
+      .collection(ORDERS_COLLECTION)
+      .updateOne({ _id: order._id }, { $set: { "payment.gatewayOrderId": null } });
+    const res = await payReq(order.number);
+    expect(res.status).toBe(200);
+    const { gatewayOrderId } = await json(res);
+    expect(gatewayOrderId).toMatch(/^order_fake_/);
+    expect((await reread(order)).payment.gatewayOrderId).toBe(gatewayOrderId);
+  });
+
+  it("answers 404 for another user's order or a malformed number", async () => {
+    const order = await prepaidOrder();
+    const stranger = await signedIn();
+    for (const res of [
+      await payReq(order.number, { cookie: stranger.cookie }),
+      await payReq("AAR-1"),
+    ]) {
+      expect(res.status).toBe(404);
+      expect(await json(res)).toEqual({ error: "not_found" });
+    }
+  });
+
+  it("answers 409 not_payable for a paid order, a COD order and while online payments are off", async () => {
+    const pending = await prepaidOrder();
+    const order = await prepaidOrder();
+    const cod = await placeOrder({ user: s.user, input: await placeInput(s), now: clock.now() });
+    if (!cod.ok) throw new Error("cod not placed");
+    const { paymentId } = await pay(order);
+    expect(await capture(order, paymentId)).toBe("placed");
+    for (const n of [order.number, cod.order.number]) {
+      const res = await payReq(n);
+      expect(res.status, n).toBe(409);
+      expect(await json(res)).toEqual({ error: "not_payable" });
+    }
+    delete process.env.ONLINE_PAYMENTS_PREVIEW;
+    resetEnvForTests();
+    const off = await payReq(pending.number);
+    expect(off.status).toBe(409);
+    expect(await json(off)).toEqual({ error: "not_payable" });
+  });
+
+  it("answers 503 gateway_unavailable with Retry-After when the gateway order cannot be created", async () => {
+    const order = await prepaidOrder();
+    await (
+      await getDb()
+    )
+      .collection(ORDERS_COLLECTION)
+      .updateOne({ _id: order._id }, { $set: { "payment.gatewayOrderId": null } });
+    vi.spyOn(getDeps().payments, "createOrder").mockRejectedValue(new GatewayError("unavailable"));
+    const res = await payReq(order.number);
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("5");
+  });
+
+  it("answers 401 without a session and 403 without an Origin", async () => {
+    const order = await prepaidOrder();
+    expect((await payReq(order.number, { cookie: null })).status).toBe(401);
+    expect((await payReq(order.number, { origin: null })).status).toBe(403);
   });
 });
