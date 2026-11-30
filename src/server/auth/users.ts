@@ -3,6 +3,7 @@ import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
 import type { Channel, Identifier } from "./identifier.ts";
 import type { Role } from "./roles.ts";
+import type { AddressDoc } from "../account/addresses.ts";
 import { revokeUserSessions } from "./sessions.ts";
 
 export const USERS_COLLECTION = "users";
@@ -45,6 +46,8 @@ export type UserDoc = {
   /** Absent on users created before sign-up consent existed, and on staff inserted by hand. */
   name?: string;
   consents?: UserConsents;
+  /** The address book (at most 10, one default); personal data, see `account/addresses.ts`. */
+  addresses?: AddressDoc[];
   role: Role;
   createdAt: Date;
   updatedAt: Date;
