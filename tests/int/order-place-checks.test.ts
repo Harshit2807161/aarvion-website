@@ -1,3 +1,4 @@
+import { ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { USERS_COLLECTION } from "@/server/auth/users";
 import { CARTS_COLLECTION, clearCart, readCart } from "@/server/cart/carts";
@@ -7,14 +8,24 @@ import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests } from "@/server/deps";
+import { resetEnvForTests } from "@/server/env";
 import { preparePlacement, type PlaceOrderInput } from "@/server/orders/place";
-import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
+import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "@/server/prescriptions/prescriptions";
+import { isRxValidOn } from "@/server/prescriptions/validity";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
-import { placeInput, seedAddress, seedShopper, type Shopper } from "../helpers/orders";
+import {
+  fillCart,
+  insertTestProduct,
+  placeInput,
+  seedAddress,
+  seedRx,
+  seedShopper,
+  type Shopper,
+} from "../helpers/orders";
 import { signedIn } from "../helpers/session";
 
-/** preparePlacement: the cart, price and address checks, in the ruling's order. */
+/** preparePlacement: the cart, price, address, Rx and method checks, in the ruling's order. */
 let clock: ReturnType<typeof installClock>;
 let s: Shopper;
 
@@ -23,10 +34,14 @@ beforeAll(async () => {
   await ensureIndexes(await getDb());
 }, 120_000);
 afterAll(async () => {
+  delete process.env.ONLINE_PAYMENTS_PREVIEW;
+  resetEnvForTests();
   resetDepsForTests();
   await stopMemoryReplSet();
 });
 beforeEach(async () => {
+  delete process.env.ONLINE_PAYMENTS_PREVIEW;
+  resetEnvForTests();
   clock = installClock("2026-11-27T06:00:00Z");
   await clearCollections(
     ...[PRODUCTS_COLLECTION, CATEGORIES_COLLECTION, CARTS_COLLECTION],
@@ -58,6 +73,8 @@ describe("preparePlacement", () => {
           city: "New Delhi",
           state: "Delhi",
         },
+        rxRequired: true,
+        rxId: s.rx._id,
       },
     });
     expect(res.ok && res.draft.lines[0]!.unitPaise).toBe(38700);
@@ -68,6 +85,27 @@ describe("preparePlacement", () => {
     expect(await prepare(await input())).toEqual({ ok: false, error: "cart_empty" });
     await clearCollections(CARTS_COLLECTION);
     expect(await prepare(await input())).toEqual({ ok: false, error: "cart_empty" });
+  });
+
+  it("refuses COD over the cap (10 x Bemptor R40, 610,000) and allows exactly 500,000", async () => {
+    await fillCart(s.user._id, [["bemptor-r40", 10]]);
+    expect(await prepare(await input())).toEqual({ ok: false, error: "cod_limit" });
+    await insertTestProduct("test-cap-pack", { mrpPaise: 52000 });
+    await fillCart(s.user._id, [["test-cap-pack", 10]]);
+    expect(await prepare(await input())).toMatchObject({
+      ok: true,
+      draft: { totals: { payablePaise: 500_000 } },
+    });
+  });
+
+  it("refuses prepaid while online payments are off, at any amount; the preview flag allows it", async () => {
+    const off = { ok: false, error: "online_payments_disabled" };
+    expect(await prepare(await input({ method: "prepaid" }))).toEqual(off);
+    await fillCart(s.user._id, [["bemptor-r40", 10]]);
+    expect(await prepare(await input({ method: "prepaid" }))).toEqual(off);
+    process.env.ONLINE_PAYMENTS_PREVIEW = "1";
+    resetEnvForTests();
+    expect(await prepare(await input({ method: "prepaid" }))).toMatchObject({ ok: true });
   });
 });
 
@@ -156,12 +194,63 @@ describe("a 409 carries the fresh cart's rev, so a resubmit with it is accepted"
   });
 });
 
-describe("Review Focus 5: someone else's address", () => {
+describe("Review Focus 5: someone else's or an unusable address or prescription", () => {
   it("another user's address is address_not_found", async () => {
     const other = (await signedIn()).user;
     expect(await prepare(await input({ addressId: await seedAddress(other._id) }))).toEqual({
       ok: false,
       error: "address_not_found",
+    });
+  });
+
+  it("refuses a missing, foreign, rejected or expired Rx, and takes a pending one", async () => {
+    const foreign = await seedRx((await signedIn()).user._id);
+    const rejected = await seedRx(s.user._id, { status: "rejected" });
+    // Approved, and its 6 months ended an hour before the clock.
+    const expired = await seedRx(s.user._id, { rxDate: new Date("2026-05-27T05:00:00Z") });
+    expect(isRxValidOn(expired, new Date("2026-11-27T04:00:00Z"))).toBe(true);
+    const pending = await seedRx(s.user._id, { status: "pending", rxDate: null });
+    const hex = (d: RxDoc) => d._id.toHexString();
+    expect(await prepare(await input({ rxId: null }))).toEqual({
+      ok: false,
+      error: "rx_required",
+    });
+    for (const [rxId, error] of [
+      [hex(foreign), "rx_not_found"],
+      [new ObjectId().toHexString(), "rx_not_found"],
+      [hex(rejected), "rx_rejected"],
+      [hex(expired), "rx_expired"],
+    ] as const) {
+      expect(await prepare(await input({ rxId }))).toEqual({ ok: false, error });
+    }
+    expect(await prepare(await input({ rxId: hex(pending) }))).toMatchObject({
+      ok: true,
+      draft: { rxId: pending._id },
+    });
+  });
+
+  it("ignores and does not keep an rxId on an order with no Rx line", async () => {
+    await insertTestProduct("test-otc-pack", { rxRequired: false });
+    await fillCart(s.user._id, [["test-otc-pack", 1]]);
+    expect(await prepare(await input({ rxId: new ObjectId().toHexString() }))).toMatchObject({
+      ok: true,
+      draft: { rxRequired: false, rxId: null },
+    });
+  });
+
+  it("checks in the ruling's order: cart, price, address, Rx, method", async () => {
+    const foreignAddress = await seedAddress((await signedIn()).user._id);
+    const bad = { addressId: foreignAddress, rxId: null, method: "prepaid" } as const;
+    expect(await prepare(await input({ ...bad, cartRev: 9 }))).toMatchObject({
+      error: "cart_changed",
+    });
+    expect(await prepare(await input({ ...bad, expectedPayablePaise: 1 }))).toMatchObject({
+      error: "price_changed",
+    });
+    expect(await prepare(await input(bad))).toEqual({ ok: false, error: "address_not_found" });
+    expect(await prepare(await input({ ...bad, addressId: s.addressId }))).toEqual({
+      ok: false,
+      error: "rx_required",
     });
   });
 });
