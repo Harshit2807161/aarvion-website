@@ -75,6 +75,23 @@ describe("orderTimeline", () => {
     expect(steps[1]).toMatchObject({ rx: "under_review", at: null });
   });
 
+  it("a no-Rx order always has a current or bad step", () => {
+    const placed = states(order({ rxRequired: false }));
+    expect(placed).toEqual([
+      "placed:done",
+      "confirmed:current",
+      "packed:todo",
+      "shipped:todo",
+      "delivered:todo",
+    ]);
+    const held = order({
+      rxRequired: false,
+      status: "on_hold",
+      statusHistory: [h("placed", "on_hold", 5)],
+    });
+    expect(states(held)[1]).toBe("confirmed:bad");
+  });
+
   it("a prepaid order awaiting payment is at the placed step", () => {
     const o = order({
       status: "pending_payment",

@@ -94,14 +94,33 @@ async function result(
  * falls back to the unpruned view (the lines still listed in `removed`), which is correct to show.
  */
 export async function getCart(userId: ObjectId, now: Date): Promise<CartView> {
-  const lines = (await readCart(userId))?.lines ?? [];
+  return (await getCartWithRev(userId, now)).view;
+}
+
+/**
+ * `getCart` plus the `rev` of the exact stored cart that was priced, from one read, so a caller
+ * that compares revs (checkout, placement) never pairs lines with a newer cart's rev. When a
+ * retired line is pruned, the cart is read and priced again after the write and that read's rev
+ * is returned; when the prune loses a race, the unpruned view and the rev it was read at.
+ */
+export async function getCartWithRev(
+  userId: ObjectId,
+  now: Date,
+): Promise<{ view: CartView; rev: number }> {
+  const doc = await readCart(userId);
+  const lines = doc?.lines ?? [];
   const found = await getPurchasableBySlugs(lines.map((l) => l.slug));
   const view = viewOf(lines, found);
-  if (view.removed.length === 0) return view;
+  const rev = doc?.rev ?? 0;
+  if (view.removed.length === 0) return { view, rev };
   try {
-    return (await change(userId, now, (ls) => ({ lines: ls }))).view;
+    await change(userId, now, (ls) => ({ lines: ls }));
+    const after = await readCart(userId);
+    const next = after?.lines ?? [];
+    const priced = await pricedView(next);
+    return { view: { ...priced, removed: view.removed }, rev: after?.rev ?? 0 };
   } catch (err) {
-    if (err instanceof HttpError && err.status === 409) return view;
+    if (err instanceof HttpError && err.status === 409) return { view, rev };
     throw err;
   }
 }
