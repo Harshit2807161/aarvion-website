@@ -419,15 +419,15 @@ const SYSTEM_ACTOR: AuditEntry["actor"] = { type: "system" };
  * the gateway, no refund id, not blocked (`blockRefund`). A held order with `refund_pending` is not due (F16): its refund
  * waits for the cancel.
  */
-const refundDue = (orderId: ObjectId) => ({
-  _id: orderId,
+const DUE_REFUND = {
   status: "cancelled" as const,
   "payment.status": "refund_pending" as const,
   "payment.paymentId": { $type: "string" as const },
   "payment.refund": { $type: "object" as const },
   "payment.refund.id": null,
   "payment.refund.blocked": null,
-});
+};
+const refundDue = (orderId: ObjectId) => ({ _id: orderId, ...DUE_REFUND });
 
 export type RefundClaim =
   { ok: true; order: OrderDoc; claimUntil: Date } | { ok: false; reason: "not_due" | "busy" };
