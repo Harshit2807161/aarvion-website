@@ -141,7 +141,8 @@ function isPlainHttps(u: string): boolean {
 
 const NotifyVarsShape = z.strictObject({
   number: z.string().regex(/^AAR-\d{4}-\d{5,}$/),
-  link: z.url(),
+  /** At most 60 characters: the longest the registered SMS link variable allows. */
+  link: z.url().max(60),
   courier: z
     .string()
     .regex(/^[A-Za-z0-9 .&-]{1,30}$/)

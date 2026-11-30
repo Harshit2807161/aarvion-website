@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
-import { NOTIFY_TYPES, SMS_TEMPLATES, orderLink } from "./rules";
+import { NOTIFY_TYPES, SMS_TEMPLATES, notifyTypeFor, orderLink } from "./rules";
 import type { NotifyType, NotifyVars, SmsTemplate } from "./rules";
 import { DLT_TEXT, SMS_VAR_ORDER, fillDlt, renderSms } from "./templates";
 
@@ -46,15 +46,15 @@ describe("DLT_TEXT", () => {
     }
   });
   it("fits one SMS part, or the pinned two, with the longest allowed values", () => {
-    // A 14-character order number, a 30-character courier and AWB, a 40-character link
-    // (https://aarvion.in is 18 characters plus /order/<number>), a 6-digit code, 2-digit minutes.
+    // A 14-character order number, a 30-character courier and AWB, a 60-character link (the
+    // most `notifyVarsSchema` allows), a 6-digit code and 2-digit minutes.
     const longest: Record<string, string> = {
       code: "123456",
       minutes: "10",
       number: NUMBER,
       courier: "C".repeat(30),
       awb: "A".repeat(30),
-      link: `https://a.in/order/${NUMBER}`.padEnd(40, "x"),
+      link: "h".repeat(60),
     };
     const parts: Record<SmsTemplate, number> = {
       otp: 1,
@@ -153,6 +153,12 @@ describe("privacy and claims", () => {
       expect(findClaims(text), text).toEqual([]);
       expect(text.toLowerCase(), text).not.toMatch(/offer|discount|sale/);
       expect(text, text).not.toContain("%");
+    }
+  });
+  it("rx_approved says prescription only because an order with no Rx never gets it", () => {
+    for (const from of ["placed", "on_hold"] as const) {
+      expect(notifyTypeFor({ from, to: "confirmed", rxRequired: false })).toBeNull();
+      expect(notifyTypeFor({ from, to: "confirmed", rxRequired: true })).toBe("rx_approved");
     }
   });
   it("order_placed names no prescription (an OTC-only order gets it too)", () => {
