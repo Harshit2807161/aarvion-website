@@ -5,7 +5,7 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
-import { reconcile } from "@/server/orders/reconcile";
+import { reconcile, RUN_BUDGET_MS, STEP_BUDGET_MS } from "@/server/orders/reconcile";
 import { executeRefund, REFUND_CLAIM_MS } from "@/server/orders/refunds";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
@@ -774,6 +774,54 @@ describe("reconcile, step 5: cancel orders on hold for 7 days", () => {
     for (let i = 0; i < 51; i++) await heldOrder(8 * DAY, false);
     expect(await run()).toMatchObject({ holdsCancelled: 50 });
     expect(await run()).toMatchObject({ holdsCancelled: 1 });
+  });
+});
+
+describe("reconcile, time budget", () => {
+  it("stops a step past its budget, so the later steps still run", async () => {
+    const orders: OrderDoc[] = [];
+    for (let i = 0; i < 20; i++) {
+      const order = await pendingOrder(40 - i * 0.1);
+      await pay(order);
+      orders.push(order);
+    }
+    const due = await dueRefund();
+    // Each gateway lookup takes 2 s of the clock: a slow gateway.
+    install({
+      fetchOrderPayments: async (id) => {
+        clock.advance(2_000);
+        return fake.fetchOrderPayments(id);
+      },
+    });
+
+    const counts = await run();
+    expect(counts.captured).toBeGreaterThan(0);
+    expect(counts.captured).toBeLessThanOrEqual(STEP_BUDGET_MS / 2_000 + 1);
+    expect(counts.refunded).toBe(1);
+    expect((await reread(due)).payment.status).toBe("refunded");
+    const left = (await Promise.all(orders.map(reread))).filter(
+      (o) => o.status === "pending_payment",
+    );
+    expect(left.length).toBe(20 - counts.captured);
+  });
+});
+
+describe("reconcile, run deadline", () => {
+  it("starts no new step once the run has used RUN_BUDGET_MS", async () => {
+    const slow = await pendingOrder(20);
+    const due = await dueRefund();
+    install({
+      fetchOrderPayments: async (id) => {
+        if (id === slow.payment.gatewayOrderId) clock.advance(RUN_BUDGET_MS + 1_000);
+        return fake.fetchOrderPayments(id);
+      },
+    });
+
+    expect(await run()).toMatchObject({ refunded: 0 });
+    expect(calls.refunds).toEqual([]);
+    install();
+    expect(await run()).toMatchObject({ refunded: 1 });
+    expect((await reread(due)).payment.status).toBe("refunded");
   });
 });
 
