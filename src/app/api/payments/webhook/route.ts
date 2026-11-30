@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { getDeps } from "@/server/deps";
 import { HttpError, jsonResponse, readCappedBytes, withErrors } from "@/server/http";
-import { handleRazorpayEvent } from "@/server/payments/webhook";
+import { handleRazorpayEvent, MalformedEventError } from "@/server/payments/webhook";
 import { claimEvent, finishEvent } from "@/server/payments/webhook-events";
 
 /** Razorpay's webhook bodies are a few KiB; anything over this is refused unread. */
@@ -12,15 +12,20 @@ const EVENT_NAME = /^[a-z_.]{1,64}$/;
 /**
  * `POST /api/payments/webhook`: Razorpay's server-to-server webhook. No Origin check and no
  * session: it is authenticated by `x-razorpay-signature`, `HMAC-SHA256(webhook_secret, rawBody)`,
- * checked over the exact bytes received before anything is parsed.
+ * checked over the raw bytes received before anything is parsed.
  *
  * - 413 `payload_too_large` over 64 KiB; 400 `bad_signature` (also a body that is not UTF-8),
  *   400 `invalid_json`; nothing is stored for any of them.
  * - The event id is `x-razorpay-event-id` (`^[A-Za-z0-9_-]{1,64}$`), else the SHA-256 hex of the
  *   body; `claimEvent` answers a handled event 200 `{ ok: true, duplicate: true }` and one still
  *   being handled 409 `in_progress` (Razorpay retries).
- * - 200 `{ ok: true }` once `handleRazorpayEvent` is done (an unknown event too); a thrown error
- *   marks the event `failed` and answers 500, so Razorpay retries and the retry takes it over.
+ * - 200 `{ ok: true }` once `handleRazorpayEvent` is done (an unknown event too).
+ * - A signed event that is malformed (a handled event whose ids do not parse:
+ *   `MalformedEventError`) is stored `rejected` and answered 200 `{ ok: true, rejected: true }`,
+ *   never retried: Razorpay disables an endpoint that keeps failing. Any other thrown error marks
+ *   the event `failed` and answers 500, so Razorpay retries and the retry takes it over.
+ * - The event-id header is not signed, so a signed body replayed under a new id runs the handlers
+ *   again: every handler must stay idempotent (ruling, O12 review m3).
  *
  * Logs carry the event id and error names only, never the body or a header value.
  */
@@ -57,6 +62,11 @@ export const POST = withErrors(async (req) => {
   try {
     await handleRazorpayEvent(payload, now);
   } catch (e) {
+    if (e instanceof MalformedEventError) {
+      console.error("webhook event rejected", id);
+      await finishEvent(id, claim.token, "rejected", now);
+      return jsonResponse({ ok: true, rejected: true });
+    }
     console.error("webhook event failed", id, e instanceof Error ? e.name : "unknown");
     await finishEvent(id, claim.token, "failed", now);
     return jsonResponse({ error: "internal_error" }, { status: 500 });

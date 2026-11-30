@@ -292,3 +292,22 @@ describe("POST /api/payments/webhook: concurrency and failure", () => {
     }
   });
 });
+
+describe("POST /api/payments/webhook: malformed signed events (review I1)", () => {
+  const logged = () => logs.flatMap((l) => l.mock.calls);
+
+  it("stores a signed event with malformed ids as rejected, answers 200 and never retries it", async () => {
+    const { order } = await paidPending();
+    const raw = body("payment.captured", "pay_$ne", order.payment.gatewayOrderId);
+    expect(await send(delivery(raw))).toEqual({ status: 200, json: { ok: true, rejected: true } });
+    expect(await events()).toMatchObject([{ _id: "evt_test_1", status: "rejected" }]);
+    expect(await reread(order)).toMatchObject({ status: "pending_payment", rev: order.rev });
+    expect(logged()).toContainEqual(["webhook event rejected", "evt_test_1"]);
+    expect(JSON.stringify(logged())).not.toContain("pay_$ne");
+    clock.advance(10 * MIN);
+    expect(await send(delivery(raw))).toEqual({
+      status: 200,
+      json: { ok: true, duplicate: true },
+    });
+  });
+});
