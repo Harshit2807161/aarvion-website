@@ -16,7 +16,22 @@ const schema = z.object({
   VERCEL_ENV: vercelEnv,
   SMS_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["mock", "msg91"]).default("mock")),
   EMAIL_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["mock", "resend"]).default("mock")),
-  PAYMENTS_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["fake", "razorpay"]).default("fake")),
+  PAYMENTS_PROVIDER: z.preprocess(
+    emptyToUndefined,
+    z.enum(["fake", "razorpay", "none"]).default("fake"),
+  ),
+  /** Razorpay key id; `rzp_test_` or `rzp_live_`. Needed with PAYMENTS_PROVIDER=razorpay. */
+  RAZORPAY_KEY_ID: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^rzp_(test|live)_[A-Za-z0-9]+$/)
+      .optional(),
+  ),
+  /** Razorpay key secret (Basic auth and the checkout signature). Never commit it. */
+  RAZORPAY_KEY_SECRET: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  /** Secret set on the Razorpay dashboard webhook; signs every webhook body. */
+  RAZORPAY_WEBHOOK_SECRET: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   /** HMAC key of the fake gateway; at least 32 characters. Unset: a random key per process. */
   FAKE_PAYMENTS_SECRET: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
   FILE_STORE: z.preprocess(emptyToUndefined, z.enum(["memory", "local", "blob"]).default("memory")),
