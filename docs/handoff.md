@@ -69,13 +69,13 @@ Collections: [architecture.md](dev/architecture.md#collections-and-indexes).
 
 Phase K+R ([plan](superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md)): every task is
 merged. The KR8 finish review (approved with fixes: 0 Critical, 3 Important, 12 Minor) is being
-fixed in three PRs: A #274 (the PDF scan's start-up timeout, I1), B (this handoff, the rulings,
+fixed in three PRs: A #274 (the PDF scan's start-up timeout, I1), B #275 (this handoff, the rulings,
 the persisted ledger and the owner copy list: I2, I3) and C (the cheap Minors). Minors not fixed
 are carried with reasons in `decisions/rulings.md`, "KR8 finish-review carries". The phase closes
 when all three merge.
 
 Open PRs on 2026-11-29:
-- KR8: #274 (A), then B and C in order.
+- KR8: #274 (A) and #275 (B); C follows.
 - Phase O: #272 (O2, order store: `withTransaction` and a session option on `appendAudit`). O5's
   first part (#273, the `none` gateway and the Razorpay env variables) has merged; the Razorpay
   adapter follows. #261 is the original unsplit O1 PR, superseded by #264 and #269; it can be
