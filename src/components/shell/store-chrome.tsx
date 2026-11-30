@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { AccountPill } from "@/components/auth/account-pill";
+import { CART_KNOWN_ID } from "@/components/cart/cart-known";
 import { CartPill } from "@/components/cart/cart-pill";
 import { CartSyncLoader } from "@/components/cart/cart-sync-loader";
 import { HeaderSearch } from "@/components/search/header-search";
@@ -21,12 +22,24 @@ import { getCachedCategories, getCachedFamily, getCachedProducts } from "@/lib/c
 export async function withStoreChrome(children: ReactNode): Promise<ReactNode> {
   // Read at build time (cached, tagged `catalogue`): the build needs a seeded database.
   const live = (await getCachedCategories()).filter((c) => c.status === "live");
-  const slugs = (await getCachedProducts()).map((p) => p.slug);
+  const products = await getCachedProducts();
+  const slugs = products.map((p) => p.slug);
+  // Names and Rx flags only (never a price), for the cart drawer's rows not priced yet. Sent as a
+  // JSON data block the lazy drawer reads, so no first-load code carries or passes it.
+  const known = Object.fromEntries(
+    products.map((p) => [p.slug, { name: p.name, rx: p.rxRequired }]),
+  );
   const chips = strengthChips(await getCachedFamily(STRENGTH_CHIP_FAMILY));
   return (
     <>
       {/* usePathname suspends for a slug that was not prerendered; the fallback is the same link */}
-      <Suspense fallback={<a className="skip" href="#main">Skip to content</a>}>
+      <Suspense
+        fallback={
+          <a className="skip" href="#main">
+            Skip to content
+          </a>
+        }
+      >
         <SkipLink />
       </Suspense>
       <AnnounceBar />
@@ -36,6 +49,12 @@ export async function withStoreChrome(children: ReactNode): Promise<ReactNode> {
         cart={<CartPill />}
       />
       <CartSyncLoader slugs={slugs} />
+      <script
+        id={CART_KNOWN_ID}
+        type="application/json"
+        // `<` escaped, so a name can never close the script element.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(known).replace(/</g, "\\u003c") }}
+      />
       <CategoryBar categories={live} />
       {children}
       <StoreFooter categories={live} />
