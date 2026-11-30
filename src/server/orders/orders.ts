@@ -806,7 +806,9 @@ export async function recordPaymentCheck(orderId: ObjectId, now: Date): Promise<
 }
 
 /**
- * Records a failed gateway check: `checkedAt` stamped, the error count `$inc`ed. On reaching
+ * Records a failed gateway check: `checkedAt` stamped, so the order rotates; only a `permanent`
+ * error (one that will not clear on its own) `$inc`s the error count, so an outage never parks
+ * an order. On reaching
  * `PAYMENT_CHECK_MAX_ERRORS` the order is blocked for staff (`checkBlocked`), with one
  * `payment.check_blocked` row (meta: errors and the error `code`) in the same transaction; a
  * blocked order is never listed again. Returns whether this call blocked it.
@@ -814,6 +816,7 @@ export async function recordPaymentCheck(orderId: ObjectId, now: Date): Promise<
 export async function recordPaymentCheckError(i: {
   orderId: ObjectId;
   code: string;
+  permanent: boolean;
   now: Date;
 }): Promise<boolean> {
   return withTransaction(async (session) => {
@@ -822,12 +825,12 @@ export async function recordPaymentCheckError(i: {
       { _id: i.orderId, status: "pending_payment", "payment.checkBlocked": { $ne: true } },
       {
         $set: { "payment.checkedAt": i.now, updatedAt: i.now },
-        $inc: { "payment.checkErrors": 1, rev: 1 },
+        $inc: { "payment.checkErrors": i.permanent ? 1 : 0, rev: 1 },
       },
       { returnDocument: "after", session },
     );
     const errors = updated?.payment.checkErrors ?? 0;
-    if (!updated || errors < PAYMENT_CHECK_MAX_ERRORS) return false;
+    if (!updated || !i.permanent || errors < PAYMENT_CHECK_MAX_ERRORS) return false;
     await col.updateOne(
       { _id: i.orderId },
       { $set: { "payment.checkBlocked": true }, $inc: { rev: 1 } },

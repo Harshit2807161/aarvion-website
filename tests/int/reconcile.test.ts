@@ -320,7 +320,7 @@ describe("reconcile, gateway errors that never clear", () => {
 
   it("stamps each check and resets the error count when a check succeeds", async () => {
     const order = await pendingOrder(20);
-    failFor([order], "unavailable");
+    failFor([order], "rejected");
     await run();
     expect((await reread(order)).payment).toMatchObject({ checkErrors: 1 });
     install();
@@ -346,6 +346,22 @@ describe("reconcile, gateway errors that never clear", () => {
     await run();
     expect(calls.orderPayments).toHaveLength(before);
     expect(await audits("payment.check_blocked")).toHaveLength(1);
+  });
+
+  it("never parks an order for an outage: 10 unavailable checks only rotate it", async () => {
+    const order = await pendingOrder(20);
+    failFor([order], "unavailable");
+    for (let i = 0; i < 7; i++) {
+      await run(); // steps 1 and 2 both check from 60 minutes: 10 checks in 7 runs
+      clock.advance(10 * MIN);
+    }
+    expect(calls.orderPayments.length).toBeGreaterThanOrEqual(10);
+    const after = await reread(order);
+    expect(after.status).toBe("pending_payment");
+    expect(after.payment).toMatchObject({ checkErrors: 0 });
+    expect(after.payment.checkBlocked).toBeUndefined();
+    expect(after.payment.checkedAt).toEqual(new Date(clock.now().getTime() - 10 * MIN));
+    expect(await audits("payment.check_blocked")).toHaveLength(0);
   });
 
   it("only reads prepaid orders", async () => {

@@ -98,13 +98,25 @@ async function checkGateway(
   } catch (e) {
     console.error("reconcile check", id, errorName(e));
     const code = e instanceof GatewayError ? e.code : e instanceof Error ? e.name : "unknown";
-    if (await recordPaymentCheckError({ orderId: order._id, code, now: at })) {
+    const permanent = e instanceof GatewayError && PERMANENT_CHECK_ERRORS.has(e.code);
+    if (await recordPaymentCheckError({ orderId: order._id, code, permanent, now: at })) {
       console.error("reconcile check blocked", id);
     }
     return null;
   }
   return { outcomes, order: await recordPaymentCheck(order._id, at) };
 }
+
+/**
+ * Gateway errors that will not clear on their own (our keys or account, a switched-off gateway):
+ * only these count towards parking an order. `unavailable`, a timeout or any other error only
+ * rotates it, so an outage never hands orders to staff.
+ */
+const PERMANENT_CHECK_ERRORS: ReadonlySet<GatewayError["code"]> = new Set([
+  "rejected",
+  "auth",
+  "payments_disabled",
+]);
 
 /** The order now holds a payment, so it must not be cancelled as unpaid. */
 const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o === "refunding";
@@ -121,9 +133,10 @@ const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o ==
  *    does not stop the cancel, and a mismatch is never refunded (staff, phase D).
  *
  * Both steps read the least recently checked orders first and record every check
- * (`checkGateway`): a gateway order the gateway does not know (`not_found`) counts as unpaid, any
- * other error counts against the order, and after 6 failed checks in a row it is left to staff
- * (`payment.check_blocked`), so orders whose check never works cannot fill every batch.
+ * (`checkGateway`): a gateway order the gateway does not know (`not_found`) counts as unpaid; a
+ * permanent error (`rejected`, `auth`, `payments_disabled`) counts against the order, and after 6
+ * in a row it is left to staff (`payment.check_blocked`); any other error (an outage) only
+ * rotates it. Orders whose check never works cannot fill every batch.
  */
 export async function reconcile(now: Date): Promise<ReconcileCounts> {
   const counts: ReconcileCounts = { captured: 0, expired: 0 };
