@@ -6,6 +6,7 @@ import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
 import { USERS_COLLECTION } from "@/server/auth/users";
 import { appendAudit } from "@/server/audit";
 import { getDb } from "@/server/db/client";
+import { withTransaction } from "@/server/db/transaction";
 import { resetDepsForTests } from "@/server/deps";
 import "@/server/db/register-all.ts";
 import { ensureIndexes } from "@/server/db/indexes";
@@ -107,6 +108,38 @@ describe("audit log", () => {
 
   it("appendAudit inserts a system entry", async () => {
     await appendAudit({ at: clock.now(), action: "auth.logout", actor: { type: "system" } });
+    expect(await (await getDb()).collection(AUDIT).countDocuments()).toBe(1);
+  });
+
+  it("appendAudit with a session commits with the transaction, and not when it aborts", async () => {
+    const entry = () => ({
+      at: clock.now(),
+      action: "order.status" as const,
+      actor: { type: "system" as const },
+    });
+    await withTransaction(async (session) => {
+      await appendAudit(entry(), { session });
+      // Not visible outside the transaction before the commit.
+      expect(await (await getDb()).collection(AUDIT).countDocuments()).toBe(0);
+    });
+    expect(await (await getDb()).collection(AUDIT).countDocuments()).toBe(1);
+
+    await expect(
+      withTransaction(async (session) => {
+        await appendAudit(entry(), { session });
+        throw new Error("abort");
+      }),
+    ).rejects.toThrow("abort");
+    expect(await (await getDb()).collection(AUDIT).countDocuments()).toBe(1);
+  });
+
+  it("appendAudit without a session is written at once, even if the transaction aborts", async () => {
+    await expect(
+      withTransaction(async () => {
+        await appendAudit({ at: clock.now(), action: "auth.logout", actor: { type: "system" } });
+        throw new Error("abort");
+      }),
+    ).rejects.toThrow("abort");
     expect(await (await getDb()).collection(AUDIT).countDocuments()).toBe(1);
   });
 });

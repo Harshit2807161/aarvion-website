@@ -12,7 +12,7 @@ PRs ([project plan](plan/project-plan.md), Context, point 3); every ruling made 
 
 ## Current state
 
-**As of 2026-11-29, `main` is at `7a6dee1` (#273).** The UI phase (44 tasks) and Phase K+R
+**As of 2026-11-29, `main` is at `e95f469` (#278).** The UI phase (44 tasks) and Phase K+R
 (server cart and prescriptions, K1–K7 and R1–R7) are complete; K+R's finish-review gate (KR8) is
 in its fix wave (see "In flight"). Phase O (orders and payments) is under way. Nothing is deployed.
 
@@ -63,7 +63,7 @@ Collections: [architecture.md](dev/architecture.md#collections-and-indexes).
 | Agent docs and merge gate | #49–#66, #86 | AGENTS.md, CLAUDE.md, `docs/dev/`, CHANGELOG, `scripts/merge-gate.sh`, the project plan |
 | **UI phase (complete)** | #45–#192 (44 tasks) | tokens, fonts, icons, base and form components, overlay, toast and live region; cached tagged catalogue reads; shell (header, category bar, footer, 404 and error pages, policies); cart store, controls and pill (session-only); the whole home with the scroll film; category and product pages with SEO; header search; login, sign-up and the sign-in dialog; the official logo. Execution ledger: [decisions/phase-ui-ledger.md](decisions/phase-ui-ledger.md); rulings: [decisions/rulings.md](decisions/rulings.md) ("Phase UI") |
 | **K+R: cart and prescriptions (complete)** | K #179–#266, R #180–#268 (K1–K7, R1–R7) | K: pure cart rules and totals, the compare-and-set cart store and priced service, the cart and quote routes, guest merge, the cart store backed by the server cart when signed in (`CartSync`), `/cart` and the cart drawer. R: IST dates, review transitions and the list view; image re-encode and the pdf-lib PDF check; local and private Vercel Blob file stores with a build gate; records, staging slots, the leased and idempotent finalise; the five prescription routes; the upload form and `/account/prescriptions`. Execution ledger: [decisions/phase-kr-ledger.md](decisions/phase-kr-ledger.md); rulings: [decisions/rulings.md](decisions/rulings.md) ("Phase K+R plan" and "Phase K+R execution rulings") |
-| O wave 1 (orders and payments) | O1 #264, #269; O3 #267, #270; O4 #265, #271; O5 part 1 #273 | the order rules and actor-checked state machine with the refund deferral; the address book service and routes; the `PaymentGateway` contract, the Mongo-backed fake and the shared contract suite; the `none` gateway and the Razorpay env variables |
+| O wave 1 (orders and payments) | O1 #264, #269; O2 parts 1–2 #272, #278; O3 #267, #270; O4 #265, #271; O5 #273, #276, #277, #279 | the order rules and actor-checked state machine with the refund deferral; the address book service and routes; the `PaymentGateway` contract, the Mongo-backed fake and the shared contract suite; `withTransaction`, the `orders` collection, its indexes and reads; the `none` gateway and the Razorpay adapter over `fetch`, wired into `getDeps()` |
 
 ### In flight
 
@@ -76,17 +76,15 @@ when all three merge.
 
 Open PRs on 2026-11-29:
 - KR8: #274 (A) and #275 (B); C follows.
-- Phase O: #272 (O2, order store: `withTransaction` and a session option on `appendAudit`). O5's
-  first part (#273, the `none` gateway and the Razorpay env variables) has merged; the Razorpay
-  adapter follows. #261 is the original unsplit O1 PR, superseded by #264 and #269; it can be
-  closed.
+- Phase O: #280 (O2 part 3, `applyTransition`). #261 is the original unsplit O1 PR, superseded
+  by #264 and #269; it can be closed.
 
 Phase O (orders and payments) is in progress:
 [superpowers/plans/2026-11-28-phase-o-orders-payments.md](superpowers/plans/2026-11-28-phase-o-orders-payments.md)
 (21 tasks O1–O21; its provisional rulings are in `decisions/rulings.md`, "Phase O plan"). O1 (order
-rules), O3 (address book) and O4 (gateway contract and fake) are merged; O2 (order store and
-transactions) and O5 (the `none` gateway, merged in #273, then the Razorpay adapter) are in
-progress. O6 (placement)
+rules), O3 (address book), O4 (gateway contract and fake) and O5 (the `none` gateway and the
+Razorpay adapter) are merged; O2 (order store and transactions) is in progress, with parts 1 and
+2 merged and `applyTransition` open in #280. O6 (placement)
 reads the K+R cart and prescriptions: `readCart`, priced with `getPurchasableBySlugs` and
 `cartTotals`, and `listRxForUser` with `rxView` (see the K+R plan, "After this plan").
 
@@ -160,7 +158,7 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 3 | DLT registration with MSG91 (sender ID + 6 SMS templates) | required by Indian law for any SMS; takes days | SMS OTP and order SMS (N) |
 | 4 | Vercel Pro team, linked to GitHub | Hobby is non-commercial | previews and deploy |
 | 5 | MongoDB Atlas, Mumbai; then seed each Vercel database with `pnpm db:indexes && pnpm seed` (**Preview first**, since the `(store)` layout reads the catalogue for the footer; `aarvion_prod` before the first deploy) | every build reads the catalogue (the footer's categories), so an unseeded scope fails closed | previews and deploy |
-| 6 | Razorpay test keys (by the O phase), then KYC and live keys | online payments | prepaid checkout |
+| 6 | Razorpay test keys (by the O phase), then KYC and live keys. In the dashboard, turn on **automatic capture**, and add a webhook to `/api/payments/webhook` (events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`, `refund.failed`) with its secret in `RAZORPAY_WEBHOOK_SECRET` ([setup](dev/setup.md)) | online payments | prepaid checkout |
 | 7 | Drug licence numbers, registered pharmacist, grievance officer, GSTIN, customer care details | legal display on footer, contact and policies; Razorpay KYC; the H4 gate | launch |
 | 8 | Who issues the GST invoice (Aarvion or a dispensing partner), HSN codes and GST rates | invoices | order invoices (O) |
 | 9 | Legal confirmation for selling Schedule H medicines online (retail licence or licensed dispensing partner, registered pharmacist) | compliance | launch |
@@ -240,7 +238,7 @@ before work starts. Scope comes from the [project plan](plan/project-plan.md)
 1. Read [AGENTS.md](../AGENTS.md), this page, [dev/README.md](dev/README.md) and the
    [project plan](plan/project-plan.md).
 2. See what changed since "Current state" was written:
-   `git fetch origin && git log --oneline 7a6dee1..origin/main` (the `main` commit this page was last refreshed at), `gh pr list --state open`, and
+   `git fetch origin && git log --oneline e95f469..origin/main` (the `main` commit this page was last refreshed at), `gh pr list --state open`, and
    the `[Unreleased]` section of the CHANGELOG. Update "Current state" first if it is stale.
 3. Find each task's status by matching merged and open PR branch names against the task table
    (the plan names every branch), and read new rulings in `docs/decisions/rulings.md`. If you

@@ -1,10 +1,12 @@
-import { getEnv, type Env } from "./env.ts";
+import { SITE_CONFIG } from "../config/site.ts";
+import { EnvError, getEnv, type Env } from "./env.ts";
 import { isMockForbidden } from "./providers/guard.ts";
 import { createFakePayments } from "./providers/fake-payments.ts";
 import { createFileStore } from "./providers/file-store.ts";
 import { mockEmail } from "./providers/mock-email.ts";
 import { mockSms } from "./providers/mock-sms.ts";
 import { nonePayments } from "./providers/none-payments.ts";
+import { createRazorpay } from "./providers/razorpay.ts";
 import type { Deps, PaymentGateway } from "./providers/types.ts";
 
 export type { Deps } from "./providers/types.ts";
@@ -18,8 +20,9 @@ const MOCKS_REFUSED =
 
 /**
  * The gateway for PAYMENTS_PROVIDER. `fake` is a mock (refused where mocks are forbidden); `none`
- * is not, so production can run cash on delivery without a gateway. `razorpay` follows in the
- * next PR (O5 part 2).
+ * is not, so production can run cash on delivery without a gateway; `razorpay` needs all three
+ * keys, and a `rzp_test_` key is refused only on a live store (mocks forbidden and
+ * `SITE_CONFIG.onlinePayments`), because test keys are fine on a COD-only production.
  */
 export function createPaymentGateway(env: Env): PaymentGateway {
   switch (env.PAYMENTS_PROVIDER) {
@@ -28,8 +31,20 @@ export function createPaymentGateway(env: Env): PaymentGateway {
     case "fake":
       if (isMockForbidden()) throw new Error(MOCKS_REFUSED);
       return createFakePayments();
-    case "razorpay":
-      throw new Error("PAYMENTS_PROVIDER=razorpay: not implemented yet");
+    case "razorpay": {
+      for (const key of [
+        "RAZORPAY_KEY_ID",
+        "RAZORPAY_KEY_SECRET",
+        "RAZORPAY_WEBHOOK_SECRET",
+      ] as const) {
+        if (!env[key]) throw new EnvError(`Missing required environment variable ${key}`);
+      }
+      const keyId = env.RAZORPAY_KEY_ID as string;
+      if (keyId.startsWith("rzp_test_") && isMockForbidden() && SITE_CONFIG.onlinePayments) {
+        throw new Error("RAZORPAY_KEY_ID is a test key, which a live store must not use.");
+      }
+      return createRazorpay(env);
+    }
   }
 }
 
