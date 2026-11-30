@@ -52,6 +52,8 @@ export type OrderRefund = {
   processedAt: Date | null;
   /** Set only by the store: a refund staff must resolve (phase D); never retried while set. */
   blocked?: RefundBlock | null;
+  /** Set only by the cron's poll (O13): when the gateway was last asked about this refund. */
+  polledAt?: Date | null;
 };
 
 export type OrderDoc = {
@@ -848,4 +850,68 @@ export async function recordPaymentCheckError(i: {
     );
     return true;
   });
+}
+
+/**
+ * Orders whose refund is due (`DUE_REFUND`: cancelled, `refund_pending`, paid, unrequested, not
+ * blocked for staff) and whose lease is free at `now`, least recently written first: a failed
+ * attempt's write sends it to the back of the queue.
+ */
+export async function listDueRefunds(i: { now: Date; limit: number }): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      ...DUE_REFUND,
+      $or: [
+        { "payment.refund.claimUntil": null },
+        { "payment.refund.claimUntil": { $lte: i.now } },
+      ],
+    })
+    .sort({ updatedAt: 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
+}
+
+/**
+ * Cancelled orders whose refund was requested at or before `requestedBefore` and is unsettled,
+ * least recently polled first (never polled counts as oldest), so refunds the gateway keeps
+ * `pending` cannot hold the batch for ever.
+ */
+export async function listRequestedRefunds(i: {
+  requestedBefore: Date;
+  limit: number;
+}): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      status: "cancelled",
+      "payment.status": "refund_pending",
+      "payment.paymentId": { $type: "string" },
+      "payment.refund.id": { $type: "string" },
+      "payment.refund.requestedAt": { $lte: i.requestedBefore },
+    })
+    .sort({ "payment.refund.polledAt": 1, "payment.refund.requestedAt": 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
+}
+
+/**
+ * Records that the cron's poll asked the gateway about the requested refund `refundId` at `now`
+ * (`payment.refund.polledAt`), so the next poll takes others first. False when it is no longer
+ * the order's pending refund.
+ */
+export async function stampRefundPolled(i: {
+  orderId: ObjectId;
+  refundId: string;
+  now: Date;
+}): Promise<boolean> {
+  const res = await (
+    await orders()
+  ).updateOne(
+    {
+      _id: i.orderId,
+      "payment.status": "refund_pending",
+      "payment.refund.id": { $eq: i.refundId },
+    },
+    { $set: { "payment.refund.polledAt": i.now, updatedAt: i.now }, $inc: { rev: 1 } },
+  );
+  return res.modifiedCount === 1;
 }

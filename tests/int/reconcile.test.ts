@@ -6,6 +6,7 @@ import "@/server/db/register-all.ts";
 import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { reconcile } from "@/server/orders/reconcile";
+import { executeRefund, REFUND_CLAIM_MS } from "@/server/orders/refunds";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
   createFakePayments,
@@ -22,7 +23,7 @@ const AUDIT = "audit_logs";
 const MIN = 60_000;
 let clock: ReturnType<typeof installClock>;
 let fake: PaymentGateway;
-let calls: { orderPayments: string[]; refunds: string[] };
+let calls: { orderPayments: string[]; refunds: string[]; fetchRefunds: string[] };
 
 beforeAll(async () => {
   resetDepsForTests();
@@ -52,7 +53,7 @@ beforeEach(async () => {
 
 /** The fake gateway with its calls counted; `over` replaces some of its methods. */
 function install(over: Partial<PaymentGateway> = {}): void {
-  calls = { orderPayments: [], refunds: [] };
+  calls = { orderPayments: [], refunds: [], fetchRefunds: [] };
   const g: PaymentGateway = { ...fake, ...over };
   setDepsForTests({
     payments: {
@@ -64,6 +65,10 @@ function install(over: Partial<PaymentGateway> = {}): void {
       refund: (i) => {
         calls.refunds.push(i.paymentId);
         return g.refund(i);
+      },
+      fetchRefund: (paymentId, refundId) => {
+        calls.fetchRefunds.push(refundId);
+        return g.fetchRefund(paymentId, refundId);
       },
     },
   });
@@ -96,6 +101,40 @@ const audits = async (action: AuditEntry["action"]) =>
 const run = () => reconcile(clock.now());
 const setOrder = async (o: OrderDoc, set: Record<string, unknown>) =>
   (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).updateOne({ _id: o._id }, { $set: set });
+
+/** A prepaid order paid through the fake, then cancelled by its customer: its refund is due. */
+async function dueRefund(): Promise<OrderDoc> {
+  const order = await pendingOrder(30);
+  const { paymentId } = await pay(order);
+  await setOrder(order, {
+    status: "cancelled",
+    cancel: { reason: "ordered_by_mistake", note: null, by: "customer" },
+    "payment.status": "refund_pending",
+    "payment.paymentId": paymentId,
+    "payment.paidAt": clock.now(),
+    "payment.refund": { id: null, claimUntil: null, requestedAt: null, processedAt: null },
+  });
+  return reread(order);
+}
+
+/** A due refund already requested `ageMin` minutes ago; the fake holds it as `status`. */
+async function requestedRefund(
+  ageMin: number,
+  status: "pending" | "processed" | "failed",
+): Promise<OrderDoc> {
+  const order = await dueRefund();
+  const paymentId = order.payment.paymentId!;
+  const amountPaise = order.totals.payablePaise;
+  const { refundId } = await fake.refund({ paymentId, amountPaise, receipt: `rf_${order.number}` });
+  const fakeDocs = (await getDb()).collection<{ _id: string }>(FAKE_GATEWAY_COLLECTION);
+  await fakeDocs.updateOne({ _id: refundId }, { $set: { status } });
+  const requestedAt = new Date(clock.now().getTime() - ageMin * MIN);
+  await setOrder(order, {
+    "payment.refund.id": refundId,
+    "payment.refund.requestedAt": requestedAt,
+  });
+  return reread(order);
+}
 
 describe("reconcile, step 1: capture a payment the callback and webhook missed", () => {
   it("places a prepaid order 16 minutes old whose gateway order has a captured payment", async () => {
@@ -389,6 +428,163 @@ describe("reconcile, gateway errors that never clear", () => {
   });
 });
 
+describe("reconcile, step 3: run the refunds that are due", () => {
+  it("refunds a cancelled order whose first refund failed, on the next run", async () => {
+    const order = await dueRefund();
+    install({ refund: async () => ({ refundId: "rfnd_failed1", status: "failed" }) });
+    expect(await executeRefund(order._id, clock.now())).toBe("failed");
+    install();
+
+    expect(await run()).toMatchObject({ refunded: 1 });
+    expect(calls.refunds).toEqual([order.payment.paymentId]);
+    const after = await reread(order);
+    expect(after.payment.status).toBe("refunded");
+    expect(after.payment.refund).toMatchObject({ requestedAt: clock.now(), claimUntil: null });
+    expect(await run()).toMatchObject({ refunded: 0 });
+    expect(calls.refunds).toHaveLength(1);
+  });
+
+  it("skips a refund blocked for staff and never calls the gateway for it", async () => {
+    const order = await dueRefund();
+    await setOrder(order, { "payment.refund.blocked": "rejected" });
+
+    expect(await run()).toMatchObject({ refunded: 0 });
+    expect(calls.refunds).toEqual([]);
+    expect((await reread(order)).payment.status).toBe("refund_pending");
+  });
+
+  it("leaves a refund another caller holds until its lease expires", async () => {
+    const order = await dueRefund();
+    await setOrder(order, {
+      "payment.refund.claimUntil": new Date(clock.now().getTime() + REFUND_CLAIM_MS),
+    });
+
+    expect(await run()).toMatchObject({ refunded: 0 });
+    expect(calls.refunds).toEqual([]);
+    clock.advance(REFUND_CLAIM_MS);
+    expect(await run()).toMatchObject({ refunded: 1 });
+  });
+
+  it("leaves a held order's flagged refund alone (it waits for the cancel)", async () => {
+    const order = await dueRefund();
+    await setOrder(order, { status: "on_hold", cancel: null });
+
+    expect(await run()).toMatchObject({ refunded: 0 });
+    expect(calls.refunds).toEqual([]);
+  });
+
+  it("leaves an unconfirmed refund to a later run, which adopts it once", async () => {
+    const order = await dueRefund();
+    install({
+      refund: async (i) => {
+        await fake.refund(i);
+        throw new GatewayError("unavailable");
+      },
+    });
+    expect(await run()).toMatchObject({ refunded: 0 });
+    install();
+    expect(await run()).toMatchObject({ refunded: 0 });
+    clock.advance(REFUND_CLAIM_MS);
+
+    expect(await run()).toMatchObject({ refunded: 1 });
+    expect((await reread(order)).payment.status).toBe("refunded");
+    const refunds = await (
+      await getDb()
+    )
+      .collection(FAKE_GATEWAY_COLLECTION)
+      .countDocuments({ type: "refund" });
+    expect(refunds).toBe(1);
+  });
+
+  it("survives an error on one refund and still runs the others", async () => {
+    const broken = await dueRefund();
+    const order = await dueRefund();
+    install({
+      refund: async (i) => {
+        if (i.paymentId === broken.payment.paymentId) throw new TypeError("boom");
+        return fake.refund(i);
+      },
+    });
+
+    expect(await run()).toMatchObject({ refunded: 1 });
+    expect((await reread(order)).payment.status).toBe("refunded");
+    expect((await reread(broken)).payment.status).toBe("refund_pending");
+  });
+
+  it("handles at most 50 refunds a run", async () => {
+    for (let i = 0; i < 51; i++) await dueRefund();
+    expect(await run()).toMatchObject({ refunded: 50 });
+    expect(await run()).toMatchObject({ refunded: 1 });
+  });
+});
+
+describe("reconcile, step 4: poll refunds requested over an hour ago", () => {
+  it("marks a refund the gateway processed as refunded", async () => {
+    const order = await requestedRefund(61, "processed");
+
+    expect(await run()).toMatchObject({ polled: 1, refunded: 0 });
+    const after = await reread(order);
+    expect(after.payment.status).toBe("refunded");
+    expect(after.payment.refund?.processedAt).toEqual(clock.now());
+    expect(await audits("refund.processed")).toHaveLength(1);
+  });
+
+  it("leaves a refund the gateway still has pending, and one requested 59 minutes ago", async () => {
+    const pending = await requestedRefund(61, "pending");
+    const young = await requestedRefund(59, "processed");
+
+    expect(await run()).toMatchObject({ polled: 0 });
+    expect(calls.fetchRefunds).toEqual([pending.payment.refund?.id]);
+    expect((await reread(pending)).payment.status).toBe("refund_pending");
+    expect((await reread(young)).payment.status).toBe("refund_pending");
+  });
+
+  it("releases a refund the gateway failed, so the next run asks again", async () => {
+    const order = await requestedRefund(61, "failed");
+
+    expect(await run()).toMatchObject({ polled: 1 });
+    const after = await reread(order);
+    expect(after.payment.status).toBe("refund_pending");
+    expect(after.payment.refund).toMatchObject({ id: null, requestedAt: null });
+    expect((await audits("refund.failed"))[0]!.meta).toMatchObject({ reason: "refund_failed" });
+    await run();
+    expect(calls.refunds).toEqual([order.payment.paymentId]);
+  });
+
+  it("skips a refund the gateway cannot find and still polls the others", async () => {
+    const lost = await requestedRefund(62, "processed");
+    await (
+      await getDb()
+    )
+      .collection<{ _id: string }>(FAKE_GATEWAY_COLLECTION)
+      .deleteOne({ _id: lost.payment.refund!.id! });
+    const order = await requestedRefund(61, "processed");
+
+    expect(await run()).toMatchObject({ polled: 1 });
+    expect((await reread(lost)).payment.status).toBe("refund_pending");
+    expect((await reread(order)).payment.status).toBe("refunded");
+  });
+
+  it("polls the least recently polled first, so two runs cover 60 refunds still pending", async () => {
+    const all: OrderDoc[] = [];
+    for (let i = 0; i < 60; i++) all.push(await requestedRefund(61 + i * 0.1, "pending"));
+
+    expect(await run()).toMatchObject({ polled: 0 });
+    expect(calls.fetchRefunds).toHaveLength(50);
+    expect((await reread(all[59]!)).payment.refund?.polledAt).toEqual(clock.now());
+    clock.advance(10 * MIN);
+    expect(await run()).toMatchObject({ polled: 0 });
+    expect(calls.fetchRefunds).toHaveLength(100);
+    expect(new Set(calls.fetchRefunds)).toEqual(new Set(all.map((o) => o.payment.refund!.id)));
+  });
+
+  it("handles at most 50 refunds a run", async () => {
+    for (let i = 0; i < 51; i++) await requestedRefund(61, "processed");
+    expect(await run()).toMatchObject({ polled: 50 });
+    expect(await run()).toMatchObject({ polled: 1 });
+  });
+});
+
 describe("reconcile, overlapping runs", () => {
   it("applies each capture and each cancel once when two runs overlap", async () => {
     const paid = await pendingOrder(20);
@@ -402,5 +598,19 @@ describe("reconcile, overlapping runs", () => {
     expect((await reread(unpaid)).statusHistory).toHaveLength(1);
     expect(await audits("payment.paid")).toHaveLength(1);
     expect(await audits("order.status")).toHaveLength(2);
+  });
+
+  it("requests each due refund once and settles each polled refund once", async () => {
+    const due = await dueRefund();
+    const polled = await requestedRefund(61, "processed");
+
+    const [a, b] = await Promise.all([run(), run()]);
+    expect(a.refunded + b.refunded).toBe(1);
+    expect(a.polled + b.polled).toBe(1);
+    expect(calls.refunds).toEqual([due.payment.paymentId]);
+    expect((await reread(due)).payment.status).toBe("refunded");
+    expect((await reread(polled)).payment.status).toBe("refunded");
+    expect(await audits("refund.requested")).toHaveLength(1);
+    expect(await audits("refund.processed")).toHaveLength(2);
   });
 });

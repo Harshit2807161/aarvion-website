@@ -3,12 +3,16 @@ import { getDeps } from "../deps.ts";
 import { GatewayError } from "../providers/types.ts";
 import {
   applyTransition,
+  listDueRefunds,
   listPendingPayments,
+  listRequestedRefunds,
   recordPaymentCheck,
   recordPaymentCheckError,
+  stampRefundPolled,
   type OrderDoc,
 } from "./orders.ts";
 import { capturePayment, type CaptureOutcome } from "./payment.ts";
+import { executeRefund, markRefundProcessed, releaseFailedRefund } from "./refunds.ts";
 import { CAPTURE_CHECK_AFTER_MS, PENDING_PAYMENT_TTL_MS } from "./rules.ts";
 
 /**
@@ -24,9 +28,16 @@ import { CAPTURE_CHECK_AFTER_MS, PENDING_PAYMENT_TTL_MS } from "./rules.ts";
 
 /** At most this many orders per step and run; the next run (10 minutes later) takes the rest. */
 export const RECONCILE_BATCH = 50;
+/** A refund requested this long ago without a webhook is polled at the gateway. */
+export const REFUND_POLL_AFTER_MS = 3_600_000;
 
 /** How many orders each step changed in this run. */
-export type ReconcileCounts = { captured: number; expired: number };
+export type ReconcileCounts = {
+  captured: number;
+  expired: number;
+  refunded: number;
+  polled: number;
+};
 
 const SYSTEM: AuditEntry["actor"] = { type: "system" };
 
@@ -131,16 +142,24 @@ const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o ==
  *    more first (step 1's check of it in this run is reused, so each order is checked once a
  *    run), so an order step 1 did not reach is captured instead; a gateway error skips the order
  *    (never cancel an order that may be paid); an authorised-only or mismatched payment does not
- *    stop the cancel, and a mismatch is never refunded (staff, phase D).
+ *    stop the cancel, and a mismatch is never refunded (staff, phase D);
+ * 3. refund: a due refund (cancelled, `refund_pending`, unrequested, not blocked, lease free) is
+ *    run through `executeRefund`, which claims it and talks to the gateway (`refunded` counts
+ *    `requested` and `processed`); `busy`, `refund_unconfirmed` and `failed` wait for a later
+ *    run, `blocked` is final (staff);
+ * 4. poll: a refund requested at least `REFUND_POLL_AFTER_MS` (1 h) ago and still unsettled is
+ *    fetched (`fetchRefund`), least recently polled first (`polledAt`, stamped before the fetch): `processed` → `markRefundProcessed`, `failed` →
+ *    `releaseFailedRefund`, so step 3 asks again next run (`polled` counts both). This is the only
+ *    path that settles a refund whose webhook arrived before the refund id was recorded.
  *
- * Both steps read the least recently checked orders first and record every check
+ * Steps 1 and 2 read the least recently checked orders first and record every check
  * (`checkGateway`): a gateway order the gateway does not know (`not_found`) counts as unpaid; a
  * permanent error (`rejected`, `auth`, `payments_disabled`) counts against the order, and after 6
  * in a row it is left to staff (`payment.check_blocked`); any other error (an outage) only
  * rotates it. Orders whose check never works cannot fill every batch.
  */
 export async function reconcile(now: Date): Promise<ReconcileCounts> {
-  const counts: ReconcileCounts = { captured: 0, expired: 0 };
+  const counts: ReconcileCounts = { captured: 0, expired: 0, refunded: 0, polled: 0 };
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const limit = RECONCILE_BATCH;
   // Step 1's check of each order in this run (null: it failed), so step 2 asks the gateway once
@@ -187,6 +206,34 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
       });
       // A conflict means the order changed since it was read (paid, or another run): leave it.
       if (res.ok) counts.expired += 1;
+    });
+  });
+
+  await step("refund", async () => {
+    const list = await listDueRefunds({ now, limit });
+    await each("refund", list, async (order, at) => {
+      const outcome = await executeRefund(order._id, at);
+      if (outcome === "requested" || outcome === "processed") counts.refunded += 1;
+      else if (outcome !== "not_due")
+        console.info("reconcile refund", order._id.toHexString(), outcome);
+    });
+  });
+
+  await step("poll", async () => {
+    const list = await listRequestedRefunds({ requestedBefore: ago(REFUND_POLL_AFTER_MS), limit });
+    await each("poll", list, async (order, at) => {
+      const paymentId = order.payment.paymentId as string;
+      const refundId = order.payment.refund?.id as string;
+      // Stamped first, so a refund the gateway errors on also goes to the back of the queue.
+      if (!(await stampRefundPolled({ orderId: order._id, refundId, now: at }))) return;
+      const refund = await getDeps().payments.fetchRefund(paymentId, refundId);
+      const settle =
+        refund.status === "processed"
+          ? markRefundProcessed
+          : refund.status === "failed"
+            ? releaseFailedRefund
+            : null;
+      if (settle && (await settle({ paymentId, refundId, now: at }))) counts.polled += 1;
     });
   });
 
