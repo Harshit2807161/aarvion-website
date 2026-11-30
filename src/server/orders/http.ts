@@ -1,5 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import type { AuthContext } from "../auth/guards.ts";
+import { EnvError } from "../env.ts";
 import { HttpError, jsonResponse } from "../http.ts";
 import { getRxForUser } from "../prescriptions/prescriptions.ts";
 import { rxView } from "../prescriptions/review.ts";
@@ -62,6 +63,9 @@ export function orderErrorResponse(err: unknown, headers: Headers): Response {
     return jsonResponse(body, { status: err.status, headers });
   }
   console.error("route error", err instanceof Error ? err.name : "unknown");
+  if (err instanceof EnvError) {
+    return jsonResponse({ error: "server_misconfigured" }, { status: 500, headers });
+  }
   return jsonResponse({ error: "internal_error" }, { status: 500, headers });
 }
 
