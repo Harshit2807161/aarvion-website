@@ -77,4 +77,14 @@ Sentences marked "built" were written by the build; the rest are from the brief.
 - [ ] `cancelled`: "Aarvion: order {#var#} is cancelled. Details: {#var#}"
 - [ ] `refunded`: "Aarvion: the refund for order {#var#} has been processed. It can take 5-7 working days to reach your account. Details: {#var#}"
 
+**Email (subject, then the sentences; every email then has "View order <number>" and the footer)**
+- [ ] `order_placed` (built; an order with no prescription gets it too, so no prescription and no promise of approval): "We have received your order <number>"; "Your order has been received. You can follow it on the order page."
+- [ ] `rx_approved`: "Order <number> is confirmed"; "Your prescription is approved and the order is confirmed. We will pack your medicines next."
+- [ ] `rx_rejected` (built): "Order <number> is on hold"; "Your order is on hold. The order page says what to do next. If you have a question, contact us."
+- [ ] `shipped`: "Order <number> has shipped"; "Your order has shipped." (built); "Courier: <courier>, AWB <awb>."; link "Track with <courier>" (only when the courier gave an https link)
+- [ ] `delivered`: "Order <number> has been delivered"; "Your order has been delivered." (built)
+- [ ] `cancelled`: "Order <number> is cancelled"; "Your order is cancelled." (built)
+- [ ] `refunded`: "Refund processed for order <number>"; "Your refund has been processed. It can take 5-7 working days to reach your account." (built)
+- [ ] Footer: "This is a service message about your Aarvion order." then "Aarvion Pharmaceuticals"
+
 **Removed by ruling, to come back in Phase N:** "We’ll text you when it’s done." It was taken out of the "Under review" explanation because notifications do not exist yet.

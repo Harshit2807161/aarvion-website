@@ -1,5 +1,5 @@
 /**
- * The words of every customer message: the eight DLT SMS texts (the order emails join them in the next change).
+ * The words of every customer message: the eight DLT SMS texts and the seven order emails.
  * Pure: no env, no clock, no I/O. Every text is pinned and awaits owner approval
  * (`docs/owner/copy-approvals.md`); the SMS texts are registered with DLT word for word, so a
  * change here is a re-registration (`docs/dev/runbooks/register-sms-templates.md`).
@@ -8,6 +8,7 @@
  * and AWB (plus the courier's https tracking link in email). Never a name, amount, item, address,
  * prescription content, reason code or staff note.
  */
+import { SITE_CONFIG } from "@/config/site";
 import type { NotifyType, NotifyVars, SmsTemplate } from "./rules";
 
 const VAR = "{#var#}";
@@ -45,10 +46,29 @@ export const SMS_VAR_ORDER: Record<SmsTemplate, readonly string[]> = {
 
 const ORDER_NUMBER = /^AAR-\d{4}-\d{5,}$/;
 
-/** A guard for the one value that may end up in a header (the email subject carries the number). */
+/** A guard for the one header-bound value (the subject carries the number) and the hrefs. */
 function checkedNumber(number: string): string {
   if (!ORDER_NUMBER.test(number)) throw new Error("template: bad order number");
   return number;
+}
+
+/**
+ * A URL that is safe to put in an href: https (http only for the localhost development fallback),
+ * no userinfo, and within `max` characters. The same rules as `NotifyVars`, re-checked here
+ * because a caller can skip the parse.
+ */
+function checkedUrl(url: string, max: number): string {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new Error("template: bad URL");
+  }
+  const schemeOk =
+    u.protocol === "https:" || (u.protocol === "http:" && u.hostname === "localhost");
+  if (!schemeOk || u.username || u.password || url.length > max)
+    throw new Error("template: bad URL");
+  return url;
 }
 
 function need(value: string | null, name: string): string {
@@ -82,4 +102,127 @@ export function fillDlt(template: SmsTemplate, vars: Record<string, string>): st
     if (value === undefined) throw new Error(`fillDlt: missing variable ${key}`);
     return value;
   });
+}
+
+const ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
+}
+
+const FOOTER = "This is a service message about your Aarvion order.";
+
+type Body = { subject: string; sentences: string[] };
+
+function bodyFor(type: NotifyType, number: string): Body {
+  switch (type) {
+    case "order_placed":
+      return {
+        subject: `We have received your order ${number}`,
+        sentences: ["Your order has been received. You can follow it on the order page."],
+      };
+    case "rx_approved":
+      return {
+        subject: `Order ${number} is confirmed`,
+        sentences: [
+          "Your prescription is approved and the order is confirmed. We will pack your medicines next.",
+        ],
+      };
+    case "rx_rejected":
+      return {
+        subject: `Order ${number} is on hold`,
+        sentences: [
+          "Your order is on hold. The order page says what to do next. If you have a question, contact us.",
+        ],
+      };
+    case "shipped":
+      return { subject: `Order ${number} has shipped`, sentences: ["Your order has shipped."] };
+    case "delivered":
+      return {
+        subject: `Order ${number} has been delivered`,
+        sentences: ["Your order has been delivered."],
+      };
+    case "cancelled":
+      return { subject: `Order ${number} is cancelled`, sentences: ["Your order is cancelled."] };
+    case "refunded":
+      return {
+        subject: `Refund processed for order ${number}`,
+        sentences: [
+          "Your refund has been processed. It can take 5-7 working days to reach your account.",
+        ],
+      };
+  }
+}
+
+const STYLE = {
+  body: "margin:0;padding:16px;background:#ffffff;color:#1a1a1a;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5",
+  main: "max-width:560px;margin:0 auto",
+  h1: "font-size:20px;line-height:1.3;margin:0 0 16px",
+  p: "margin:0 0 16px",
+  a: "color:#0b4f8a;text-decoration:underline",
+  footer: "margin:24px 0 0;font-size:14px;color:#4a4a4a",
+};
+
+/** One layout for every email: heading, paragraphs, links (each its own paragraph), footer. */
+function layout(
+  title: string,
+  paragraphs: string[],
+  links: { href: string; label: string }[],
+): string {
+  const ps = paragraphs.map((p) => `<p style="${STYLE.p}">${esc(p)}</p>`);
+  const ls = links.map(
+    (l) =>
+      `<p style="${STYLE.p}"><a href="${esc(l.href)}" style="${STYLE.a}">${esc(l.label)}</a></p>`,
+  );
+  return [
+    "<!doctype html>",
+    '<html lang="en">',
+    "<head>",
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${esc(title)}</title>`,
+    "</head>",
+    `<body style="${STYLE.body}">`,
+    `<main style="${STYLE.main}">`,
+    `<h1 style="${STYLE.h1}">${esc(title)}</h1>`,
+    ...ps,
+    ...ls,
+    `<p style="${STYLE.footer}">${esc(FOOTER)}<br>${esc(SITE_CONFIG.legalName)}</p>`,
+    "</main>",
+    "</body>",
+    "</html>",
+  ].join("\n");
+}
+
+/** Subject, HTML and text for one order email; the HTML escapes every variable. */
+export function renderEmail(
+  type: NotifyType,
+  vars: NotifyVars,
+): { subject: string; html: string; text: string } {
+  const number = checkedNumber(vars.number);
+  const orderUrl = checkedUrl(vars.link, 60);
+  const { subject, sentences } = bodyFor(type, number);
+  const paragraphs = [...sentences];
+  const links = [{ href: orderUrl, label: `View order ${number}` }];
+  if (type === "shipped") {
+    const courier = need(vars.courier, "courier");
+    const awb = need(vars.awb, "awb");
+    paragraphs.push(`Courier: ${courier}, AWB ${awb}.`);
+    if (vars.trackingUrl !== null) {
+      links.push({ href: checkedUrl(vars.trackingUrl, 256), label: `Track with ${courier}` });
+    }
+  }
+  const html = layout(subject, paragraphs, links);
+  const text = [
+    subject,
+    ...paragraphs,
+    ...links.map((l) => `${l.label}: ${l.href}`),
+    `${FOOTER}\n${SITE_CONFIG.legalName}`,
+  ].join("\n\n");
+  return { subject, html, text };
 }
