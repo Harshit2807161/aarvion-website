@@ -849,3 +849,40 @@ export async function recordPaymentCheckError(i: {
     return true;
   });
 }
+
+/**
+ * Orders whose refund is due (`DUE_REFUND`: cancelled, `refund_pending`, paid, unrequested, not
+ * blocked for staff) and whose lease is free at `now`, least recently written first: a failed
+ * attempt's write sends it to the back of the queue.
+ */
+export async function listDueRefunds(i: { now: Date; limit: number }): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      ...DUE_REFUND,
+      $or: [
+        { "payment.refund.claimUntil": null },
+        { "payment.refund.claimUntil": { $lte: i.now } },
+      ],
+    })
+    .sort({ updatedAt: 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
+}
+
+/** Cancelled orders whose refund was requested at or before `requestedBefore` and is unsettled. */
+export async function listRequestedRefunds(i: {
+  requestedBefore: Date;
+  limit: number;
+}): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      status: "cancelled",
+      "payment.status": "refund_pending",
+      "payment.paymentId": { $type: "string" },
+      "payment.refund.id": { $type: "string" },
+      "payment.refund.requestedAt": { $lte: i.requestedBefore },
+    })
+    .sort({ "payment.refund.requestedAt": 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
+}
