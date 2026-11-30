@@ -1,0 +1,229 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useRef, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as sessionState from "@/components/auth/session-state";
+import { LiveRegion } from "@/components/feedback/live-region";
+import * as api from "@/lib/cart/api";
+import { cartStore, resetCartStore } from "@/lib/cart/store";
+import type { PricedLine } from "@/server/cart/service";
+import { cartTotals } from "@/server/catalogue/cart-totals";
+import { pricedLine, seedGuest } from "../../../tests/helpers/cart";
+import { mockPathname } from "../../../tests/helpers/navigation-mocks";
+import { CartDrawer } from "./cart-drawer";
+import { CartPill } from "./cart-pill";
+
+vi.mock("@/lib/cart/api", () => ({
+  getCart: vi.fn(),
+  addItem: vi.fn(),
+  setQty: vi.fn(),
+  removeItem: vi.fn(),
+  mergeCart: vi.fn(),
+  quoteCart: vi.fn(),
+}));
+const m = vi.mocked(api);
+vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
+const session = vi.mocked(sessionState.fetchSessionState);
+
+const SACU = pricedLine(1);
+const WIN = pricedLine(1, { slug: "win2age", name: "Win2Age", mrpPaise: 30000 });
+const HYLO = pricedLine(1, { slug: "hyloage", name: "Hyloage", mrpPaise: 20000 });
+const viewOf = (lines: PricedLine[]) => ({ lines, totals: cartTotals(lines), removed: [] });
+const quotes = (...lines: PricedLine[]) =>
+  m.quoteCart.mockImplementation(() => Promise.resolve({ ok: true, view: viewOf(lines) }));
+
+/** Lets the lazy quote chunk arrive and the 400 ms debounce pass. */
+const settle = async () => {
+  await act(async () => {
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(500);
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+};
+const pill = () => document.querySelector<HTMLAnchorElement>(".sh-cart")!;
+const drawer = () => screen.getByRole("dialog", { name: /^Your cart/ });
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  sessionStorage.clear();
+  vi.resetAllMocks();
+  resetCartStore();
+  mockPathname.value = "/";
+  session.mockResolvedValue({ state: "out" });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** The drawer as the header mounts it: beside the pill, which it returns focus to. */
+function Harness() {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <CartPill />
+      <button ref={ref} type="button" onClick={() => setOpen(true)}>
+        open
+      </button>
+      <CartDrawer open={open} onOpenChange={setOpen} returnFocusTo={ref} />
+      <LiveRegion />
+    </>
+  );
+}
+
+async function openDrawer() {
+  const view = render(<Harness />);
+  fireEvent.click(screen.getByRole("button", { name: "open" }));
+  await settle();
+  await settle();
+  return view;
+}
+
+describe("CartDrawer", () => {
+  it("is a dialog named Your cart with N packs, compact lines, the mini summary and two actions", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    quotes(SACU);
+    await openDrawer();
+    expect(drawer()).toHaveAccessibleName("Your cart 1 pack");
+    expect(drawer().querySelectorAll("ul.lines.lines--compact > li.line")).toHaveLength(1);
+    expect(drawer().querySelector(".sum--mini")).not.toBeNull();
+    expect(screen.getByRole("link", { name: "View cart" })).toHaveAttribute("href", "/cart");
+    // Guest: Checkout goes through sign-in, as on /cart (CheckoutLink).
+    expect(drawer().querySelector("[data-checkout]")).toHaveAttribute(
+      "href",
+      "/login?next=%2Fcheckout",
+    );
+    expect(screen.getByRole("button", { name: "Close cart" })).toBeInTheDocument();
+  });
+
+  it("prices a stored guest cart on open", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    quotes(SACU);
+    await openDrawer();
+    expect(m.quoteCart).toHaveBeenCalledTimes(1);
+    expect(drawer().querySelector(".sum-total")!.textContent).toContain("₹");
+  });
+
+  it("speaks through the page's one live region, which stays outside the dialog and unhidden", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    quotes(SACU);
+    await openDrawer();
+    const live = document.getElementById("live")!;
+    expect(drawer().contains(live)).toBe(false);
+    expect(live.closest("[aria-hidden='true']")).toBeNull();
+    expect(drawer().querySelector("[aria-live]")).toBeNull();
+    expect(document.querySelectorAll("[aria-live]")).toHaveLength(1);
+  });
+
+  it("a line's + inside the drawer changes the pill count", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    quotes(SACU);
+    await openDrawer();
+    fireEvent.click(screen.getByRole("button", { name: "One more Sacuwin 100" }));
+    expect(pill()).toHaveAttribute("aria-label", "Cart, 2 packs");
+    expect(drawer()).toHaveAccessibleName("Your cart 2 packs");
+    expect(document.getElementById("live")!.textContent).toBe("");
+    await settle();
+    expect(document.getElementById("live")!.textContent).toBe("Sacuwin 100: 2 in cart");
+  });
+
+  it("Escape closes it and returns focus to returnFocusTo", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    quotes(SACU);
+    await openDrawer();
+    expect(drawer().contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "open" }));
+  });
+
+  it("closes on a route change", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    quotes(SACU);
+    const view = await openDrawer();
+    mockPathname.value = "/cart";
+    view.rerender(<Harness />);
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("focus after Remove in the drawer", () => {
+  it("goes to the next line, then the previous line, then the empty state's link", async () => {
+    seedGuest({ "sacuwin-100": 1, win2age: 1, hyloage: 1 });
+    quotes(SACU, WIN, HYLO);
+    await openDrawer();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Win2Age from cart" }));
+    await settle();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Remove Hyloage from cart" }),
+    );
+    expect(document.getElementById("live")!.textContent).toBe("Win2Age removed from cart");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Hyloage from cart" }));
+    await settle();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Remove Sacuwin 100 from cart" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Sacuwin 100 from cart" }));
+    await settle();
+    const browse = screen.getByRole("link", { name: "Browse medicines" });
+    expect(drawer().contains(browse)).toBe(true);
+    expect(document.activeElement).toBe(browse);
+    expect(drawer().querySelector(".empty.empty--compact h3")!.textContent).toBe(
+      "Your cart is empty",
+    );
+    expect(drawer().querySelector("[data-checkout]")).toBeNull();
+  });
+
+  it("a pending line (no priced view yet) is compact and its Remove works", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    m.quoteCart.mockImplementation(() => Promise.resolve({ ok: false, error: "network" }) as never);
+    await openDrawer();
+    const row = drawer().querySelector("li.line--pending")!;
+    expect(row.querySelector(".line-remove span")).toBeNull(); // compact: no "Remove" text
+    expect(drawer().textContent).toContain("Updating totals…");
+    expect(drawer().textContent).not.toContain("₹");
+    fireEvent.click(screen.getByRole("button", { name: "Remove sacuwin-100 from cart" }));
+    await settle();
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Browse medicines" }));
+  });
+});
+
+describe("loading versus empty", () => {
+  it("shows loading, not empty, while the session check is pending, then the empty state", async () => {
+    let answer!: (s: { state: "out" }) => void;
+    session.mockImplementation(() => new Promise((r) => (answer = r)));
+    await openDrawer();
+    expect(drawer().textContent).toContain("Loading your cart…");
+    expect(drawer().textContent).not.toContain("Your cart is empty");
+    await act(async () => answer({ state: "out" }));
+    await settle();
+    expect(drawer().textContent).toContain("Your cart is empty");
+  });
+
+  it("a signed-in cart loads in the drawer instead of showing empty", async () => {
+    session.mockResolvedValue({ state: "in" } as never);
+    let give!: () => void;
+    m.getCart.mockImplementation(
+      () =>
+        new Promise((r) => (give = () => r({ ok: true, view: viewOf([SACU]) }) as never)) as never,
+    );
+    await openDrawer();
+    expect(drawer().textContent).toContain("Loading your cart…");
+    await act(async () => give());
+    await settle();
+    expect(cartStore.getMode()).toBe("user");
+    expect(drawer().querySelectorAll("li.line")).toHaveLength(1);
+    expect(drawer().querySelector("[data-checkout]")).toHaveAttribute("href", "/checkout");
+  });
+
+  it("a failed session check falls back to the empty state, never stuck on loading", async () => {
+    session.mockResolvedValue({ state: "unknown" } as never);
+    await openDrawer();
+    expect(drawer().textContent).toContain("Your cart is empty");
+  });
+});
