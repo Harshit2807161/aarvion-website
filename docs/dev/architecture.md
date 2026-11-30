@@ -62,6 +62,7 @@ add or change a file, edit only its own bullet.
   - the Operate *shell* (`OperateShell`) is a page component that customer cart, account and policy pages use inside `(store)`
 - `src/app/(checkout)/`: route group for the checkout (URLs unchanged); the reduced header and the full footer, none of the store chrome:
   - `layout.tsx`: `SkipLink` (in its own leaf Suspense), `ReducedHeader`, the page, then `StoreFooter` with the live categories from the cached catalogue; no announcement line, category bar, search, account pill, cart pill or cart drawer
+  - `checkout/page.tsx` is `/checkout` (static, `robots: { index: false }`, still in `PENDING_ROUTES` until O17): `OperateShell` (back "Back to cart" to `ROUTES.cart`, title "Checkout", the static `ol.prog` rail, every button locked, passed as `extra`) around `CheckoutPage`; it reads no session or cart on the server
   - `layout.test.tsx`: the header, the order of the chrome and the single live region
 - `src/app/api/auth/logout/route.ts`: `POST /api/auth/logout` (204, clears the cookie)
 - `src/app/api/auth/me/route.ts`: `GET /api/auth/me` (re-issues a sliding customer cookie through `sessionRefreshHeaders`)
@@ -199,11 +200,13 @@ React components, added task by task. The folders below exist today:
 - `checkout/`: the checkout page's client code (the reduced header is O14 part 1; the rail, the steps and the API client follow):
   - `checkout-api.ts`: `getCheckout`, `addAddress`, `placeOrder`, `verifyPayment` and `payOrder`, the browser client for the checkout routes (nothing throws, 15 s timeout, anything unexpected is `network`; a failure is `{ ok: false, error, cart?, cartRev?, retryAfterSec? }`)
   - `checkout-copy.ts`: `CHECKOUT_COPY`, the shell's strings (prototype wording; entries marked NEW await owner approval)
+  - `checkout-page.tsx`: `CheckoutPage` (client): loads `getCheckout()` after hydration (a real `/login?next=/checkout` link on 401, since this layout has no account pill to answer `openLogin`; the empty state for an empty cart; a retry on a failed load), then the `.co-grid` with the four `.cstep` headings and `OrderSummary`
   - `order-summary.tsx`: `OrderSummary` (client): the `.co-aside` group (not an `aside`: no nested landmark inside `main`) with `details.co-sum`: the total toggle, the packs, read-only compact lines (`CartLineItem readOnly`), `CartSummary full` and "Edit cart"; closed at 960px and narrower, and open again when the viewport widens, so the total is always reachable
   - `reduced-header.tsx`: `ReducedHeader` (server): `header.store-head.store-head--reduced` with the logo home link and `p.sh-secure` "Secure checkout"
   - `checkout-api.test.ts`
   - `stepper.ts`: pure `checkoutReducer` and `initialCheckout` (actions `choose_address`, `choose_rx`, `choose_method`, `next`, `goto`, `reset_after`; a change to an earlier step clears the later choices; step 2 is skipped when `rxNeeded` is false; `rxNeeded` is required on every action that can cross step 2)
   - `stepper.test.ts`
+  - `checkout-page.test.tsx`
   - `order-summary.test.tsx`
 - `search/`: the header search, mounted by `withStoreChrome` in the `StoreHeader` `search` slot on every customer page (404s included):
   - `HeaderSearch` (client; the `form.search` with `input#q`, the strength chips and the panel; `STRENGTH_CHIP_FAMILY` and `strengthChips` in `strength-chips.ts` give the chips from the family's variants, none if it is gone; Escape on a chip closes the panel and refocuses `#q`; focus opens it, pointer and mouse down on the chips are prevented so a press does not blur the input, `focusout` outside the form closes it, submit and Enter choose the first or active result; on `/` a result whose `#p-<slug>` pocket exists is scrolled into view, marked `is-found` and its Add or + is focused, anywhere else it goes to `/product/<slug>`; the count is announced through `announce()`, a 429 shows "Too many searches" and is never retried; Escape closes the list, then clears the field, and stops bubbling to ancestor handlers while it does either (a Radix dialog listens in the capture phase and is not protected; one mounting this search would need its own guard); a `[data-search]` click anywhere focuses `#q`; without JS it is a GET form to `/#medicines`), and its parts:
