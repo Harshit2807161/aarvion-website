@@ -9,7 +9,7 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { resetEnvForTests } from "@/server/env";
-import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { applyTransition, ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { capturePayment } from "@/server/orders/payment";
 import { placeOrder } from "@/server/orders/place";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
@@ -24,11 +24,12 @@ import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { placeInput, seedShopper, type Shopper } from "../helpers/orders";
 
-/** capturePayment (Task O10; Review Focus 2). */
+/** capturePayment (Task O10; Review Focus 2 and 3). */
 const AUDIT = "audit_logs";
 let clock: ReturnType<typeof installClock>;
 let s: Shopper;
 let fake: PaymentGateway;
+let refunds: number;
 
 beforeAll(async () => {
   await startMemoryReplSet();
@@ -47,6 +48,7 @@ beforeEach(async () => {
   vi.restoreAllMocks();
   clock = installClock("2026-11-30T06:00:00Z");
   fake = createFakePayments();
+  refunds = 0;
   install();
   for (const m of ["log", "info", "warn", "error"] as const) {
     vi.spyOn(console, m).mockImplementation(() => {});
@@ -59,13 +61,17 @@ beforeEach(async () => {
   s = await seedShopper();
 });
 
-/** The fake gateway, with `fetchPayment` optionally replaced. */
+/** The fake gateway, with its refunds counted and `fetchPayment` optionally replaced. */
 function install(fetchPayment = fake.fetchPayment.bind(fake)): void {
   setDepsForTests({
     payments: {
       ...fake,
       fetchPayment,
       verifyPaymentSignature: fake.verifyPaymentSignature.bind(fake),
+      refund: (i) => {
+        refunds += 1;
+        return fake.refund(i);
+      },
     },
   });
 }
@@ -140,6 +146,29 @@ describe("capturePayment", () => {
     expect(await capture(await reread(order), paymentId, "webhook")).toBe("already");
     expect((await reread(order)).rev).toBe(rev);
     expect(await audits("payment.paid")).toHaveLength(1);
+  });
+
+  it("Review Focus 3: a payment on a cancelled order is refunded once, and a second capture is already", async () => {
+    const order = await prepaidOrder();
+    const cancelled = await applyTransition({
+      order,
+      event: { type: "cancel", reason: "payment_not_completed" },
+      by: "system",
+      actor: { type: "system" },
+      now: clock.now(),
+    });
+    expect(cancelled.ok).toBe(true);
+    const { paymentId } = await pay(order);
+    expect(await capture(order, paymentId, "webhook")).toBe("refunding");
+    const after = await reread(order);
+    expect(after.status).toBe("cancelled");
+    expect(after.payment).toMatchObject({ paymentId });
+    expect(["refund_pending", "refunded"]).toContain(after.payment.status);
+    expect(refunds).toBe(1);
+    expect(await capture(after, paymentId, "reconcile")).toBe("already");
+    expect(await capture(order, paymentId, "checkout")).toBe("already");
+    expect(refunds).toBe(1);
+    expect(await audits("refund.requested")).toHaveLength(1);
   });
 
   it("leaves the order for a failed or an authorized payment: not_captured, nothing written", async () => {
