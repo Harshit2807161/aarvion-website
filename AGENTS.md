@@ -82,24 +82,24 @@ Details: [docs/dev/architecture.md](docs/dev/architecture.md).
 
 ## Commands
 
-| Command                                       | Does                                                         | Needs                    |
-| --------------------------------------------- | ------------------------------------------------------------ | ------------------------ |
-| `pnpm install`                                | install dependencies                                         | Node 24, pnpm 12         |
-| `pnpm dev`                                    | dev server on :3000                                          | `.env.local`             |
-| `pnpm build` / `pnpm start`                   | production build and server                                  |                          |
-| `pnpm lint` / `pnpm typecheck`                | ESLint / `tsc --noEmit`                                      |                          |
-| `pnpm format`                                 | Prettier, writes files                                       |                          |
-| `pnpm test:unit`                              | Vitest `unit` + `ui` projects                                |                          |
-| `pnpm test:int`                               | Vitest `int` project                                         | downloads mongod once    |
-| `pnpm test:e2e`                               | Playwright against `pnpm build && pnpm start` on :3100       | Mongo (`pnpm db:up`)     |
-| `pnpm db:up` / `pnpm db:down`                 | start / stop the local replica set                           | Docker (colima on macOS) |
-| `pnpm db:indexes`                             | create missing indexes                                       | `MONGODB_URI`            |
-| `pnpm seed`                                   | insert-only catalogue seed                                   | `MONGODB_URI`            |
-| `pnpm images:sync`                            | rebuild `public/products/` and `data/product-images.json`    |                          |
-| `pnpm fonts:subset`                           | rebuild the `src/fonts/*.woff2` subsets from `assets/fonts/` |                          |
+| Command                                                                                                       | Does                                                                                                                                           | Needs                    |
+| ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `pnpm install`                                                                                                | install dependencies                                                                                                                           | Node 24, pnpm 12         |
+| `pnpm dev`                                                                                                    | dev server on :3000                                                                                                                            | `.env.local`             |
+| `pnpm build` / `pnpm start`                                                                                   | production build and server                                                                                                                    |                          |
+| `pnpm lint` / `pnpm typecheck`                                                                                | ESLint / `tsc --noEmit`                                                                                                                        |                          |
+| `pnpm format`                                                                                                 | Prettier, writes files                                                                                                                         |                          |
+| `pnpm test:unit`                                                                                              | Vitest `unit` + `ui` projects                                                                                                                  |                          |
+| `pnpm test:int`                                                                                               | Vitest `int` project                                                                                                                           | downloads mongod once    |
+| `pnpm test:e2e`                                                                                               | Playwright against `pnpm build && pnpm start` on :3100                                                                                         | Mongo (`pnpm db:up`)     |
+| `pnpm db:up` / `pnpm db:down`                                                                                 | start / stop the local replica set                                                                                                             | Docker (colima on macOS) |
+| `pnpm db:indexes`                                                                                             | create missing indexes                                                                                                                         | `MONGODB_URI`            |
+| `pnpm seed`                                                                                                   | insert-only catalogue seed                                                                                                                     | `MONGODB_URI`            |
+| `pnpm images:sync`                                                                                            | rebuild `public/products/` and `data/product-images.json`                                                                                      |                          |
+| `pnpm fonts:subset`                                                                                           | rebuild the `src/fonts/*.woff2` subsets from `assets/fonts/`                                                                                   |                          |
 | `node scripts/shoot.mjs <url> <out> [widths] [--viewport-only] [--motion] [--click <selector>] [--wait <ms>]` | screenshots for the UI plan's visual checks (`--click` clicks the first match then waits 400 ms, e.g. a banner dot; `--wait` waits after load) | Playwright Chromium      |
-| `pnpm pr-size origin/main`                    | count changed lines against the 400 cap                      |                          |
-| `pnpm check:rx-trace`                         | after `pnpm build`: all five rx routes' traces ship pdf-lib, sharp and the PDF worker (CI `build` job) |                          |
+| `pnpm pr-size origin/main`                                                                                    | count changed lines against the 400 cap                                                                                                        |                          |
+| `pnpm check:rx-trace`                                                                                         | after `pnpm build`: all five rx routes' traces ship pdf-lib, sharp and the PDF worker (CI `build` job)                                         |                          |
 
 The full local check before every push:
 
@@ -204,6 +204,20 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   payment guard; `ship` still needs `cod` or `paid`).
 - Order numbers are `AAR-YYMM-NNNNN`: IST month, monthly sequence, at least 5 digits, never
   truncated.
+
+**Notifications** ([rules.ts](src/server/notifications/rules.ts), pure; masks in [mask.ts](src/server/security/mask.ts))
+
+- Triggers (`notifyTypeFor`, the only table): to `placed` from nothing (COD) or `pending_payment` →
+  `order_placed`; to `confirmed` → `rx_approved`; to `on_hold` → `rx_rejected`; to `shipped`,
+  `delivered` → the same name; to `cancelled` from anything but `pending_payment` → `cancelled`;
+  `payment.status` becoming `refunded` → `refunded` (not a status change). Nothing else notifies.
+- A message carries the order number, a status sentence, our order link and, for shipped, the courier
+  and AWB (email adds an `https` tracking link). **No Rx content**: no medicine, quantity, amount,
+  patient or doctor name, reason code, staff note, address or diagnosis. `NotifyVars` is strict.
+- **No phone or email in clear in the outbox or logs.** The outbox stores `maskPhone` / `maskEmail`
+  output (`toMasked`) only; the destination is read from `users` at send time and only if verified.
+- Dedupe key `order:<orderIdHex>:<seq>:<channel>` (`seq` = the pushed `statusHistory` index, or
+  `refund`); enqueue as an upsert inside the order's transaction, never `insertOne`.
 
 **OTP and sessions** ([src/server/auth/](src/server/auth/))
 
