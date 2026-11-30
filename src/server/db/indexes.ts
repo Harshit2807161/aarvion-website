@@ -1,4 +1,5 @@
 import type { Db, IndexDescription } from "mongodb";
+import { isMockForbidden } from "../providers/guard.ts";
 
 export type NamedIndex = IndexDescription & { name: string };
 
@@ -32,7 +33,12 @@ export function resetIndexRegistryForTests(): void {
 
 /** Idempotent and safe to run concurrently: only missing indexes are created. */
 export async function ensureIndexes(db: Db): Promise<{ collection: string; created: string[] }[]> {
-  const snapshot = [...registry.entries()].map(([name, specs]) => [name, [...specs]] as const);
+  // Dev-only collections (`dev_outbox`, `dev_fake_gateway`) are never created where mocks are
+  // forbidden. Decided here, when it runs, not when the module loads.
+  const skipDev = isMockForbidden();
+  const snapshot = [...registry.entries()]
+    .filter(([name]) => !(skipDev && name.startsWith("dev_")))
+    .map(([name, specs]) => [name, [...specs]] as const);
   const results: { collection: string; created: string[] }[] = [];
 
   for (const [collection, specs] of snapshot) {
