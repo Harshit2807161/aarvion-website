@@ -967,3 +967,19 @@ export async function stampSwept(order: OrderDoc, now: Date): Promise<boolean> {
   );
   return res.modifiedCount === 1;
 }
+
+/**
+ * `on_hold` orders whose last history entry (the hold) is at or before `heldBefore`, least
+ * recently written first. Timed by the history, not `updatedAt`, which other writes move.
+ */
+export async function listStaleHolds(i: { heldBefore: Date; limit: number }): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      status: "on_hold",
+      "statusHistory.0": { $exists: true },
+      $expr: { $lte: [{ $last: "$statusHistory.at" }, i.heldBefore] },
+    })
+    .sort({ updatedAt: 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
+}
