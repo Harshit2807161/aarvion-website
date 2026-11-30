@@ -45,7 +45,13 @@ export function runGatewayContract(name: string, setup: () => Promise<GatewayHar
       const { paymentId } = await h.pay(gatewayOrderId, 45_000);
       const listed = await h.gateway.fetchOrderPayments(gatewayOrderId);
       expect(listed).toEqual([
-        { id: paymentId, orderId: gatewayOrderId, amountPaise: 45_000, status: "captured" },
+        {
+          id: paymentId,
+          orderId: gatewayOrderId,
+          amountPaise: 45_000,
+          amountRefundedPaise: 0,
+          status: "captured",
+        },
       ]);
       expect(await h.gateway.fetchPayment(paymentId)).toEqual(listed[0]);
       expect(listed.some((p) => isPaid(p, 45_000))).toBe(true);
@@ -121,6 +127,10 @@ export function runGatewayContract(name: string, setup: () => Promise<GatewayHar
       expect(second.refundId).toBe(first.refundId);
       const fetched = await h.gateway.fetchRefund(paymentId, first.refundId);
       expect(fetched.refundId).toBe(first.refundId);
+      // A refunded payment is no longer paid.
+      const after = await h.gateway.fetchPayment(paymentId);
+      expect(after.amountRefundedPaise).toBe(45_000);
+      expect(isPaid(after, 45_000)).toBe(false);
       // A refund id belongs to its payment only.
       const err = await h.gateway.fetchRefund("pay_other", first.refundId).catch((e: unknown) => e);
       expect((err as GatewayError).code).toBe("not_found");

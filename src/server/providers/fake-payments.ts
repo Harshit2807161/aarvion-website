@@ -95,6 +95,8 @@ const toPayment = (d: PaymentDoc): GatewayPayment => ({
   id: d._id,
   orderId: d.orderId,
   amountPaise: d.amountPaise,
+  // The fake only refunds in full.
+  amountRefundedPaise: d.status === "refunded" ? d.amountPaise : 0,
   status: d.status,
 });
 
