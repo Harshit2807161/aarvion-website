@@ -295,7 +295,10 @@ describe("reconcile, step 2: cancel an order left unpaid for 60 minutes", () => 
     expect((await reread(unpaid)).status).toBe("cancelled");
     // Step 1's check of `failing` failed, so step 2 leaves it for the next run.
     expect((await reread(failing)).status).toBe("pending_payment");
-    expect(calls.orderPayments).toHaveLength(2);
+    // Checked once by steps 1 and 2 together; the sweep then checks the cancelled one again.
+    expect(calls.orderPayments.filter((id) => id === failing.payment.gatewayOrderId)).toHaveLength(
+      1,
+    );
     expect(await run()).toMatchObject({ expired: 1 });
   });
 
@@ -582,6 +585,108 @@ describe("reconcile, step 4: poll refunds requested over an hour ago", () => {
     for (let i = 0; i < 51; i++) await requestedRefund(61, "processed");
     expect(await run()).toMatchObject({ polled: 50 });
     expect(await run()).toMatchObject({ polled: 1 });
+  });
+});
+
+/** An order the cron cancelled `ageMin` minutes ago as unpaid; its gateway order still exists. */
+async function expiredOrder(
+  ageMin: number,
+  reason = "payment_not_completed",
+  by: "system" | "customer" = "system",
+  from = "pending_payment",
+): Promise<OrderDoc> {
+  const order = await pendingOrder(ageMin + 61);
+  const at = new Date(clock.now().getTime() - ageMin * MIN);
+  await setOrder(order, {
+    status: "cancelled",
+    cancel: { reason, note: null, by },
+    statusHistory: [{ from, to: "cancelled", at, by, reason }],
+  });
+  return reread(order);
+}
+
+describe("reconcile, sweep: a payment captured after a cancel from pending_payment", () => {
+  it("refunds an order cancelled while its payment was only authorised, once it is captured", async () => {
+    const order = await pendingOrder(61);
+    const { paymentId } = await pay(order, "authorized");
+    expect(await run()).toMatchObject({ expired: 1 });
+    // Captured after the cancel, and its webhook was lost.
+    await (
+      await getDb()
+    )
+      .collection<{ _id: string }>(FAKE_GATEWAY_COLLECTION)
+      .updateOne({ _id: paymentId }, { $set: { status: "captured" } });
+    clock.advance(10 * MIN);
+
+    expect(await run()).toMatchObject({ lateRefunds: 1 });
+    const after = await reread(order);
+    expect(after.status).toBe("cancelled");
+    expect(after.payment).toMatchObject({ paymentId, status: "refunded" });
+    expect(calls.refunds).toEqual([paymentId]);
+    clock.advance(10 * MIN);
+    expect(await run()).toMatchObject({ lateRefunds: 0 });
+    expect(calls.refunds).toHaveLength(1);
+  });
+
+  it("refunds a capture that landed between the check and the cancel", async () => {
+    const order = await expiredOrder(5);
+    const { paymentId } = await pay(order);
+
+    expect(await run()).toMatchObject({ lateRefunds: 1 });
+    expect((await reread(order)).payment).toMatchObject({ paymentId, status: "refunded" });
+    expect((await audits("payment.paid"))[0]!.meta).toMatchObject({
+      source: "reconcile",
+      late: true,
+    });
+  });
+
+  it("never refunds a mismatched capture on a cancelled order", async () => {
+    const order = await expiredOrder(5);
+    await pay(order, "captured", order.totals.payablePaise - 100);
+
+    expect(await run()).toMatchObject({ lateRefunds: 0 });
+    expect(calls.refunds).toEqual([]);
+    expect(await audits("payment.mismatch")).toHaveLength(1);
+  });
+
+  it("checks each order at most once per run, even when two runs overlap", async () => {
+    const order = await expiredOrder(5);
+    await Promise.all([run(), run()]);
+    expect(calls.orderPayments).toEqual([order.payment.gatewayOrderId]);
+    expect((await reread(order)).payment.sweptAt).toEqual(clock.now());
+    await run();
+    expect(calls.orderPayments).toHaveLength(1);
+    clock.advance(10 * MIN);
+    await run();
+    expect(calls.orderPayments).toHaveLength(2);
+  });
+
+  it("refunds a customer's cancel of an unpaid order paid afterwards, its webhook lost", async () => {
+    const order = await expiredOrder(5, "ordered_by_mistake", "customer");
+    const { paymentId } = await pay(order); // paid in a checkout tab left open
+
+    expect(await run()).toMatchObject({ lateRefunds: 1 });
+    const after = await reread(order);
+    expect(after.cancel).toMatchObject({ reason: "ordered_by_mistake", by: "customer" });
+    expect(after.payment).toMatchObject({ paymentId, status: "refunded" });
+    expect(calls.refunds).toEqual([paymentId]);
+  });
+
+  it("reads only cancels from pending_payment in the last 24 hours", async () => {
+    await expiredOrder(24 * 60 + 1);
+    await expiredOrder(5, "ordered_by_mistake", "customer", "placed");
+    expect(await run()).toMatchObject({ lateRefunds: 0 });
+    expect(calls.orderPayments).toEqual([]);
+  });
+
+  it("covers 60 cancelled orders in two runs, least recently swept first", async () => {
+    const all: OrderDoc[] = [];
+    for (let i = 0; i < 60; i++) all.push(await expiredOrder(5 + i * 0.1));
+    await run();
+    expect(calls.orderPayments).toHaveLength(50);
+    clock.advance(10 * MIN);
+    await run();
+    expect(new Set(calls.orderPayments)).toEqual(new Set(all.map((o) => o.payment.gatewayOrderId)));
   });
 });
 

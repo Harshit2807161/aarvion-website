@@ -4,11 +4,13 @@ import { GatewayError } from "../providers/types.ts";
 import {
   applyTransition,
   listDueRefunds,
+  listUnpaidCancels,
   listPendingPayments,
   listRequestedRefunds,
   recordPaymentCheck,
   recordPaymentCheckError,
   stampRefundPolled,
+  stampSwept,
   type OrderDoc,
 } from "./orders.ts";
 import { capturePayment, type CaptureOutcome } from "./payment.ts";
@@ -30,6 +32,10 @@ import { CAPTURE_CHECK_AFTER_MS, PENDING_PAYMENT_TTL_MS } from "./rules.ts";
 export const RECONCILE_BATCH = 50;
 /** A refund requested this long ago without a webhook is polled at the gateway. */
 export const REFUND_POLL_AFTER_MS = 3_600_000;
+/** The sweep reads unpaid cancels this recent; each is checked at most once per run within it. */
+export const SWEEP_WINDOW_MS = 86_400_000;
+/** A sweep check is skipped when the order was swept this recently (an overlapping run). */
+export const SWEEP_GAP_MS = 300_000;
 
 /** How many orders each step changed in this run. */
 export type ReconcileCounts = {
@@ -37,6 +43,7 @@ export type ReconcileCounts = {
   expired: number;
   refunded: number;
   polled: number;
+  lateRefunds: number;
 };
 
 const SYSTEM: AuditEntry["actor"] = { type: "system" };
@@ -150,7 +157,14 @@ const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o ==
  * 4. poll: a refund requested at least `REFUND_POLL_AFTER_MS` (1 h) ago and still unsettled is
  *    fetched (`fetchRefund`), least recently polled first (`polledAt`, stamped before the fetch): `processed` → `markRefundProcessed`, `failed` →
  *    `releaseFailedRefund`, so step 3 asks again next run (`polled` counts both). This is the only
- *    path that settles a refund whose webhook arrived before the refund id was recorded.
+ *    path that settles a refund whose webhook arrived before the refund id was recorded;
+ * 5. sweep: a prepaid order cancelled from `pending_payment` without a payment (by this cron,
+ *    the customer or staff) in the last `SWEEP_WINDOW_MS` (24 h) is checked at the gateway once
+ *    more per run (`payment.sweptAt`, claimed before the check, least recently swept first): a
+ *    payment captured after the cancel (authorised at the check, captured between the check and
+ *    the cancel, or paid in a checkout tab left open) whose webhook was lost goes to
+ *    `capturePayment`, which records it and refunds it at once (`lateRefunds` counts
+ *    `refunding`); a mismatch is left for staff, never refunded.
  *
  * Steps 1 and 2 read the least recently checked orders first and record every check
  * (`checkGateway`): a gateway order the gateway does not know (`not_found`) counts as unpaid; a
@@ -159,7 +173,13 @@ const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o ==
  * rotates it. Orders whose check never works cannot fill every batch.
  */
 export async function reconcile(now: Date): Promise<ReconcileCounts> {
-  const counts: ReconcileCounts = { captured: 0, expired: 0, refunded: 0, polled: 0 };
+  const counts: ReconcileCounts = {
+    captured: 0,
+    expired: 0,
+    refunded: 0,
+    polled: 0,
+    lateRefunds: 0,
+  };
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const limit = RECONCILE_BATCH;
   // Step 1's check of each order in this run (null: it failed), so step 2 asks the gateway once
@@ -234,6 +254,19 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
             ? releaseFailedRefund
             : null;
       if (settle && (await settle({ paymentId, refundId, now: at }))) counts.polled += 1;
+    });
+  });
+
+  await step("sweep", async () => {
+    const list = await listUnpaidCancels({
+      cancelledAfter: ago(SWEEP_WINDOW_MS),
+      sweptBefore: ago(SWEEP_GAP_MS),
+      limit,
+    });
+    await each("sweep", list, async (order, at) => {
+      // Claimed first, so an overlapping run skips it and an erroring order goes to the back.
+      if (!(await stampSwept(order, at))) return;
+      if ((await captureFromGateway(order, at)).includes("refunding")) counts.lateRefunds += 1;
     });
   });
 
