@@ -17,6 +17,7 @@ bottom use commit SHAs.
 ## [Unreleased]
 
 ### Added
+- Typed event payloads for `applyTransition` (O2, part 5, `OrderStoreEvent`, zod): a capture takes `{ paymentId, paidAt }` and the store marks the order paid itself, a ship stores the checked AWB and courier, a COD delivery may record `codCollectedAt`, a cancel records its reason code, note and actor; a missing or malformed field throws (#284)
 - `applyTransition` locks the Rx it judges (O2, part 4): confirm, pack and ship read the Rx and bump `RxDoc.lockRev` in one write inside the transaction, so a concurrent revocation is a write conflict and the retry decides again; it joins a caller's transaction only when the session has one open; `order-writers.test.ts` fails if any file but the store (`src/server/orders/orders.ts`) writes `orders` (#281)
 - `applyTransition` (O2, part 3, `src/server/orders/orders.ts`): reads the Rx and runs `transition()` inside its own transaction, then writes the change as one update conditional on `{ _id, status, rev }` plus its `order.status` audit row, so two concurrent transitions never both win, a revocation committed first refuses the change and a failed audit aborts it; a hold or cancel of a paid order sets `refund_pending` in the same write (#280)
 - The order store (O2, part 2): `src/server/orders/orders.ts` with `OrderDoc`, the `orders` collection and its six indexes (created by `pnpm db:indexes`), the order reads and `getRxSnapshot` (a missing Rx reads as rejected, so it fails closed); test helpers `seedOrder` and `seedRx` (`tests/helpers/orders.ts`) (#278)
