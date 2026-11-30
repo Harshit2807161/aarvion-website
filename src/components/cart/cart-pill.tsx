@@ -1,22 +1,47 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { lazy, type MouseEvent, Suspense, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/base/icon";
 import { ROUTES } from "@/config/routes";
 import { cartCount } from "@/lib/cart/cart";
 import { cartStore } from "@/lib/cart/store";
 import { useCartLines } from "@/lib/cart/use-cart-lines";
 
+// The drawer loads through the CartSync chunk's `import()`, which first-load code already has, so
+// the pill adds no chunk-list entry of its own (cart-sync.tsx re-exports `loadCartDrawer`).
+const load = () => import("./cart-sync").then((m) => m.loadCartDrawer());
+// If the chunk cannot load, the click goes to /cart instead, through a promise that never settles,
+// so React has no error to throw while the page leaves.
+const CartDrawer = lazy(() =>
+  load().catch(() => new Promise<never>(() => location.assign(ROUTES.cart))),
+);
+const prefetch = () => void load().catch(() => {});
+
 /**
  * The header Cart pill, fed by the session cart. The link carries the full name ("Cart, 3 packs")
  * and the visible count is aria-hidden; changes are spoken by CartControl through the live region.
  * The count bumps (transform only; header.css drops it under reduced motion) when the cart
  * changes, but not for the stored cart that appears after hydration.
+ *
+ * A plain primary click opens the cart drawer instead of leaving the page; the drawer loads on
+ * the first open (`loadCartDrawer`), prefetched on hover, never with the page. A
+ * modified or non-primary click, and any click on /cart itself, follows the link; if the chunk
+ * fails to load, the click goes to /cart. Keep this trigger small: it is first-load code.
  */
 export function CartPill() {
   const count = cartCount(useCartLines());
   const countRef = useRef<HTMLSpanElement>(null);
+  const ref = useRef<HTMLAnchorElement>(null);
+  // undefined until the first open: only then is the drawer mounted (and its chunk loaded).
+  const [open, setOpen] = useState<boolean>();
+
+  function onClick(e: MouseEvent<HTMLAnchorElement>) {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (location.pathname === ROUTES.cart) return;
+    e.preventDefault();
+    setOpen(true);
+  }
 
   useEffect(
     () =>
@@ -31,21 +56,34 @@ export function CartPill() {
   );
 
   return (
-    <Link
-      className="sh-btn sh-cart"
-      href={ROUTES.cart}
-      aria-label={count === 0 ? "Cart, empty" : `Cart, ${count} ${count === 1 ? "pack" : "packs"}`}
-    >
-      <Icon name="cart" />
-      <span className="cart-label">Cart</span>
-      <span
-        ref={countRef}
-        className="cart-count"
-        aria-hidden="true"
-        onAnimationEnd={(e) => e.currentTarget.classList.remove("bump")}
+    <>
+      <Link
+        ref={ref}
+        id="cart-pill" // the drawer's Checkout returns sign-in focus here (CART_PILL_ID)
+        className="sh-btn sh-cart"
+        href={ROUTES.cart}
+        onClick={onClick}
+        onPointerEnter={prefetch}
+        aria-label={
+          count === 0 ? "Cart, empty" : `Cart, ${count} ${count === 1 ? "pack" : "packs"}`
+        }
       >
-        {count}
-      </span>
-    </Link>
+        <Icon name="cart" />
+        <span className="cart-label">Cart</span>
+        <span
+          ref={countRef}
+          className="cart-count"
+          aria-hidden="true"
+          onAnimationEnd={(e) => e.currentTarget.classList.remove("bump")}
+        >
+          {count}
+        </span>
+      </Link>
+      {open != null && (
+        <Suspense>
+          <CartDrawer open={open} onOpenChange={setOpen} returnFocusTo={ref} />
+        </Suspense>
+      )}
+    </>
   );
 }

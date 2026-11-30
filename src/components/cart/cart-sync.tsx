@@ -8,6 +8,13 @@ import { cartStore, type CartIssue } from "@/lib/cart/store";
 import { CART_LIMITS, CART_UI_STORAGE_KEY } from "@/lib/cart/cart";
 import { CART_SENTENCES } from "./cart-sentences";
 
+/**
+ * The cart drawer's loader, re-exported so `CartPill` reaches the drawer through this module's
+ * `import()`, which first-load code already has (`CartSyncLoader`): a new `import()` target in the
+ * pill would add a chunk-list entry to every page's first-load JS (about 165 B). See cart-pill.tsx.
+ */
+export { loadCartDrawer } from "./load-cart-drawer";
+
 /** What the shopper hears (awaiting owner approval, like every new customer string). Lazy with this module. */
 const COPY = {
   removed: "A medicine in your cart is no longer available, so it was removed.",
