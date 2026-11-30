@@ -326,7 +326,7 @@ ported prototype CSS imported by `globals.css`.
 | --- | --- |
 | `env.ts` | `getEnv()`, `getSiteEnv()` (only `APP_URL` and `VERCEL_ENV`, validated on their own; in production a missing or invalid `APP_URL` throws, never a localhost fallback), `requireEnv(key)`, `EnvError`, `resetEnvForTests()` |
 | `deps.ts` | `getDeps()` → `{ sms, email, payments, files, now }`; `setDepsForTests`, `resetDepsForTests`; re-exports `readOutbox` |
-| `providers/` | `types.ts` (interfaces), `mock-sms.ts`, `mock-email.ts`, `outbox.ts` (`dev_outbox`), `fake-payments.ts`, `memory-files.ts`, `local-files.ts` (`FILE_STORE=local`, dev disk store), `blob-files.ts` (`FILE_STORE=blob`, private Vercel Blob; maps the SDK's already-exists error to `FileExistsError`), `file-store.ts` (`createFileStore`, the lazily resolved `getDeps().files`), `file-keys.ts` (`assertSafeKey`, `assertStoredType`, `FileExistsError`, `FileTooLargeError`, `DEFAULT_MAX_READ_BYTES`), `guard.ts` (`isMockForbidden`, `PRODUCTION_DB_NAME`) |
+| `providers/` | `types.ts` (interfaces, `PaymentGateway`, `GatewayError`), `mock-sms.ts`, `mock-email.ts`, `outbox.ts` (`dev_outbox`), `fake-payments.ts` (the Mongo-backed fake gateway in `dev_fake_gateway`; `simulateFakePayment`, `signFakePayment`, `signFakeWebhook`; refused where `isMockForbidden()` holds), `memory-files.ts`, `local-files.ts` (`FILE_STORE=local`, dev disk store), `blob-files.ts` (`FILE_STORE=blob`, private Vercel Blob; maps the SDK's already-exists error to `FileExistsError`), `file-store.ts` (`createFileStore`, the lazily resolved `getDeps().files`), `file-keys.ts` (`assertSafeKey`, `assertStoredType`, `FileExistsError`, `FileTooLargeError`, `DEFAULT_MAX_READ_BYTES`), `guard.ts` (`isMockForbidden`, `PRODUCTION_DB_NAME`) |
 | `dev-only.ts` | `requireDevRoute()`: `notFound()` whenever mocks are forbidden |
 | `http.ts` | `HttpError`, `jsonResponse` (`no-store`), `readCappedBytes` (a body as bytes under a cap, 413 `payload_too_large`, also without a Content-Length), `readJson` (16 KB cap, exact `application/json`), `withErrors` |
 | `db/client.ts` | one cached `MongoClient` per process on `globalThis` (survives HMR, drops a failed connect); `getDb()` uses `MONGODB_DB` |
@@ -365,6 +365,7 @@ ported prototype CSS imported by `globals.css`.
 | `prescriptions` | ObjectId | `userId_createdAt_desc`, `status_createdAt` (the pharmacist queue, oldest first) | `insertRx` (the upload service), `applyRxReview` (a conditional update on the status it was read in) |
 | `rx_staging` | base64url of 16 random bytes (22 chars) | `expiresAt_ttl` (TTL 0; a slot lives 15 minutes) | `createStaging`, `takeStaging` (single use) |
 | `dev_outbox` | `mock_<uuid>` | `expiresAt_1` (TTL 24 h), `to_1_createdAt_1` | mock SMS and email |
+| `dev_fake_gateway` | `order_fake_<uuid>`, `pay_fake_<uuid>`, `rfnd_fake_<hash>` | `expiresAt_ttl` (TTL 24 h), `type_1_orderId_1_createdAt_1` | the fake payment gateway's orders, payments and refunds |
 | `counters` | `order-number:<YYMM>` | none | `nextOrderNumber` |
 
 Rate-limit keys: `otp-send:ip:<bucket>` (20/h), `otp-send:id:<channel>:<value>` (3/10 min),
