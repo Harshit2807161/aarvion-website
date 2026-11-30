@@ -18,6 +18,7 @@ bottom use commit SHAs.
 
 ### Added
 - The prescription list for R7: `RxList` (`src/components/rx/rx-list.tsx`) shows each record's patient name as recorded, "Photo" or "PDF · N pages" with the IST upload day, the status tag (under review, approved until, expired on, rejected) with the server's days, the rejection reason and the pharmacist's note with Upload another, and View, a new-tab link to the R5 file route; its strings and `formatIstDay` are in `rx-page-copy.ts`, the reasons in `RX_COPY.reasons`; `rx.css` gains the page, new-form panel and phone rules (#257)
+- `RxPage` and `RxPageLoader` (`src/components/rx/`), the /account/prescriptions body behind a leaf Suspense, read side: the client asks the session before the list, so a signed-out visitor never requests prescription data; signed out (or on a list 401) a sign-in panel opens the header dialog (`openLogin`) or links to `/login?next=`, and `SIGNED_IN_EVENT` re-reads, focusing the list heading after a sign-in from the panel; a failed re-read keeps the list with a note; the empty list draws `.empty--compact` locally, leaving the first-load `EmptyState` unchanged; `RxList`'s Upload another is optional. Not routed yet (#258)
 
 ### Changed
 - `CartPage`'s session gate and focus after Remove moved into `useCartSession` and `useRemoveFocus` (`src/components/cart/use-cart-surface.ts`), so the cart drawer can share them; no behaviour change (#256)
