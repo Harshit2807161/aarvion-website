@@ -7,11 +7,12 @@ import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/c
 import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
-import { resetDepsForTests, setDepsForTests } from "@/server/deps";
+import { getDeps, resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { resetEnvForTests } from "@/server/env";
-import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { applyTransition, ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { capturePayment } from "@/server/orders/payment";
 import { placeOrder } from "@/server/orders/place";
+import { executeRefund, REFUND_CLAIM_MS } from "@/server/orders/refunds";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
   createFakePayments,
@@ -22,13 +23,14 @@ import type { PaymentGateway } from "@/server/providers/types";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
-import { placeInput, seedShopper, type Shopper } from "../helpers/orders";
+import { fillCart, placeInput, seedShopper, type Shopper } from "../helpers/orders";
 
-/** capturePayment (Task O10; Review Focus 2). */
+/** capturePayment (Task O10; Review Focus 2 and 3). */
 const AUDIT = "audit_logs";
 let clock: ReturnType<typeof installClock>;
 let s: Shopper;
 let fake: PaymentGateway;
+let refunds: number;
 
 beforeAll(async () => {
   await startMemoryReplSet();
@@ -47,6 +49,7 @@ beforeEach(async () => {
   vi.restoreAllMocks();
   clock = installClock("2026-11-30T06:00:00Z");
   fake = createFakePayments();
+  refunds = 0;
   install();
   for (const m of ["log", "info", "warn", "error"] as const) {
     vi.spyOn(console, m).mockImplementation(() => {});
@@ -59,13 +62,17 @@ beforeEach(async () => {
   s = await seedShopper();
 });
 
-/** The fake gateway, with `fetchPayment` optionally replaced. */
+/** The fake gateway, with its refunds counted and `fetchPayment` optionally replaced. */
 function install(fetchPayment = fake.fetchPayment.bind(fake)): void {
   setDepsForTests({
     payments: {
       ...fake,
       fetchPayment,
       verifyPaymentSignature: fake.verifyPaymentSignature.bind(fake),
+      refund: (i) => {
+        refunds += 1;
+        return fake.refund(i);
+      },
     },
   });
 }
@@ -91,6 +98,20 @@ const capture = (
   paymentId: string,
   source: "checkout" | "webhook" | "reconcile" = "checkout",
 ) => capturePayment({ order, paymentId, source, now: clock.now() });
+
+const cancel = (order: OrderDoc) =>
+  applyTransition({
+    order,
+    event: { type: "cancel", reason: "payment_not_completed" },
+    by: "system",
+    actor: { type: "system" },
+    now: clock.now(),
+  });
+async function cancelledOrder(): Promise<OrderDoc> {
+  const order = await prepaidOrder();
+  if (!(await cancel(order)).ok) throw new Error("not cancelled");
+  return order;
+}
 
 describe("capturePayment", () => {
   it("places a pending order once: paid, one history entry, one payment.paid row, the cart cleared", async () => {
@@ -139,6 +160,105 @@ describe("capturePayment", () => {
     const rev = (await reread(order)).rev;
     expect(await capture(await reread(order), paymentId, "webhook")).toBe("already");
     expect((await reread(order)).rev).toBe(rev);
+    expect(await audits("payment.paid")).toHaveLength(1);
+  });
+
+  it("Review Focus 3: a payment on a cancelled order is refunded once, and a second capture is already", async () => {
+    const order = await prepaidOrder();
+    const cancelled = await applyTransition({
+      order,
+      event: { type: "cancel", reason: "payment_not_completed" },
+      by: "system",
+      actor: { type: "system" },
+      now: clock.now(),
+    });
+    expect(cancelled.ok).toBe(true);
+    const { paymentId } = await pay(order);
+    expect(await capture(order, paymentId, "webhook")).toBe("refunding");
+    const after = await reread(order);
+    expect(after.status).toBe("cancelled");
+    expect(after.payment).toMatchObject({ paymentId });
+    expect(after.payment.status).toBe("refunded");
+    expect(refunds).toBe(1);
+    expect(await audits("refund.processed")).toHaveLength(1);
+    expect(await audits("payment.paid")).toMatchObject([
+      { meta: { source: "webhook", amountPaise: 77400, late: true } },
+    ]);
+    expect(await capture(after, paymentId, "reconcile")).toBe("already");
+    expect(await capture(order, paymentId, "checkout")).toBe("already");
+    expect(refunds).toBe(1);
+    expect(await audits("refund.requested")).toHaveLength(1);
+  });
+
+  it("Review Focus 3: two parallel reports of a late payment refund it once", async () => {
+    const order = await cancelledOrder();
+    const { paymentId } = await pay(order);
+    const outcomes = await Promise.all([capture(order, paymentId), capture(order, paymentId)]);
+    expect(outcomes.sort()).toEqual(["already", "refunding"]);
+    expect(refunds).toBe(1);
+    expect(await audits("payment.paid")).toHaveLength(1);
+    expect((await reread(order)).payment.status).toBe("refunded");
+  });
+
+  it("Review Focus 3: a cancel racing a capture leaves either a paid order or a refunded one", async () => {
+    for (let n = 0; n < 4; n++) {
+      const order = await prepaidOrder();
+      const { paymentId } = await pay(order);
+      await Promise.all([cancel(order), capture(order, paymentId)]);
+      const after = await reread(order);
+      if (after.status === "cancelled") {
+        expect(after.payment).toMatchObject({ paymentId, status: "refunded" });
+      } else {
+        expect(after).toMatchObject({ status: "placed", payment: { paymentId, status: "paid" } });
+      }
+      await fillCart(s.user._id, [["sacuwin-100", 2]]);
+    }
+    const orders = await (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).find().toArray();
+    expect(refunds).toBe(orders.filter((o) => o.status === "cancelled").length);
+  });
+
+  it("never refunds a mismatched late payment: mismatch, left for staff", async () => {
+    const order = await cancelledOrder();
+    const { paymentId } = await pay(order, "captured", 77300);
+    expect(await capture(order, paymentId)).toBe("mismatch");
+    expect((await reread(order)).payment).toMatchObject({ paymentId: null, status: "pending" });
+    expect(refunds).toBe(0);
+  });
+
+  it("answers refunding when executeRefund throws after the late payment is recorded", async () => {
+    const order = await cancelledOrder();
+    const { paymentId } = await pay(order);
+    setDepsForTests({
+      payments: {
+        ...getDeps().payments,
+        refund: async () => {
+          throw new TypeError("boom");
+        },
+      },
+    });
+    expect(await capture(order, paymentId)).toBe("refunding");
+    expect((await reread(order)).payment).toMatchObject({ paymentId, status: "refund_pending" });
+    // The refund is still made, once: a repeat report changes nothing, and once the lease
+    // `executeRefund` took has expired, the next attempt (the cron's) refunds.
+    expect(await capture(order, paymentId, "webhook")).toBe("already");
+    install();
+    clock.advance(REFUND_CLAIM_MS);
+    expect(await executeRefund(order._id, clock.now())).toBe("processed");
+    expect(await capture(order, paymentId, "reconcile")).toBe("already");
+    expect(refunds).toBe(1);
+    expect((await reread(order)).payment.status).toBe("refunded");
+  });
+
+  it("leaves a second captured payment on a placed order for staff: mismatch (state), not applied", async () => {
+    const order = await prepaidOrder();
+    const first = await pay(order);
+    expect(await capture(order, first.paymentId)).toBe("placed");
+    const second = await pay(order);
+    expect(await capture(order, second.paymentId, "webhook")).toBe("mismatch");
+    expect((await reread(order)).payment.paymentId).toBe(first.paymentId);
+    expect(await audits("payment.mismatch")).toMatchObject([
+      { meta: { paymentId: second.paymentId, reason: "state" } },
+    ]);
     expect(await audits("payment.paid")).toHaveLength(1);
   });
 

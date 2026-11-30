@@ -4,7 +4,13 @@ import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
 import { isPaid } from "../payments/paid.ts";
 import { GatewayError, type GatewayPayment } from "../providers/types.ts";
-import { applyTransition, findOrderForUser, type OrderDoc } from "./orders.ts";
+import {
+  applyTransition,
+  findOrderForUser,
+  setLatePaymentRefund,
+  type OrderDoc,
+} from "./orders.ts";
+import { executeRefund } from "./refunds.ts";
 
 /**
  * Payment capture (O10): the one path that marks a prepaid order paid, shared by the checkout
@@ -14,7 +20,7 @@ import { applyTransition, findOrderForUser, type OrderDoc } from "./orders.ts";
  */
 
 export type CaptureSource = "checkout" | "webhook" | "reconcile";
-export type CaptureOutcome = "placed" | "already" | "mismatch" | "not_captured";
+export type CaptureOutcome = "placed" | "already" | "refunding" | "mismatch" | "not_captured";
 
 const SYSTEM: AuditEntry["actor"] = { type: "system" };
 
@@ -63,12 +69,16 @@ async function recordMismatch(
  *    for staff.
  * 4. By the order's state, re-read after a lost race:
  *    - `pending_payment`: placed (`markPaid`) → `placed`;
+ *    - `cancelled` with no payment (the customer or the cron cancelled while the payment was in
+ *      flight, Review Focus 3): the payment is recorded and its refund made due in one
+ *      conditional write (`setLatePaymentRefund`), then refunded at once (`executeRefund`) →
+ *      `refunding`; the order stays cancelled;
  *    - already holding this payment → `already` (a repeat, or the loser of a race);
  *    - anything else (another payment already applied, a state past payment) → `mismatch` for
  *      staff.
  *
- * Idempotency rests on the store's conditions (`applyTransition`'s `{ status, rev }`), never on a
- * read-then-write here.
+ * Idempotency rests on the store's conditions (`applyTransition`'s `{ status, rev }`, the late
+ * refund's `paymentId: null`), never on a read-then-write here.
  */
 export async function capturePayment(i: {
   order: OrderDoc;
@@ -106,6 +116,25 @@ export async function capturePayment(i: {
     if (current.payment.paymentId === paymentId) return "already";
     if (current.status === "pending_payment") {
       if (await markPaid(current, paymentId, payment, source, now)) return "placed";
+    } else if (current.status === "cancelled" && current.payment.paymentId === null) {
+      const amountPaise = payment.amountPaise;
+      const orderId = current._id;
+      if (await setLatePaymentRefund({ orderId, paymentId, source, amountPaise, now })) {
+        // The payment and its due refund are committed: from here every failure is the cron's.
+        // Any outcome but `requested` or `processed` (busy, unconfirmed, failed) is left to it,
+        // `blocked` is final for staff, and a thrown error is logged by name, never answered 500.
+        try {
+          const outcome = await executeRefund(orderId, now);
+          console.info("late payment refund", orderId.toHexString(), outcome);
+        } catch (e) {
+          console.error(
+            "late payment refund",
+            orderId.toHexString(),
+            e instanceof Error ? e.name : "unknown",
+          );
+        }
+        return "refunding";
+      }
     } else {
       return recordMismatch(current, payment, source, "state", now);
     }
