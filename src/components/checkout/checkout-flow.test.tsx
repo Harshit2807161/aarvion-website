@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OperateShell } from "@/components/shell/operate-shell";
 import type { CheckoutView } from "@/server/orders/checkout";
 import { cartTotals } from "@/server/catalogue/cart-totals";
+import { addressView } from "../../../tests/helpers/address";
 import { pricedLine } from "../../../tests/helpers/cart";
 import { getCheckout } from "./checkout-api";
-import { CheckoutFlow } from "./checkout-flow";
+import { CheckoutFlow, useCheckoutFlow } from "./checkout-flow";
 import { CheckoutPage } from "./checkout-page";
 import { Rail } from "./rail";
 import { initialCheckout, type CheckoutState } from "./stepper";
@@ -15,10 +16,10 @@ vi.mock("./checkout-api", () => ({ getCheckout: vi.fn() }));
 const get = vi.mocked(getCheckout);
 
 const LINES = [pricedLine(2)];
-const viewOf = (rxNeeded = true): CheckoutView => ({
+const viewOf = (rxNeeded = true, ids: string[] = ["a"]): CheckoutView => ({
   cart: { lines: LINES, totals: cartTotals(LINES), removed: [] },
   cartRev: 3,
-  addresses: [],
+  addresses: ids.map((id) => addressView({ id })),
   rx: { needed: rxNeeded, saved: [], past: [] },
   payment: { onlineEnabled: false, codLimitPaise: 500_000, cod: { allowed: true, reason: null } },
   keyId: null,
@@ -38,8 +39,8 @@ const at3: CheckoutState = {
   addressId: "a",
   rxId: "r",
 };
-const open = (state?: CheckoutState, rxNeeded = true) => {
-  get.mockResolvedValue({ ok: true, view: viewOf(rxNeeded) });
+const open = (state?: CheckoutState, rxNeeded = true, ids?: string[]) => {
+  get.mockResolvedValue({ ok: true, view: viewOf(rxNeeded, ids) });
   return render(<Shell state={state} />);
 };
 const goto = (n: number) =>
@@ -107,5 +108,53 @@ describe("the rail and the steps share one state", () => {
     expect(document.querySelector(".cstep.is-current")?.getAttribute("data-cstep")).toBe("1");
     expect([1, 2, 3, 4].map((n) => goto(n).disabled)).toEqual([true, true, true, true]);
     await act(async () => {});
+  });
+});
+
+describe("the flow before and after the checkout loads", () => {
+  /** Shows the shared state and offers a dispatch through the flow's `send`. */
+  function Probe() {
+    const { state, send, report } = useCheckoutFlow();
+    return (
+      <div>
+        <output data-testid="addr">{state.addressId ?? "none"}</output>
+        <button onClick={() => send({ type: "choose_address", id: "a" })}>choose</button>
+        <button onClick={() => report({ rxNeeded: false, addressIds: ["a"] })}>load</button>
+      </div>
+    );
+  }
+
+  it("send does nothing while rxNeeded is unknown, instead of assuming a prescription is needed", async () => {
+    render(
+      <CheckoutFlow>
+        <Probe />
+      </CheckoutFlow>,
+    );
+    await userEvent.click(screen.getByText("choose"));
+    expect(screen.getByTestId("addr").textContent).toBe("none");
+    await userEvent.click(screen.getByText("load"));
+    await userEvent.click(screen.getByText("choose"));
+    expect(screen.getByTestId("addr").textContent).toBe("a");
+  });
+});
+
+describe("a re-read of the checkout reconciles the state (M9)", () => {
+  it("a chosen address that is no longer saved is cleared and the steps fall back to step 1", async () => {
+    open(at3, true, ["other"]);
+    await screen.findByText("Total payable");
+    await waitFor(() =>
+      expect(document.querySelector(".cstep.is-current")?.getAttribute("data-cstep")).toBe("1"),
+    );
+    expect(document.querySelectorAll(".cstep.is-done")).toHaveLength(0);
+  });
+
+  it("a cart that stops needing a prescription moves the open step 2 on to payment", async () => {
+    const at2: CheckoutState = { ...initialCheckout(), step: 2, done: new Set([1]), addressId: "a" };
+    open(at2, false);
+    await screen.findByText("Total payable");
+    await waitFor(() =>
+      expect(document.querySelector(".cstep.is-current")?.getAttribute("data-cstep")).toBe("3"),
+    );
+    expect(document.querySelector('.cstep[data-cstep="2"]')?.className).toContain("is-done");
   });
 });

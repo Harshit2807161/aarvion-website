@@ -34,7 +34,7 @@ type Load =
 const STEPS = [1, 2, 3, 4] as const;
 const LOGIN_HREF = `${ROUTES.login}?next=${encodeURIComponent(ROUTES.checkout)}`;
 
-function Steps({ state, rxNeeded }: { state: CheckoutState; rxNeeded: boolean }) {
+function Steps({ state, rxNeeded }: { state: CheckoutState; rxNeeded: boolean | null }) {
   return (
     <div className="co-steps">
       {STEPS.map((n) => {
@@ -53,7 +53,7 @@ function Steps({ state, rxNeeded }: { state: CheckoutState; rxNeeded: boolean })
                 {C.headings[n - 1]}
               </h2>
             </div>
-            {n === 2 && !rxNeeded && done && <p className="cstep-summary">{C.noRx}</p>}
+            {n === 2 && rxNeeded === false && done && <p className="cstep-summary">{C.noRx}</p>}
           </section>
         );
       })}
@@ -64,7 +64,7 @@ function Steps({ state, rxNeeded }: { state: CheckoutState; rxNeeded: boolean })
 export function CheckoutPage() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const reading = useRef<AbortController | null>(null);
-  const { state, setRxNeeded } = useCheckoutFlow();
+  const { state, rxNeeded, report } = useCheckoutFlow();
   const shownStep = useRef(state.step);
 
   const read = useCallback(() => {
@@ -73,11 +73,11 @@ export function CheckoutPage() {
     reading.current = ctrl;
     void getCheckout().then((r) => {
       if (ctrl.signal.aborted) return;
-      setRxNeeded(r.ok ? r.view.rx.needed : null);
+      report(r.ok ? { rxNeeded: r.view.rx.needed, addressIds: r.view.addresses.map((a) => a.id) } : null);
       if (r.ok) setLoad({ kind: "ready", view: r.view });
       else setLoad({ kind: r.error === "unauthenticated" ? "out" : "failed" });
     });
-  }, [setRxNeeded]);
+  }, [report]);
 
   useEffect(() => {
     read();
@@ -155,7 +155,7 @@ export function CheckoutPage() {
 
   return (
     <div className="co-grid">
-      <Steps state={state} rxNeeded={view.rx.needed} />
+      <Steps state={state} rxNeeded={rxNeeded} />
       <OrderSummary view={view} />
     </div>
   );

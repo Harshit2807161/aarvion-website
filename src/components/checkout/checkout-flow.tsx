@@ -2,13 +2,16 @@
 
 /**
  * The checkout's step state, shared by the rail in the band and the steps in the body. The page
- * (a server component) wraps both in `CheckoutFlow`; `CheckoutPage` reports `rxNeeded` once the
- * checkout has loaded (`null` until then, which keeps every rail button locked). The reducer is
- * `checkoutReducer`; `go` and `dispatch` always carry the current `rxNeeded`, so no caller can
- * forget it.
+ * (a server component) wraps both in `CheckoutFlow`; `CheckoutPage` calls `report` each time a
+ * read of the checkout arrives: `rxNeeded` is `null` until then (and after a failed read), which
+ * keeps every rail button locked and makes `send` do nothing, so a step can never be crossed on a
+ * guess. `report` also reconciles the state with the fresh read (`reconcile` in the reducer: an
+ * address that is gone is cleared, a changed prescription need moves step 2 on or reopens it).
+ * `send` always carries the current `rxNeeded`, so no caller can forget it.
  */
 import {
   createContext,
+  useCallback,
   type Dispatch,
   type ReactNode,
   useContext,
@@ -27,10 +30,12 @@ type Flow = {
   state: CheckoutState;
   /** `rx.needed` of the loaded checkout; null while it is not loaded. */
   rxNeeded: boolean | null;
-  setRxNeeded: (needed: boolean | null) => void;
-  /** Dispatches an action; the flow adds `rxNeeded`. */
+  /** A read of the checkout arrived (what the state refers to), or null when it failed. */
+  report: (read: CheckoutRead | null) => void;
+  /** Dispatches an action; the flow adds `rxNeeded`. Does nothing until the checkout has loaded. */
   send: Dispatch<DistributiveOmit<CheckoutAction, "rxNeeded">>;
 };
+export type CheckoutRead = { rxNeeded: boolean; addressIds: readonly string[] };
 type DistributiveOmit<T, K extends string> = T extends unknown ? Omit<T, K> : never;
 
 const FlowContext = createContext<Flow | null>(null);
@@ -45,14 +50,20 @@ export function CheckoutFlow({
 }) {
   const [state, dispatch] = useReducer(checkoutReducer, initialState ?? initialCheckout());
   const [rxNeeded, setRxNeeded] = useState<boolean | null>(null);
+  const report = useCallback((read: CheckoutRead | null) => {
+    setRxNeeded(read?.rxNeeded ?? null);
+    if (read) dispatch({ type: "reconcile", ...read });
+  }, []);
   const flow = useMemo<Flow>(
     () => ({
       state,
       rxNeeded,
-      setRxNeeded,
-      send: (a) => dispatch({ ...a, rxNeeded: rxNeeded ?? true } as CheckoutAction),
+      report,
+      send: (a) => {
+        if (rxNeeded !== null) dispatch({ ...a, rxNeeded } as CheckoutAction);
+      },
     }),
-    [state, rxNeeded],
+    [state, rxNeeded, report],
   );
   return <FlowContext.Provider value={flow}>{children}</FlowContext.Provider>;
 }
