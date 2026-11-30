@@ -71,9 +71,10 @@ export function initialStatus(method: PaymentMethod): OrderStatus {
  * Allowed edges.
  *
  * Cancel is an edge from pending_payment, placed, on_hold and confirmed. The
- * customer-facing "cancel until packed" window is enforced by actor in the
- * O-phase API, not by this table; staff may need `hold` from confirmed and
- * packed, which is why those two are edges too.
+ * customer-facing "cancel until packed" window is this table itself (the actor
+ * check below lets any actor cancel, and nothing after confirmed has a cancel
+ * edge); staff may need `hold` from confirmed and packed, which is why those
+ * two are edges too.
  *
  * Rx rule: `confirm`, `pack` and `ship` judge the Rx currently attached to the
  * order at `ctx.at` only. There is no createdAt check here; order placement (O2)

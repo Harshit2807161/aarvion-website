@@ -188,7 +188,7 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   An unknown status fails closed.
 - `ship` needs an AWB and courier; then the Rx is checked; then payment (precedence
   `awb_required → rx_not_valid → payment_required`). `confirm` and `ship` need COD or a paid
-  order; `pack` checks the Rx only. `hold` and `cancel` need a 1–500 character reason.
+  order (one exception: `confirm` from `on_hold` also accepts `refund_pending`, below); `pack` checks the Rx only. `hold` and `cancel` need a 1–500 character reason.
 - Actors, checked after the edge and before the guards (else `forbidden_actor`):
   `payment_captured` is `system` only; `confirm`, `hold`, `pack`, `ship` and `deliver` are `staff`
   only; `cancel` is open to any actor. The customer may cancel only until packed: that is the
