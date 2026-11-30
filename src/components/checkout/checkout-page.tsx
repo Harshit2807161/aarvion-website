@@ -4,8 +4,10 @@
  * The /checkout body: the steps column and the order summary. It loads `GET /api/checkout` after
  * hydration (the page shell is static), so a signed-out visitor sees a sign-in link, an empty
  * cart the empty state, and a failed load a retry. The step state is the page's `CheckoutFlow`
- * (shared with the rail); the sections are headings only for now: the address, prescription and
- * payment steps (O15 to O17) fill them.
+ * (shared with the rail). The address step (O15) fills section 1: its body while it is the current
+ * step, and a summary with "Change" once it is done; the prescription and payment steps (O16,
+ * O17) fill the others. A step's body is not rendered while its step is not current, so nothing
+ * hidden can be tabbed to.
  *
  * Sign in is a real link to `/login?next=/checkout`: this layout mounts no account pill, so the
  * header dialog's `openLogin` event would have no listener. The login page returns here on its own.
@@ -18,10 +20,14 @@ import { Icon } from "@/components/base/icon";
 import { EmptyState } from "@/components/shell/empty-state";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/cn";
+import type { AddressView } from "@/server/account/addresses";
 import type { CheckoutView } from "@/server/orders/checkout";
+import { AddressStep, addressSummary } from "./address-step";
+import type { Added } from "./address-form";
 import { getCheckout } from "./checkout-api";
 import { CHECKOUT_COPY as C } from "./checkout-copy";
 import { useCheckoutFlow } from "./checkout-flow";
+import { LOGIN_HREF } from "./login-href";
 import { OrderSummary } from "./order-summary";
 import type { CheckoutState } from "./stepper";
 
@@ -32,9 +38,22 @@ type Load =
   | { kind: "ready"; view: CheckoutView };
 
 const STEPS = [1, 2, 3, 4] as const;
-const LOGIN_HREF = `${ROUTES.login}?next=${encodeURIComponent(ROUTES.checkout)}`;
 
-function Steps({ state, rxNeeded }: { state: CheckoutState; rxNeeded: boolean | null }) {
+function Steps({
+  state,
+  rxNeeded,
+  addresses,
+  onAdded,
+  onLimit,
+}: {
+  state: CheckoutState;
+  rxNeeded: boolean | null;
+  addresses: AddressView[];
+  onAdded(added: Added): void;
+  onLimit(): void;
+}) {
+  const { send } = useCheckoutFlow();
+  const chosen = addresses.find((a) => a.id === state.addressId);
   return (
     <div className="co-steps">
       {STEPS.map((n) => {
@@ -52,7 +71,30 @@ function Steps({ state, rxNeeded }: { state: CheckoutState; rxNeeded: boolean | 
               <h2 id={`s${n}-h`} tabIndex={-1}>
                 {C.headings[n - 1]}
               </h2>
+              {n === 1 && done && (
+                <button
+                  className="link"
+                  type="button"
+                  onClick={() => send({ type: "goto", step: 1 })}
+                >
+                  {C.address.change}
+                  <span className="sr-only"> {C.address.changeFor}</span>
+                </button>
+              )}
             </div>
+            {n === 1 && done && chosen && <p className="cstep-summary">{addressSummary(chosen)}</p>}
+            {n === 1 && n === state.step && (
+              <AddressStep
+                addresses={addresses}
+                chosenId={state.addressId}
+                onChosen={(id) => {
+                  send({ type: "choose_address", id });
+                  send({ type: "next" });
+                }}
+                onAdded={onAdded}
+                onLimit={onLimit}
+              />
+            )}
             {n === 2 && rxNeeded === false && done && <p className="cstep-summary">{C.noRx}</p>}
           </section>
         );
@@ -67,17 +109,30 @@ export function CheckoutPage() {
   const { state, rxNeeded, report } = useCheckoutFlow();
   const shownStep = useRef(state.step);
 
-  const read = useCallback(() => {
-    reading.current?.abort();
-    const ctrl = new AbortController();
-    reading.current = ctrl;
-    void getCheckout().then((r) => {
-      if (ctrl.signal.aborted) return;
-      report(r.ok ? { rxNeeded: r.view.rx.needed, addressIds: r.view.addresses.map((a) => a.id) } : null);
-      if (r.ok) setLoad({ kind: "ready", view: r.view });
-      else setLoad({ kind: r.error === "unauthenticated" ? "out" : "failed" });
-    });
-  }, [report]);
+  /**
+   * Reads the checkout. `silent` is a re-read behind a form the customer is filling in: it never
+   * shows the loading or failed panels (they would unmount the form and lose what was typed), and
+   * a failed one changes nothing.
+   */
+  const read = useCallback(
+    (silent = false) => {
+      reading.current?.abort();
+      const ctrl = new AbortController();
+      reading.current = ctrl;
+      void getCheckout().then((r) => {
+        if (ctrl.signal.aborted) return;
+        if (silent && !r.ok) return;
+        report(
+          r.ok
+            ? { rxNeeded: r.view.rx.needed, addressIds: r.view.addresses.map((a) => a.id) }
+            : null,
+        );
+        if (r.ok) setLoad({ kind: "ready", view: r.view });
+        else setLoad({ kind: r.error === "unauthenticated" ? "out" : "failed" });
+      });
+    },
+    [report],
+  );
 
   useEffect(() => {
     read();
@@ -155,7 +210,17 @@ export function CheckoutPage() {
 
   return (
     <div className="co-grid">
-      <Steps state={state} rxNeeded={rxNeeded} />
+      <Steps
+        state={state}
+        rxNeeded={rxNeeded}
+        addresses={view.addresses}
+        onLimit={() => read(true)}
+        onAdded={({ addresses }) =>
+          setLoad((l) =>
+            l.kind === "ready" ? { kind: "ready", view: { ...l.view, addresses } } : l,
+          )
+        }
+      />
       <OrderSummary view={view} />
     </div>
   );
