@@ -1,8 +1,8 @@
 /**
  * Customer-facing strings of the checkout shell (O14). Verbatim from the design prototype
  * (checkout.html and flows.js) except the entries marked NEW, which the brief does not fix and
- * which wait for owner approval like every new customer string. The address, prescription and
- * payment steps add their own sections here (O15 to O17).
+ * which wait for owner approval like every new customer string. The address step's section is
+ * `address` (O15); the prescription and payment steps add theirs here (O16, O17).
  */
 export const CHECKOUT_COPY = {
   title: "Checkout",
@@ -28,4 +28,61 @@ export const CHECKOUT_COPY = {
   toCart: "Go to your cart",
   loadFailed: "We couldn’t load your checkout. Check your connection and try again.",
   retry: "Try again",
+  /**
+   * The address step (O15). Labels, the hint, the buttons, the "required" and the name, mobile and
+   * pincode messages are verbatim from the prototype (checkout.html, flows.js); the entries
+   * marked NEW wait for owner approval.
+   */
+  address: {
+    legend: "Saved addresses",
+    defaultTag: "Default",
+    add: "Add a new address",
+    formTitle: "New address",
+    deliver: "Deliver to this address",
+    save: "Save and deliver here",
+    cancel: "Cancel",
+    saved: "Address saved.",
+    change: "Change",
+    changeFor: "delivery address",
+    label: {
+      name: "Full name",
+      mobile: "Mobile number",
+      line1: "Flat, house no., building",
+      line2: "Area, street, sector",
+      landmark: "Landmark (optional)",
+      pincode: "Pincode",
+      city: "City or town",
+      state: "State or union territory",
+      makeDefault: "Make this my default address",
+    },
+    pincodeHint: "Delivery is free to any valid pincode in India.",
+    choose: "Choose one",
+    states: "States",
+    territories: "Union territories",
+    required: {
+      name: "Enter the name of the person receiving the order.",
+      mobile: "Enter a mobile number the courier can call.",
+      line1: "Enter the flat, house number or building.",
+      line2: "Enter the area, street or sector.",
+      pincode: "Enter the 6-digit pincode.",
+      city: "Enter the city or town.",
+      state: "Choose the state or union territory.",
+    },
+    invalidName: "Enter the full name, at least 2 letters.",
+    invalidMobile: "Enter a 10-digit mobile number that starts with 6, 7, 8 or 9.",
+    pincodeZero: "Pincodes don’t start with 0. Check the number.",
+    invalidPincode: "Enter a 6-digit pincode, like 110092.",
+    // NEW (awaiting owner approval): everything below.
+    saving: "Saving…",
+    tooLong: (max: number) => `Use ${max} characters or fewer.`,
+    badChars: "Remove any characters that can’t be printed, such as invisible ones.",
+    limit: "You have 10 saved addresses, the most we keep. Choose one of them.",
+    rateLimited: (sec?: number) => {
+      const min = sec === undefined ? null : Math.max(1, Math.ceil(sec / 60));
+      const wait = min === null ? "a few minutes" : min === 1 ? "1 minute" : `${min} minutes`;
+      return `You’ve saved addresses too often. Try again in ${wait}.`;
+    },
+    signedOut: "You’re signed out. Sign in again, then save the address.",
+    failed: "We couldn’t save that address. Check your connection and try again.",
+  },
 } as const;
