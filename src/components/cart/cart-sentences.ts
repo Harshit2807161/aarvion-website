@@ -2,7 +2,7 @@ import { CART_LIMITS } from "@/lib/cart/cart";
 
 /**
  * The cart sentences spoken by more than one surface: the product-page stepper (`CartControl`),
- * the cart line (`CartLineItem`, through `CART_COPY`) and `CartSync`'s issues. One source, so an
+ * the cart line (`CartLineItem`, through `CART_COPY`), `CartSync`'s issues and the header pill. One source, so an
  * owner-approved wording change cannot drift between them. `CartControl` is first-load, so these
  * already ship with every page; keep this module to the shared sentences only.
  */
@@ -11,4 +11,6 @@ export const CART_SENTENCES = {
   orderLimit: `An order can hold up to ${CART_LIMITS.perOrder} packs.`,
   inCart: (name: string, qty: number) => `${name}: ${qty} in cart`,
   removed: (name: string) => `${name} removed from cart`,
+  // NEW (owner approval needed): said by the header pill when the drawer takes over 300 ms to open.
+  opening: "Opening cart…",
 } as const;
