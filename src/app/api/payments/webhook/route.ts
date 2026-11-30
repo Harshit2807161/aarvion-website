@@ -1,0 +1,66 @@
+import { createHash } from "node:crypto";
+import { getDeps } from "@/server/deps";
+import { HttpError, jsonResponse, readCappedBytes, withErrors } from "@/server/http";
+import { handleRazorpayEvent } from "@/server/payments/webhook";
+import { claimEvent, finishEvent } from "@/server/payments/webhook-events";
+
+/** Razorpay's webhook bodies are a few KiB; anything over this is refused unread. */
+const WEBHOOK_MAX_BYTES = 64 * 1024;
+const EVENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const EVENT_NAME = /^[a-z_.]{1,64}$/;
+
+/**
+ * `POST /api/payments/webhook`: Razorpay's server-to-server webhook. No Origin check and no
+ * session: it is authenticated by `x-razorpay-signature`, `HMAC-SHA256(webhook_secret, rawBody)`,
+ * checked over the exact bytes received before anything is parsed.
+ *
+ * - 413 `payload_too_large` over 64 KiB; 400 `bad_signature` (also a body that is not UTF-8),
+ *   400 `invalid_json`; nothing is stored for any of them.
+ * - The event id is `x-razorpay-event-id` (`^[A-Za-z0-9_-]{1,64}$`), else the SHA-256 hex of the
+ *   body; `claimEvent` answers a handled event 200 `{ ok: true, duplicate: true }` and one still
+ *   being handled 409 `in_progress` (Razorpay retries).
+ * - 200 `{ ok: true }` once `handleRazorpayEvent` is done (an unknown event too); a thrown error
+ *   marks the event `failed` and answers 500, so Razorpay retries and the retry takes it over.
+ *
+ * Logs carry the event id and error names only, never the body or a header value.
+ */
+export const POST = withErrors(async (req) => {
+  const now = getDeps().now();
+  const bytes = await readCappedBytes(req, WEBHOOK_MAX_BYTES);
+  let raw: string;
+  try {
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new HttpError(400, "bad_signature");
+  }
+  const signature = req.headers.get("x-razorpay-signature") ?? "";
+  if (!getDeps().payments.verifyWebhookSignature(raw, signature)) {
+    throw new HttpError(400, "bad_signature");
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    throw new HttpError(400, "invalid_json");
+  }
+
+  const header = req.headers.get("x-razorpay-event-id") ?? "";
+  const id = EVENT_ID.test(header) ? header : createHash("sha256").update(bytes).digest("hex");
+  const name = (payload as { event?: unknown } | null)?.event;
+  const event = typeof name === "string" && EVENT_NAME.test(name) ? name : "unknown";
+
+  const claim = await claimEvent(id, event, now);
+  if (claim.status === "duplicate") return jsonResponse({ ok: true, duplicate: true });
+  if (claim.status === "in_progress") {
+    return jsonResponse({ error: "in_progress" }, { status: 409 });
+  }
+  try {
+    await handleRazorpayEvent(payload, now);
+  } catch (e) {
+    console.error("webhook event failed", id, e instanceof Error ? e.name : "unknown");
+    await finishEvent(id, claim.token, "failed", now);
+    return jsonResponse({ error: "internal_error" }, { status: 500 });
+  }
+  await finishEvent(id, claim.token, "done", now);
+  return jsonResponse({ ok: true });
+});
