@@ -1,11 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
+import { addAddress } from "../../src/server/account/addresses";
+import type { UserDoc } from "../../src/server/auth/users";
+import { CARTS_COLLECTION, readCart } from "../../src/server/cart/carts";
+import { addToCart, getCart } from "../../src/server/cart/service";
+import { CATEGORY_LIST } from "../../src/server/catalogue/categories";
+import { PRODUCTS_COLLECTION } from "../../src/server/catalogue/collections";
+import { seedCatalogue } from "../../src/server/catalogue/seed";
 import { getDb } from "../../src/server/db/client";
 import { getDeps } from "../../src/server/deps";
 import { insertOrder, type OrderDoc } from "../../src/server/orders/orders";
+import type { PlaceOrderInput } from "../../src/server/orders/place";
 import { snapshotLines } from "../../src/server/orders/rules";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../../src/server/prescriptions/prescriptions";
 import { catalogueDocs } from "./catalogue";
+import { signedIn } from "./session";
 
 const DAY_MS = 86_400_000;
 let seq = 0;
@@ -91,4 +100,73 @@ export async function seedOrder(overrides: Partial<OrderDoc> = {}): Promise<Orde
   };
   await insertOrder(doc);
   return doc;
+}
+
+/** A default address of `userId` (Delhi), returning its id. */
+export async function seedAddress(userId: ObjectId): Promise<string> {
+  const res = await addAddress(
+    userId,
+    {
+      name: "Asha Rao",
+      mobile: "9876543210",
+      line1: "Flat 404 Zebra Residency",
+      line2: "Shahdara",
+      pincode: "110092",
+      city: "New Delhi",
+      state: "Delhi",
+      makeDefault: true,
+    },
+    getDeps().now(),
+  );
+  if (!res.ok) throw new Error(res.error);
+  return res.address.id;
+}
+
+/** A test product: a copy of the seeded Sacuwin 100 under `slug`, with `extra` fields. */
+export async function insertTestProduct(slug: string, extra: Record<string, unknown>) {
+  const base = catalogueDocs().find((p) => p.slug === "sacuwin-100")!;
+  await (
+    await getDb()
+  )
+    .collection(PRODUCTS_COLLECTION)
+    .insertOne({ ...base, slug, familySlug: slug, ...extra });
+}
+
+/** Replaces the user's cart with `lines`, added through `addToCart`. */
+export async function fillCart(userId: ObjectId, lines: [string, number][]): Promise<void> {
+  await (await getDb()).collection(CARTS_COLLECTION).deleteOne({ _id: userId });
+  for (const [slug, n] of lines) {
+    if (!(await addToCart(userId, slug, n, getDeps().now())).ok) throw new Error(slug);
+  }
+}
+
+export type Shopper = { user: UserDoc; addressId: string; rx: RxDoc };
+
+/**
+ * A shopper ready to place an order: the catalogue seeded at the clock, a new signed-in user with
+ * a default address and an approved Rx, and Sacuwin 100 x 2 (payable 77,400) in the cart at rev 1.
+ */
+export async function seedShopper(): Promise<Shopper> {
+  const now = getDeps().now();
+  await seedCatalogue(await getDb(), { categories: CATEGORY_LIST, products: catalogueDocs() }, now);
+  const { user } = await signedIn();
+  const shopper = { user, addressId: await seedAddress(user._id), rx: await seedRx(user._id) };
+  await fillCart(user._id, [["sacuwin-100", 2]]);
+  return shopper;
+}
+
+/** The input a checkout would send for the shopper's current cart, COD with their Rx. */
+export async function placeInput(
+  s: Shopper,
+  o: Partial<PlaceOrderInput> = {},
+): Promise<PlaceOrderInput> {
+  return {
+    idempotencyKey: randomUUID(),
+    cartRev: (await readCart(s.user._id))?.rev ?? 1,
+    expectedPayablePaise: (await getCart(s.user._id, getDeps().now())).totals.payablePaise,
+    addressId: s.addressId,
+    rxId: s.rx._id.toHexString(),
+    method: "cod",
+    ...o,
+  };
 }
