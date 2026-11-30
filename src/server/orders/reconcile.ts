@@ -8,6 +8,7 @@ import {
   listRequestedRefunds,
   recordPaymentCheck,
   recordPaymentCheckError,
+  stampRefundPolled,
   type OrderDoc,
 } from "./orders.ts";
 import { capturePayment, type CaptureOutcome } from "./payment.ts";
@@ -147,7 +148,7 @@ const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o ==
  *    `requested` and `processed`); `busy`, `refund_unconfirmed` and `failed` wait for a later
  *    run, `blocked` is final (staff);
  * 4. poll: a refund requested at least `REFUND_POLL_AFTER_MS` (1 h) ago and still unsettled is
- *    fetched (`fetchRefund`): `processed` → `markRefundProcessed`, `failed` →
+ *    fetched (`fetchRefund`), least recently polled first (`polledAt`, stamped before the fetch): `processed` → `markRefundProcessed`, `failed` →
  *    `releaseFailedRefund`, so step 3 asks again next run (`polled` counts both). This is the only
  *    path that settles a refund whose webhook arrived before the refund id was recorded.
  *
@@ -223,6 +224,8 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
     await each("poll", list, async (order, at) => {
       const paymentId = order.payment.paymentId as string;
       const refundId = order.payment.refund?.id as string;
+      // Stamped first, so a refund the gateway errors on also goes to the back of the queue.
+      if (!(await stampRefundPolled({ orderId: order._id, refundId, now: at }))) return;
       const refund = await getDeps().payments.fetchRefund(paymentId, refundId);
       const settle =
         refund.status === "processed"

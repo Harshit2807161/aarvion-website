@@ -565,6 +565,19 @@ describe("reconcile, step 4: poll refunds requested over an hour ago", () => {
     expect((await reread(order)).payment.status).toBe("refunded");
   });
 
+  it("polls the least recently polled first, so two runs cover 60 refunds still pending", async () => {
+    const all: OrderDoc[] = [];
+    for (let i = 0; i < 60; i++) all.push(await requestedRefund(61 + i * 0.1, "pending"));
+
+    expect(await run()).toMatchObject({ polled: 0 });
+    expect(calls.fetchRefunds).toHaveLength(50);
+    expect((await reread(all[59]!)).payment.refund?.polledAt).toEqual(clock.now());
+    clock.advance(10 * MIN);
+    expect(await run()).toMatchObject({ polled: 0 });
+    expect(calls.fetchRefunds).toHaveLength(100);
+    expect(new Set(calls.fetchRefunds)).toEqual(new Set(all.map((o) => o.payment.refund!.id)));
+  });
+
   it("handles at most 50 refunds a run", async () => {
     for (let i = 0; i < 51; i++) await requestedRefund(61, "processed");
     expect(await run()).toMatchObject({ polled: 50 });
