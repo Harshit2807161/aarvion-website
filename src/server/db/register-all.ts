@@ -9,3 +9,4 @@ import "../audit.ts";
 import "../prescriptions/prescriptions.ts";
 import "../providers/fake-payments.ts";
 import "../orders/orders.ts";
+import "../payments/webhook-events.ts";
