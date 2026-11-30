@@ -752,3 +752,24 @@ export async function setLatePaymentRefund(i: {
     return true;
   });
 }
+
+// ── reconcile (O13) ──
+// The cron's reads. Each is one bounded batch, oldest first; the cron acts on each order through
+// the conditional writes above (`applyTransition`, the refund lease), so overlapping runs are safe.
+
+/** Prepaid `pending_payment` orders created at or before `createdBefore`, oldest first. */
+export async function listPendingPayments(i: {
+  createdBefore: Date;
+  withGatewayOrder: boolean;
+  limit: number;
+}): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      status: "pending_payment",
+      createdAt: { $lte: i.createdBefore },
+      ...(i.withGatewayOrder ? { "payment.gatewayOrderId": { $type: "string" as const } } : {}),
+    })
+    .sort({ createdAt: 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
+}
