@@ -7,6 +7,7 @@ import {
   type OrderEvent,
   type OrderForTransition,
   type OrderStatus,
+  type PaymentStatus,
 } from "./status";
 import type { RxSnapshot } from "@/server/prescriptions/validity";
 
@@ -323,8 +324,7 @@ describe("every event x actor cell, from every status", () => {
 });
 
 describe("effects across payment states", () => {
-  const states = ["pending", "paid", "refund_pending", "refunded"] as const;
-  const order = (status: OrderStatus, paymentStatus: (typeof states)[number]) => ({
+  const order = (status: OrderStatus, paymentStatus: PaymentStatus) => ({
     ...happy(status),
     paymentStatus,
   });

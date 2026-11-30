@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import { istMidnight } from "@/server/prescriptions/validity";
+import type { PricedLine } from "@/server/cart/service";
+import {
+  CANCEL_NOTE_MAX,
+  CANCEL_REASONS,
+  CAPTURE_CHECK_AFTER_MS,
+  COD_LIMIT_PAISE,
+  CUSTOMER_CANCELLABLE,
+  ON_HOLD_TTL_MS,
+  PENDING_PAYMENT_TTL_MS,
+  canCustomerCancel,
+  paymentOptions,
+  rxNeeded,
+  rxUsableAt,
+  snapshotLines,
+} from "./rules";
+import { ORDER_EDGES, ORDER_STATUSES } from "./status";
+
+describe("constants", () => {
+  it("holds the business values verbatim", () => {
+    expect(COD_LIMIT_PAISE).toBe(500_000);
+    expect(PENDING_PAYMENT_TTL_MS).toBe(60 * 60 * 1000);
+    expect(CAPTURE_CHECK_AFTER_MS).toBe(15 * 60 * 1000);
+    expect(ON_HOLD_TTL_MS).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(CANCEL_NOTE_MAX).toBe(500);
+    expect([...CANCEL_REASONS]).toEqual([
+      "ordered_by_mistake",
+      "change_items",
+      "change_address",
+      "prescription_changed",
+      "other",
+    ]);
+  });
+});
+
+describe("paymentOptions", () => {
+  it("allows COD at exactly the limit", () => {
+    expect(paymentOptions({ payablePaise: 500_000, onlineEnabled: false })).toEqual({
+      online: false,
+      cod: { allowed: true, reason: null },
+    });
+  });
+  it("refuses COD one paisa over, and offers online only when enabled", () => {
+    expect(paymentOptions({ payablePaise: 500_001, onlineEnabled: false })).toEqual({
+      online: false,
+      cod: { allowed: false, reason: "over_limit" },
+    });
+    expect(paymentOptions({ payablePaise: 500_001, onlineEnabled: true }).online).toBe(true);
+  });
+});
+
+describe("rxNeeded", () => {
+  it("is true when any line needs an Rx", () => {
+    expect(rxNeeded([{ rxRequired: false }, { rxRequired: true }])).toBe(true);
+    expect(rxNeeded([{ rxRequired: false }])).toBe(false);
+    expect(rxNeeded([])).toBe(false);
+  });
+});
+
+describe("rxUsableAt", () => {
+  const rxDate = istMidnight("2026-05-28");
+  const approved = { status: "approved", rxDate, validUntil: null } as const;
+  it("is ok up to the last millisecond of the sixth month, expired from the instant after", () => {
+    expect(rxUsableAt(approved, new Date("2026-11-27T18:29:59.999Z"))).toBe("ok");
+    expect(rxUsableAt(approved, new Date("2026-11-27T18:30:00.000Z"))).toBe("rx_expired");
+  });
+  it("treats pending as usable and rejected as rejected", () => {
+    const at = new Date("2026-11-27T18:30:00.000Z");
+    expect(rxUsableAt({ status: "pending", rxDate: null, validUntil: null }, at)).toBe("ok");
+    expect(rxUsableAt({ status: "rejected", rxDate, validUntil: null }, at)).toBe("rx_rejected");
+  });
+});
+
+describe("snapshotLines", () => {
+  const image = { src: "/p.webp", alt: "pack" } as unknown as PricedLine["image"];
+  const base = { packLabel: "100 ml", rxRequired: false, image } as const;
+  const lines = [
+    { ...base, slug: "sacuwin-100", name: "Sacuwin", mrpPaise: 40700, qty: 2 },
+    { ...base, slug: "hyloage", name: "Hyloage", mrpPaise: 42500, qty: 1 },
+  ] as unknown as PricedLine[];
+  it("freezes the unit price and totals the order", () => {
+    const r = snapshotLines(lines);
+    expect(r.lines.map((l) => l.unitPaise)).toEqual([38700, 40500]);
+    expect(r.lines[0]).toEqual({
+      slug: "sacuwin-100",
+      name: "Sacuwin",
+      packLabel: "100 ml",
+      rxRequired: false,
+      mrpPaise: 40700,
+      unitPaise: 38700,
+      qty: 2,
+      image,
+    });
+    expect(r.totals.payablePaise).toBe(117900);
+    expect(r.totals.discountPaise).toBe(6000);
+  });
+});
+
+describe("customer cancel", () => {
+  it("stops at packing", () => {
+    expect(canCustomerCancel("packed")).toBe(false);
+    expect(canCustomerCancel("confirmed")).toBe(true);
+  });
+  it("is exactly the statuses with a cancel edge", () => {
+    const withEdge = ORDER_STATUSES.filter((s) => ORDER_EDGES[s].includes("cancelled"));
+    expect([...CUSTOMER_CANCELLABLE].sort()).toEqual([...withEdge].sort());
+  });
+});
