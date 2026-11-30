@@ -210,6 +210,7 @@ React components, added task by task. The folders below exist today:
   - `address-input.test.ts`
   - `address-form.tsx`: `AddressForm({ onSaved, onCancel, onLimit })` (client): `form#co-form` with the prototype's labels and autocomplete tokens; two or more errors show one focused `ErrorSummary` and the fields keep `errorAlert` off until the next submit, one error keeps its alert and takes focus; a refused save (409 `address_limit`, 429, 400, 403, network, signed out with a sign-in link) is written in a note that takes focus and spoken through `announce()`; `address_limit` also calls `onLimit` so the page can re-read the list; `Added` is `{ address, addresses }`
   - `address-form.test.tsx`
+  - `address-form-save.test.tsx`
   - `login-href.ts`: `LOGIN_HREF`, `/login?next=/checkout`, the real sign-in link the checkout uses (no account pill is mounted here)
   - `address-step.tsx`: `AddressStep({ addresses, chosenId, onChosen, onAdded, onLimit })` (client): `fieldset.opts.opts--2` of the saved addresses as radio cards (the chosen one, else the default, preselected), `button.opt-add[aria-expanded]` "Add a new address", the form, and "Deliver to this address"; with nothing saved the form is open; saving reports `onAdded` then `onChosen(newId)`; `onLimit` is passed to the form; also `addressSummary` ("name, line 1, city pincode", what a done step 1 says)
   - `address-step.test.tsx`
