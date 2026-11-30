@@ -353,4 +353,51 @@ describe("Razorpay adapter", () => {
     );
     await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(new GatewayError("not_found"));
   });
+
+  it("fails closed on a payment that is not INR or has no amount_refunded", async () => {
+    const payment = {
+      id: "pay_1",
+      order_id: "order_1",
+      amount: 5000,
+      amount_refunded: 0,
+      currency: "INR",
+      status: "captured",
+    };
+    const answer = (body: object) =>
+      server.use(http.get(`${RAZORPAY_BASE}/payments/:id`, () => HttpResponse.json(body)));
+    answer(payment);
+    expect(await gatewayOf().fetchPayment("pay_1")).toMatchObject({ amountRefundedPaise: 0 });
+    answer({ ...payment, currency: "USD" });
+    await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(
+      new GatewayError("unavailable"),
+    );
+    const without: Partial<typeof payment> = { ...payment };
+    delete without.amount_refunded;
+    answer(without);
+    await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(
+      new GatewayError("unavailable"),
+    );
+  });
+
+  it("asks for up to 100 refunds, so a retry beyond the first 10 is still found", async () => {
+    const urls: string[] = [];
+    server.use(
+      http.get(`${RAZORPAY_BASE}/payments/:id/refunds`, ({ request }) => {
+        urls.push(new URL(request.url).search);
+        const items = Array.from({ length: 12 }, (_, i) => ({
+          id: `rfnd_${i}`,
+          receipt: i === 11 ? "rf_AAR-2611-00001" : `other_${i}`,
+          status: "processed",
+        }));
+        return HttpResponse.json({ items });
+      }),
+    );
+    const refund = await gatewayOf().refund({
+      paymentId: "pay_1",
+      amountPaise: 100,
+      receipt: "rf_AAR-2611-00001",
+    });
+    expect(refund.refundId).toBe("rfnd_11");
+    expect(urls).toEqual(["?count=100"]);
+  });
 });

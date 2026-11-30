@@ -171,7 +171,7 @@ export function createRazorpay(env: RazorpayEnv): PaymentGateway {
       // Razorpay has no idempotency key for refunds: a repeat must find the first one by receipt.
       // A refund that `failed` does not answer the repeat (the cron retries it), so the retry goes
       // out under `<receipt>_2`, `_3` and so on, and still belongs to the same order.
-      const existing = await call("GET", `${path}/refunds`, collection(refundSchema));
+      const existing = await call("GET", `${path}/refunds?count=100`, collection(refundSchema));
       for (let attempt = 1; ; attempt++) {
         const candidate = attempt === 1 ? receipt : `${receipt}_${attempt}`;
         const found = existing.items.find((r) => r.receipt === candidate);
