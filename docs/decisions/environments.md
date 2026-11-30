@@ -69,6 +69,8 @@ persist across Vercel functions. The refusal happens on the first file access (a
 when `getDeps()` builds, so a mis-set file store never takes login down with it (review R3, I1). Every Vercel scope uses `FILE_STORE=blob` with its own private store and
 `BLOB_READ_WRITE_TOKEN` (Phase K+R plan, Task R3); `pnpm vercel-build` fails the build otherwise.
 
+`PAYMENTS_PROVIDER` is `fake` (a mock), `razorpay` or `none`. `none` is not a mock: every gateway call throws `GatewayError("payments_disabled")`, so Production runs cash on delivery without a gateway. `razorpay` needs `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` (Vercel env and `.env.local` only; `.env.example` names them empty); `getDeps()` refuses a `rzp_test_` key only when `isMockForbidden()` and `SITE_CONFIG.onlinePayments` are both true.
+
 The fake payment gateway (`PAYMENTS_PROVIDER=fake`) is a mock: `getDeps()` refuses it where mocks are forbidden, and `createFakePayments()` and its helpers check `isMockForbidden()` again. It keeps its state in `dev_fake_gateway` (24 h TTL) and signs with `FAKE_PAYMENTS_SECRET` (32+ characters, optional; unset gives a random key per process). The variable lives only in `.env.local`; `.env.example` names it empty.
 
 Production therefore sets `MONGODB_DB=aarvion_prod`. Every dev-only route calls

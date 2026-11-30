@@ -338,7 +338,8 @@ ported prototype CSS imported by `globals.css`.
 | `env.ts` | `getEnv()`, `getSiteEnv()` (only `APP_URL` and `VERCEL_ENV`, validated on their own; in production a missing or invalid `APP_URL` throws, never a localhost fallback), `requireEnv(key)`, `EnvError`, `resetEnvForTests()` |
 | `deps.ts` | `getDeps()` → `{ sms, email, payments, files, now }`; `setDepsForTests`, `resetDepsForTests`; re-exports `readOutbox` |
 | `providers/` | `types.ts` (interfaces, `PaymentGateway`, `GatewayError`), `mock-sms.ts`, `mock-email.ts`, `outbox.ts` (`dev_outbox`), `fake-payments.ts` (the Mongo-backed fake gateway in `dev_fake_gateway`; `simulateFakePayment`, `signFakePayment`, `signFakeWebhook`; refused where `isMockForbidden()` holds), `memory-files.ts`, `local-files.ts` (`FILE_STORE=local`, dev disk store), `blob-files.ts` (`FILE_STORE=blob`, private Vercel Blob; maps the SDK's already-exists error to `FileExistsError`), `file-store.ts` (`createFileStore`, the lazily resolved `getDeps().files`), `file-keys.ts` (`assertSafeKey`, `assertStoredType`, `FileExistsError`, `FileTooLargeError`, `DEFAULT_MAX_READ_BYTES`), `guard.ts` (`isMockForbidden`, `PRODUCTION_DB_NAME`) |
-| `payments/paid.ts` | `isPaid(payment, orderAmountPaise)`: the one rule that a gateway payment pays an order (`captured` and exactly the order's amount); O10 uses it, the gateway contract tests it |
+| `payments/paid.ts` | `isPaid(payment, orderAmountPaise)`: the one rule that a gateway payment pays an order (`captured`, exactly the order's amount and nothing refunded); O10 uses it, the gateway contract tests it |
+| `providers/razorpay.ts` | `createRazorpay(env)`: the Razorpay gateway over `fetch` (no SDK): Basic auth, a 10 s timeout per request, path ids checked, refunds found by receipt before any POST; payment and webhook signatures compared timing-safe after a lowercase 64-hex check; no logging |
 | `providers/none-payments.ts` | `nonePayments`, the gateway for `PAYMENTS_PROVIDER=none`: every async call rejects `GatewayError("payments_disabled")`, both verifiers return false, `publicKeyId` is null; not a mock, so production may use it |
 | `dev-only.ts` | `requireDevRoute()`: `notFound()` whenever mocks are forbidden |
 | `http.ts` | `HttpError`, `jsonResponse` (`no-store`), `readCappedBytes` (a body as bytes under a cap, 413 `payload_too_large`, also without a Content-Length), `readJson` (16 KB cap, exact `application/json`), `withErrors` |
@@ -447,8 +448,11 @@ hash → refuse if idle or absolute expiry has passed (and delete it) → touch 
 
 `getDeps()` builds once per process from env. If the SMS, email or payment provider is a mock
 (`mock`, `fake`) and `isMockForbidden()` holds, it throws "Mock providers are not allowed in
-production". The other real providers (`msg91`, `resend`, `razorpay`) are accepted by the env schema but
-throw "not implemented yet" until the N and O phases build them.
+production". `PAYMENTS_PROVIDER=razorpay` builds the adapter (all three `RAZORPAY_*` keys, else an
+`EnvError` naming the first missing; a `rzp_test_` key throws only when `isMockForbidden()` and
+`SITE_CONFIG.onlinePayments` are both true) and `none` builds a gateway that fails every call with
+`payments_disabled`; `none` is not a mock. The other real providers (`msg91`, `resend`) are accepted by
+the env schema but throw "not implemented yet" until the N phase builds them.
 
 `getDeps().files` (`providers/file-store.ts`, `createFileStore`) is resolved on **first use**, so a
 mis-set `FILE_STORE` fails only file access, with an `EnvError` that names the cause, and never

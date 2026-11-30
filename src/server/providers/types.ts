@@ -19,6 +19,8 @@ export type GatewayPayment = {
   id: string;
   orderId: string;
   amountPaise: number;
+  /** Money already refunded, in paise; a payment with any refund is not paid (`isPaid`). */
+  amountRefundedPaise: number;
   status: "created" | "authorized" | "captured" | "refunded" | "failed";
 };
 
