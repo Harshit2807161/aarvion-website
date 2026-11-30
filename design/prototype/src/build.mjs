@@ -4,8 +4,10 @@
 // Also writes js/catalogue.js (the header search's list on every page) and refreshes the store
 // chrome inside the <!-- chrome:head --> / <!-- chrome:foot --> markers of pages/*.html.
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { chromeHead, chromeFoot } from "./chrome.mjs";
-const ROOT = "/Users/harshi/aarvion";
+// The repo root, three levels up from design/prototype/src.
+const ROOT = fileURLToPath(new URL("../../..", import.meta.url)).replace(/\/$/, "");
 const PROTO = `${ROOT}/design/prototype`;
 const SP = new URL(".", import.meta.url).pathname;
 const { products } = JSON.parse(fs.readFileSync(`${ROOT}/data/products.json`, "utf8"));
