@@ -12,6 +12,7 @@ import { resetEnvForTests } from "@/server/env";
 import { applyTransition, ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { capturePayment } from "@/server/orders/payment";
 import { placeOrder } from "@/server/orders/place";
+import { executeRefund, REFUND_CLAIM_MS } from "@/server/orders/refunds";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
   createFakePayments,
@@ -237,6 +238,15 @@ describe("capturePayment", () => {
     });
     expect(await capture(order, paymentId)).toBe("refunding");
     expect((await reread(order)).payment).toMatchObject({ paymentId, status: "refund_pending" });
+    // The refund is still made, once: a repeat report changes nothing, and once the lease
+    // `executeRefund` took has expired, the next attempt (the cron's) refunds.
+    expect(await capture(order, paymentId, "webhook")).toBe("already");
+    install();
+    clock.advance(REFUND_CLAIM_MS);
+    expect(await executeRefund(order._id, clock.now())).toBe("processed");
+    expect(await capture(order, paymentId, "reconcile")).toBe("already");
+    expect(refunds).toBe(1);
+    expect((await reread(order)).payment.status).toBe("refunded");
   });
 
   it("leaves a second captured payment on a placed order for staff: mismatch (state), not applied", async () => {
