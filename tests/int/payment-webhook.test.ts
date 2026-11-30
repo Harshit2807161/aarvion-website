@@ -10,8 +10,9 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { resetEnvForTests } from "@/server/env";
-import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { applyTransition, ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { placeOrder } from "@/server/orders/place";
+import { executeRefund } from "@/server/orders/refunds";
 import { WEBHOOK_EVENTS_COLLECTION, type WebhookEventDoc } from "@/server/payments/webhook-events";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
@@ -64,8 +65,11 @@ beforeEach(async () => {
   s = await seedShopper();
 });
 
-function install(fetchPayment = fake.fetchPayment.bind(fake)): void {
-  setDepsForTests({ payments: { ...fake, fetchPayment } });
+function install(
+  fetchPayment = fake.fetchPayment.bind(fake),
+  refund = fake.refund.bind(fake),
+): void {
+  setDepsForTests({ payments: { ...fake, fetchPayment, refund } });
 }
 
 async function prepaidOrder(): Promise<OrderDoc> {
@@ -334,5 +338,88 @@ describe("POST /api/payments/webhook: malformed signed events (review I1, m1, m2
       delivery(raw, { eventId: "evt_2", signature: signFakeWebhook(raw.slice(1)) }),
     );
     expect(other).toEqual({ status: 400, json: { error: "bad_signature" } });
+  });
+});
+
+describe("POST /api/payments/webhook: takeovers and early refund events (review m4)", () => {
+  it("takes over a delivery stalled inside its handler; both finish, the order is placed once", async () => {
+    const { order, paymentId } = await paidPending();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let entered!: () => void;
+    const inFetch = new Promise<void>((r) => (entered = r));
+    let calls = 0;
+    install(async (id): Promise<GatewayPayment> => {
+      calls += 1;
+      if (calls === 1) {
+        entered();
+        await gate;
+      }
+      return fake.fetchPayment(id);
+    });
+    const raw = body("payment.captured", paymentId, order.payment.gatewayOrderId);
+    const stalled = send(delivery(raw));
+    await inFetch;
+    clock.advance(6 * MIN);
+    // The second delivery takes the stale claim over and handles the event itself.
+    expect(await send(delivery(raw))).toEqual({ status: 200, json: { ok: true } });
+    const done = (await events())[0]!;
+    expect(done).toMatchObject({ status: "done", processedAt: clock.now() });
+    // The stalled delivery wakes up: its capture is `already`, its finish is superseded.
+    clock.advance(MIN);
+    release();
+    expect((await stalled).status).toBe(200);
+    expect((await events())[0]).toEqual(done);
+    const after = await reread(order);
+    expect(after.status).toBe("placed");
+    expect(after.statusHistory).toHaveLength(1);
+    expect(
+      await (await getDb()).collection("audit_logs").countDocuments({ action: "payment.paid" }),
+    ).toBe(1);
+  });
+
+  it("leaves refund.processed for an unconfirmed refund to the retry, which adopts it by receipt", async () => {
+    const { order, paymentId } = await paidPending();
+    const gw = order.payment.gatewayOrderId;
+    await send(delivery(body("payment.captured", paymentId, gw), { eventId: "evt_cap" }));
+    const cancelled = await applyTransition({
+      order: await reread(order),
+      event: { type: "cancel", reason: "ordered_by_mistake" },
+      by: "customer",
+      actor: { type: "system" },
+      now: clock.now(),
+    });
+    expect(cancelled.ok).toBe(true);
+    // The refund is created at the gateway, but its answer is lost.
+    let refundId = "";
+    install(undefined, async (i) => {
+      refundId = (await fake.refund(i)).refundId;
+      throw new GatewayError("unavailable");
+    });
+    expect(await executeRefund(order._id, clock.now())).toBe("refund_unconfirmed");
+    const unconfirmed = await reread(order);
+    expect(unconfirmed.payment).toMatchObject({ status: "refund_pending", refund: { id: null } });
+
+    // Razorpay reports the refund processed before we recorded it: not recorded yet, not an error.
+    const raw = JSON.stringify({
+      event: "refund.processed",
+      payload: { refund: { entity: { id: refundId, payment_id: paymentId } } },
+    });
+    expect(await send(delivery(raw, { eventId: "evt_rfnd" }))).toEqual({
+      status: 200,
+      json: { ok: true },
+    });
+    expect((await events()).find((e) => e._id === "evt_rfnd")).toMatchObject({ status: "done" });
+    expect(await reread(order)).toEqual(unconfirmed);
+
+    // After the lease, the next attempt adopts the refund by receipt instead of refunding twice.
+    install();
+    clock.advance(6 * MIN);
+    expect(await executeRefund(order._id, clock.now())).toBe("processed");
+    const after = await reread(order);
+    expect(after.payment).toMatchObject({ status: "refunded", refund: { id: refundId } });
+    expect(
+      await (await getDb()).collection(FAKE_GATEWAY_COLLECTION).countDocuments({ type: "refund" }),
+    ).toBe(1);
   });
 });
