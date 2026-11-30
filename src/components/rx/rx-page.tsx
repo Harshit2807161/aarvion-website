@@ -2,34 +2,46 @@
 
 /**
  * The /account/prescriptions body (prototype account.html `#panel-prescriptions`, without the tab
- * rail): the shopper's prescriptions. It loads behind `RxPageLoader`'s leaf
+ * rail): the shopper's prescriptions and the upload form. It loads behind `RxPageLoader`'s leaf
  * Suspense, so none of it is in any page's first-load JS.
  *
  * It asks the session first and calls the list API only when someone is signed in, so a signed-out
  * visitor never requests prescription data; a 401 from the list (an expired session) also shows the
  * sign-in panel. Sign in opens the header's dialog (`openLogin`); a modified click keeps the
  * /login link. Any sign-in (`SIGNED_IN_EVENT`, from the panel or the form's 401) re-reads the list.
- * The upload form joins in the next part.
+ * The upload form loads on first open (`loadRxUploadForm`). Everything spoken goes through the
+ * page's single live region (`announce()`); this adds none.
  */
 import Link from "next/link";
-import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ComponentType,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { openLogin } from "@/components/auth/account-pill";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { buttonClass } from "@/components/base/button-class";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
+import { announce } from "@/components/feedback/live-region";
 import { EmptyState } from "@/components/shell/empty-state";
 import { ROUTES } from "@/config/routes";
+import { loadRxUploadForm } from "./load-rx-upload-form";
 import { listRx, type RxListItem } from "./rx-api";
+import { RX_COPY } from "./rx-copy";
 import { RX_PAGE_COPY as C } from "./rx-page-copy";
 import { RxList } from "./rx-list";
 import { RxLoading } from "./rx-page-loader";
+import type { RxUploadFormProps } from "./rx-upload-form";
 
 type View =
   { kind: "loading" } | { kind: "out" } | { kind: "failed" } | { kind: "in"; items: RxListItem[] };
 
-const ID = { heading: "rx-heading" } as const;
+const ID = { heading: "rx-heading", toggle: "rx-open", formTitle: "rx-form-title" } as const;
 const LOGIN_HREF = `${ROUTES.login}?next=${encodeURIComponent(ROUTES.uploadRx)}`;
 
 /** The session first, then (signed in only) the list: a signed-out visitor never asks for it. */
@@ -60,16 +72,20 @@ export function RxEmptyList() {
 
 export function RxPage() {
   const [view, setView] = useState<View>({ kind: "loading" });
+  const [open, setOpen] = useState(false);
+  const [Form, setForm] = useState<ComponentType<RxUploadFormProps> | null>(null);
+  const [formFailed, setFormFailed] = useState(false);
+  const formLoading = useRef<Promise<void> | null>(null);
   const focusNext = useRef<string | null>(null);
   const reading = useRef<AbortController | null>(null);
-  /** A re-read failed while the list was showing: the list stays, with a note. */
+  /** A re-read failed while the list was showing: the list (and an open form) stay, with a note. */
   const [reloadFailed, setReloadFailed] = useState(false);
   const shown = useRef<View["kind"]>("loading");
   useEffect(() => {
     shown.current = view.kind;
   }, [view.kind]);
 
-  // Focus after the render that shows the target.
+  // Focus after the render that shows the target (the form's heading, or the toggle once closed).
   useEffect(() => {
     const id = focusNext.current;
     if (!id) return;
@@ -79,7 +95,7 @@ export function RxPage() {
 
   /**
    * Reads again; a newer read replaces one in flight, and an unmount drops the answer. A failed
-   * re-read while the list is showing keeps it. After
+   * re-read while the list is showing keeps it, and an open form with its file and slot (M4). After
    * a sign-in that brings the list in place of the panel, focus goes to its heading (M2): the
    * panel's Sign in is gone, so the dialog would otherwise return focus to the header pill.
    */
@@ -109,6 +125,34 @@ export function RxPage() {
       reading.current?.abort();
     };
   }, [load]);
+
+  function openForm() {
+    setOpen(true);
+    setFormFailed(false);
+    focusNext.current = ID.formTitle;
+    // A failed chunk load is forgotten, so the next open tries again.
+    formLoading.current ??= loadRxUploadForm().then(
+      (F) => setForm(() => F),
+      () => {
+        formLoading.current = null;
+        setFormFailed(true);
+      },
+    );
+  }
+
+  function closeForm() {
+    setOpen(false);
+    focusNext.current = ID.toggle;
+  }
+
+  function onUploaded(rx: RxListItem) {
+    setView((v) =>
+      v.kind === "in" ? { kind: "in", items: [rx, ...v.items.filter((i) => i.id !== rx.id)] } : v,
+    );
+    closeForm();
+    // The form's own success note goes with it, so the outcome is spoken here.
+    announce(RX_COPY.sentFor(rx.patientName));
+  }
 
   function onSignIn(e: MouseEvent<HTMLAnchorElement>) {
     // A modified or non-primary click keeps the link's own meaning (a new tab of /login).
@@ -163,7 +207,33 @@ export function RxPage() {
         <h2 id={ID.heading} tabIndex={-1}>
           {C.title}
         </h2>
+        <Button
+          id={ID.toggle}
+          size="sm"
+          icon="upload"
+          aria-expanded={open}
+          // Only while the form exists: a closed or still-loading form is no target (M3).
+          aria-controls={open && Form ? "rx-form" : undefined}
+          onClick={open ? closeForm : openForm}
+        >
+          {C.upload}
+        </Button>
       </div>
+      {open ? (
+        <div className="rx-new">
+          <h3 className="h-sub" id={ID.formTitle} tabIndex={-1}>
+            {C.formTitle}
+          </h3>
+          {Form ? (
+            <Form onUploaded={onUploaded} onCancel={closeForm} />
+          ) : formFailed ? (
+            <p className="note note--bad">
+              <Icon name="alert" size={22} />
+              <span>{RX_COPY.network}</span>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {reloadFailed ? (
         <div className="grid gap-3">
           <p className="note note--bad">
@@ -177,7 +247,11 @@ export function RxPage() {
           </div>
         </div>
       ) : null}
-      {view.items.length > 0 ? <RxList items={view.items} /> : <RxEmptyList />}
+      {view.items.length > 0 ? (
+        <RxList items={view.items} onUploadAnother={openForm} />
+      ) : (
+        <RxEmptyList />
+      )}
     </div>
   );
 }
