@@ -222,7 +222,7 @@ New collections: `orders`, `webhook_events`, `dev_fake_gateway` (dev and test on
 - Consumes: O1 `transition`, `OrderEvent`, `OrderEffect`, `OrderLine`; `getMongoClient`, `getDb`; `RxDoc` (`prescriptions.ts`).
 - Produces:
   - `withTransaction<T>(fn: (session: ClientSession) => Promise<T>): Promise<T>`: `client.withSession(s => s.withTransaction(() => fn(s), { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } }))`, returning `fn`'s value; transient errors are retried by the driver.
-  - `appendAudit(entry, opts?: { session?: ClientSession })`. `AuditAction` gains `"order.place" | "order.status" | "payment.paid" | "payment.mismatch" | "payment.refund_requested" | "payment.refunded"`.
+  - `appendAudit(entry, opts?: { session?: ClientSession })`. `AuditAction` gains `"order.place" | "order.status" | "payment.paid" | "payment.mismatch" | "refund.requested" | "refund.processed" | "refund.failed" | "refund.mismatch"` (the refund names since the O9 review).
   - `ORDERS_COLLECTION = "orders"`; indexes `number_unique`, `userId_idempotencyKey_unique`, `userId_createdAt_desc`, `status_updatedAt`, `payment_gatewayOrderId_unique` (unique, partial `{ "payment.gatewayOrderId": { $type: "string" } }`), `rxId_status`.
   - ```ts
     type OrderDoc = {
@@ -460,9 +460,9 @@ New collections: `orders`, `webhook_events`, `dev_fake_gateway` (dev and test on
     1. claim: `findOneAndUpdate({ _id, status: "cancelled", "payment.status": "refund_pending", "payment.paymentId": { $type: "string" }, "payment.refund.id": null, $or: [{ "payment.refund.claimUntil": null }, { "payment.refund.claimUntil": { $lte: now } }] }, { $set: { "payment.refund.claimUntil": now + 5 min } })` (`payment.refund` exists because every write that sets `refund_pending` initialises it, Task O2 and Task O10);
     2. no match: `not_due` when the order is not a due refund, else `busy`;
     3. `gateway.refund({ paymentId, amountPaise: totals.payablePaise, receipt })`;
-    4. success: `$set refund.id, requestedAt, claimUntil: null` and audit `payment.refund_requested` (meta `{ amountPaise }`); a `processed` answer also sets `payment.status "refunded"`, `processedAt`, audit `payment.refunded` → `processed`, else `requested`;
+    4. success: `$set refund.id, requestedAt, claimUntil: null` and audit `refund.requested` (meta `{ amountPaise }`); a `processed` answer also sets `payment.status "refunded"`, `processedAt`, audit `refund.processed` → `processed`, else `requested`;
     5. a `GatewayError`: release the claim, log the error name, return `failed`.
-  - `markRefundProcessed(i: { paymentId: string; refundId: string; now: Date }): Promise<boolean>`: conditional on `payment.status "refund_pending"` and the matching `refund.id`; sets `refunded` and writes `payment.refunded`.
+  - `markRefundProcessed(i: { paymentId: string; refundId: string; now: Date }): Promise<boolean>`: conditional on `payment.status "refund_pending"` and the matching `refund.id`; sets `refunded` and writes `refund.processed`.
   - `releaseFailedRefund(i: { paymentId: string; refundId: string; now: Date }): Promise<boolean>`: clears `refund.id` so a later `executeRefund` can retry.
 
 - [ ] **Step 1: Write the failing tests** (`tests/int/order-refunds.test.ts`, with `seedOrder` cancelled, prepaid, `refund_pending`, `paymentId` from the fake)
@@ -470,7 +470,7 @@ New collections: `orders`, `webhook_events`, `dev_fake_gateway` (dev and test on
   - Three parallel calls → one `requested`, the rest `busy` or `not_due`; the fake holds one refund.
   - A gateway that throws `unavailable` → `failed`, the claim released, `refund.id` null; a retry after that → `requested`.
   - An `on_hold` `refund_pending` order → `not_due` (F16 deferral).
-  - `markRefundProcessed` → `refunded`, one `payment.refunded` row; again → false.
+  - `markRefundProcessed` → `refunded`, one `refund.processed` row; again → false.
 - [ ] **Step 2: Run** `pnpm exec vitest run --project int tests/int/order-refunds.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** it (expected: PASS), then the full local check.
@@ -778,7 +778,7 @@ New collections: `orders`, `webhook_events`, `dev_fake_gateway` (dev and test on
 ## After this plan
 
 - **D (admin):** the order queue reads `status_updatedAt`; every staff move is `applyTransition` with `by: "staff"` and a staff `actor`; Rx approval confirms each `placed` or `on_hold` order with that `rxId` (`rxId_status`); rejection holds them (the `flag_refund` effect does the rest); ship records `shipment` (https tracking URL); "mark COD collected" sets `payment.codCollectedAt`; "cancel and refund" is staff `cancel` + `executeRefund`; `payment.mismatch` rows get a staff view.
-- **N:** order placed, Rx approved, Rx rejected, shipped, delivered, cancelled and refunded messages hang off `appendAudit`'s `order.status`, `payment.paid` and `payment.refunded` writes (or the same call sites); restore "We’ll text and email you …" on the order page.
+- **N:** order placed, Rx approved, Rx rejected, shipped, delivered, cancelled and refunded messages hang off `appendAudit`'s `order.status`, `payment.paid` and `refund.processed` writes (or the same call sites); restore "We’ll text and email you …" on the order page.
 - **P1:** wraps `/account/orders` in the tab rail; address edit and delete in `addresses.ts`; deletion and export include orders (retention rules decide what must be kept).
 - **H:** CSP for Checkout.js (`script-src https://checkout.razorpay.com`, `frame-src https://api.razorpay.com`) with a test; the H4 gate refuses `PAYMENTS_PROVIDER=fake`, a `rzp_test_` key with `onlinePayments`, and a missing `CRON_SECRET`.
 - **Owner:** Razorpay test keys, automatic capture, the webhook secret; Vercel Pro for the 10-minute cron; the GST invoice issuer and HSN codes (invoices); the returns process (§7).

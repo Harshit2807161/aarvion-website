@@ -162,4 +162,47 @@ describe("executeRefund with Razorpay", () => {
     ]);
     expect((await reread(order)).payment.status).toBe("refunded");
   });
+
+  it("blocks for staff when the payment was already refunded outside our receipt", async () => {
+    const order = await seedDueRefund();
+    // Staff refunded it by hand in the Razorpay dashboard: no rf_ receipt.
+    const payment = state.payments.get(order.payment.paymentId!)!;
+    state.refunds.set("rfnd_manual", {
+      id: "rfnd_manual",
+      payment_id: payment.id,
+      amount: payment.amount,
+      receipt: null,
+      status: "processed",
+    });
+    payment.status = "refunded";
+
+    expect(await executeRefund(order._id, clock.now())).toBe("blocked");
+    expect((await reread(order)).payment.refund).toMatchObject({
+      id: null,
+      claimUntil: null,
+      blocked: "already_refunded",
+    });
+    clock.advance(REFUND_CLAIM_MS);
+    expect(await executeRefund(order._id, clock.now())).toBe("not_due");
+    expect(refundPosts()).toHaveLength(1);
+    expect(state.refunds.size).toBe(1);
+  });
+
+  it("never blocks a refund over a wrong key: a 401 keeps the lease for a retry", async () => {
+    const order = await seedDueRefund();
+    setDepsForTests({
+      payments: createRazorpay({ ...env, RAZORPAY_KEY_SECRET: hex(16) } as never),
+    });
+    expect(await executeRefund(order._id, clock.now())).toBe("failed");
+    const after = await reread(order);
+    expect(after.payment.refund?.blocked ?? null).toBeNull();
+    expect(after.payment.refund?.claimUntil).toEqual(
+      new Date(clock.now().getTime() + REFUND_CLAIM_MS),
+    );
+    expect(refundPosts()).toHaveLength(0);
+
+    setDepsForTests({ payments: createRazorpay(env as never) });
+    clock.advance(REFUND_CLAIM_MS);
+    expect(await executeRefund(order._id, clock.now())).toBe("processed");
+  });
 });

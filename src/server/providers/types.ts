@@ -26,9 +26,14 @@ export type GatewayPayment = {
 
 export type GatewayRefund = { refundId: string; status: "pending" | "processed" | "failed" };
 
-/** Every gateway failure carries one of these codes and nothing else (no body, key or signature). */
+/**
+ * Every gateway failure carries one of these codes and nothing else (no body, key or signature).
+ * `auth` is our own configuration fault (the gateway refused our keys), never the payment's.
+ */
 export class GatewayError extends Error {
-  constructor(readonly code: "unavailable" | "not_found" | "rejected" | "payments_disabled") {
+  constructor(
+    readonly code: "unavailable" | "not_found" | "rejected" | "payments_disabled" | "auth",
+  ) {
     super(code);
     this.name = "GatewayError";
   }

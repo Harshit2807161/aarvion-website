@@ -236,40 +236,50 @@ describe("executeRefund", () => {
 });
 
 describe("executeRefund when the refund cannot be requested", () => {
-  it.each(["rejected", "not_found", "payments_disabled"] as const)(
-    "gives the lease back when the gateway refuses the refund (%s), and a retry requests it",
-    async (code) => {
+  /** Asserts the refund is blocked for staff with `blocked`, one `refund.failed` row, never retried. */
+  async function expectBlocked(order: OrderDoc, blocked: string, code: string) {
+    const after = await reread(order);
+    expect(after.payment.status).toBe("refund_pending");
+    expect(after.payment.refund).toMatchObject({ id: null, claimUntil: null, blocked });
+    expect(await audits("refund.requested")).toHaveLength(0);
+    const failed = await audits("refund.failed");
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({
+      actor: { type: "system" },
+      target: { type: "order", id: order._id.toHexString() },
+      meta: { amountPaise: order.totals.payablePaise, reason: blocked, code },
+    });
+    const calls = refundCalls.length;
+    clock.advance(REFUND_CLAIM_MS);
+    installGateway(fake);
+    expect(await executeRefund(order._id, clock.now())).toBe("not_due");
+    expect(refundCalls).toHaveLength(calls);
+  }
+
+  it.each([
+    ["rejected", "rejected"],
+    ["not_found", "rejected"],
+    ["payments_disabled", "payments_disabled"],
+  ] as const)(
+    "blocks the refund for staff when the refund call is refused (%s)",
+    async (code, blocked) => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       installGateway(fake, async () => {
         throw new GatewayError(code);
       });
       const order = await seedDueRefund();
-      expect(await executeRefund(order._id, clock.now())).toBe("failed");
-      const after = await reread(order);
-      expect(after.payment.status).toBe("refund_pending");
-      expect(after.payment.refund).toMatchObject({ id: null, claimUntil: null, requestedAt: null });
-      expect(await audits("refund.requested")).toHaveLength(0);
-      const failed = await audits("refund.failed");
-      expect(failed).toHaveLength(1);
-      expect(failed[0]).toMatchObject({
-        actor: { type: "system" },
-        target: { type: "order", id: order._id.toHexString() },
-        meta: { amountPaise: order.totals.payablePaise, reason: code },
-      });
-
-      pendingFake();
-      expect(await executeRefund(order._id, clock.now())).toBe("requested");
-      expect((await reread(order)).payment.refund?.id).toMatch(/^rfnd_fake_/);
+      expect(await executeRefund(order._id, clock.now())).toBe("blocked");
+      await expectBlocked(order, blocked, code);
     },
   );
 
-  it("gives the lease back when the payment lookup before the refund fails", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+  /** The fake, whose payment lookup throws `code`; refund calls are still counted. */
+  function lookupFails(code: GatewayError["code"]) {
     setDepsForTests({
       payments: {
         ...fake,
         fetchPayment: async () => {
-          throw new GatewayError("not_found");
+          throw new GatewayError(code);
         },
         refund: async (i) => {
           refundCalls.push(i);
@@ -277,11 +287,107 @@ describe("executeRefund when the refund cannot be requested", () => {
         },
       },
     });
+  }
+
+  it.each([
+    ["not_found", "rejected"],
+    ["rejected", "rejected"],
+    ["payments_disabled", "payments_disabled"],
+  ] as const)(
+    "blocks the refund when the payment lookup is refused (%s)",
+    async (code, blocked) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      lookupFails(code);
+      const order = await seedDueRefund();
+      expect(await executeRefund(order._id, clock.now())).toBe("blocked");
+      expect(refundCalls).toHaveLength(0);
+      await expectBlocked(order, blocked, code);
+    },
+  );
+
+  it.each(["lookup", "refund"] as const)(
+    "keeps the lease and blocks nothing when the gateway rejects our keys (auth, at the %s)",
+    async (site) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      const auth = async (): Promise<never> => {
+        throw new GatewayError("auth");
+      };
+      setDepsForTests({
+        payments: {
+          ...fake,
+          ...(site === "lookup" ? { fetchPayment: auth } : {}),
+          refund: async (i) => {
+            refundCalls.push(i);
+            return site === "refund" ? auth() : fake.refund(i);
+          },
+        },
+      });
+      const order = await seedDueRefund();
+      expect(await executeRefund(order._id, clock.now())).toBe("failed");
+      const after = await reread(order);
+      expect(after.payment.refund).toMatchObject({
+        id: null,
+        claimUntil: new Date(clock.now().getTime() + REFUND_CLAIM_MS),
+      });
+      expect(after.payment.refund?.blocked ?? null).toBeNull();
+      expect(await (await getDb()).collection(AUDIT).countDocuments()).toBe(0);
+      // The error name only: a key fault says nothing about the payment.
+      expect(log.mock.calls).toEqual([["refund failed", order._id.toHexString(), "GatewayError"]]);
+      expect(await executeRefund(order._id, clock.now())).toBe("busy");
+
+      // Once the keys are fixed and the lease has expired, the refund goes through.
+      clock.advance(REFUND_CLAIM_MS);
+      pendingFake();
+      expect(await executeRefund(order._id, clock.now())).toBe("requested");
+    },
+  );
+
+  it("gives the lease back when the payment lookup is unavailable, and a retry requests it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    lookupFails("unavailable");
     const order = await seedDueRefund();
     expect(await executeRefund(order._id, clock.now())).toBe("failed");
     expect(refundCalls).toHaveLength(0);
-    expect((await reread(order)).payment.refund).toMatchObject({ id: null, claimUntil: null });
-    expect((await audits("refund.failed"))[0]?.meta).toMatchObject({ reason: "not_found" });
+    const after = await reread(order);
+    expect(after.payment.refund).toMatchObject({ id: null, claimUntil: null });
+    expect(after.payment.refund?.blocked ?? null).toBeNull();
+    expect((await audits("refund.failed"))[0]?.meta).toMatchObject({ reason: "unavailable" });
+
+    pendingFake();
+    expect(await executeRefund(order._id, clock.now())).toBe("requested");
+  });
+
+  it("rolls the change back when its audit row cannot be written", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const db = await getDb();
+    const rejectAudits = (on: boolean) =>
+      db.command({ collMod: AUDIT, validator: on ? { $expr: false } : {} });
+    const order = await seedDueRefund();
+    const before = await reread(order);
+    for (const answer of ["pending", "rejected"] as const) {
+      installGateway(fake, async (i): Promise<GatewayRefund> => {
+        if (answer === "rejected") throw new GatewayError("rejected");
+        return { ...(await fake.refund(i)), status: "pending" };
+      });
+      await rejectAudits(true);
+      try {
+        await expect(executeRefund(order._id, clock.now())).rejects.toThrow();
+      } finally {
+        await rejectAudits(false);
+      }
+      // Neither the refund id nor the block landed; only the lease (no money state) remains.
+      const after = await reread(order);
+      expect(after.payment.status).toBe("refund_pending");
+      expect(after.payment.refund).toMatchObject({ id: null, requestedAt: null });
+      expect(after.payment.refund?.blocked ?? null).toBeNull();
+      expect(await db.collection(AUDIT).countDocuments()).toBe(0);
+      clock.advance(REFUND_CLAIM_MS);
+    }
+    expect(before.payment.refund?.id).toBeNull();
+    // Once audits work again, the expired lease is taken over and the refund adopted by receipt.
+    installGateway(fake);
+    expect(await executeRefund(order._id, clock.now())).toBe("processed");
+    expect(await fakeRefunds()).toHaveLength(1);
   });
 
   it("keeps the lease when the refund call is unavailable, logs ids only, and never refunds twice", async () => {
@@ -338,7 +444,7 @@ describe("executeRefund when the refund cannot be requested", () => {
     )
       .collection<OrderDoc>(ORDERS_COLLECTION)
       .updateOne({ _id: order._id }, { $inc: { "totals.payablePaise": 100 } });
-    expect(await executeRefund(order._id, clock.now())).toBe("failed");
+    expect(await executeRefund(order._id, clock.now())).toBe("blocked");
     expect(refundCalls).toHaveLength(0);
     const after = await reread(order);
     expect(after.payment.status).toBe("refund_pending");
