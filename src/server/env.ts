@@ -95,6 +95,22 @@ export function getSiteEnv(): { appUrl: string | undefined; vercelEnv: Env["VERC
   return { appUrl: raw as string | undefined, vercelEnv: env.data };
 }
 
+const cronSecret = z.preprocess(emptyToUndefined, z.string().min(32).optional());
+
+/**
+ * `CRON_SECRET`, the Bearer secret Vercel Cron sends (optional; at least 32 characters). Parsed on
+ * its own, never in `getEnv()`'s schema, so a missing or short value refuses only the cron routes
+ * and cannot take the store down. Throws an `EnvError` naming the variable (never its value) when
+ * it is unset, empty or short. Not cached, so tests can change it.
+ */
+export function getCronSecret(): string {
+  const parsed = cronSecret.safeParse(process.env.CRON_SECRET);
+  if (!parsed.success || parsed.data === undefined) {
+    throw new EnvError("CRON_SECRET must be set to at least 32 characters");
+  }
+  return parsed.data;
+}
+
 export function resetEnvForTests(): void {
   cached = undefined;
 }

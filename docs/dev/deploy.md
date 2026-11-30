@@ -39,6 +39,7 @@ refuses mocks whenever the database is `aarvion_prod`.
 | `MONGODB_URI` | Atlas production cluster | preview cluster or project |
 | `MONGODB_DB` | `aarvion_prod` | e.g. `aarvion_preview` |
 | `OTP_PEPPER` | its own 64-hex secret | its own, different secret |
+| `CRON_SECRET` | its own 64-hex secret (`openssl rand -hex 32`) | its own, different secret (or unset: the cron then answers 500 and does nothing) |
 | `APP_URL` | the production URL (also the base for Open Graph and icon URLs; unset falls back to `http://localhost:3000`) | set it, or shared links point at localhost |
 | `SMS_PROVIDER`, `EMAIL_PROVIDER`, `PAYMENTS_PROVIDER` | `msg91`, `resend`, `razorpay` (once built) | `mock`, `mock`, `fake` |
 | `FILE_STORE` | `blob` | `blob` too: `memory` and `local` are refused whenever `VERCEL_ENV` is set, because files must persist across functions |
@@ -52,6 +53,32 @@ refuses mocks whenever the database is `aarvion_prod`.
 every Vercel scope needs `MONGODB_URI` and `MONGODB_DB` at build time, a seeded database, and
 Atlas network access for Vercel builds. An empty catalogue throws `CatalogueEmptyError` and fails
 the build instead of deploying an empty store. The `(store)` layout (`src/app/(store)/layout.tsx`) renders the footer from the live categories, so every customer page build reads the DB (`/api/*` and `/dev/*` sit outside `(store)` and do not; the 404 page reads the same cached categories for its chrome). **Seed the Preview database before the repo is connected to Vercel** (no Vercel project exists yet, so CI, which seeds its own Mongo, is the only build today); otherwise Preview deploys fail closed. Seed `aarvion_prod` before the first production deploy: `pnpm db:indexes && pnpm seed` with that scope's `MONGODB_URI` and `MONGODB_DB` exported. Redeploy after a direct database edit.
+
+## Cron jobs
+
+`vercel.json` schedules `GET /api/cron/reconcile` every 10 minutes (`*/10 * * * *`). It settles
+what a lost checkout callback or webhook leaves: it captures payments of prepaid orders still
+awaiting payment after 15 minutes, cancels ones unpaid after 60 minutes, runs due refunds, polls
+refunds requested over an hour ago, and cancels orders on hold for 7 days (at most 50 orders per
+step per run; see `src/server/orders/reconcile.ts`).
+
+- **Pro plan needed.** Vercel Hobby runs a cron at most once a day, which would leave unpaid
+  orders open and refunds waiting for a day. The 10-minute schedule needs Pro (owner action 4).
+- **`CRON_SECRET` per scope.** Vercel Cron sends `Authorization: Bearer <CRON_SECRET>` when the
+  variable is set in the project. Set a different secret of at least 32 characters in Production
+  and Preview (never "All Environments"). Unset or shorter, the route answers 500
+  `server_misconfigured` and does nothing; a wrong header is 401.
+- Vercel runs crons on the production deployment only. To run a reconcile on a preview or by hand:
+  `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/reconcile` (it answers
+  the per-step counts). Overlapping runs are safe.
+- The route sets `maxDuration = 60` (seconds), and each step stops starting orders after 9 s
+  (`STEP_BUDGET_MS`), leaving the rest for the next run, so a slow gateway in one step never stops
+  the later steps from running. After 50 s (`RUN_BUDGET_MS`) the run starts no new step or order. An order already started finishes, so a step can overrun by one
+  gateway timeout; a run cut off at the limit is safe, and the next run takes over.
+- With `PAYMENTS_PROVIDER=none`, every gateway check fails (`payments_disabled`): a prepaid order
+  still awaiting payment is checked six times, then left for staff with a
+  `payment.check_blocked` audit row. Switching a store with prepaid orders to `none` therefore
+  hands those orders to staff.
 
 ## Prescription file store (Vercel Blob, private)
 
