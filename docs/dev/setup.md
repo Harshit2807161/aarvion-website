@@ -65,6 +65,7 @@ add a row below, and a line to the CHANGELOG.
 | `SMS_PROVIDER` | `mock` or `msg91`; default `mock` | `msg91` is not implemented yet (N phase) and throws | `mock` |
 | `EMAIL_PROVIDER` | `mock` or `resend`; default `mock` | `resend` is not implemented yet (N phase) and throws | `mock` |
 | `PAYMENTS_PROVIDER` | `fake` or `razorpay`; default `fake` | `razorpay` is not implemented yet (O phase) and throws | `fake` |
+| `FAKE_PAYMENTS_SECRET` | HMAC key of the fake gateway, 32+ characters; unset gives a random key per process | set it only to share signatures between processes (a dev server and a test run); never in production | empty |
 | `FILE_STORE` | `memory`, `local` or `blob`; default `memory` | `memory` for tests and e2e; `local` for `pnpm dev` when uploads should survive a restart; `blob` on every Vercel scope (memory and local are refused whenever `VERCEL_ENV` is set, and in production) | `memory` |
 | `FILE_STORE_LOCAL_DIR` | Folder for `FILE_STORE=local`; default `.data/files` (gitignored) | `pnpm dev` with `FILE_STORE=local` | `.data/files` |
 | `BLOB_READ_WRITE_TOKEN` | Read-write token of the private Vercel Blob store | `FILE_STORE=blob` (Preview, Production); Vercel sets it when a Blob store is connected to the project; checked by `pnpm vercel-build` and on the first file access | never commit it |
