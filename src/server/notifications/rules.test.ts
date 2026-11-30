@@ -9,6 +9,7 @@ import {
   SEND_BATCH,
   SEND_LEASE_MS,
   SMS_TEMPLATES,
+  TOTAL_SENDS,
   STALE_AFTER_MS,
   dedupeKey,
   notifyTypeFor,
@@ -59,12 +60,24 @@ describe("notifyTypeFor", () => {
     ["confirmed", "packed", null],
     [null, "pending_payment", null],
   ] as const)("%s -> %s is %s", (from, to, expected) => {
-    expect(notifyTypeFor({ from, to })).toBe(expected);
+    expect(notifyTypeFor({ from, to, rxRequired: true })).toBe(expected);
   });
 
+  it("does not send rx_approved for an order with no prescription", () => {
+    expect(notifyTypeFor({ from: "placed", to: "confirmed", rxRequired: false })).toBeNull();
+    expect(notifyTypeFor({ from: "on_hold", to: "confirmed", rxRequired: false })).toBeNull();
+    expect(notifyTypeFor({ from: "placed", to: "confirmed", rxRequired: true })).toBe(
+      "rx_approved",
+    );
+  });
+  it("leaves every other type alone whatever rxRequired is", () => {
+    expect(notifyTypeFor({ from: null, to: "placed", rxRequired: false })).toBe("order_placed");
+    expect(notifyTypeFor({ from: "packed", to: "shipped", rxRequired: false })).toBe("shipped");
+    expect(notifyTypeFor({ from: "placed", to: "cancelled", rxRequired: false })).toBe("cancelled");
+  });
   it("never notifies refunded: that is raised by enqueueRefunded, not a status change", () => {
     for (const to of ["pending_payment", "packed"] as const) {
-      expect(notifyTypeFor({ from: null, to })).toBeNull();
+      expect(notifyTypeFor({ from: null, to, rxRequired: true })).toBeNull();
     }
   });
 });
@@ -77,6 +90,21 @@ describe("dedupeKey", () => {
     expect(dedupeKey({ orderId, seq: "refund", channel: "email" })).toBe(
       `order:${orderId}:refund:email`,
     );
+  });
+  it("gives the COD placement its own key, never the statusHistory index 0 key", () => {
+    const placed = dedupeKey({ orderId, seq: "placed", channel: "sms" });
+    expect(placed).toBe(`order:${orderId}:placed:sms`);
+    expect(placed).not.toBe(dedupeKey({ orderId, seq: 0, channel: "sms" }));
+  });
+  it("refuses a channel outside NOTIFY_CHANNELS at runtime", () => {
+    const bad = (channel: string) => dedupeKey({ orderId, seq: 1, channel: channel as "sms" });
+    expect(() => bad("push")).toThrow();
+    expect(() => bad("sms:1")).toThrow();
+    expect(() => bad("")).toThrow();
+  });
+  it("refuses an unknown string seq", () => {
+    expect(() => dedupeKey({ orderId, seq: "0" as unknown as number, channel: "sms" })).toThrow();
+    expect(() => dedupeKey({ orderId, seq: "x" as "refund", channel: "sms" })).toThrow();
   });
   it("refuses an id that is not 24 hex characters, or a bad seq", () => {
     expect(() => dedupeKey({ orderId: "xyz", seq: 1, channel: "sms" })).toThrow();
@@ -100,6 +128,18 @@ describe("retryAt", () => {
     expect(retryAt(-1, t)).toBeNull();
     expect(retryAt(1.5, t)).toBeNull();
     expect(retryAt(Number.NaN, t)).toBeNull();
+  });
+  it("drives five retries after the first send with the planned waits, then dead", () => {
+    // N6's counter: `attempts` is incremented at claim (1 for the first send) and `retryAt` takes
+    // the retries already made, `attempts - 1`. A failure on try k schedules the k-th retry.
+    const minutes = [1, 5, 15, 60, 240];
+    const waits: (number | null)[] = [];
+    for (let attempts = 1; attempts <= MAX_ATTEMPTS + 1; attempts++) {
+      const at = retryAt(attempts - 1, t);
+      waits.push(at && (at.getTime() - t.getTime()) / 60_000);
+    }
+    expect(waits).toEqual([...minutes, null]);
+    expect(TOTAL_SENDS).toBe(6);
   });
   it("does not mutate now", () => {
     retryAt(0, t);
