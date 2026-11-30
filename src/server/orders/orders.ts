@@ -83,6 +83,8 @@ export type OrderDoc = {
     checkErrors?: number;
     /** Set only by the cron after `PAYMENT_CHECK_MAX_ERRORS` failed checks: left for staff. */
     checkBlocked?: boolean;
+    /** Set only by the cron's sweep: when it last asked the gateway about this unpaid cancel. */
+    sweptAt?: Date | null;
   };
   cancel: {
     reason: (typeof CANCEL_CODES)[number];
@@ -912,6 +914,51 @@ export async function stampRefundPolled(i: {
       "payment.refund.id": { $eq: i.refundId },
     },
     { $set: { "payment.refund.polledAt": i.now, updatedAt: i.now }, $inc: { rev: 1 } },
+  );
+  return res.modifiedCount === 1;
+}
+
+/**
+ * Orders the cron cancelled as unpaid (`payment_not_completed`, no payment, a gateway order)
+ * whose cancel is at or after `cancelledAfter`, not swept since `sweptBefore`, least recently
+ * swept first (never swept counts as oldest).
+ */
+export async function listExpiredCancels(i: {
+  cancelledAfter: Date;
+  sweptBefore: Date;
+  limit: number;
+}): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      status: "cancelled",
+      "cancel.reason": "payment_not_completed",
+      "payment.method": "prepaid",
+      "payment.paymentId": null,
+      "payment.gatewayOrderId": { $type: "string" },
+      $or: [{ "payment.sweptAt": null }, { "payment.sweptAt": { $lte: i.sweptBefore } }],
+      $expr: { $gte: [{ $last: "$statusHistory.at" }, i.cancelledAfter] },
+    })
+    .sort({ "payment.sweptAt": 1, updatedAt: 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
+}
+
+/**
+ * Claims one sweep of an unpaid cancel: stamps `payment.sweptAt` only while it still holds the
+ * value the caller read and the order still has no payment, so of two overlapping runs one
+ * checks the gateway. False when another run got there first or a payment was recorded.
+ */
+export async function stampSwept(order: OrderDoc, now: Date): Promise<boolean> {
+  const res = await (
+    await orders()
+  ).updateOne(
+    {
+      _id: order._id,
+      status: "cancelled",
+      "payment.paymentId": null,
+      "payment.sweptAt": order.payment.sweptAt ?? null,
+    },
+    { $set: { "payment.sweptAt": now, updatedAt: now }, $inc: { rev: 1 } },
   );
   return res.modifiedCount === 1;
 }
