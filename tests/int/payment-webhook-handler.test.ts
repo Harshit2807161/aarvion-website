@@ -12,7 +12,7 @@ import { resetEnvForTests } from "@/server/env";
 import { applyTransition, ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { placeOrder } from "@/server/orders/place";
 import { executeRefund } from "@/server/orders/refunds";
-import { handleRazorpayEvent } from "@/server/payments/webhook";
+import { handleRazorpayEvent, MalformedEventError } from "@/server/payments/webhook";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
   createFakePayments,
@@ -193,7 +193,7 @@ describe("handleRazorpayEvent: payments", () => {
     expect(fetches).toBe(0);
   });
 
-  it("refuses an event whose ids do not match the gateway's patterns", async () => {
+  it("rejects an event whose ids do not match the gateway's patterns as malformed", async () => {
     const order = await prepaidOrder();
     const gw = order.payment.gatewayOrderId;
     for (const bad of [
@@ -203,9 +203,17 @@ describe("handleRazorpayEvent: payments", () => {
       refundEvent("refund.processed", "rfnd_ok", "pay_" + "a".repeat(61)),
       { event: "payment.captured", payload: {} },
     ]) {
-      await expect(handle(bad)).rejects.toThrow();
+      const err = await handle(bad).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(MalformedEventError);
+      // The error carries no body text: only its name and a fixed message.
+      expect((err as Error).name).toBe("MalformedEventError");
+      expect((err as Error).message).toBe("malformed webhook event");
     }
     expect(fetches).toBe(0);
+    expect((await reread(order)).status).toBe("pending_payment");
   });
 });
 

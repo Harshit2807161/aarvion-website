@@ -36,6 +36,19 @@ const RazorpayEvent = z.discriminatedUnion("event", [
 ]);
 type RazorpayEvent = z.infer<typeof RazorpayEvent>;
 
+/**
+ * A signed event this handler cannot read (a handled event whose ids do not match the gateway's
+ * patterns, or a body that is not JSON). The route stores it as `rejected` and answers 200, so
+ * Razorpay does not retry it (a failing endpoint gets disabled). Its message is fixed: never body
+ * text.
+ */
+export class MalformedEventError extends Error {
+  constructor() {
+    super("malformed webhook event");
+    this.name = "MalformedEventError";
+  }
+}
+
 export const HANDLED_EVENTS: ReadonlySet<string> = new Set(
   RazorpayEvent.options.map((o) => o.shape.event.value),
 );
@@ -51,13 +64,15 @@ export const HANDLED_EVENTS: ReadonlySet<string> = new Set(
  * - any other event, or a body that is not an event, → nothing.
  *
  * A payment of a gateway order that is not ours is ignored. A handled event whose ids do not
- * parse throws (the route answers 500, logged by error name), as does a `GatewayError` from the
- * capture's fetch, so Razorpay retries.
+ * parse throws `MalformedEventError` (the route stores it `rejected` and answers 200); any other
+ * error, such as a `GatewayError` from the capture's fetch, is rethrown so Razorpay retries.
  */
 export async function handleRazorpayEvent(payload: unknown, now: Date): Promise<void> {
   if (!isRecord(payload) || typeof payload.event !== "string") return;
   if (!HANDLED_EVENTS.has(payload.event)) return;
-  const ev: RazorpayEvent = RazorpayEvent.parse(payload);
+  const parsed = RazorpayEvent.safeParse(payload);
+  if (!parsed.success) throw new MalformedEventError();
+  const ev: RazorpayEvent = parsed.data;
   switch (ev.event) {
     case "payment.captured":
     case "order.paid":
