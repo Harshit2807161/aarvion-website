@@ -87,7 +87,9 @@ describe("RxPage", () => {
     expect(screen.getByText(C.signInBody)).toBeInTheDocument();
     expect(link).toHaveAttribute("href", "/login?next=%2Faccount%2Fprescriptions");
     await userEvent.click(link);
-    expect(openLogin).toHaveBeenCalledWith("/account/prescriptions");
+    expect(openLogin).toHaveBeenCalledWith("/account/prescriptions", {
+      returnFocusId: "rx-heading",
+    });
   });
 
   it("re-reads the list after a sign-in", async () => {
