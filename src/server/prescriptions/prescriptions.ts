@@ -55,6 +55,11 @@ export type RxDoc = {
   validUntil: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  /**
+   * Bumped by every order transition that relies on this Rx (`applyTransition`), so the Rx is in
+   * that transaction's write set and a concurrent review conflicts with it. Absent means 0.
+   */
+  lockRev?: number;
 };
 
 export type StagingDoc = {

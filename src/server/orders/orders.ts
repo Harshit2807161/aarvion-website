@@ -160,27 +160,68 @@ function effectSet(order: OrderDoc, effects: readonly OrderEffect[]): Record<str
   return set;
 }
 
+/** The events whose guard judges the attached Rx (`transition()`'s confirm, pack and ship). */
+const RX_GUARDED_EVENTS: ReadonlySet<OrderEvent["type"]> = new Set(["confirm", "pack", "ship"]);
+
+/**
+ * The Rx snapshot a transition decides on, inside its transaction. For an event that judges the
+ * Rx, the read and a lock are one write (`$inc: { lockRev: 1 }`), so the Rx is in the
+ * transaction's write set: a review that commits before this transaction does conflicts with it,
+ * and the driver's retry decides again on the new state. A missing Rx reads as rejected.
+ */
+async function rxForDecision(
+  rxId: ObjectId | null,
+  type: OrderEvent["type"],
+  session: ClientSession,
+): Promise<RxSnapshot> {
+  if (rxId === null) return MISSING_RX;
+  if (!RX_GUARDED_EVENTS.has(type)) return (await getRxSnapshot(rxId, session)) ?? MISSING_RX;
+  const rx = await (await getDb()).collection<RxDoc>(PRESCRIPTIONS_COLLECTION).findOneAndUpdate(
+    { _id: rxId },
+    { $inc: { lockRev: 1 } },
+    {
+      session,
+      returnDocument: "after",
+      projection: { _id: 0, status: 1, rxDate: 1, validUntil: 1 },
+    },
+  );
+  return rx ? { status: rx.status, rxDate: rx.rxDate, validUntil: rx.validUntil } : MISSING_RX;
+}
+
+/** Aborts our own transaction on a refusal, so nothing it wrote (the Rx lock) is kept. */
+class Refused extends Error {
+  constructor(readonly code: TransitionErrorCode) {
+    super(code);
+  }
+}
+
 export type ApplyTransitionResult =
   | { ok: true; order: OrderDoc; effects: OrderEffect[] }
   | { ok: false; error: TransitionErrorCode | "conflict" };
 
 /**
- * Persists one `transition()` of `order` (as the caller read it), all inside one
- * `withTransaction`:
+ * Persists one `transition()` of `order` (as the caller read it), all inside one transaction (its
+ * own `withTransaction`, or the caller's `session`, which the caller commits):
  *
+ * 0. A `session` with no open transaction throws before any read.
  * 1. The attached Rx is read with the session, and `transition()` decides there. A revocation that
  *    committed first is seen and refuses the change (`rx_not_valid`); a refusal writes nothing.
- *    The driver may run the callback again after a transient error, and each run decides afresh.
+ *    For confirm, pack and ship the read is also a lock (`rxForDecision`), so a revocation that
+ *    commits before this transaction does is a write conflict, and the driver's retry decides
+ *    afresh. In our own transaction a refusal aborts it; in a caller's, the lock stays with it.
  * 2. A `findOneAndUpdate` conditional on `{ _id, status, rev }` as read sets the status and the
- *    effects' payment fields, pushes the history entry and `$inc`s `rev`.
- *    Of two concurrent transitions of one order exactly one matches; the other is `conflict`
- *    (re-read and decide again).
+ *    effects' payment fields, pushes the history entry and `$inc`s `rev`. Of two concurrent
+ *    transitions of one order exactly one matches; the other is `conflict` (re-read and decide
+ *    again).
  * 3. The `order.status` audit row, in the same session: a failed audit write aborts the change.
  *
- * `effects` are those of the run that committed, returned once, after the commit. An unknown
- * commit result is rethrown,
- * never compensated: the change may have landed, and the `refund_pending` state it leaves is what
- * the cron acts on, so lost effects are recovered from the order itself.
+ * Without `session`, `effects` are those of the run that committed, returned once, after the
+ * commit. With `session` the caller owns the commit: the result and its `effects` are provisional
+ * and valid only once the caller's commit succeeds, so act on them after the caller's
+ * `withTransaction` returns, never inside its callback, which the driver may run again. An
+ * unknown commit result is rethrown, never compensated: the change may have landed, and the
+ * `refund_pending` state it leaves is what the cron acts on, so lost effects are recovered from
+ * the order itself.
  */
 export async function applyTransition(i: {
   order: OrderDoc;
@@ -188,11 +229,17 @@ export async function applyTransition(i: {
   by: Actor;
   actor: AuditEntry["actor"];
   now: Date;
+  session?: ClientSession;
 }): Promise<ApplyTransitionResult> {
   const { order, now } = i;
+  const { event } = i;
+  if (i.session && !i.session.inTransaction()) {
+    // Outside a transaction the update and the audit row would commit separately.
+    throw new Error("applyTransition: the session has no open transaction");
+  }
 
   const run = async (session: ClientSession): Promise<ApplyTransitionResult> => {
-    const rx = order.rxRequired ? ((await getRxSnapshot(order.rxId, session)) ?? MISSING_RX) : null;
+    const rx = order.rxRequired ? await rxForDecision(order.rxId, event.type, session) : null;
     const decided = transition(
       {
         status: order.status,
@@ -201,12 +248,15 @@ export async function applyTransition(i: {
         paymentStatus: order.payment.status,
         rx,
       },
-      i.event,
+      event,
       { at: now, by: i.by },
     );
-    if (!decided.ok) return decided;
+    // A refusal writes nothing: in our own transaction it aborts, so the Rx lock is undone too.
+    if (!decided.ok) {
+      if (i.session) return decided;
+      throw new Refused(decided.error);
+    }
     const { to, entry, effects } = decided;
-
     const updated = await (
       await orders()
     ).findOneAndUpdate(
@@ -232,5 +282,11 @@ export async function applyTransition(i: {
     return { ok: true, order: updated, effects };
   };
 
-  return withTransaction(run);
+  if (i.session) return run(i.session);
+  try {
+    return await withTransaction(run);
+  } catch (e) {
+    if (e instanceof Refused) return { ok: false, error: e.code };
+    throw e;
+  }
 }
