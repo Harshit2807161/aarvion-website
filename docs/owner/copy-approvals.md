@@ -61,4 +61,20 @@ prescription strings below.
 - [ ] `approvedPlain`: "Approved" (fallback only)
 - [ ] `expired`: "Expired" (fallback only)
 
+## Phase N: notifications
+
+Pinned in `src/server/notifications/templates.ts`. The SMS texts are registered with DLT word for
+word, so please approve them before registration (a change afterwards is a new registration).
+Sentences marked "built" were written by the build; the rest are from the brief.
+
+**SMS (`DLT_TEXT`)**
+- [ ] `otp`: "{#var#} is your Aarvion login code. It expires in {#var#} minutes. Do not share it with anyone. - Aarvion"
+- [ ] `order_placed` (built; OTC-only orders get it too, so it names no prescription): "Aarvion: we have received your order {#var#}. Track it here: {#var#}"
+- [ ] `rx_approved`: "Aarvion: your prescription for order {#var#} is approved and the order is confirmed. We will pack it next. Details: {#var#}"
+- [ ] `rx_rejected` (built; the brief's text said the prescription could not be approved, but an order with no prescription can be put on hold too): "Aarvion: order {#var#} is on hold and needs your attention. See what to do next: {#var#}"
+- [ ] `shipped`: "Aarvion: order {#var#} has shipped with {#var#}, AWB {#var#}. Details: {#var#}"
+- [ ] `delivered`: "Aarvion: order {#var#} has been delivered. Details: {#var#}"
+- [ ] `cancelled`: "Aarvion: order {#var#} is cancelled. Details: {#var#}"
+- [ ] `refunded`: "Aarvion: the refund for order {#var#} has been processed. It can take 5-7 working days to reach your account. Details: {#var#}"
+
 **Removed by ruling, to come back in Phase N:** "We’ll text you when it’s done." It was taken out of the "Under review" explanation because notifications do not exist yet.

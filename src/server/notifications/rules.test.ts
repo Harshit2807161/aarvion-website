@@ -223,6 +223,24 @@ describe("notifyVarsSchema", () => {
       NotifyVars.safeParse({ ...ok, trackingUrl: "http://track.example.test/x" }).success,
     ).toBe(false);
   });
+  it("accepts only a plain https tracking URL: no userinfo, no oversized URL (M5)", () => {
+    const bad = (trackingUrl: string) => NotifyVars.safeParse({ ...ok, trackingUrl }).success;
+    expect(bad("https://user:pw@track.example.test/x")).toBe(false);
+    expect(bad("https://user@track.example.test/x")).toBe(false);
+    expect(bad("HTTP://track.example.test/x")).toBe(false);
+    expect(bad(`https://track.example.test/${"a".repeat(300)}`)).toBe(false);
+    expect(bad(`https://track.example.test/${"a".repeat(200)}`)).toBe(true);
+    expect(bad("https://track.example.test/track?awb=DL1234567890")).toBe(true);
+  });
+  it("caps the link at 60 characters, the longest the SMS variable allows", () => {
+    const long = (n: number) => `https://${"a".repeat(n)}.test/order/AAR-2611-00042`;
+    const host = (link: string) => notifyVarsSchema(new URL(link).origin);
+    const ok60 = long(60 - "https://.test/order/AAR-2611-00042".length);
+    expect(ok60.length).toBe(60);
+    expect(host(ok60).safeParse({ ...ok, link: ok60 }).success).toBe(true);
+    const over = long(60 - "https://.test/order/AAR-2611-00042".length + 1);
+    expect(host(over).safeParse({ ...ok, link: over }).success).toBe(false);
+  });
   it("refuses a courier with markup or a newline", () => {
     expect(NotifyVars.safeParse({ ...ok, courier: "<b>Evil</b>" }).success).toBe(false);
     expect(NotifyVars.safeParse({ ...ok, courier: "Blue\nDart" }).success).toBe(false);
@@ -253,5 +271,31 @@ describe("orderLink", () => {
     expect(orderLink(undefined, "AAR-2611-00042")).toBe(
       "http://localhost:3000/order/AAR-2611-00042",
     );
+  });
+  it("builds from the APP_URL origin, so a path, query or userinfo in it is ignored (M2)", () => {
+    expect(orderLink("https://shop.example.test/store/", "AAR-2611-00042")).toBe(
+      "https://shop.example.test/order/AAR-2611-00042",
+    );
+    expect(orderLink("https://shop.example.test:8443/a?b=1#c", "AAR-2611-00042")).toBe(
+      "https://shop.example.test:8443/order/AAR-2611-00042",
+    );
+  });
+  it("always agrees with notifyVarsSchema for the same APP_URL (M2)", () => {
+    for (const app of [
+      "https://shop.example.test",
+      "https://shop.example.test/",
+      "https://shop.example.test/store",
+      "https://Shop.Example.test:8443/x/y/",
+      undefined,
+    ]) {
+      const vars = {
+        number: "AAR-2611-00042",
+        link: orderLink(app, "AAR-2611-00042"),
+        courier: null,
+        awb: null,
+        trackingUrl: null,
+      };
+      expect(notifyVarsSchema(app).safeParse(vars).success, String(app)).toBe(true);
+    }
   });
 });
