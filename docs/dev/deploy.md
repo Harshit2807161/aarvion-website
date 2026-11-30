@@ -71,7 +71,14 @@ step per run; see `src/server/orders/reconcile.ts`).
 - Vercel runs crons on the production deployment only. To run a reconcile on a preview or by hand:
   `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/reconcile` (it answers
   the per-step counts). Overlapping runs are safe.
-- A run that hits the function time limit stops part-way; the next run takes over the rest.
+- The route sets `maxDuration = 60` (seconds), and each step stops starting orders after 9 s
+  (`STEP_BUDGET_MS`), leaving the rest for the next run, so a slow gateway in one step never stops
+  the later steps from running. An order already started finishes, so a step can overrun by one
+  gateway timeout; a run cut off at the limit is safe, and the next run takes over.
+- With `PAYMENTS_PROVIDER=none`, every gateway check fails (`payments_disabled`): a prepaid order
+  still awaiting payment is checked six times, then left for staff with a
+  `payment.check_blocked` audit row. Switching a store with prepaid orders to `none` therefore
+  hands those orders to staff.
 
 ## Prescription file store (Vercel Blob, private)
 

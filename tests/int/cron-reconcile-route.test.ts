@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { GET } from "@/app/api/cron/reconcile/route";
+import { GET, maxDuration } from "@/app/api/cron/reconcile/route";
 import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
@@ -56,6 +56,10 @@ const statusOf = async (o: OrderDoc) =>
   (await (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).findOne({ _id: o._id }))!.status;
 
 describe("GET /api/cron/reconcile", () => {
+  it("allows 60 seconds, the six step budgets", () => {
+    expect(maxDuration).toBe(60);
+  });
+
   it("runs reconcile for the right Bearer secret and answers its counts, uncached", async () => {
     const order = await unpaidOrder();
     const res = await call(`Bearer ${secret}`);

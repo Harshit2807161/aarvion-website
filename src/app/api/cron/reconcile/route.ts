@@ -4,6 +4,9 @@ import { jsonResponse, withErrors } from "@/server/http";
 import { reconcile } from "@/server/orders/reconcile";
 import { assertCronAuth } from "@/server/security/cron-auth";
 
+/** Six steps of `STEP_BUDGET_MS` (9 s) each fit inside it (ruled). */
+export const maxDuration = 60;
+
 /**
  * `GET /api/cron/reconcile`: Vercel Cron, every 10 minutes (`vercel.json`). Server to server, so
  * no Origin check and no session: `assertCronAuth` requires `Authorization: Bearer <CRON_SECRET>`

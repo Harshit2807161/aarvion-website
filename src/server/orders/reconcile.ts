@@ -31,6 +31,13 @@ import { CAPTURE_CHECK_AFTER_MS, ON_HOLD_TTL_MS, PENDING_PAYMENT_TTL_MS } from "
 
 /** At most this many orders per step and run; the next run (10 minutes later) takes the rest. */
 export const RECONCILE_BATCH = 50;
+/**
+ * Each step stops starting orders after this long (by `getDeps().now()`), leaving the rest of its
+ * batch to the next run, so a slow gateway in one step cannot keep the later steps from running
+ * inside the route's `maxDuration` (60 s; six steps of 9 s). An order already started finishes,
+ * so a step can overrun by one order's gateway calls.
+ */
+export const STEP_BUDGET_MS = 9_000;
 /** A refund requested this long ago without a webhook is polled at the gateway. */
 export const REFUND_POLL_AFTER_MS = 3_600_000;
 /** The sweep reads unpaid cancels this recent; each is checked at most once per run within it. */
@@ -53,13 +60,21 @@ const SYSTEM: AuditEntry["actor"] = { type: "system" };
 const errorName = (e: unknown): string =>
   e instanceof GatewayError ? `${e.name}:${e.code}` : e instanceof Error ? e.name : "unknown";
 
-/** Runs `act` on each order with a fresh clock; an error is logged and skips only that order. */
+/**
+ * Runs `act` on each order with a fresh clock; an error is logged and skips only that order. Once
+ * the step has used `STEP_BUDGET_MS` it starts no more orders and logs how many it left.
+ */
 async function each(
   step: string,
   list: readonly OrderDoc[],
   act: (order: OrderDoc, at: Date) => Promise<void>,
 ): Promise<void> {
-  for (const order of list) {
+  const deadline = getDeps().now().getTime() + STEP_BUDGET_MS;
+  for (const [i, order] of list.entries()) {
+    if (getDeps().now().getTime() >= deadline) {
+      console.info("reconcile", step, "budget spent, left", list.length - i);
+      return;
+    }
     try {
       await act(order, getDeps().now());
     } catch (e) {
