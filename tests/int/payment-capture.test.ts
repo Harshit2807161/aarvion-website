@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as verify } from "@/app/api/payments/verify/route";
 import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
 import { USERS_COLLECTION } from "@/server/auth/users";
 import { CARTS_COLLECTION, readCart } from "@/server/cart/carts";
@@ -19,18 +20,21 @@ import {
   FAKE_GATEWAY_COLLECTION,
   simulateFakePayment,
 } from "@/server/providers/fake-payments";
-import type { PaymentGateway } from "@/server/providers/types";
+import { GatewayError, type PaymentGateway } from "@/server/providers/types";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { installClock } from "../helpers/clock";
+import { jsonReq } from "../helpers/http";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { fillCart, placeInput, seedShopper, type Shopper } from "../helpers/orders";
+import { signedIn } from "../helpers/session";
 
-/** capturePayment (Task O10; Review Focus 2 and 3). */
+/** capturePayment and `POST /api/payments/verify` (Task O10; Review Focus 2 and 3). */
 const AUDIT = "audit_logs";
 let clock: ReturnType<typeof installClock>;
 let s: Shopper;
 let fake: PaymentGateway;
 let refunds: number;
+let logs: ReturnType<typeof vi.spyOn>[];
 
 beforeAll(async () => {
   await startMemoryReplSet();
@@ -51,9 +55,9 @@ beforeEach(async () => {
   fake = createFakePayments();
   refunds = 0;
   install();
-  for (const m of ["log", "info", "warn", "error"] as const) {
-    vi.spyOn(console, m).mockImplementation(() => {});
-  }
+  logs = (["log", "info", "warn", "error"] as const).map((m) =>
+    vi.spyOn(console, m).mockImplementation(() => {}),
+  );
   await clearCollections(
     ...[PRODUCTS_COLLECTION, CATEGORIES_COLLECTION, CARTS_COLLECTION, ORDERS_COLLECTION],
     ...[PRESCRIPTIONS_COLLECTION, USERS_COLLECTION, SESSIONS_COLLECTION, RATE_LIMITS_COLLECTION],
@@ -311,5 +315,128 @@ describe("capturePayment", () => {
     expect(await capture(order, foreign.paymentId)).toBe("mismatch");
     expect(await reread(order)).toMatchObject({ status: "pending_payment", rev: order.rev });
     expect(await audits("payment.mismatch")).toHaveLength(2);
+  });
+});
+
+const verifyReq = (b: unknown, opts: { cookie?: string | null; origin?: string | null } = {}) =>
+  verify(
+    jsonReq("POST", "/api/payments/verify", b, {
+      cookie: opts.cookie === null ? undefined : (opts.cookie ?? s.cookie),
+      ...(opts.origin === undefined ? {} : { origin: opts.origin }),
+    }),
+  );
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- test reads arbitrary response JSON
+const json = async (res: Response) => (await res.json()) as Record<string, any>;
+async function paidBody(
+  order: OrderDoc,
+  outcome?: "captured" | "failed" | "authorized",
+  amountPaise?: number,
+) {
+  const { paymentId, signature } = await pay(order, outcome, amountPaise);
+  return {
+    number: order.number,
+    gatewayOrderId: order.payment.gatewayOrderId!,
+    paymentId,
+    signature,
+  };
+}
+const flip = (sig: string) => (sig[0] === "a" ? "b" : "a") + sig.slice(1);
+
+describe("POST /api/payments/verify", () => {
+  it("verifies the checkout callback: 200 with the placed order, the cart cleared, the cookie slid", async () => {
+    const order = await prepaidOrder();
+    const b = await paidBody(order);
+    clock.advance(2 * 60_000);
+    const res = await verifyReq(b);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("set-cookie")).toMatch(/^__Host-aarv_sid=/);
+    expect((await json(res)).order).toMatchObject({
+      number: order.number,
+      status: "placed",
+      payment: { method: "prepaid", status: "paid" },
+      canPay: false,
+    });
+    expect(await readCart(s.user._id)).toMatchObject({ lines: [] });
+    const logged = logs.flatMap((l) => l.mock.calls.flat().map(String)).join(" ");
+    expect(logged).not.toContain(b.signature);
+  });
+
+  it("answers a double verify 200 both times, applying the payment once", async () => {
+    const order = await prepaidOrder();
+    const b = await paidBody(order);
+    expect((await verifyReq(b)).status).toBe(200);
+    const again = await verifyReq(b);
+    expect(again.status).toBe(200);
+    expect((await json(again)).order.status).toBe("placed");
+    expect((await reread(order)).statusHistory).toHaveLength(1);
+    expect(await audits("payment.paid")).toHaveLength(1);
+  });
+
+  it("refuses a flipped signature or another gateway order id with 400 bad_signature, writing nothing", async () => {
+    const order = await prepaidOrder();
+    const b = await paidBody(order);
+    const other = await prepaidOrder();
+    for (const bad of [
+      { ...b, signature: flip(b.signature) },
+      { ...b, gatewayOrderId: other.payment.gatewayOrderId! },
+    ]) {
+      clock.advance(2 * 60_000); // the session slides, so the 400 must carry the cookie
+      const res = await verifyReq(bad);
+      expect(res.status).toBe(400);
+      expect(await json(res)).toEqual({ error: "bad_signature" });
+      expect(res.headers.get("set-cookie")).toMatch(/^__Host-aarv_sid=/);
+    }
+    expect(await reread(order)).toMatchObject({ status: "pending_payment", rev: order.rev });
+  });
+
+  it("answers 404 for another user's order number, writing nothing", async () => {
+    const order = await prepaidOrder();
+    const b = await paidBody(order);
+    const stranger = await signedIn();
+    const res = await verifyReq(b, { cookie: stranger.cookie });
+    expect(res.status).toBe(404);
+    expect(await json(res)).toEqual({ error: "not_found" });
+    expect(await reread(order)).toMatchObject({ status: "pending_payment", rev: order.rev });
+  });
+
+  it("answers 409 payment_mismatch for a valid signature on a short amount, and payment_not_captured for authorized", async () => {
+    const order = await prepaidOrder();
+    const short = await verifyReq(await paidBody(order, "captured", 77300));
+    expect(short.status).toBe(409);
+    expect(await json(short)).toEqual({ error: "payment_mismatch" });
+    const authorized = await verifyReq(await paidBody(order, "authorized"));
+    expect(authorized.status).toBe(409);
+    expect(await json(authorized)).toEqual({ error: "payment_not_captured" });
+    expect(await reread(order)).toMatchObject({ status: "pending_payment", rev: order.rev });
+  });
+
+  it("answers 503 gateway_unavailable with Retry-After when the payment cannot be fetched", async () => {
+    const order = await prepaidOrder();
+    const b = await paidBody(order);
+    install(async () => {
+      throw new GatewayError("unavailable");
+    });
+    const res = await verifyReq(b);
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("5");
+    expect((await reread(order)).status).toBe("pending_payment");
+  });
+
+  it("answers 401 without a session, 403 without an Origin and 400 for a malformed body", async () => {
+    const order = await prepaidOrder();
+    const b = await paidBody(order);
+    expect((await verifyReq(b, { cookie: null })).status).toBe(401);
+    expect((await verifyReq(b, { origin: null })).status).toBe(403);
+    for (const bad of [
+      { ...b, signature: b.signature.toUpperCase() },
+      { ...b, number: "AAR-1" },
+      { ...b, paymentId: "pay/../x" },
+      { ...b, amountPaise: 77400 },
+    ]) {
+      expect((await verifyReq(bad)).status, JSON.stringify(Object.keys(bad))).toBe(400);
+    }
+    expect((await reread(order)).status).toBe("pending_payment");
+    expect(getDeps().payments.kind).toBe("fake");
   });
 });

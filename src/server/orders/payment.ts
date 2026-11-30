@@ -1,4 +1,6 @@
+import { z } from "zod";
 import { appendAudit, type AuditEntry } from "../audit.ts";
+import type { UserDoc } from "../auth/users.ts";
 import { clearCart } from "../cart/carts.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
@@ -185,4 +187,59 @@ async function markPaid(
     );
     return true;
   });
+}
+
+const id64 = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
+/** The checkout callback's body: Razorpay's three fields plus our order number. */
+export const VerifyBody = z.strictObject({
+  number: z.string().regex(/^AAR-\d{4}-\d{5,}$/),
+  gatewayOrderId: id64,
+  paymentId: id64,
+  signature: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type VerifyBody = z.infer<typeof VerifyBody>;
+
+export type VerifyError =
+  | "not_found"
+  | "bad_signature"
+  | "payment_not_captured"
+  | "payment_mismatch"
+  | "gateway_unavailable";
+
+/**
+ * The browser checkout's success callback. The order must be the user's own (`not_found`, the
+ * same answer as no order); the body's gateway order id must be the order's and the signature
+ * the gateway's over `<gatewayOrderId>|<paymentId>` (compared timing-safe after a lowercase hex
+ * check inside the gateway), else `bad_signature`. A valid signature only triggers
+ * `capturePayment`, which fetches the payment afresh: nothing else in the body is trusted. A
+ * gateway that cannot be reached is `gateway_unavailable` (the client retries; the webhook and
+ * the cron capture it meanwhile). `placed`, `already` and `refunding` return the order as it now
+ * is.
+ */
+export async function verifyCheckoutPayment(i: {
+  user: UserDoc;
+  body: VerifyBody;
+  now: Date;
+}): Promise<{ ok: true; order: OrderDoc } | { ok: false; error: VerifyError }> {
+  const body = VerifyBody.parse(i.body);
+  const order = await findOrderForUser(body.number, i.user._id);
+  if (!order) return { ok: false, error: "not_found" };
+  const { gatewayOrderId, paymentId, signature } = body;
+  if (
+    gatewayOrderId !== order.payment.gatewayOrderId ||
+    !getDeps().payments.verifyPaymentSignature({ orderId: gatewayOrderId, paymentId, signature })
+  ) {
+    return { ok: false, error: "bad_signature" };
+  }
+  let outcome: CaptureOutcome;
+  try {
+    outcome = await capturePayment({ order, paymentId, source: "checkout", now: i.now });
+  } catch (e) {
+    if (e instanceof GatewayError) return { ok: false, error: "gateway_unavailable" };
+    throw e;
+  }
+  if (outcome === "not_captured") return { ok: false, error: "payment_not_captured" };
+  if (outcome === "mismatch") return { ok: false, error: "payment_mismatch" };
+  return { ok: true, order: (await findOrderForUser(body.number, i.user._id)) ?? order };
 }
