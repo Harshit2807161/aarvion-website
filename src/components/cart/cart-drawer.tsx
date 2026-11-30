@@ -19,6 +19,8 @@ import { useCartSession, useRemoveFocus } from "./use-cart-surface";
 
 const D = CART_COPY.drawer;
 const S = CART_COPY.summary;
+/** `CartPill`'s id (a literal there, so first-load code exports nothing more for it). */
+const CART_PILL_ID = "cart-pill";
 const packs = (n: number) => `${n} ${n === 1 ? S.pack : S.packs}`;
 
 export type CartDrawerProps = {
@@ -100,6 +102,7 @@ export function CartDrawer({ open, onOpenChange, returnFocusTo }: CartDrawerProp
               <CheckoutLink
                 signedIn={signedIn}
                 checkSession={mode === "unknown"}
+                returnFocusId={CART_PILL_ID}
                 className={buttonClass({ variant: "forest" })}
               >
                 {CART_COPY.page.checkout}
