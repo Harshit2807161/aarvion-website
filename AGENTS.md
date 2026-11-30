@@ -59,7 +59,7 @@ src/server/         framework-free business logic (the only place rules live)
   cart/             rules (pure, client-safe), carts (compare-and-set store), service (priced cart)
   auth/             identifier, otp, users, sessions, cookie, login, guards, roles
   security/         rate-limit, client-ip, origin
-  orders/           status (state machine), order-number
+  orders/           status (state machine), rules (client-safe), order-number
   prescriptions/    validity (IST, 6 months), review (transitions, list view), file-check
   providers/        mock SMS/email, fake payments, memory files, the production guard
   db/               client, index registry, register-all
@@ -192,7 +192,7 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - Actors, checked after the edge and before the guards (else `forbidden_actor`):
   `payment_captured` is `system` only; `confirm`, `hold`, `pack`, `ship` and `deliver` are `staff`
   only; `cancel` is open to any actor. The customer may cancel only until packed: that is the
-  cancel edges.
+  cancel edges (`CUSTOMER_CANCELLABLE` in [rules.ts](src/server/orders/rules.ts)).
 - `OrderForTransition.rx` is `null` when no line needs a prescription; the Rx guard is then
   skipped. `transition` returns `effects`, which the caller applies in the same write as the
   status change (a conditional update on `{ _id, status: from }`):
