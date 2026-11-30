@@ -17,6 +17,7 @@ bottom use commit SHAs.
 ## [Unreleased]
 
 ### Added
+- The order store (O2, part 2): `src/server/orders/orders.ts` with `OrderDoc`, the `orders` collection and its six indexes (created by `pnpm db:indexes`), the order reads and `getRxSnapshot` (a missing Rx reads as rejected, so it fails closed); test helpers `seedOrder` and `seedRx` (`tests/helpers/orders.ts`)
 - `PAYMENTS_PROVIDER=none` (`src/server/providers/none-payments.ts`): a gateway whose every call rejects with `GatewayError("payments_disabled")` and whose verifiers return false; not a mock, so production may use it; the env gains `none` and the optional `RAZORPAY_KEY_ID` (`^rzp_(test|live)_[A-Za-z0-9]+$`), `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`, which the adapter in the next PR reads (#273)
 - `withTransaction` (`src/server/db/transaction.ts`, snapshot reads and majority writes) for writes that must land together; `appendAudit` now takes `{ session }` so an audit row commits or aborts with its change, and gains the order and payment actions (O2, part 1) (#272)
 - Order rules for Phase O (O1, part 2): `src/server/orders/rules.ts` (client-safe) holds `COD_LIMIT_PAISE`, the payment, capture-check and on-hold timers, the cancel reasons, `canCustomerCancel`, `paymentOptions`, `rxNeeded`, `rxUsableAt` and `snapshotLines`; `orders/rules` joins the runtime imports allowed from client code (#269)
