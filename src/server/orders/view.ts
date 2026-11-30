@@ -1,0 +1,171 @@
+import type { AddressSnapshot } from "../account/addresses.ts";
+import type { CartTotals } from "../catalogue/cart-totals.ts";
+import type { RxListItem } from "../prescriptions/review.ts";
+import type { OrderDoc } from "./orders.ts";
+import { canCustomerCancel, type OrderLine } from "./rules.ts";
+import type { OrderStatus, PaymentMethod, PaymentStatus } from "./status.ts";
+
+/**
+ * The customer's read-only views of an order (pure: no I/O, no clock, no writes). Everything comes
+ * from the order's stored snapshot, so a later MRP change never alters an order already placed.
+ * A view carries only what the owner sees: no ids, no gateway ids, no AWB, no idempotency key.
+ */
+
+export type TimelineStep = {
+  key: "placed" | "rx" | "confirmed" | "packed" | "shipped" | "delivered" | "cancelled";
+  state: "done" | "current" | "todo" | "bad";
+  /** ISO instant, or null while the step has not happened. */
+  at: string | null;
+  rx?: "under_review" | "approved" | "rejected";
+  shipment?: { courier: string; trackingUrl: string | null };
+};
+
+type Stage = Exclude<TimelineStep["key"], "cancelled">;
+const FLOW: readonly Stage[] = ["placed", "rx", "confirmed", "packed", "shipped", "delivered"];
+
+/** The last time the order entered `status`, from its history. */
+function enteredAt(order: OrderDoc, status: OrderStatus): string | null {
+  for (let i = order.statusHistory.length - 1; i >= 0; i--) {
+    const e = order.statusHistory[i]!;
+    if (e.to === status) return e.at.toISOString();
+  }
+  return null;
+}
+
+const reached = (order: OrderDoc, status: OrderStatus) => enteredAt(order, status) !== null;
+
+/** The flow steps an active order has completed, as the index of the first one still ahead. */
+const FRONT: Partial<Record<OrderStatus, number>> = {
+  pending_payment: 0, // placed is current
+  placed: 1, // rx is current
+  on_hold: 1, // rx is bad
+  confirmed: 3, // packed is current
+  packed: 4,
+  shipped: 5,
+  delivered: 6, // all done
+};
+
+export function orderTimeline(order: OrderDoc, rx: RxListItem | null): TimelineStep[] {
+  const placedAt = order.createdAt.toISOString();
+  const shipment = order.shipment
+    ? { courier: order.shipment.courier, trackingUrl: order.shipment.trackingUrl }
+    : undefined;
+  const withShipment = (s: TimelineStep): TimelineStep =>
+    s.key === "shipped" && shipment && s.state === "done" ? { ...s, shipment } : s;
+
+  if (order.status === "cancelled") {
+    const steps: TimelineStep[] = [{ key: "placed", state: "done", at: placedAt }];
+    if (order.rxRequired) {
+      if (reached(order, "confirmed")) {
+        steps.push({ key: "rx", state: "done", at: enteredAt(order, "confirmed"), rx: "approved" });
+      } else if (reached(order, "on_hold")) {
+        steps.push({ key: "rx", state: "bad", at: enteredAt(order, "on_hold"), rx: "rejected" });
+      }
+    }
+    for (const key of ["confirmed", "packed", "shipped"] as const) {
+      const at = enteredAt(order, key);
+      if (at) steps.push(withShipment({ key, state: "done", at }));
+    }
+    steps.push({
+      key: "cancelled",
+      state: "bad",
+      at: enteredAt(order, "cancelled") ?? order.updatedAt.toISOString(),
+    });
+    return steps;
+  }
+
+  const front = FRONT[order.status] ?? 0;
+  const onHold = order.status === "on_hold";
+  const rxRejected = onHold || (front === 1 && rx?.status === "rejected");
+  const steps: TimelineStep[] = [];
+  FLOW.forEach((key, i) => {
+    if (key === "rx" && !order.rxRequired) return;
+    let state: TimelineStep["state"] = i < front ? "done" : i === front ? "current" : "todo";
+    if (key === "placed") {
+      steps.push({ key, state, at: state === "current" ? null : placedAt });
+      return;
+    }
+    if (key === "rx") {
+      if (rxRejected) {
+        steps.push({ key, state: "bad", at: enteredAt(order, "on_hold"), rx: "rejected" });
+      } else if (state === "done") {
+        steps.push({ key, state, at: enteredAt(order, "confirmed"), rx: "approved" });
+      } else {
+        steps.push({ key, state, at: null, rx: "under_review" });
+      }
+      return;
+    }
+    // A held order that was confirmed once has not reached confirmed now.
+    if (onHold) state = "todo";
+    steps.push(withShipment({ key, state, at: state === "done" ? enteredAt(order, key) : null }));
+  });
+  return steps;
+}
+
+export type OrderView = {
+  number: string;
+  status: OrderStatus;
+  placedAt: string;
+  lines: OrderLine[];
+  totals: CartTotals;
+  payment: { method: PaymentMethod; status: PaymentStatus };
+  address: AddressSnapshot;
+  rx: RxListItem | null;
+  timeline: TimelineStep[];
+  canCancel: boolean;
+  canPay: boolean;
+  cancel: { reason: string; note: string | null } | null;
+};
+
+/**
+ * The order page's model. `onlineEnabled` is `onlinePaymentsEnabled()`, passed in so this stays
+ * pure; `canPay` is a prepaid order still awaiting payment while online payments are on.
+ * `now` is accepted for symmetry with the other views and not used: nothing here is time-derived.
+ */
+export function toOrderView(
+  order: OrderDoc,
+  rx: RxListItem | null,
+  _now: Date,
+  onlineEnabled: boolean,
+): OrderView {
+  return {
+    number: order.number,
+    status: order.status,
+    placedAt: order.createdAt.toISOString(),
+    lines: order.lines,
+    totals: order.totals,
+    payment: { method: order.payment.method, status: order.payment.status },
+    address: order.address,
+    rx,
+    timeline: orderTimeline(order, rx),
+    canCancel: canCustomerCancel(order.status),
+    canPay:
+      order.payment.method === "prepaid" && order.status === "pending_payment" && onlineEnabled,
+    cancel: order.cancel ? { reason: order.cancel.reason, note: order.cancel.note } : null,
+  };
+}
+
+export type OrderSummary = {
+  number: string;
+  status: OrderStatus;
+  placedAt: string;
+  /** "Sacuwin 100 × 2, Hyloage Eye Drops × 1", the prototype's form. */
+  itemsLabel: string;
+  packs: number;
+  payablePaise: number;
+};
+
+export function itemsLabel(lines: readonly { name: string; qty: number }[]): string {
+  return lines.map((l) => `${l.name} × ${l.qty}`).join(", ");
+}
+
+export function toOrderSummary(order: OrderDoc): OrderSummary {
+  return {
+    number: order.number,
+    status: order.status,
+    placedAt: order.createdAt.toISOString(),
+    itemsLabel: itemsLabel(order.lines),
+    packs: order.totals.packs,
+    payablePaise: order.totals.payablePaise,
+  };
+}

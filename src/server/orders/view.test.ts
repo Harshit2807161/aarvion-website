@@ -1,0 +1,207 @@
+import { ObjectId } from "mongodb";
+import { describe, expect, it } from "vitest";
+import { snapshotLines } from "./rules";
+import type { OrderDoc } from "./orders";
+import type { StatusHistoryEntry } from "./status";
+import { rxListItem } from "../../../tests/helpers/rx-list-item";
+import { pricedLine } from "../../../tests/helpers/cart";
+import { orderTimeline, toOrderSummary, toOrderView } from "./view";
+
+const T0 = new Date("2026-11-16T05:00:00Z");
+const at = (min: number) => new Date(T0.getTime() + min * 60_000);
+const NOW = at(600);
+
+function order(over: Partial<OrderDoc> = {}): OrderDoc {
+  const { lines, totals } = snapshotLines([pricedLine(2)]);
+  return {
+    _id: new ObjectId(),
+    number: "AAR-2611-00042",
+    userId: new ObjectId(),
+    idempotencyKey: "k",
+    cartRev: 1,
+    status: "placed",
+    lines,
+    totals,
+    address: {
+      name: "Asha Rao",
+      mobile: "9876543210",
+      line1: "1 Test Street",
+      line2: "Test Area",
+      pincode: "400001",
+      city: "Mumbai",
+      state: "Maharashtra",
+    },
+    rxRequired: true,
+    rxId: new ObjectId(),
+    payment: {
+      method: "cod",
+      status: "pending",
+      gatewayOrderId: null,
+      paymentId: null,
+      paidAt: null,
+      codCollectedAt: null,
+      refund: null,
+    },
+    cancel: null,
+    shipment: null,
+    statusHistory: [],
+    createdAt: T0,
+    updatedAt: T0,
+    rev: 0,
+    ...over,
+  };
+}
+const h = (from: OrderDoc["status"], to: OrderDoc["status"], min: number): StatusHistoryEntry => ({
+  from,
+  to,
+  at: at(min),
+  by: "staff",
+});
+const states = (o: OrderDoc, rx = rxListItem()) =>
+  orderTimeline(o, rx).map((s) => `${s.key}:${s.state}`);
+
+describe("orderTimeline", () => {
+  it("a placed COD order with a pending Rx waits at the Rx step", () => {
+    const steps = orderTimeline(order(), rxListItem());
+    expect(steps.map((s) => `${s.key}:${s.state}`)).toEqual([
+      "placed:done",
+      "rx:current",
+      "confirmed:todo",
+      "packed:todo",
+      "shipped:todo",
+      "delivered:todo",
+    ]);
+    expect(steps[0]!.at).toBe(T0.toISOString());
+    expect(steps[1]).toMatchObject({ rx: "under_review", at: null });
+  });
+
+  it("a prepaid order awaiting payment is at the placed step", () => {
+    const o = order({
+      status: "pending_payment",
+      payment: { ...order().payment, method: "prepaid" },
+    });
+    expect(states(o)[0]).toBe("placed:current");
+    expect(states(o)[1]).toBe("rx:todo");
+  });
+
+  it("on hold marks the Rx step bad and rejected", () => {
+    const o = order({ status: "on_hold", statusHistory: [h("placed", "on_hold", 5)] });
+    const rx = orderTimeline(o, rxListItem({ status: "rejected" }))[1]!;
+    expect(rx).toMatchObject({ state: "bad", rx: "rejected", at: at(5).toISOString() });
+    expect(states(o).slice(2)).toEqual([
+      "confirmed:todo",
+      "packed:todo",
+      "shipped:todo",
+      "delivered:todo",
+    ]);
+  });
+
+  it("confirmed makes the Rx approved and packing current", () => {
+    const o = order({ status: "confirmed", statusHistory: [h("placed", "confirmed", 7)] });
+    const steps = orderTimeline(o, rxListItem({ status: "approved" }));
+    expect(steps.map((s) => `${s.key}:${s.state}`)).toEqual([
+      "placed:done",
+      "rx:done",
+      "confirmed:done",
+      "packed:current",
+      "shipped:todo",
+      "delivered:todo",
+    ]);
+    expect(steps[1]).toMatchObject({ rx: "approved", at: at(7).toISOString() });
+  });
+
+  it("shipped carries the courier and tracking link", () => {
+    const trackingUrl = "https://track.example/t/1";
+    const o = order({
+      status: "shipped",
+      shipment: { courier: "Delhivery", awb: "SECRETAWB9", trackingUrl },
+      statusHistory: [
+        h("placed", "confirmed", 7),
+        h("confirmed", "packed", 20),
+        h("packed", "shipped", 40),
+      ],
+    });
+    const steps = orderTimeline(o, rxListItem({ status: "approved" }));
+    const shipped = steps.find((s) => s.key === "shipped")!;
+    expect(shipped).toMatchObject({
+      state: "done",
+      at: at(40).toISOString(),
+      shipment: { courier: "Delhivery", trackingUrl },
+    });
+    expect(JSON.stringify(shipped)).not.toContain("SECRETAWB9");
+    expect(steps.find((s) => s.key === "delivered")!.state).toBe("current");
+  });
+
+  it("a cancelled order ends at a bad cancelled step with no later steps", () => {
+    const o = order({
+      status: "cancelled",
+      cancel: { reason: "change_items", note: null, by: "customer" },
+      statusHistory: [
+        h("placed", "confirmed", 7),
+        { ...h("confirmed", "cancelled", 30), by: "customer" },
+      ],
+    });
+    const steps = orderTimeline(o, rxListItem({ status: "approved" }));
+    expect(steps.map((s) => `${s.key}:${s.state}`)).toEqual([
+      "placed:done",
+      "rx:done",
+      "confirmed:done",
+      "cancelled:bad",
+    ]);
+    expect(steps.at(-1)!.at).toBe(at(30).toISOString());
+  });
+});
+
+describe("toOrderView", () => {
+  const view = (o: OrderDoc, online = true) => toOrderView(o, null, NOW, online);
+
+  it("canCancel follows the customer cancel edges", () => {
+    expect(view(order({ status: "confirmed" })).canCancel).toBe(true);
+    expect(view(order({ status: "packed" })).canCancel).toBe(false);
+    expect(view(order({ status: "shipped" })).canCancel).toBe(false);
+  });
+
+  it("canPay is prepaid, pending_payment and online enabled", () => {
+    const pre = { ...order().payment, method: "prepaid" as const };
+    const o = order({ status: "pending_payment", payment: pre });
+    expect(view(o).canPay).toBe(true);
+    expect(view(o, false).canPay).toBe(false);
+    expect(view(order({ status: "pending_payment" })).canPay).toBe(false);
+    expect(view({ ...o, status: "placed" }).canPay).toBe(false);
+  });
+
+  it("carries the stored snapshot, never gateway ids or other fields", () => {
+    const o = order({
+      cancel: { reason: "other", note: "n", by: "customer" },
+      payment: { ...order().payment, gatewayOrderId: "order_SECRET1", paymentId: "pay_SECRET1" },
+    });
+    const v = view(o);
+    expect(v.lines).toEqual(o.lines);
+    expect(v.totals).toEqual(o.totals);
+    expect(v.placedAt).toBe(T0.toISOString());
+    expect(v.cancel).toEqual({ reason: "other", note: "n" });
+    expect(v.payment).toEqual({ method: "cod", status: "pending" });
+    const s = JSON.stringify(v);
+    for (const leak of ["SECRET1", String(o.userId), String(o.rxId), "idempotency"]) {
+      expect(s).not.toContain(leak);
+    }
+  });
+});
+
+describe("toOrderSummary", () => {
+  it("labels two lines the way the prototype does", () => {
+    const { lines, totals } = snapshotLines([
+      pricedLine(2),
+      pricedLine(1, { slug: "hyloage", name: "Hyloage Eye Drops", mrpPaise: 30000 }),
+    ]);
+    const s = toOrderSummary(order({ lines, totals }));
+    expect(s).toEqual({
+      number: "AAR-2611-00042",
+      status: "placed",
+      placedAt: T0.toISOString(),
+      itemsLabel: "Sacuwin 100 × 2, Hyloage Eye Drops × 1",
+      packs: 3,
+      payablePaise: totals.payablePaise,
+    });
+  });
+});
