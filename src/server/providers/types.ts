@@ -15,24 +15,45 @@ export interface EmailProvider {
   }): Promise<{ providerMessageId: string }>;
 }
 
+export type GatewayPayment = {
+  id: string;
+  orderId: string;
+  amountPaise: number;
+  status: "created" | "authorized" | "captured" | "refunded" | "failed";
+};
+
+export type GatewayRefund = { refundId: string; status: "pending" | "processed" | "failed" };
+
+/** Every gateway failure carries one of these codes and nothing else (no body, key or signature). */
+export class GatewayError extends Error {
+  constructor(readonly code: "unavailable" | "not_found" | "rejected" | "payments_disabled") {
+    super(code);
+    this.name = "GatewayError";
+  }
+}
+
+/**
+ * The payment gateway. The fake (`fake-payments.ts`) and the Razorpay adapter both pass the shared
+ * contract suite in `tests/helpers/payment-contract.ts`. Signature checks never throw: a wrong,
+ * short or non-hex signature is `false`.
+ */
 export interface PaymentGateway {
+  readonly kind: "fake" | "razorpay" | "none";
+  /** The key id the browser checkout needs; `"fake"` for the fake, `null` when there is none. */
+  readonly publicKeyId: string | null;
   createOrder(i: {
     amountPaise: number;
     receipt: string;
-    notes?: Record<string, string>;
-  }): Promise<{ gatewayOrderId: string }>;
-  fetchPayment(id: string): Promise<{
-    id: string;
-    orderId: string;
-    amountPaise: number;
-    status: "captured" | "failed" | "authorized";
-  }>;
-  verifySignature(i: { orderId: string; paymentId: string; signature: string }): boolean;
-  refund(i: {
-    paymentId: string;
-    amountPaise: number;
-    idempotencyKey: string;
-  }): Promise<{ refundId: string }>;
+    notes: Record<string, string>;
+  }): Promise<{ gatewayOrderId: string; amountPaise: number }>;
+  fetchPayment(id: string): Promise<GatewayPayment>;
+  fetchOrderPayments(gatewayOrderId: string): Promise<GatewayPayment[]>;
+  verifyPaymentSignature(i: { orderId: string; paymentId: string; signature: string }): boolean;
+  /** `rawBody` must be the exact bytes received, never re-serialised JSON. */
+  verifyWebhookSignature(rawBody: string, signature: string): boolean;
+  /** Idempotent per `(paymentId, receipt)`: a repeat returns the first refund. */
+  refund(i: { paymentId: string; amountPaise: number; receipt: string }): Promise<GatewayRefund>;
+  fetchRefund(paymentId: string, refundId: string): Promise<GatewayRefund>;
 }
 
 /**
