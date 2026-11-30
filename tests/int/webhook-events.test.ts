@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
@@ -24,20 +24,33 @@ afterAll(async () => {
   await stopMemoryReplSet();
 });
 beforeEach(async () => {
+  vi.restoreAllMocks();
   await clearCollections(WEBHOOK_EVENTS_COLLECTION);
 });
+
+/** The claim's status only. */
+const claim = async (id: string, event: string, now: Date) =>
+  (await claimEvent(id, event, now)).status;
+/** A claim that must succeed, returning its token. */
+async function token(id: string, now: Date, event = "payment.captured"): Promise<string> {
+  const c = await claimEvent(id, event, now);
+  if (c.status !== "claimed") throw new Error(`not claimed: ${c.status}`);
+  return c.token;
+}
 
 const rows = async () =>
   (await getDb()).collection<WebhookEventDoc>(WEBHOOK_EVENTS_COLLECTION).find().toArray();
 
 describe("claimEvent and finishEvent", () => {
   it("claims a new event once, storing a processing row", async () => {
-    expect(await claimEvent("evt_1", "payment.captured", T0)).toBe("claimed");
+    const t = await token("evt_1", T0);
+    expect(t).toMatch(/^[0-9a-f]{32}$/);
     expect(await rows()).toEqual([
       {
         _id: "evt_1",
         event: "payment.captured",
         status: "processing",
+        claimToken: t,
         claimedAt: T0,
         processedAt: null,
         receivedAt: T0,
@@ -46,34 +59,36 @@ describe("claimEvent and finishEvent", () => {
   });
 
   it("answers in_progress while the claim is younger than 5 minutes", async () => {
-    await claimEvent("evt_1", "payment.captured", T0);
-    expect(await claimEvent("evt_1", "payment.captured", at(MIN))).toBe("in_progress");
-    expect(await claimEvent("evt_1", "payment.captured", at(WEBHOOK_CLAIM_MS))).toBe("in_progress");
+    await claim("evt_1", "payment.captured", T0);
+    expect(await claim("evt_1", "payment.captured", at(MIN))).toBe("in_progress");
+    expect(await claim("evt_1", "payment.captured", at(WEBHOOK_CLAIM_MS))).toBe("in_progress");
     expect((await rows())[0]).toMatchObject({ status: "processing", claimedAt: T0 });
   });
 
-  it("takes over a claim older than 5 minutes, keeping receivedAt", async () => {
-    await claimEvent("evt_1", "payment.captured", T0);
-    expect(await claimEvent("evt_1", "payment.captured", at(6 * MIN))).toBe("claimed");
+  it("takes over a claim older than 5 minutes with a new token, keeping receivedAt", async () => {
+    const first = await token("evt_1", T0);
+    const second = await token("evt_1", at(6 * MIN));
+    expect(second).not.toBe(first);
     expect((await rows())[0]).toMatchObject({
       status: "processing",
+      claimToken: second,
       claimedAt: at(6 * MIN),
       receivedAt: T0,
     });
   });
 
   it("lets only one of two concurrent takeovers of a stale claim win", async () => {
-    await claimEvent("evt_1", "payment.captured", T0);
+    await claim("evt_1", "payment.captured", T0);
     const results = await Promise.all([
-      claimEvent("evt_1", "payment.captured", at(6 * MIN)),
-      claimEvent("evt_1", "payment.captured", at(6 * MIN)),
+      claim("evt_1", "payment.captured", at(6 * MIN)),
+      claim("evt_1", "payment.captured", at(6 * MIN)),
     ]);
     expect(results.sort()).toEqual(["claimed", "in_progress"]);
   });
 
   it("lets only one of concurrent first deliveries claim", async () => {
     const results = await Promise.all(
-      Array.from({ length: 4 }, () => claimEvent("evt_1", "payment.captured", T0)),
+      Array.from({ length: 4 }, () => claim("evt_1", "payment.captured", T0)),
     );
     expect(results.filter((r) => r === "claimed")).toHaveLength(1);
     expect(results.filter((r) => r === "in_progress")).toHaveLength(3);
@@ -81,18 +96,18 @@ describe("claimEvent and finishEvent", () => {
   });
 
   it("answers duplicate once the event is done", async () => {
-    await claimEvent("evt_1", "payment.captured", T0);
-    await finishEvent("evt_1", "done", at(MIN));
+    const t = await token("evt_1", T0);
+    expect(await finishEvent("evt_1", t, "done", at(MIN))).toBe(true);
     expect((await rows())[0]).toMatchObject({ status: "done", processedAt: at(MIN) });
-    expect(await claimEvent("evt_1", "payment.captured", at(2 * MIN))).toBe("duplicate");
-    expect(await claimEvent("evt_1", "payment.captured", at(60 * MIN))).toBe("duplicate");
+    expect(await claim("evt_1", "payment.captured", at(2 * MIN))).toBe("duplicate");
+    expect(await claim("evt_1", "payment.captured", at(60 * MIN))).toBe("duplicate");
   });
 
   it("re-claims a failed event at once", async () => {
-    await claimEvent("evt_1", "payment.captured", T0);
-    await finishEvent("evt_1", "failed", at(MIN));
+    const t = await token("evt_1", T0);
+    await finishEvent("evt_1", t, "failed", at(MIN));
     expect((await rows())[0]).toMatchObject({ status: "failed", processedAt: at(MIN) });
-    expect(await claimEvent("evt_1", "payment.captured", at(2 * MIN))).toBe("claimed");
+    expect(await claim("evt_1", "payment.captured", at(2 * MIN))).toBe("claimed");
     expect((await rows())[0]).toMatchObject({
       status: "processing",
       claimedAt: at(2 * MIN),
@@ -100,16 +115,45 @@ describe("claimEvent and finishEvent", () => {
     });
   });
 
-  it("finishes only a processing row, so a late finish cannot undo a done one", async () => {
-    await claimEvent("evt_1", "payment.captured", T0);
-    await finishEvent("evt_1", "done", at(MIN));
-    await finishEvent("evt_1", "failed", at(2 * MIN));
+  it("finishes only a processing row, so a repeated finish cannot undo a done one", async () => {
+    const t = await token("evt_1", T0);
+    await finishEvent("evt_1", t, "done", at(MIN));
+    expect(await finishEvent("evt_1", t, "failed", at(2 * MIN))).toBe(false);
     expect((await rows())[0]).toMatchObject({ status: "done", processedAt: at(MIN) });
   });
 
+  it("fences a stalled delivery: its late finish leaves the takeover's result in place", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    // Delivery 1 claims, then stalls past the claim window.
+    const stalled = await token("evt_1", T0);
+    // Delivery 2 takes over and finishes.
+    const taker = await token("evt_1", at(6 * MIN));
+    expect(await finishEvent("evt_1", taker, "done", at(7 * MIN))).toBe(true);
+    // Delivery 1 wakes up and reports a failure: superseded, nothing changes.
+    expect(await finishEvent("evt_1", stalled, "failed", at(8 * MIN))).toBe(false);
+    expect((await rows())[0]).toMatchObject({
+      status: "done",
+      claimToken: taker,
+      processedAt: at(7 * MIN),
+    });
+    // Also while the taker is still processing: the stale token cannot finish its claim.
+    const late = await token("evt_2", T0);
+    const current = await token("evt_2", at(6 * MIN));
+    expect(await finishEvent("evt_2", late, "done", at(7 * MIN))).toBe(false);
+    expect((await rows()).find((r) => r._id === "evt_2")).toMatchObject({
+      status: "processing",
+      claimToken: current,
+    });
+    // Logged by id only.
+    expect(info.mock.calls).toEqual([
+      ["webhook event superseded", "evt_1"],
+      ["webhook event superseded", "evt_2"],
+    ]);
+  });
+
   it("keeps rows of different events apart", async () => {
-    await claimEvent("evt_1", "payment.captured", T0);
-    expect(await claimEvent("evt_2", "order.paid", T0)).toBe("claimed");
+    await claim("evt_1", "payment.captured", T0);
+    expect(await claim("evt_2", "order.paid", T0)).toBe("claimed");
     expect(await rows()).toHaveLength(2);
   });
 });

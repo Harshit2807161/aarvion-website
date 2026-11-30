@@ -479,6 +479,9 @@ Copied from the Phase O plan's "Decisions taken in this plan" (`docs/superpowers
 - Ruling (O10 review I2, M2): a payment captured on an already cancelled order writes a `payment.paid` row marked `late: true` (with `source`) in the transaction that records it and makes its refund due — the money was received and must be in the audit trail, but a report counting paid orders must not count a cancelled, refunded one — cost if wrong: a reader that ignores `late` over-counts paid orders.
 - Ruling (O10 review M1): once the late payment and its due refund are committed, `capturePayment` answers `refunding` whatever `executeRefund` does: an outcome other than `requested` or `processed` is left to the cron (`blocked` to staff), and a thrown error is logged by name, never answered 500 — cost if wrong: the refund waits up to one cron run.
 
+**O12 review (2026-11-30)**
+- Ruling (O12 security review, 2026-11-30): a webhook claim is fenced: `claimEvent` stores a random `claimToken` on the `webhook_events` row, set again on every claim (takeovers included), and returns it; `finishEvent(id, token, status, now)` updates only `{ _id, status: "processing", claimToken: token }`, and a finish that matches no row means this delivery was superseded, so it is logged by event id only and nothing changes — the handlers stay idempotent, so the token only stops a stalled delivery that wakes up after a takeover from overwriting the newer claim's outcome — Cost if wrong: one extra field.
+
 ## Phase N plan (provisional)
 Copied from the Phase N plan's "Decisions taken in this plan" (`docs/superpowers/plans/2026-11-28-phase-n-notifications.md`, 2026-11-28). Each line is "Ruling: what — why — cost if wrong". All are provisional and await the owner; each can be overridden. Two lines supersede earlier K+R rulings: the `/account/prescriptions` string "We'll text you when it's done." stays dropped, and rejection messages carry no reason code.
 
