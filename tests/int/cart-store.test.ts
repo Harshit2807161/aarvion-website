@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Collection, ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CARTS_COLLECTION, mutateCart, readCart } from "@/server/cart/carts";
+import { CARTS_COLLECTION, clearCart, mutateCart, readCart } from "@/server/cart/carts";
 import { addLine, type CartLine } from "@/server/cart/rules";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/collections";
@@ -10,6 +10,7 @@ import { getPurchasableBySlugs } from "@/server/catalogue/queries";
 import { CatalogueJson } from "@/server/catalogue/schema";
 import { seedCatalogue, toProductDoc } from "@/server/catalogue/seed";
 import { getDb } from "@/server/db/client";
+import { withTransaction } from "@/server/db/transaction";
 import "@/server/db/register-all";
 import { HttpError } from "@/server/http";
 import type { ImageManifest } from "../../scripts/sync-product-images";
@@ -142,6 +143,29 @@ describe("mutateCart", () => {
     );
     const won = results.filter((r) => r.status === "fulfilled").length;
     expect((await readCart(uid))!.lines).toHaveLength(1 + won);
+  });
+});
+
+describe("clearCart", () => {
+  it("empties the cart at the given rev and bumps rev; a stale or missing rev writes nothing", async () => {
+    await mutateCart(uid, T1, (ls) => addLine(ls, "sacuwin-100", 2));
+    expect(await clearCart(uid, 2, T2)).toBe(false);
+    expect((await readCart(uid))!.lines).toEqual([L("sacuwin-100", 2)]);
+    expect(await clearCart(uid, 1, T2)).toBe(true);
+    expect(await readCart(uid)).toMatchObject({ lines: [], rev: 2, updatedAt: T2 });
+    expect(await clearCart(uid, 1, T2)).toBe(false);
+    expect(await clearCart(new ObjectId(), 1, T2)).toBe(false);
+  });
+
+  it("joins a transaction through its session: an abort undoes the clear", async () => {
+    await mutateCart(uid, T1, (ls) => addLine(ls, "sacuwin-100", 2));
+    await expect(
+      withTransaction(async (session) => {
+        expect(await clearCart(uid, 1, T2, session)).toBe(true);
+        throw new Error("abort");
+      }),
+    ).rejects.toThrow("abort");
+    expect(await readCart(uid)).toMatchObject({ lines: [L("sacuwin-100", 2)], rev: 1 });
   });
 });
 
