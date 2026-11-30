@@ -1,7 +1,7 @@
-# SDD ledger — plan: /Users/harshi/aarvion-build/docs/superpowers/plans/2026-11-17-phase-ca-server.md
+# SDD ledger — plan: docs/superpowers/plans/2026-11-17-phase-ca-server.md
 
-Spec: /Users/harshi/.claude/plans/pasted-content-id-83b6-leave-them-misty-micali.md + docs/requirements.md + PRODUCT.md
-Execution: one PR per task from fresh origin/main in worktree /Users/harshi/aarvion-build; task review per PR; controller merges only when lint,typecheck,unit,int,build,e2e,pr-title all pass. NEVER force-push.
+Spec: docs/plan/project-plan.md + docs/requirements.md + PRODUCT.md
+Execution: one PR per task from fresh origin/main in worktree <local>; task review per PR; controller merges only when lint,typecheck,unit,int,build,e2e,pr-title all pass. NEVER force-push.
 Ruling: docs-only PRs may exceed the advisory pr-size check (PR #15 plan doc) — Task 1 also excludes docs/superpowers/** and docs/decisions/** from pr-size counting — cost: none.
 
 
@@ -90,7 +90,7 @@ Method: superpowers:subagent-driven-development references/preflight.md. Read-on
 - F20: Proposed ruling: Keep the plan's order (limiters before delivery) — it stops SMS pumping — and note that provider outages can use up the 3-per-10-minute budget — cost if wrong: during an outage users are blocked for up to 10 min, versus unbounded SMS spend.
 Ruling: accept pre-flight proposed rulings F1-F20 as written in section D — they tighten tests, fix ordering hazards and split T7 (7a/7b) — cost if wrong: minor rework. Required-checks gate now: lint,typecheck,unit,int,build,e2e,pr-title,branch-name (pr-size advisory).
 Task 1: dispatching (BASE 3fa6eb0)
-Task 1: dispatched (implementer aecaec634b59f9c0b, sonnet)
+Task 1: dispatched (implementer <agent>, sonnet)
 Task 1: report DONE_WITH_CONCERNS (469 lines). Ruling: split along commit seams — 1a feat/catalogue-schema (900e1e8+aafe1c6 ≈305) now, 1b feat/catalogue-images (0318057) after 1a merges — cost: one more review.
 Ruling: STOP deleting remote branches on merge (owner's CLAUDE.md: ask before deleting remote branches). Merge with `gh pr merge <n> --squash` only. Earlier merges (#1-#15) used --delete-branch; disclosed to the owner; branches are restorable from each PR page — cost if wrong: stale branches accumulate.
 Task 1a: DONE PR #16 (305 lines, green). Review dispatching.
@@ -101,7 +101,7 @@ Task 1b: DONE PR #17 (164 lines, green). Review dispatching.
 Task 1b: complete (8d7c94c..4d3a4bd, review clean: 0C/0I/4 Minor). Merged PR #17. Task 1 COMPLETE.
   Parked minors → Phase H: stale public/products file check + byte/hash verification; null-cutout branch test; validate manifest with ProductImage before write; hash8 collision guard.
 Task 2: dispatching (BASE a2913de)
-Task 2: dispatched (implementer aadb17f048791aafa, sonnet)
+Task 2: dispatched (implementer <agent>, sonnet)
 Task 2: report DONE_WITH_CONCERNS (451 lines). Ruling: split — 2a (7008964+1eb0b6a) now, 2b (cef38cf) after 2a merges. Ruling (standing, in dispatch-common.md): implementers split oversize work along commit seams themselves into sequential -a/-b PRs — cost: none.
 Task 2a: DONE PR #18 (153 lines, green). Review dispatching.
 Task 2a: complete (a2913de..356b4c7, review clean: 0C/0I/5 Minor). Merged PR #18.
@@ -114,17 +114,17 @@ Task 2b: fix round 1/5 dispatched to the original implementer (FIX_BASE 04b218b)
 Task 2b: fix round 1/5 (1 addressed, 0 open — heroImage leak; commits 04b218b..e59f490). Re-review: ADDRESSED, no new breakage (minor: const between imports).
 Task 2b: complete (969c9cb..e59f490, 1 Important fixed). Merged PR #19. Task 2 COMPLETE.
 Task 3: dispatching (BASE 849d995)
-Task 3: dispatched (implementer a0a81cc12589a7193, sonnet)
+Task 3: dispatched (implementer <agent>, sonnet)
 Task 3: DONE PR #20 (335 lines, green). Ruling: getProductBySlug/getFamily require a live category (consistent with the public-catalogue ruling) — cost: none. Review dispatching.
 Task 3: complete (849d995..cbfc522, review clean: 0C/0I/5 Minor). Merged PR #20.
 Task 3: minor (deferred): assert slugs in the not-live test; test getFamily live/inactive gating; variantNumber redundant; listVisibleCategories sort tiebreak; use parsed slug after safeParse — to C4 (product page uses getFamily) and the final review.
 Task 4: dispatching (BASE 003ecc5)
-Task 4: dispatched (implementer aa7b30b224d11cd17, sonnet)
+Task 4: dispatched (implementer <agent>, sonnet)
 Task 4: DONE PR #21 (275 lines, green). Review dispatching.
 Task 4: complete (003ecc5..30930ff, review clean: 0C/0I/4 Minor; concurrency verified exact-N). Merged PR #21.
 Task 4: minor (deferred → Task 7 send route uses per-IP): unmap hex/long IPv4-mapped IPv6 forms so they don't share one bucket; deterministic E11000 retry test; non-integer retryAfterSec ceil test.
 Task 5: dispatching (BASE 69a5a67)
-Task 5: dispatched (implementer a06bc80f18758ffd0, sonnet)
+Task 5: dispatched (implementer <agent>, sonnet)
 Task 5: split per standing ruling — 5a PR #22 (124 lines: identifier, OTP_PEPPER/requireEnv, clearCollections); 5b local 6b2abe0 (otp.ts + tests) pending. Review of 5a dispatching.
 Task 5a: complete (69a5a67..327e9b5, review clean: 0C/0I/4 Minor). Merged PR #22.
 Task 5a: minor (deferred → 5b): 254-char email accept test; 31-char pepper getEnv throw test; (optional) email local-part limit.
@@ -134,7 +134,7 @@ Task 5b: complete (c4ec828..22f4104, security review clean (opus): 0C/0I/8 Minor
 Ruling (carry → Task 6): start the int-test memory replset with TTL monitor disabled (setParameter ttlMonitorEnabled=false) so fixed past test clocks can't race MongoDB's TTL sweep — cost: TTL behaviour only asserted by index existence; also pin the flaky asserts in tests/int/otp.test.ts (:56 JSON substring, :68 superseded reason) and add a parallel-wrong-verifies-stop-at-5 test.
 Carry → Tasks 7/8: callers pass only normalizeIdentifier output; send route never logs/returns the code; verify collapses all failures to invalid_code (F6); brute-force limit = Task 4 send limits + F11 cap (otp.ts resets attempts per re-issue).
 Task 6: dispatching (BASE e0b486f)
-Task 6: dispatched (implementer a0fb302ebd2e34caa, sonnet)
+Task 6: dispatched (implementer <agent>, sonnet)
 Task 6: DONE_WITH_CONCERNS — split: 6a PR #25 (test isolation: TTL monitor off, flaky OTP pins, 31 lines); 6b local 7b26353 (users + sessions, 439 lines). #24 opened then closed as superseded (branch kept).
   Ruling: 6b may land at 439 lines (pr-size advisory; users+sessions+tests are one reviewable unit) — cost: a slightly larger review.
   Ruling: requireRole/guards stay in Task 9 per plan; setUserRole revokes sessions; extra sessions.userId_1 index accepted (needed for revocation) — cost: none.
@@ -144,7 +144,7 @@ Task 6b: complete (9cafc84..d69007b, security review clean (opus): 0C/0I/8 Minor
 Carry → Task 8 (verify uses findOrCreate): sessionKindForRole must fail CLOSED (only explicit staff roles → staff); find-or-create filter must map channel via a fixed {sms:"phone",email:"email"} table, never the caller's string as a field name.
 Carry → Task 9 (guards): getAuth treats getUserById null as unauthenticated; requireRole reads role fresh from DB + checks session.kind; stale-privilege test sets role via raw updateOne (setUserRole revokes → 401); a session revoked between read and touch must not be returned valid.
 Task 7: dispatching as 7a/7b per F9 (BASE 5a3935c)
-Task 7: dispatched (implementer a303281a590bde566, sonnet; 7a first)
+Task 7: dispatched (implementer <agent>, sonnet; 7a first)
 Task 7a: DONE PR #27 (279 lines, green). Review dispatching.
 Task 7: minor (deferred): one local int-file failure on first run, clean on rerun — possible memory-replset startup flake; investigate in the phase final review / H.
 Task 7a: complete (5a3935c..ac067ea, review clean: 0C/0I/5 Minor). Merged PR #27.
@@ -158,7 +158,7 @@ Task 7b-2: complete (f122978..c1e365e, security review clean (opus): 0C/0I/11 Mi
 Ruling (carry → Task 8): add the two ordering assertions from task-7b2-review.md — cooldown spends neither the identifier NOR the IP counter; per-IP limit is evaluated before per-identifier (a blocked IP cannot spend a victim's 3/10min budget) — cost: two tests.
 Carry → N phase (real providers): MSG91/Resend adapters must keep the code out of logs.
 Task 8: dispatching (BASE 5f15872)
-Task 8: dispatched (implementer af210c6f01918e408, sonnet)
+Task 8: dispatched (implementer <agent>, sonnet)
 Task 8: DONE_WITH_CONCERNS — split: 8a PR #30 (cookie helpers, fail-closed kind + fixed field table, send ordering pins; 150 lines); 8b local 6b0bf8f (verify route, ~388 lines with 3 int tests trimmed).
   Ruling: tests are never dropped to fit the advisory size cap — 8b restores the 3 trimmed int tests even if it lands slightly over 400 (same as 6b) — cost: a slightly larger review.
   Ruling: VerifyOtpBody.code = z.string().max(16) accepted (F6: every bad code → 400 invalid_code). Channel table {phone,email} accepted. Failure-cap peek-then-hit may overshoot slightly under concurrency; per-challenge 5-attempt lock is atomic — accepted, revisit with F11 in A5.
@@ -169,7 +169,7 @@ Task 8b: complete (6205cc9..a76e27f, security review clean (opus): 0C/0I/9 Minor
 Carry → Task 9: use session.kind (not recomputed); sliding customer cookie re-issue in /api/auth/me; break cookie.ts → sessions.ts runtime import (pass kind/policy in); restore spies in finally.
 Carry → H2/D: no user status (disabled/deleted) exists — a hard-deleted user re-registers on next verify; admin "block user" needs a status field honoured by verify + getAuth. Clear the F11 failure counter on successful login (revisit with A5 lockout UX).
 Task 9: dispatching (BASE cfcbaf4)
-Task 9: dispatched (implementer a32af70dc9dbc6e27, sonnet)
+Task 9: dispatched (implementer <agent>, sonnet)
 Task 9: DONE_WITH_CONCERNS PR #32 (509 lines; local pre-commit count was wrong).
   Ruling: accept 509 lines without splitting — two cohesive commits (audit writer, guards+routes), mostly tests, reviewed by opus — cost: a heavier review.
   Ruling: cookie.ts keeps a local Max-Age constant pinned to SESSION_POLICY by test (cycle broken); resolveSession re-reads on touch-miss so a revoked session returns null; logout revokes any well-formed presented token even if user lookup fails — all accepted.
@@ -177,12 +177,12 @@ Task 9: complete (cfcbaf4..e63cc79, security review clean (opus): 0C/0I/9 Minor)
 Carry → Task 10: logout revokes BEFORE writing the audit row; add a Promise.all concurrent resolveSession test (re-read branch); tighten audit assertions (actor.userId).
 Carry → first customer route (K1 cart API): requireUser for customer sessions must re-issue the sliding cookie whenever it slides the session (not only /me).
 Task 10: dispatching (BASE f0a55a9)
-Task 10: dispatched (implementer a8fb038485ce49822, sonnet)
+Task 10: dispatched (implementer <agent>, sonnet)
 Task 10: DONE PR #33 (272 lines, green). Review dispatching (opus).
 Task 10: complete (f0a55a9..9900e97, review clean (opus): 0C/0I/8 Minor). Merged PR #33. Task 10 COMPLETE — closes Phase F I5 (preview isolation) subject to M1.
 Ruling (M1): production must run with MONGODB_DB=aarvion_prod; enforce fail-closed in H4 production gates (startup assertion: VERCEL_ENV=production ⇒ MONGODB_DB=aarvion_prod) and record in the deploy runbook — cost if wrong: until H4, a prod deploy left on the default DB name with a mocks-enabled preview sharing it would bypass the guard (no prod deploy exists yet).
 Task 11: dispatching (BASE 984255f)
-Task 11: dispatched (implementer a5a4059664ed00279, sonnet)
+Task 11: dispatched (implementer <agent>, sonnet)
 Task 11: split — 11a PR #35 (Rx validity, IST, 148 lines); 11b local/pushed-stacked 805b39b (state machine, 376 lines). #34 closed as superseded (branch kept).
   Ruling: guard precedence on ship = awb_required → rx_not_valid → payment_required — accepted (UI shows each blocked reason) — cost: none.
   Ruling: 11b opens on a FRESH branch name (feat/order-state-machine-c) cut from origin/main after 11a merges, since feat/order-state-machine-b is already pushed stacked on A — no force-push.
@@ -197,18 +197,18 @@ Task 11b: review (opus) — spec ✅; quality needs fixes: 0C / 2I (both ruling/
 Ruling (SUPERSEDES "valid at createdAt AND ctx.at"; I1+I2): confirm, pack and ship judge the Rx CURRENTLY attached to the order at ctx.at only; order placement (O2) judges the Rx at createdAt. Edges amended: confirmed → on_hold and packed → on_hold (staff hold with a reason, e.g. Rx lapsed); the customer cancel window ("until packed") is enforced by actor in the O-phase API, not by the edge table — why: dispensing law cares about validity when the pharmacist confirms and the pack leaves; the createdAt half made a replacement Rx unusable (I2) and left a dead `packed` state with no refund path (I1) — cost if wrong: an order placed on a valid Rx ships under a later, pharmacist-approved replacement Rx (which is what the pharmacist signed off anyway); two extra edges in the table.
 Ruling: merge #36 as-is (green, pure, no consumer of transition() on main yet); the I1/I2 ruling fix + M1–M5 ride in the follow-up PR feat/order-state-machine-e (with the 11a carries + moved tests), reviewed as Task 11b fix round 1. Task 11 stays OPEN until that review is clean — cost if wrong: main briefly holds the superseded guard (nothing calls it).
 Task 11b: minor → fixed in round 1 (not deferred): M1 no-refund + reason-key assertions in the 64-pair loop; M2 store trimmed reason; M3 fail closed on unknown status + Object.freeze edges; M4 structuredClone immutability check; M5 validity.ts:43 contract comment.
-Task 11b: fix round 1 dispatched (resume a5a4059664ed00279) → PR feat/order-state-machine-e2 (carries + ruling fix + M1–M5). #36 merged.
-Task 12: dispatching (BASE 18ecf42) in separate worktree /Users/harshi/aarvion-t12 — Ruling: run Task 12 concurrently with the 11b re-review because it touches only new files (order-number.ts + tests) in its own worktree — cost if wrong: a rebase-free conflict at most in nothing shared.
-Task 12: dispatched (implementer ae2c0e4b086bf6c24, sonnet, worktree aarvion-t12). Task 11b: fix round 1 → PR #38 (324 lines, green, head c788151); scoped re-review dispatched (opus ab30a369f8be67bba).
+Task 11b: fix round 1 dispatched (resume <agent>) → PR feat/order-state-machine-e2 (carries + ruling fix + M1–M5). #36 merged.
+Task 12: dispatching (BASE 18ecf42) in separate worktree <local> — Ruling: run Task 12 concurrently with the 11b re-review because it touches only new files (order-number.ts + tests) in its own worktree — cost if wrong: a rebase-free conflict at most in nothing shared.
+Task 12: dispatched (implementer <agent>, sonnet, worktree <local>). Task 11b: fix round 1 → PR #38 (324 lines, green, head c788151); scoped re-review dispatched (opus <agent>).
 Task 12: DONE PR #39 (green; 8027e90). Review dispatching (sonnet→opus? sonnet: small mechanical diff + race).
-Task 12: review (sonnet) spec ✅, 0C/1I/3M — I1 no deterministic E11000 retry test. Fix round 1 dispatched (resume ae2c0e4b086bf6c24).
+Task 12: review (sonnet) spec ✅, 0C/1I/3M — I1 no deterministic E11000 retry test. Fix round 1 dispatched (resume <agent>).
 Task 12: minor (deferred): M1 TZ test relies on Node re-reading process.env.TZ at runtime (comment it); M2 invalid Date → generic RangeError from formatToParts (untested); M3 CounterDoc type redeclared in the int test.
 Task 11b: fix round 1/5 (7 addressed, 0 open — I1 dead packed state, I2 replacement Rx, M1–M5; commits 18ecf42..c788151). Re-review (opus): mergeable; exhaustive scratch probe found no dead state / no unsafe ship. Merged PR #38 with a corrected squash body (8512b3b's message had the old rule).
 Task 11: complete (984255f..c788151 via #35, #36, #38; review clean after round 1).
 Task 11: minor (deferred): "omits reason" test passes even if confirm failed; 8512b3b reformatted otp.ts:118-121 (unmentioned); test name status.test.ts:98 still says "on the order date"; TZ test builds "file://"+path import (use pathToFileURL).
 Carry → O-phase (O2/D): `hold` is STAFF-ONLY (else a customer can hold a packed order then cancel, bypassing "cancel until packed"); O2 passes server time as ctx.at and owns the Rx-at-createdAt check at placement; refunds idempotent and refund_pending set in the SAME write as the hold.
 Carry → phase-end rulings persistence: docs/decisions/rulings.md:69 still has the old Rx wording — replace with the ctx.at-only ruling.
-Task 12: fix round 1 → c14203a (retry tests a/b/c + minors 1,2); scoped re-review dispatched (sonnet ad6ab4d6571c246e6).
+Task 12: fix round 1 → c14203a (retry tests a/b/c + minors 1,2); scoped re-review dispatched (sonnet <agent>).
 Task 12: fix round 1/5 (1 addressed, 0 open; 8027e90..c14203a). Re-review (sonnet): mergeable. Merged PR #39.
 Task 12: complete (18ecf42..c14203a, review clean after round 1). ALL 12 TASKS COMPLETE.
 Final review: dispatching (opus) over 3fa6eb0..060deb1, excluding design/**, DESIGN.md, .impeccable/**, docs/**, lockfile, render/flyer scripts (PR #37 design import is not Phase CA code).
@@ -216,7 +216,7 @@ Final review + UI plan writer hit the account rate limit; both resumed from save
 Final review (opus): READY WITH FIXES — 0C / 3I / 15M. I1 verify lockout griefing (no per-IP verify limit; no-challenge verifies count toward 24h lockout); I2 int port flake root cause (getport per-process cache + parallel workers); I3 rulings.md:69 stale Rx rule. FIX NOW: flake fix, rulings.md. Rest deferred to named phases (table in final-review.md).
 Ruling (I1): fix now in the wave (not deferred to A5) — only code MISMATCHES on an existing live challenge count toward the 24h per-identifier lockout; add a per-IP verify limit of 60/h (Indian mobile CGNAT shares IPs, so looser than send's 20/h); a successful verify clears that identifier's failed-verify counter — why: ten unauthenticated POSTs per phone must not lock a customer out for a day; F11 accepted only targeted lockout of one known user — cost if wrong: a CGNAT block hits the 60/h verify cap (they wait an hour).
 Final review: fix wave dispatching (ONE fixer, all findings).
-Final review: fix wave dispatched (opus ace7566f1331d43fe, branch fix/ca-final-review, FIX_BASE 060deb1): A verify lockout, B int port flake, C rulings.md.
+Final review: fix wave dispatched (opus <agent>, branch fix/ca-final-review, FIX_BASE 060deb1): A verify lockout, B int port flake, C rulings.md.
 Final fix wave: DONE_WITH_CONCERNS PR #40 (314 lines, green; 6a842e8, 4db86c1, df032da; int 5/5 clean runs).
   Ruling: a verify against an attempts-exhausted challenge does not count toward lockout (no code compared) — locking needs ≥2 real OTP sends, which are themselves rate-limited — cost: an attacker needs 2 SMS per victim (still capped 3/10min/identifier).
   Ruling: consumed_concurrently not counted (only mismatches) — cost: none material.

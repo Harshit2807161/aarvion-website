@@ -228,9 +228,8 @@ before work starts. Scope comes from the [project plan](plan/project-plan.md)
   "module"` in `package.json`); harmless.
 - The UI plan's Global Constraints exclude "docs" from the PR size, but `scripts/pr-size.ts`
   does not, and the owner keeps it that way (2026-11-18): split big docs PRs like code PRs.
-- The prototype generator `design/prototype/src/build.mjs` hard-codes an absolute root path on
-  the owner's machine, and its header comment says % off is rounded while the code floors (the
-  code is right).
+- The prototype generator `design/prototype/src/build.mjs` has a header comment saying % off is
+  rounded while the code floors (the code is right).
 - Some docs say "8 Win2Age products"; the data has 7 `win2age` and 1 `unbranded` (Caftop).
 
 ## How to resume (for an agent, on any machine)
