@@ -46,6 +46,12 @@ describe("AddressInput", () => {
       expect(AddressInput.safeParse({ ...valid, line1: bad }).success).toBe(false);
     }
   });
+  it("refuses line and paragraph separators, private-use and lone surrogate characters", () => {
+    for (const code of [0x2028, 0x2029, 0xe000, 0xd800]) {
+      const line1 = `12${String.fromCharCode(code)}Rose`;
+      expect(AddressInput.safeParse({ ...valid, line1 }).success).toBe(false);
+    }
+  });
   it("caps every field's length", () => {
     expect(AddressInput.safeParse({ ...valid, line1: "a".repeat(120) }).success).toBe(true);
     expect(AddressInput.safeParse({ ...valid, line1: "a".repeat(121) }).success).toBe(false);

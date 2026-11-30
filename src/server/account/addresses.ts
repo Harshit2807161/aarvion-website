@@ -10,14 +10,17 @@ import { INDIAN_STATES } from "./india.ts";
 
 export const ADDRESS_LIMIT = 10;
 
-/** Plain text: trimmed, `min` to `max` characters, and no Unicode control or format character. */
+/**
+ * Plain text: trimmed, `min` to `max` characters, and no Unicode control, format, line or
+ * paragraph separator, surrogate or private-use character.
+ */
 export function plainText(min: number, max: number) {
   return z
     .string()
     .trim()
     .min(min)
     .max(max)
-    .refine((s) => !/[\p{Cc}\p{Cf}]/u.test(s));
+    .refine((s) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}]/u.test(s));
 }
 
 export const AddressInput = z.strictObject({
