@@ -94,11 +94,16 @@ describe("POST /api/orders: auth, origin and validation", () => {
     expect(await orderCount()).toBe(0);
   });
 
-  it("carries the sliding cookie on errors too", async () => {
-    clock.advance(2 * 60_000);
-    const res = await post({ method: "upi" });
-    expect(res.status).toBe(400);
-    expect(res.headers.get("set-cookie")).toMatch(/^__Host-aarv_sid=/);
+  it("carries the sliding cookie on a 400 and a 409", async () => {
+    for (const [bad, status] of [
+      [{ method: "upi" }, 400],
+      [{ expectedPayablePaise: 1 }, 409],
+    ] as const) {
+      clock.advance(2 * 60_000);
+      const res = await post({ ...(await input()), ...bad });
+      expect(res.status).toBe(status);
+      expect(res.headers.get("set-cookie")).toMatch(/^__Host-aarv_sid=/);
+    }
   });
 });
 
@@ -186,13 +191,6 @@ describe("POST /api/orders: cash on delivery", () => {
     const theirs = await body(res);
     expect(theirs.order.number).not.toBe(mine.order.number);
     expect(await orderCount()).toBe(2);
-  });
-
-  it("carries the sliding cookie on a 409 too", async () => {
-    clock.advance(2 * 60_000);
-    const res = await post(await input({ expectedPayablePaise: 1 }));
-    expect(res.status).toBe(409);
-    expect(res.headers.get("set-cookie")).toMatch(/^__Host-aarv_sid=/);
   });
 
   it("limits placements to 20 an hour per user: the 21st is 429 with Retry-After", async () => {
