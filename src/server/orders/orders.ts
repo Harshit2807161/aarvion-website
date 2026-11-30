@@ -399,8 +399,18 @@ export async function setGatewayOrderId(
 }
 
 // ── refunds (O9) ──
-// The writes behind `executeRefund` (`refunds.ts` orchestrates them). Each is conditional,
-// `$inc`s `rev` and sets `updatedAt`, like every order write.
+// The writes behind `executeRefund` and the refund webhook and cron (`refunds.ts` orchestrates
+// them). Each is conditional, `$inc`s `rev` and sets `updatedAt`, like every order write.
+
+// A refund event names the gateway payment, not our order. Partial: an unpaid order has none;
+// lookups carry `$type: "string"`.
+registerIndexes(ORDERS_COLLECTION, [
+  {
+    key: { "payment.paymentId": 1 },
+    name: "payment_paymentId",
+    partialFilterExpression: { "payment.paymentId": { $type: "string" } },
+  },
+]);
 
 const SYSTEM_ACTOR: AuditEntry["actor"] = { type: "system" };
 
@@ -596,6 +606,95 @@ export async function blockRefund(
         { session },
       );
     }
+    return true;
+  });
+}
+
+/** The order whose requested refund is `refundId` of payment `paymentId`, not yet settled. */
+const requestedRefund = (paymentId: string, refundId: string) => ({
+  "payment.paymentId": { $eq: paymentId, $type: "string" as const },
+  "payment.status": "refund_pending" as const,
+  "payment.refund.id": { $eq: refundId },
+});
+
+/**
+ * Marks the requested refund `refundId` processed: the order `refunded`, `processedAt`, and the
+ * `refund.processed` row in the same transaction. False when no order has that refund pending
+ * (already refunded, released, or unknown), so a repeat writes nothing.
+ */
+export async function setRefundProcessed(i: {
+  paymentId: string;
+  refundId: string;
+  now: Date;
+}): Promise<boolean> {
+  return withTransaction(async (session) => {
+    const updated = await (
+      await orders()
+    ).findOneAndUpdate(
+      requestedRefund(i.paymentId, i.refundId),
+      {
+        $set: {
+          "payment.status": "refunded",
+          "payment.refund.processedAt": i.now,
+          updatedAt: i.now,
+        },
+        $inc: { rev: 1 },
+      },
+      { session, returnDocument: "after" },
+    );
+    if (!updated) return false;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "refund.processed",
+        actor: SYSTEM_ACTOR,
+        target: { type: "order", id: updated._id.toHexString() },
+        meta: { amountPaise: updated.totals.payablePaise },
+      },
+      { session },
+    );
+    return true;
+  });
+}
+
+/**
+ * Forgets the failed refund `refundId` (id, `requestedAt` and the lease cleared), so the order is
+ * due again and a later `executeRefund` requests a new one, with the `refund.failed` row
+ * (reason `refund_failed`) in the same transaction. False when it is not the order's pending
+ * refund.
+ */
+export async function clearFailedRefund(i: {
+  paymentId: string;
+  refundId: string;
+  now: Date;
+}): Promise<boolean> {
+  return withTransaction(async (session) => {
+    const updated = await (
+      await orders()
+    ).findOneAndUpdate(
+      requestedRefund(i.paymentId, i.refundId),
+      {
+        $set: {
+          "payment.refund.id": null,
+          "payment.refund.requestedAt": null,
+          "payment.refund.claimUntil": null,
+          updatedAt: i.now,
+        },
+        $inc: { rev: 1 },
+      },
+      { session, returnDocument: "after" },
+    );
+    if (!updated) return false;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "refund.failed",
+        actor: SYSTEM_ACTOR,
+        target: { type: "order", id: updated._id.toHexString() },
+        meta: { amountPaise: updated.totals.payablePaise, reason: "refund_failed" },
+      },
+      { session },
+    );
     return true;
   });
 }

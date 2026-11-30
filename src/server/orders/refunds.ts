@@ -1,11 +1,14 @@
 import type { ObjectId } from "mongodb";
+import { z } from "zod";
 import { getDeps } from "../deps.ts";
 import { GatewayError } from "../providers/types.ts";
 import {
   blockRefund,
   claimRefund,
+  clearFailedRefund,
   recordRefundRequested,
   releaseRefundClaim,
+  setRefundProcessed,
   type RefundFailure,
 } from "./orders.ts";
 
@@ -147,4 +150,30 @@ export async function executeRefund(orderId: ObjectId, now: Date): Promise<Refun
   // Our lease expired and another caller took over: it records the same refund.
   if (!recorded) return "busy";
   return processed ? "processed" : "requested";
+}
+
+/** A gateway refund event's ids (webhook or poll); parsed so only plain strings reach Mongo. */
+const RefundEvent = z.strictObject({
+  paymentId: z.string().min(1).max(64),
+  refundId: z.string().min(1).max(64),
+  now: z.date(),
+});
+type RefundEvent = z.infer<typeof RefundEvent>;
+
+/**
+ * The gateway processed refund `refundId`: the order becomes `refunded`, with one
+ * `refund.processed` row. False (nothing written) unless it is the order's pending refund, so a
+ * replayed event is harmless.
+ */
+export async function markRefundProcessed(i: RefundEvent): Promise<boolean> {
+  return setRefundProcessed(RefundEvent.parse(i));
+}
+
+/**
+ * The gateway failed refund `refundId`: the order stays `refund_pending` with no refund id (and a
+ * `refund.failed` row), so the cron's next `executeRefund` asks again (the Razorpay adapter retries as `rf_<number>_2`).
+ * False unless it is the order's pending refund.
+ */
+export async function releaseFailedRefund(i: RefundEvent): Promise<boolean> {
+  return clearFailedRefund(RefundEvent.parse(i));
 }
