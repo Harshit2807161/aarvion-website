@@ -7,10 +7,14 @@ import { pricedLine } from "../../../tests/helpers/cart";
 import { OrderSummary } from "./order-summary";
 
 const LINES = [pricedLine(2), pricedLine(1, { slug: "win2age", name: "Win2Age", mrpPaise: 30000 })];
-const VIEW = {
+const VIEW: CheckoutView = {
   cart: { lines: LINES, totals: cartTotals(LINES), removed: [] },
   cartRev: 3,
-} as CheckoutView;
+  addresses: [],
+  rx: { needed: true, saved: [], past: [] },
+  payment: { onlineEnabled: false, codLimitPaise: 500_000, cod: { allowed: true, reason: null } },
+  keyId: null,
+};
 
 /** A matchMedia whose single query can be flipped, as when a tablet is rotated. */
 function stubViewport(narrow: boolean) {
