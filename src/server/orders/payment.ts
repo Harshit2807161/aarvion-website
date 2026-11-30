@@ -120,10 +120,19 @@ export async function capturePayment(i: {
       const amountPaise = payment.amountPaise;
       const orderId = current._id;
       if (await setLatePaymentRefund({ orderId, paymentId, source, amountPaise, now })) {
-        // Any outcome but `requested` or `processed` (busy, unconfirmed, failed) is the cron's;
-        // `blocked` is final, for staff.
-        const outcome = await executeRefund(orderId, now);
-        console.info("late payment refund", orderId.toHexString(), outcome);
+        // The payment and its due refund are committed: from here every failure is the cron's.
+        // Any outcome but `requested` or `processed` (busy, unconfirmed, failed) is left to it,
+        // `blocked` is final for staff, and a thrown error is logged by name, never answered 500.
+        try {
+          const outcome = await executeRefund(orderId, now);
+          console.info("late payment refund", orderId.toHexString(), outcome);
+        } catch (e) {
+          console.error(
+            "late payment refund",
+            orderId.toHexString(),
+            e instanceof Error ? e.name : "unknown",
+          );
+        }
         return "refunding";
       }
     } else {

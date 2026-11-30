@@ -704,7 +704,7 @@ export async function clearFailedRefund(i: {
 /**
  * A payment captured on an order that was cancelled before it landed (the late-payment race,
  * Review Focus 3): records the payment and makes its refund due (`refund_pending`, an empty
- * `payment.refund`), with the `payment.paid` row (meta: `source`, amount) in the same
+ * `payment.refund`), with the `payment.paid` row (meta: `source`, amount, `late: true`) in the same
  * transaction. Conditional on the order being a cancelled prepaid order holding no payment yet,
  * so of two callers with the same payment one writes and the other gets false (re-read: the
  * order then holds it). `executeRefund` moves the money, after this commits.
@@ -712,7 +712,7 @@ export async function clearFailedRefund(i: {
 export async function setLatePaymentRefund(i: {
   orderId: ObjectId;
   paymentId: string;
-  source: string;
+  source: "checkout" | "webhook" | "reconcile";
   amountPaise: number;
   now: Date;
 }): Promise<boolean> {
@@ -744,7 +744,8 @@ export async function setLatePaymentRefund(i: {
         action: "payment.paid",
         actor: SYSTEM_ACTOR,
         target: { type: "order", id: i.orderId.toHexString() },
-        meta: { source: i.source, amountPaise: i.amountPaise },
+        // `late`: money received on a cancelled order and refunded, never an order paid.
+        meta: { source: i.source, amountPaise: i.amountPaise, late: true },
       },
       { session },
     );
