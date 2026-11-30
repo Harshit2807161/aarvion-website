@@ -4,6 +4,8 @@
  * persist across functions and are refused at runtime, and that refusal surfaces only on the first
  * upload. Failing the build here makes a mis-set scope loud at deploy time. It names keys only,
  * never values. No imports beyond Node, so it runs with plain `node --experimental-strip-types`.
+ * The entry point is `vercel-build-gate-run.ts`, which always runs (no `import.meta.main` check,
+ * which a Node before 24.2 leaves undefined, so the gate would silently pass).
  */
 type Env = Record<string, string | undefined>;
 export type BuildProblem = { key: "FILE_STORE" | "BLOB_READ_WRITE_TOKEN"; message: string };
@@ -25,10 +27,4 @@ export function vercelBuildProblems(env: Env): BuildProblem[] {
     });
   }
   return problems;
-}
-
-if (import.meta.main) {
-  const problems = vercelBuildProblems(process.env);
-  for (const p of problems) console.error(`vercel-build gate: ${p.message}`);
-  if (problems.length > 0) process.exit(1);
 }
