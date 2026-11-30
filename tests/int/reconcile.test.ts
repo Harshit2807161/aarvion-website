@@ -226,13 +226,25 @@ describe("reconcile, step 2: cancel an order left unpaid for 60 minutes", () => 
     expect((await reread(order)).status).toBe("cancelled");
   });
 
-  it("asks the gateway once more before cancelling, and captures a payment step 1 missed", async () => {
+  it("asks the gateway before cancelling an order step 1 did not reach, and captures it", async () => {
+    // Step 1 takes the 50 never-checked orders; this one was checked a minute ago.
+    for (let i = 0; i < 50; i++) await pendingOrder(20);
     const order = await pendingOrder(61);
     await pay(order);
+    await setOrder(order, { "payment.checkedAt": new Date(clock.now().getTime() - MIN) });
+
+    expect(await run()).toMatchObject({ captured: 1, expired: 0 });
+    expect((await reread(order)).status).toBe("placed");
+    expect(calls.orderPayments).toHaveLength(51);
+  });
+
+  it("checks an order once a run: step 2 reuses step 1's check", async () => {
+    const unpaid = await pendingOrder(61);
+    const failing = await pendingOrder(62);
     let first = true;
     install({
       fetchOrderPayments: async (id) => {
-        if (first) {
+        if (id === failing.payment.gatewayOrderId && first) {
           first = false;
           throw new GatewayError("unavailable");
         }
@@ -240,8 +252,12 @@ describe("reconcile, step 2: cancel an order left unpaid for 60 minutes", () => 
       },
     });
 
-    expect(await run()).toMatchObject({ captured: 1, expired: 0 });
-    expect((await reread(order)).status).toBe("placed");
+    expect(await run()).toMatchObject({ expired: 1 });
+    expect((await reread(unpaid)).status).toBe("cancelled");
+    // Step 1's check of `failing` failed, so step 2 leaves it for the next run.
+    expect((await reread(failing)).status).toBe("pending_payment");
+    expect(calls.orderPayments).toHaveLength(2);
+    expect(await run()).toMatchObject({ expired: 1 });
   });
 
   it("never cancels an order while the gateway cannot say whether it was paid", async () => {
@@ -315,7 +331,7 @@ describe("reconcile, gateway errors that never clear", () => {
     expect((await reread(order)).status).toBe("cancelled");
     const after = await reread(stuck[0]!);
     expect(after.status).toBe("pending_payment");
-    expect(after.payment).toMatchObject({ checkedAt: clock.now(), checkErrors: 2 });
+    expect(after.payment).toMatchObject({ checkedAt: clock.now(), checkErrors: 1 });
   });
 
   it("stamps each check and resets the error count when a check succeeds", async () => {
@@ -332,8 +348,8 @@ describe("reconcile, gateway errors that never clear", () => {
   it("stops checking an order after 6 failed checks in a row and leaves it for staff", async () => {
     const order = await pendingOrder(20);
     failFor([order], "rejected");
-    for (let i = 0; i < 4; i++) {
-      await run(); // 20, 50, 80, 110 minutes old: steps 1 and 2 both check from 60 minutes
+    for (let i = 0; i < 6; i++) {
+      await run(); // one check a run: step 2 reuses step 1's
       clock.advance(30 * MIN);
     }
     const blocked = await reread(order);
@@ -351,11 +367,11 @@ describe("reconcile, gateway errors that never clear", () => {
   it("never parks an order for an outage: 10 unavailable checks only rotate it", async () => {
     const order = await pendingOrder(20);
     failFor([order], "unavailable");
-    for (let i = 0; i < 7; i++) {
-      await run(); // steps 1 and 2 both check from 60 minutes: 10 checks in 7 runs
+    for (let i = 0; i < 10; i++) {
+      await run(); // one check a run
       clock.advance(10 * MIN);
     }
-    expect(calls.orderPayments.length).toBeGreaterThanOrEqual(10);
+    expect(calls.orderPayments).toHaveLength(10);
     const after = await reread(order);
     expect(after.status).toBe("pending_payment");
     expect(after.payment).toMatchObject({ checkErrors: 0 });

@@ -128,9 +128,10 @@ const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o ==
  *    (`captured` counts the orders placed);
  * 2. expire: a `pending_payment` order created at least `PENDING_PAYMENT_TTL_MS` (60 min) ago is
  *    cancelled by `system`, reason `payment_not_completed` (`expired`). The gateway is asked once
- *    more first, so an order step 1 did not reach is captured instead; a gateway error skips the
- *    order (never cancel an order that may be paid); an authorised-only or mismatched payment
- *    does not stop the cancel, and a mismatch is never refunded (staff, phase D).
+ *    more first (step 1's check of it in this run is reused, so each order is checked once a
+ *    run), so an order step 1 did not reach is captured instead; a gateway error skips the order
+ *    (never cancel an order that may be paid); an authorised-only or mismatched payment does not
+ *    stop the cancel, and a mismatch is never refunded (staff, phase D).
  *
  * Both steps read the least recently checked orders first and record every check
  * (`checkGateway`): a gateway order the gateway does not know (`not_found`) counts as unpaid; a
@@ -142,6 +143,9 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
   const counts: ReconcileCounts = { captured: 0, expired: 0 };
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const limit = RECONCILE_BATCH;
+  // Step 1's check of each order in this run (null: it failed), so step 2 asks the gateway once
+  // per order per run, not twice (a permanent error then counts once a run).
+  const checked = new Map<string, Awaited<ReturnType<typeof checkGateway>>>();
 
   await step("capture", async () => {
     const list = await listPendingPayments({
@@ -150,7 +154,9 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
       limit,
     });
     await each("capture", list, async (order, at) => {
-      if ((await checkGateway(order, at))?.outcomes.includes("placed")) counts.captured += 1;
+      const check = await checkGateway(order, at);
+      checked.set(order._id.toHexString(), check);
+      if (check?.outcomes.includes("placed")) counts.captured += 1;
     });
   });
 
@@ -163,9 +169,11 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
     await each("expire", list, async (order, at) => {
       let current: OrderDoc | null = order;
       if (order.payment.gatewayOrderId !== null) {
-        const check = await checkGateway(order, at);
+        const id = order._id.toHexString();
+        const reused = checked.has(id);
+        const check = reused ? checked.get(id) : await checkGateway(order, at);
         if (!check) return;
-        if (check.outcomes.includes("placed")) counts.captured += 1;
+        if (!reused && check.outcomes.includes("placed")) counts.captured += 1;
         if (check.outcomes.some(settled)) return;
         current = check.order;
       }
