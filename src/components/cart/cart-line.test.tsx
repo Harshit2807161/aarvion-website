@@ -192,4 +192,15 @@ describe("CartLineItem", () => {
     expect(document.querySelector("h2.line-name")).not.toBeNull();
     expect(document.querySelector("h3")).toBeNull();
   });
+
+  it("readOnly shows the quantity as text, with no stepper or Remove (the checkout summary's lines)", () => {
+    const { container } = render(
+      <ul>
+        <CartLineItem line={line(2)} variant="compact" readOnly />
+      </ul>,
+    );
+    expect(container.querySelector(".line-ctl.line-qty")?.textContent).toBe("Qty 2");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(container.querySelector(".line-stepper, [data-remove]")).toBeNull();
+  });
 });
