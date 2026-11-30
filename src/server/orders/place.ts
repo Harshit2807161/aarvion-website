@@ -1,17 +1,27 @@
-import { ObjectId } from "mongodb";
+import { MongoServerError, ObjectId } from "mongodb";
 import { z } from "zod";
 import { getAddress, type AddressDoc, type AddressSnapshot } from "../account/addresses.ts";
+import { appendAudit } from "../audit.ts";
 import type { UserDoc } from "../auth/users.ts";
-import { readCart } from "../cart/carts.ts";
+import { clearCart, readCart } from "../cart/carts.ts";
 import { CART_LIMITS, cartPacks } from "../cart/rules.ts";
 import { getCartWithRev, type CartView, type PricedLine } from "../cart/service.ts";
 import { getPurchasableBySlugs } from "../catalogue/queries.ts";
+import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
 import { getRxForUser } from "../prescriptions/prescriptions.ts";
 import { GatewayError } from "../providers/types.ts";
-import { findOrderForUser, setGatewayOrderId, type OrderDoc } from "./orders.ts";
+import { nextOrderNumber } from "./order-number.ts";
+import {
+  findOrderByKey,
+  findOrderForUser,
+  insertOrder,
+  setGatewayOrderId,
+  type OrderDoc,
+} from "./orders.ts";
 import { onlinePaymentsEnabled } from "./payments-config.ts";
 import { paymentOptions, rxNeeded, rxUsableAt, snapshotLines } from "./rules.ts";
+import { initialStatus } from "./status.ts";
 
 const HexId = z.string().regex(/^[0-9a-f]{24}$/);
 
@@ -206,4 +216,113 @@ export async function ensureGatewayOrder(order: OrderDoc, now: Date): Promise<En
   return current?.status === "pending_payment" && stored !== null
     ? handoff(stored)
     : { ok: false, error: "not_payable" };
+}
+
+/** A COD cart that moved between the checks and the transaction: abort, answer `cart_changed`. */
+class CartMoved extends Error {}
+
+const isKeyReplay = (e: unknown) =>
+  e instanceof MongoServerError &&
+  e.code === 11000 &&
+  (e.keyPattern?.idempotencyKey !== undefined ||
+    e.message.includes("userId_idempotencyKey_unique"));
+
+/**
+ * Places an order from the user's server cart, priced on the server, in the ruling's order:
+ *
+ * 1. Replay: an order with this `(userId, idempotencyKey)` is returned as it is (`replay: true`),
+ *    even after its cart was cleared, before any other read.
+ * 2. `preparePlacement`'s checks (cart, price, address, Rx, method); a refusal writes nothing.
+ * 3. The order number, taken outside the transaction, so a failed placement leaves a gap.
+ * 4. One transaction: the order insert (at `initialStatus(method)`, empty history, payment
+ *    `pending`, `createdAt` = `now`, when the Rx was judged); for COD the cart clear at `cartRev`,
+ *    whose miss (a cart edited since the checks) aborts it as `cart_changed`, with the fresh
+ *    cart and its `rev`; and the `order.place` audit row (method, packs and payable only). An
+ *    E11000 on the idempotency index is a concurrent call with the same key (the index is per
+ *    user, so another user's key never collides): the first order is returned as a replay. Any other
+ *    error, an unknown commit result included, is rethrown; a retry with the same key replays.
+ * 5. Prepaid: after the commit, `ensureGatewayOrder`. A gateway failure still returns the order
+ *    (with no gateway order) and the client retries through `/pay`. Its cart is kept until the
+ *    payment is captured.
+ *
+ * Nothing here logs.
+ */
+export async function placeOrder(i: {
+  user: UserDoc;
+  input: PlaceOrderInput;
+  now: Date;
+}): Promise<{ ok: true; replay: boolean; order: OrderDoc } | PlaceRefusal> {
+  const input = PlaceOrderInput.parse(i.input);
+  const { user, now } = i;
+  const userId = user._id;
+
+  const prior = await findOrderByKey(userId, input.idempotencyKey);
+  if (prior) return { ok: true, replay: true, order: prior };
+
+  const checked = await preparePlacement({ user, input, now });
+  if (!checked.ok) return checked;
+  const { draft } = checked;
+
+  const order: OrderDoc = {
+    _id: new ObjectId(),
+    number: await nextOrderNumber(now),
+    userId,
+    idempotencyKey: input.idempotencyKey,
+    cartRev: input.cartRev,
+    status: initialStatus(input.method),
+    ...draft,
+    payment: {
+      method: input.method,
+      status: "pending",
+      gatewayOrderId: null,
+      paymentId: null,
+      paidAt: null,
+      codCollectedAt: null,
+      refund: null,
+    },
+    cancel: null,
+    shipment: null,
+    statusHistory: [],
+    createdAt: now,
+    updatedAt: now,
+    rev: 0,
+  };
+
+  try {
+    await withTransaction(async (session) => {
+      await insertOrder(order, session);
+      if (input.method === "cod" && !(await clearCart(userId, input.cartRev, now, session))) {
+        throw new CartMoved();
+      }
+      await appendAudit(
+        {
+          at: now,
+          action: "order.place",
+          actor: { type: "user", userId, role: user.role },
+          target: { type: "order", id: order._id.toHexString() },
+          meta: {
+            method: input.method,
+            packs: cartPacks(draft.lines),
+            payablePaise: draft.totals.payablePaise,
+          },
+        },
+        { session },
+      );
+    });
+  } catch (e) {
+    if (e instanceof CartMoved) {
+      return cartRefusal(userId, "cart_changed", now);
+    }
+    if (isKeyReplay(e)) {
+      const first = await findOrderByKey(userId, input.idempotencyKey);
+      if (first) return { ok: true, replay: true, order: first };
+    }
+    throw e;
+  }
+
+  if (input.method === "prepaid" && (await ensureGatewayOrder(order, now)).ok) {
+    const linked = await findOrderByKey(userId, input.idempotencyKey);
+    if (linked) return { ok: true, replay: false, order: linked };
+  }
+  return { ok: true, replay: false, order };
 }
