@@ -56,7 +56,7 @@ Collections: [architecture.md](dev/architecture.md#collections-and-indexes).
 Phase K+R: [superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md](superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md)
 (15 tasks K1–K7, R1–R7, the KR8 gate; provisional rulings in `decisions/rulings.md`). K1 (cart
 API) and R1–R3 are largely on `main`; K2–K6 (`/cart`) and R4–R6 (upload routes, upload form) have
-merged, and K7 (the cart drawer, #259) has too; R7 (`/account/prescriptions`) lands with this change, which completes K1–K7 and R1–R7 ahead of the KR8 gate.
+merged, and K7 (the cart drawer, #259 and #262) has too; R7 (`/account/prescriptions`) lands with this change, which completes K1–K7 and R1–R7 ahead of the KR8 gate.
 
 Open PRs on 2026-11-28:
 - Phase K+R: #193 (R2, PDF check), #198 (R4, prescription records and staging slots), #199 (K1,
