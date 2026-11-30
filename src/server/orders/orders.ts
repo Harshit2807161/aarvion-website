@@ -497,3 +497,18 @@ export async function recordRefundRequested(i: {
     return true;
   });
 }
+
+/** Gives the lease back after the gateway refused or failed, if it is still ours and unrecorded. */
+export async function releaseRefundClaim(i: {
+  orderId: ObjectId;
+  claimUntil: Date;
+  now: Date;
+}): Promise<boolean> {
+  const res = await (
+    await orders()
+  ).updateOne(
+    { _id: i.orderId, "payment.refund.id": null, "payment.refund.claimUntil": i.claimUntil },
+    { $set: { "payment.refund.claimUntil": null, updatedAt: i.now }, $inc: { rev: 1 } },
+  );
+  return res.modifiedCount === 1;
+}

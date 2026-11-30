@@ -13,12 +13,12 @@ import {
   createFakePayments,
   simulateFakePayment,
 } from "@/server/providers/fake-payments";
-import type { GatewayRefund, PaymentGateway } from "@/server/providers/types";
+import { GatewayError, type GatewayRefund, type PaymentGateway } from "@/server/providers/types";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { seedOrder } from "../helpers/orders";
 
-/** executeRefund's claim (Task O9). */
+/** executeRefund's claim, and its release when the refund cannot be requested (Task O9). */
 const AUDIT = "audit_logs";
 let clock: ReturnType<typeof installClock>;
 let fake: PaymentGateway;
@@ -232,5 +232,124 @@ describe("executeRefund", () => {
     expect(refundCalls).toHaveLength(0);
     // The held order (F16 deferral) keeps its unclaimed refund for the cancel.
     expect((await reread(held)).payment.refund?.claimUntil).toBeNull();
+  });
+});
+
+describe("executeRefund when the refund cannot be requested", () => {
+  it.each(["rejected", "not_found", "payments_disabled"] as const)(
+    "gives the lease back when the gateway refuses the refund (%s), and a retry requests it",
+    async (code) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      installGateway(fake, async () => {
+        throw new GatewayError(code);
+      });
+      const order = await seedDueRefund();
+      expect(await executeRefund(order._id, clock.now())).toBe("failed");
+      const after = await reread(order);
+      expect(after.payment.status).toBe("refund_pending");
+      expect(after.payment.refund).toMatchObject({ id: null, claimUntil: null, requestedAt: null });
+      expect(await audits("payment.refund_requested")).toHaveLength(0);
+
+      pendingFake();
+      expect(await executeRefund(order._id, clock.now())).toBe("requested");
+      expect((await reread(order)).payment.refund?.id).toMatch(/^rfnd_fake_/);
+    },
+  );
+
+  it("gives the lease back when the payment lookup before the refund fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    setDepsForTests({
+      payments: {
+        ...fake,
+        fetchPayment: async () => {
+          throw new GatewayError("not_found");
+        },
+        refund: async (i) => {
+          refundCalls.push(i);
+          return fake.refund(i);
+        },
+      },
+    });
+    const order = await seedDueRefund();
+    expect(await executeRefund(order._id, clock.now())).toBe("failed");
+    expect(refundCalls).toHaveLength(0);
+    expect((await reread(order)).payment.refund).toMatchObject({ id: null, claimUntil: null });
+  });
+
+  it("keeps the lease when the refund call is unavailable, logs ids only, and never refunds twice", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    // The refund lands at the gateway, but the answer is lost (a timeout or a 5xx).
+    installGateway(fake, async (i) => {
+      await fake.refund(i);
+      throw new GatewayError("unavailable");
+    });
+    const order = await seedDueRefund();
+    expect(await executeRefund(order._id, clock.now())).toBe("refund_unconfirmed");
+
+    const after = await reread(order);
+    expect(after.payment.refund).toMatchObject({
+      id: null,
+      claimUntil: new Date(clock.now().getTime() + REFUND_CLAIM_MS),
+    });
+    expect(log).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(log.mock.calls);
+    expect(logged).toContain(order._id.toHexString());
+    expect(logged).toContain("unavailable");
+    for (const secret of [order.address.name, order.address.mobile, order.payment.paymentId!]) {
+      expect(logged).not.toContain(secret);
+    }
+
+    installGateway(fake);
+    expect(await executeRefund(order._id, clock.now())).toBe("busy");
+    clock.advance(REFUND_CLAIM_MS);
+    // After the lease, the retry finds the refund by its receipt instead of making a second one.
+    expect(await executeRefund(order._id, clock.now())).toBe("processed");
+    expect(await fakeRefunds()).toHaveLength(1);
+    expect((await reread(order)).payment.status).toBe("refunded");
+  });
+
+  it("gives the lease back when the gateway answers failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    installGateway(fake, async (i): Promise<GatewayRefund> => ({
+      ...(await fake.refund(i)),
+      status: "failed",
+    }));
+    const order = await seedDueRefund();
+    expect(await executeRefund(order._id, clock.now())).toBe("failed");
+    expect((await reread(order)).payment.refund).toMatchObject({ id: null, claimUntil: null });
+  });
+
+  it("never refunds when the captured amount differs from the order's total", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const order = await seedDueRefund();
+    await (
+      await getDb()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .updateOne({ _id: order._id }, { $inc: { "totals.payablePaise": 100 } });
+    expect(await executeRefund(order._id, clock.now())).toBe("failed");
+    expect(refundCalls).toHaveLength(0);
+    expect((await reread(order)).payment.refund).toMatchObject({ id: null, claimUntil: null });
+  });
+
+  it("records nothing when its lease was taken over while the gateway answered", async () => {
+    const order = await seedDueRefund();
+    installGateway(fake, async (i) => {
+      // The lease expired mid-call and another run took it.
+      await (
+        await getDb()
+      )
+        .collection<OrderDoc>(ORDERS_COLLECTION)
+        .updateOne(
+          { _id: order._id },
+          { $set: { "payment.refund.claimUntil": new Date(clock.now().getTime() + 1) } },
+        );
+      return fake.refund(i);
+    });
+    expect(await executeRefund(order._id, clock.now())).toBe("busy");
+    const after = await reread(order);
+    expect(after.payment.status).toBe("refund_pending");
+    expect(after.payment.refund?.id).toBeNull();
+    expect(await audits("payment.refund_requested")).toHaveLength(0);
   });
 });
