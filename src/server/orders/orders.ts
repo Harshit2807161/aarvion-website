@@ -395,3 +395,105 @@ export async function setGatewayOrderId(
     { returnDocument: "after" },
   );
 }
+
+// ── refunds (O9) ──
+// The writes behind `executeRefund` (`refunds.ts` orchestrates them). Each is conditional,
+// `$inc`s `rev` and sets `updatedAt`, like every order write.
+
+const SYSTEM_ACTOR: AuditEntry["actor"] = { type: "system" };
+
+/**
+ * An order whose refund is due and not yet requested: cancelled, `refund_pending`, paid through
+ * the gateway, no refund id. A held order with `refund_pending` is not due (F16): its refund
+ * waits for the cancel.
+ */
+const refundDue = (orderId: ObjectId) => ({
+  _id: orderId,
+  status: "cancelled" as const,
+  "payment.status": "refund_pending" as const,
+  "payment.paymentId": { $type: "string" as const },
+  "payment.refund": { $type: "object" as const },
+  "payment.refund.id": null,
+});
+
+export type RefundClaim =
+  { ok: true; order: OrderDoc; claimUntil: Date } | { ok: false; reason: "not_due" | "busy" };
+
+/**
+ * Takes the refund lease of a due order: one conditional update that sets
+ * `payment.refund.claimUntil` to `now + leaseMs` when it is unset or has expired, so of
+ * concurrent callers exactly one gets `ok` and may call the gateway. A miss is `busy` when the
+ * refund is due but leased, else `not_due`.
+ */
+export async function claimRefund(i: {
+  orderId: ObjectId;
+  now: Date;
+  leaseMs: number;
+}): Promise<RefundClaim> {
+  const claimUntil = new Date(i.now.getTime() + i.leaseMs);
+  const col = await orders();
+  const order = await col.findOneAndUpdate(
+    {
+      ...refundDue(i.orderId),
+      $or: [
+        { "payment.refund.claimUntil": null },
+        { "payment.refund.claimUntil": { $lte: i.now } },
+      ],
+    },
+    { $set: { "payment.refund.claimUntil": claimUntil, updatedAt: i.now }, $inc: { rev: 1 } },
+    { returnDocument: "after" },
+  );
+  if (order) return { ok: true, order, claimUntil };
+  const due = await col.countDocuments(refundDue(i.orderId), { limit: 1 });
+  return { ok: false, reason: due > 0 ? "busy" : "not_due" };
+}
+
+/**
+ * Records the gateway's answer to the claim holder's refund, in one transaction with its audit
+ * rows: `refund.id`, `requestedAt`, the lease cleared and `payment.refund_requested`; a
+ * `processed` answer also marks the order `refunded` with `payment.refunded`. Conditional on the
+ * lease still being `claimUntil`, so a caller whose lease expired and was taken over writes
+ * nothing (false); the taker gets the same refund back from the gateway (receipt) and records it.
+ */
+export async function recordRefundRequested(i: {
+  orderId: ObjectId;
+  claimUntil: Date;
+  refundId: string;
+  processed: boolean;
+  amountPaise: number;
+  now: Date;
+}): Promise<boolean> {
+  const set: Record<string, unknown> = {
+    "payment.refund.id": i.refundId,
+    "payment.refund.requestedAt": i.now,
+    "payment.refund.claimUntil": null,
+    updatedAt: i.now,
+  };
+  if (i.processed) {
+    set["payment.status"] = "refunded";
+    set["payment.refund.processedAt"] = i.now;
+  }
+  const target = { type: "order", id: i.orderId.toHexString() };
+  return withTransaction(async (session) => {
+    const updated = await (
+      await orders()
+    ).findOneAndUpdate(
+      { ...refundDue(i.orderId), "payment.refund.claimUntil": i.claimUntil },
+      { $set: set, $inc: { rev: 1 } },
+      { session },
+    );
+    if (!updated) return false;
+    const meta = { amountPaise: i.amountPaise };
+    await appendAudit(
+      { at: i.now, action: "payment.refund_requested", actor: SYSTEM_ACTOR, target, meta },
+      { session },
+    );
+    if (i.processed) {
+      await appendAudit(
+        { at: i.now, action: "payment.refunded", actor: SYSTEM_ACTOR, target, meta },
+        { session },
+      );
+    }
+    return true;
+  });
+}
