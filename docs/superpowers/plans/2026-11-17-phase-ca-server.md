@@ -16,10 +16,10 @@
 **Tech Stack:** Next.js 16.4 route handlers, TypeScript 6.0 strict, `mongodb` 7 + zod 4, `node:crypto` (`randomInt`, `randomBytes`, HMAC-SHA256, SHA-256), `sharp` (image dimensions), Vitest (`unit` node; `int` with `MongoMemoryReplSet`), Playwright (Chromium), GitHub Actions.
 
 **Spec:**
-- `/Users/harshi/.claude/plans/pasted-content-id-83b6-leave-them-misty-micali.md`: Stage 5 data model, PR phases C, A and O, security and compliance.
+- `docs/plan/project-plan.md`: Stage 5 data model, PR phases C, A and O, security and compliance.
 - `docs/requirements.md` §5.1, §5.2, §5.6, §6 and §7, and `PRODUCT.md`. The owner accepted these business rules: Rx valid 6 months; at most 10 per product and 20 packs per order; COD up to ₹5,000; pay first and refund if the Rx is rejected; cancel until packed.
 - `data/products.json` (11 products; price = `mrpPaise − 2000`, never stored; default MRP 40400 paise).
-- Carried rulings from `/Users/harshi/aarvion/docs/decisions/rulings.md` and `phase-f-ledger.md`:
+- Carried rulings from `docs/decisions/rulings.md` and `phase-f-ledger.md`:
   - preview isolation is enforced inside `isMockForbidden()`;
   - dev-only routes return `notFound()`;
   - the first auth e2e PR uploads the Playwright report on failure and adds Mongo to the e2e job;

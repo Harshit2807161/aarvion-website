@@ -5,7 +5,7 @@
 **Goal:** A Next.js 16 + TypeScript repo that builds, lints, type-checks and runs unit, integration and end-to-end tests in CI. It has a cached MongoDB client, an index registry and mock providers, so every later feature PR has somewhere to land.
 
 **Architecture:**
-- Next.js App Router at the repo root (`/Users/harshi/aarvion`, GitHub `Harshit2807161/aarvion-website`).
+- Next.js App Router at the repo root (`<local>`, GitHub `Harshit2807161/aarvion-website`).
 - All business logic lives in framework-free `src/server/**`; route handlers stay thin.
 - External services (SMS, email, payments, files) sit behind interfaces in a `deps` container, with mocks for dev and test that production refuses to start with.
 
@@ -16,7 +16,7 @@
 - Testing: Vitest (projects `unit` happy-dom, `int` node), React Testing Library, `mongodb-memory-server` (`MongoMemoryReplSet`), Playwright.
 - GitHub Actions.
 
-**Spec:** `/Users/harshi/.claude/plans/pasted-content-id-83b6-leave-them-misty-micali.md` (Stage 4/5) plus the PR table in `docs/progress.md`. Stack sub-choices were decided by the delegate on 2026-11-16 because the owner was away (see `docs/decisions/stack.md`, written in Task 1).
+**Spec:** `docs/plan/project-plan.md` (Stage 4/5) plus the PR table in `docs/progress.md`. Stack sub-choices were decided by the delegate on 2026-11-16 because the owner was away (see `docs/decisions/stack.md`, written in Task 1).
 
 ## Global Constraints
 - Branch `type/short-desc` off up-to-date `main`; Conventional Commit PR titles; squash-merge.

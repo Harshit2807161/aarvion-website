@@ -51,7 +51,7 @@ Sources are in the session scratchpad: `aarvion_mapping.json`, `ocr.json`, `cata
 ---
 
 ## Stage 0 — Project folder and documentation
-- Create `/Users/harshi/aarvion/` and run `git init`.
+- Create `<local>` and run `git init`.
 - `docs/catalogue.md`: all 32 catalogue lines by therapy area, each marked **Listed** or **Missing photo** (Fildol marked discontinued), with compositions.
 - `docs/missing-products.md`: the 20 products without photos, plus Vildage-M 50/1000, with what's needed to add each later.
 - `data/products.json`: the 11 products with category, composition, pack, MRP, schedule/Rx flag, photo IDs, hero image choice and `imageSource` (aarvion | win2age | placeholder). Prices are derived, not stored.
