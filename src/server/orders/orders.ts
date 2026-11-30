@@ -544,8 +544,8 @@ export async function releaseRefundClaim(i: {
 
 /**
  * Blocks a refund for staff (phase D): sets `payment.refund.blocked` and clears the lease, with
- * its audit row in the same transaction: `refund.mismatch` (amount and captured amount) for an
- * amount mismatch, else `refund.failed` (amount, `reason` and the gateway `code`). A blocked
+ * a `refund.blocked` row (amount, `reason`, and the gateway `code` or the captured amount) in the
+ * same transaction, plus a `refund.mismatch` row for an amount mismatch. A blocked
  * refund is never due again (`refundDue`), so no run retries it. Conditional on the lease still
  * being ours.
  */
@@ -571,19 +571,31 @@ export async function blockRefund(
       { session },
     );
     if (res.modifiedCount !== 1) return false;
+    const target = { type: "order", id: i.orderId.toHexString() };
+    const detail: Record<string, string | number> =
+      i.reason === "amount_mismatch" ? { capturedPaise: i.capturedPaise } : { code: i.code };
     await appendAudit(
       {
         at: i.now,
-        action: i.reason === "amount_mismatch" ? "refund.mismatch" : "refund.failed",
+        action: "refund.blocked",
         actor: SYSTEM_ACTOR,
-        target: { type: "order", id: i.orderId.toHexString() },
-        meta:
-          i.reason === "amount_mismatch"
-            ? { amountPaise: i.amountPaise, capturedPaise: i.capturedPaise }
-            : { amountPaise: i.amountPaise, reason: i.reason, code: i.code },
+        target,
+        meta: { amountPaise: i.amountPaise, reason: i.reason, ...detail },
       },
       { session },
     );
+    if (i.reason === "amount_mismatch") {
+      await appendAudit(
+        {
+          at: i.now,
+          action: "refund.mismatch",
+          actor: SYSTEM_ACTOR,
+          target,
+          meta: { amountPaise: i.amountPaise, capturedPaise: i.capturedPaise },
+        },
+        { session },
+      );
+    }
     return true;
   });
 }

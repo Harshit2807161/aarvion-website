@@ -20,6 +20,7 @@ export type AuditAction =
   | "refund.requested"
   | "refund.processed"
   | "refund.failed"
+  | "refund.blocked"
   | "refund.mismatch";
 
 /** Ids, hashes and flags only: never a phone, email, code or token. */

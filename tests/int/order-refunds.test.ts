@@ -236,19 +236,21 @@ describe("executeRefund", () => {
 });
 
 describe("executeRefund when the refund cannot be requested", () => {
-  /** Asserts the refund is blocked for staff with `blocked`, one `refund.failed` row, never retried. */
+  /** Asserts the refund is blocked for staff with `blocked`, one `refund.blocked` row, never retried. */
   async function expectBlocked(order: OrderDoc, blocked: string, code: string) {
     const after = await reread(order);
     expect(after.payment.status).toBe("refund_pending");
     expect(after.payment.refund).toMatchObject({ id: null, claimUntil: null, blocked });
     expect(await audits("refund.requested")).toHaveLength(0);
-    const failed = await audits("refund.failed");
-    expect(failed).toHaveLength(1);
-    expect(failed[0]).toMatchObject({
+    const rows = await audits("refund.blocked");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
       actor: { type: "system" },
       target: { type: "order", id: order._id.toHexString() },
       meta: { amountPaise: order.totals.payablePaise, reason: blocked, code },
     });
+    // refund.failed is for failures that will be retried.
+    expect(await audits("refund.failed")).toHaveLength(0);
     const calls = refundCalls.length;
     clock.advance(REFUND_CLAIM_MS);
     installGateway(fake);
@@ -465,6 +467,7 @@ describe("executeRefund when the refund cannot be requested", () => {
       },
     });
     expect(await audits("refund.failed")).toHaveLength(0);
+    expect((await audits("refund.blocked"))[0]?.meta).toMatchObject({ reason: "amount_mismatch" });
 
     // Blocked: no later run retries it, even after the lease would have expired.
     clock.advance(REFUND_CLAIM_MS);
