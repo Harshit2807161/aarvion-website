@@ -4,7 +4,7 @@ import { GatewayError } from "../providers/types.ts";
 import {
   applyTransition,
   listDueRefunds,
-  listExpiredCancels,
+  listUnpaidCancels,
   listPendingPayments,
   listRequestedRefunds,
   recordPaymentCheck,
@@ -158,12 +158,13 @@ const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o ==
  *    fetched (`fetchRefund`), least recently polled first (`polledAt`, stamped before the fetch): `processed` → `markRefundProcessed`, `failed` →
  *    `releaseFailedRefund`, so step 3 asks again next run (`polled` counts both). This is the only
  *    path that settles a refund whose webhook arrived before the refund id was recorded;
- * 5. sweep: an order step 2 cancelled as unpaid in the last `SWEEP_WINDOW_MS` (24 h) is checked
- *    at the gateway once more per run (`payment.sweptAt`, claimed before the check, least
- *    recently swept first): a payment captured after the cancel (authorised at the check, or
- *    captured between the check and the cancel) whose webhook was lost goes to `capturePayment`,
- *    which records it and refunds it at once (`lateRefunds` counts `refunding`); a mismatch is
- *    left for staff, never refunded.
+ * 5. sweep: a prepaid order cancelled from `pending_payment` without a payment (by this cron,
+ *    the customer or staff) in the last `SWEEP_WINDOW_MS` (24 h) is checked at the gateway once
+ *    more per run (`payment.sweptAt`, claimed before the check, least recently swept first): a
+ *    payment captured after the cancel (authorised at the check, captured between the check and
+ *    the cancel, or paid in a checkout tab left open) whose webhook was lost goes to
+ *    `capturePayment`, which records it and refunds it at once (`lateRefunds` counts
+ *    `refunding`); a mismatch is left for staff, never refunded.
  *
  * Steps 1 and 2 read the least recently checked orders first and record every check
  * (`checkGateway`): a gateway order the gateway does not know (`not_found`) counts as unpaid; a
@@ -257,7 +258,7 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
   });
 
   await step("sweep", async () => {
-    const list = await listExpiredCancels({
+    const list = await listUnpaidCancels({
       cancelledAfter: ago(SWEEP_WINDOW_MS),
       sweptBefore: ago(SWEEP_GAP_MS),
       limit,

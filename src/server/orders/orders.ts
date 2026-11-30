@@ -919,11 +919,12 @@ export async function stampRefundPolled(i: {
 }
 
 /**
- * Orders the cron cancelled as unpaid (`payment_not_completed`, no payment, a gateway order)
- * whose cancel is at or after `cancelledAfter`, not swept since `sweptBefore`, least recently
- * swept first (never swept counts as oldest).
+ * Prepaid orders cancelled from `pending_payment` (by the cron, the customer or staff, whatever
+ * the reason) with no payment and a gateway order, whose cancel (the last history entry) is at
+ * or after `cancelledAfter`, not swept since `sweptBefore`, least recently swept first (never
+ * swept counts as oldest).
  */
-export async function listExpiredCancels(i: {
+export async function listUnpaidCancels(i: {
   cancelledAfter: Date;
   sweptBefore: Date;
   limit: number;
@@ -931,12 +932,16 @@ export async function listExpiredCancels(i: {
   return (await orders())
     .find({
       status: "cancelled",
-      "cancel.reason": "payment_not_completed",
       "payment.method": "prepaid",
       "payment.paymentId": null,
       "payment.gatewayOrderId": { $type: "string" },
       $or: [{ "payment.sweptAt": null }, { "payment.sweptAt": { $lte: i.sweptBefore } }],
-      $expr: { $gte: [{ $last: "$statusHistory.at" }, i.cancelledAfter] },
+      $expr: {
+        $and: [
+          { $gte: [{ $last: "$statusHistory.at" }, i.cancelledAfter] },
+          { $eq: [{ $last: "$statusHistory.from" }, "pending_payment"] },
+        ],
+      },
     })
     .sort({ "payment.sweptAt": 1, updatedAt: 1, _id: 1 })
     .limit(i.limit)
@@ -944,7 +949,7 @@ export async function listExpiredCancels(i: {
 }
 
 /**
- * Claims one sweep of an unpaid cancel: stamps `payment.sweptAt` only while it still holds the
+ * Claims one sweep of a cancel from `pending_payment`: stamps `payment.sweptAt` only while it still holds the
  * value the caller read and the order still has no payment, so of two overlapping runs one
  * checks the gateway. False when another run got there first or a payment was recorded.
  */

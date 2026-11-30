@@ -589,18 +589,23 @@ describe("reconcile, step 4: poll refunds requested over an hour ago", () => {
 });
 
 /** An order the cron cancelled `ageMin` minutes ago as unpaid; its gateway order still exists. */
-async function expiredOrder(ageMin: number, reason = "payment_not_completed"): Promise<OrderDoc> {
+async function expiredOrder(
+  ageMin: number,
+  reason = "payment_not_completed",
+  by: "system" | "customer" = "system",
+  from = "pending_payment",
+): Promise<OrderDoc> {
   const order = await pendingOrder(ageMin + 61);
   const at = new Date(clock.now().getTime() - ageMin * MIN);
   await setOrder(order, {
     status: "cancelled",
-    cancel: { reason, note: null, by: "system" },
-    statusHistory: [{ from: "pending_payment", to: "cancelled", at, by: "system", reason }],
+    cancel: { reason, note: null, by },
+    statusHistory: [{ from, to: "cancelled", at, by, reason }],
   });
   return reread(order);
 }
 
-describe("reconcile, sweep: a payment captured after the unpaid cancel", () => {
+describe("reconcile, sweep: a payment captured after a cancel from pending_payment", () => {
   it("refunds an order cancelled while its payment was only authorised, once it is captured", async () => {
     const order = await pendingOrder(61);
     const { paymentId } = await pay(order, "authorized");
@@ -656,9 +661,20 @@ describe("reconcile, sweep: a payment captured after the unpaid cancel", () => {
     expect(calls.orderPayments).toHaveLength(2);
   });
 
-  it("reads only cancels of unpaid orders from the last 24 hours", async () => {
+  it("refunds a customer's cancel of an unpaid order paid afterwards, its webhook lost", async () => {
+    const order = await expiredOrder(5, "ordered_by_mistake", "customer");
+    const { paymentId } = await pay(order); // paid in a checkout tab left open
+
+    expect(await run()).toMatchObject({ lateRefunds: 1 });
+    const after = await reread(order);
+    expect(after.cancel).toMatchObject({ reason: "ordered_by_mistake", by: "customer" });
+    expect(after.payment).toMatchObject({ paymentId, status: "refunded" });
+    expect(calls.refunds).toEqual([paymentId]);
+  });
+
+  it("reads only cancels from pending_payment in the last 24 hours", async () => {
     await expiredOrder(24 * 60 + 1);
-    await expiredOrder(5, "ordered_by_mistake");
+    await expiredOrder(5, "ordered_by_mistake", "customer", "placed");
     expect(await run()).toMatchObject({ lateRefunds: 0 });
     expect(calls.orderPayments).toEqual([]);
   });
