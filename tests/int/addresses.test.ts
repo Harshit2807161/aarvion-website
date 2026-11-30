@@ -85,6 +85,49 @@ describe("POST and GET /api/account/addresses", () => {
     expect(list).toHaveLength(10);
   });
 
+  it("a retry after a lost 201 stores one address: the same fields come back with 200", async () => {
+    const { cookie } = await signedIn();
+    const first = await post(addr(1), cookie);
+    expect(first.status).toBe(201);
+    const created = (await json(first)).address;
+    const retry = await post(addr(1), cookie);
+    expect(retry.status).toBe(200);
+    const body = await json(retry);
+    expect(body.address.id).toBe(created.id);
+    expect(body.addresses).toHaveLength(1);
+    // A different address is still added.
+    expect((await post(addr(2), cookie)).status).toBe(201);
+  });
+
+  it("a retry spends nothing from a full book, and a differing landmark is a different address", async () => {
+    const { cookie } = await signedIn();
+    for (let i = 1; i <= 10; i++) await post(addr(i), cookie);
+    const retry = await post(addr(10), cookie);
+    expect(retry.status).toBe(200);
+    expect((await json(retry)).addresses).toHaveLength(10);
+    expect((await post({ ...addr(10), landmark: "Near the temple" }, cookie)).status).toBe(409);
+  });
+
+  it("an identical post with makeDefault moves the default to the stored address", async () => {
+    const { cookie } = await signedIn();
+    const first = (await json(await post(addr(1), cookie))).address;
+    await post(addr(2, true), cookie);
+    const again = await post(addr(1, true), cookie);
+    expect(again.status).toBe(200);
+    const body = await json(again);
+    expect(body.address).toMatchObject({ id: first.id, isDefault: true });
+    expect(body.addresses.filter((a: { isDefault: boolean }) => a.isDefault)).toHaveLength(1);
+    expect(body.addresses).toHaveLength(2);
+  });
+
+  it("two parallel identical posts store one address", async () => {
+    const { cookie } = await signedIn();
+    const results = await Promise.all([post(addr(1), cookie), post(addr(1), cookie)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 201]);
+    const list = (await json(await GET(getReq("/api/account/addresses", { cookie })))).addresses;
+    expect(list).toHaveLength(1);
+  });
+
   it("stores exactly 10 of 11 parallel posts on an empty book, with one default", async () => {
     const { cookie, user } = await signedIn();
     const results = await Promise.all(
