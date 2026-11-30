@@ -2,6 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sdk = vi.hoisted(() => ({ put: vi.fn(), get: vi.fn(), del: vi.fn() }));
 vi.mock("@vercel/blob", async (orig) => ({ ...(await orig<object>()), ...sdk }));
+const site = vi.hoisted(() => ({ onlinePayments: false }));
+vi.mock("../config/site.ts", async (orig) => {
+  const real = await orig<typeof import("../config/site.ts")>();
+  return {
+    ...real,
+    SITE_CONFIG: {
+      ...real.SITE_CONFIG,
+      get onlinePayments() {
+        return site.onlinePayments;
+      },
+    },
+  };
+});
 import { EnvError, getEnv, resetEnvForTests } from "./env.ts";
 import { createFileStore } from "./providers/file-store.ts";
 import { readOutbox } from "./providers/outbox.ts";
@@ -21,6 +34,9 @@ function setEnv(vars: Record<string, string>) {
     "FILE_STORE_LOCAL_DIR",
     "BLOB_READ_WRITE_TOKEN",
     "MONGODB_DB",
+    "RAZORPAY_KEY_ID",
+    "RAZORPAY_KEY_SECRET",
+    "RAZORPAY_WEBHOOK_SECRET",
   ]) {
     delete process.env[k];
   }
@@ -31,6 +47,7 @@ function setEnv(vars: Record<string, string>) {
 
 const saved = { ...process.env };
 beforeEach(() => {
+  site.onlinePayments = false;
   setEnv({});
 });
 afterEach(() => {
@@ -70,14 +87,39 @@ describe("getDeps guard", () => {
   it.each([
     ["SMS_PROVIDER", "msg91"],
     ["EMAIL_PROVIDER", "resend"],
-    ["PAYMENTS_PROVIDER", "razorpay"],
   ])("throws not implemented for %s=%s", (k, v) => {
     setEnv({ [k]: v });
     expect(() => getDeps()).toThrow(/not implemented yet/);
   });
 });
 
+const FAKE_KEYS = {
+  RAZORPAY_KEY_ID: "rzp_test_FAKEFAKEFAKE00",
+  RAZORPAY_KEY_SECRET: "fake_key_secret_for_tests_only",
+  RAZORPAY_WEBHOOK_SECRET: "fake_webhook_secret_for_tests_only",
+};
+
 describe("payment gateway wiring", () => {
+  it("builds the Razorpay adapter when all three keys are set", () => {
+    setEnv({ PAYMENTS_PROVIDER: "razorpay", ...FAKE_KEYS });
+    expect(getDeps().payments.kind).toBe("razorpay");
+    expect(getDeps().payments.publicKeyId).toBe(FAKE_KEYS.RAZORPAY_KEY_ID);
+  });
+  it.each(Object.keys(FAKE_KEYS))("names %s when it is the missing Razorpay key", (missing) => {
+    const keys: Record<string, string> = { ...FAKE_KEYS };
+    delete keys[missing];
+    setEnv({ PAYMENTS_PROVIDER: "razorpay", ...keys });
+    expect(() => getDeps()).toThrow(new RegExp(missing));
+    expect(() => getDeps()).toThrow(EnvError);
+  });
+  it("names the first missing key when several are missing", () => {
+    setEnv({ PAYMENTS_PROVIDER: "razorpay", RAZORPAY_KEY_ID: FAKE_KEYS.RAZORPAY_KEY_ID });
+    expect(() => getDeps()).toThrow(/RAZORPAY_KEY_SECRET/);
+  });
+  it("rejects a malformed key id", () => {
+    setEnv({ PAYMENTS_PROVIDER: "razorpay", ...FAKE_KEYS, RAZORPAY_KEY_ID: "key_123" });
+    expect(() => getDeps()).toThrow(/RAZORPAY_KEY_ID/);
+  });
   it("builds none outside production, as a gateway that is not a mock", () => {
     setEnv({ PAYMENTS_PROVIDER: "none" });
     expect(getDeps().payments.kind).toBe("none");
@@ -89,14 +131,32 @@ describe("payment gateway wiring", () => {
     expect(() => createPaymentGateway(getEnv())).toThrow(/not allowed in production/);
     expect(() => getDeps()).toThrow(/not allowed in production/);
   });
-  it("accepts the Razorpay variables in the env, and rejects a malformed key id", () => {
-    setEnv({
-      RAZORPAY_KEY_ID: "rzp_test_FAKEFAKEFAKE00",
-      RAZORPAY_KEY_SECRET: "fake_secret_value",
-    });
-    expect(getEnv().RAZORPAY_KEY_ID).toBe("rzp_test_FAKEFAKEFAKE00");
-    setEnv({ RAZORPAY_KEY_ID: "key_123" });
-    expect(() => getEnv()).toThrow(/RAZORPAY_KEY_ID/);
+  it("refuses a rzp_test_ key only where mocks are forbidden and online payments are on", () => {
+    const build = (vars: Record<string, string>) => {
+      setEnv({ PAYMENTS_PROVIDER: "razorpay", ...FAKE_KEYS, ...vars });
+      return createPaymentGateway(getEnv());
+    };
+    const live = { VERCEL_ENV: "production" };
+    // COD-only production: allowed.
+    site.onlinePayments = false;
+    expect(build(live).kind).toBe("razorpay");
+    // Online payments on, but not a production: allowed.
+    site.onlinePayments = true;
+    expect(build({}).kind).toBe("razorpay");
+    // Both: refused, and a live key is accepted.
+    expect(() => build(live)).toThrow(/test key/);
+    expect(build({ ...live, RAZORPAY_KEY_ID: "rzp_live_FAKEFAKEFAKE00" }).kind).toBe("razorpay");
+  });
+  it("checks the env it is given, not the global one", () => {
+    setEnv({ PAYMENTS_PROVIDER: "razorpay", ...FAKE_KEYS });
+    const other = { ...getEnv(), RAZORPAY_KEY_SECRET: undefined };
+    expect(() => createPaymentGateway(other)).toThrow(/RAZORPAY_KEY_SECRET/);
+  });
+  it("reads no Razorpay variable at import time", async () => {
+    setEnv({ PAYMENTS_PROVIDER: "razorpay", RAZORPAY_KEY_ID: "not a key id" });
+    vi.resetModules();
+    await expect(import("./providers/razorpay.ts")).resolves.toHaveProperty("createRazorpay");
+    await expect(import("./deps.ts")).resolves.toHaveProperty("getDeps");
   });
 });
 
