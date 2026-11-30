@@ -1,0 +1,183 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
+import { USERS_COLLECTION } from "@/server/auth/users";
+import { CARTS_COLLECTION, readCart } from "@/server/cart/carts";
+import { addToCart } from "@/server/cart/service";
+import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/collections";
+import { getDb } from "@/server/db/client";
+import { ensureIndexes } from "@/server/db/indexes";
+import "@/server/db/register-all.ts";
+import { resetDepsForTests, setDepsForTests } from "@/server/deps";
+import { resetEnvForTests } from "@/server/env";
+import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { capturePayment } from "@/server/orders/payment";
+import { placeOrder } from "@/server/orders/place";
+import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
+import {
+  createFakePayments,
+  FAKE_GATEWAY_COLLECTION,
+  simulateFakePayment,
+} from "@/server/providers/fake-payments";
+import type { PaymentGateway } from "@/server/providers/types";
+import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
+import { installClock } from "../helpers/clock";
+import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
+import { placeInput, seedShopper, type Shopper } from "../helpers/orders";
+
+/** capturePayment (Task O10; Review Focus 2). */
+const AUDIT = "audit_logs";
+let clock: ReturnType<typeof installClock>;
+let s: Shopper;
+let fake: PaymentGateway;
+
+beforeAll(async () => {
+  await startMemoryReplSet();
+  await ensureIndexes(await getDb());
+}, 120_000);
+afterAll(async () => {
+  delete process.env.ONLINE_PAYMENTS_PREVIEW;
+  resetEnvForTests();
+  resetDepsForTests();
+  await stopMemoryReplSet();
+});
+beforeEach(async () => {
+  process.env.ONLINE_PAYMENTS_PREVIEW = "1";
+  resetEnvForTests();
+  resetDepsForTests();
+  vi.restoreAllMocks();
+  clock = installClock("2026-11-30T06:00:00Z");
+  fake = createFakePayments();
+  install();
+  for (const m of ["log", "info", "warn", "error"] as const) {
+    vi.spyOn(console, m).mockImplementation(() => {});
+  }
+  await clearCollections(
+    ...[PRODUCTS_COLLECTION, CATEGORIES_COLLECTION, CARTS_COLLECTION, ORDERS_COLLECTION],
+    ...[PRESCRIPTIONS_COLLECTION, USERS_COLLECTION, SESSIONS_COLLECTION, RATE_LIMITS_COLLECTION],
+    ...[AUDIT, FAKE_GATEWAY_COLLECTION],
+  );
+  s = await seedShopper();
+});
+
+/** The fake gateway, with `fetchPayment` optionally replaced. */
+function install(fetchPayment = fake.fetchPayment.bind(fake)): void {
+  setDepsForTests({
+    payments: {
+      ...fake,
+      fetchPayment,
+      verifyPaymentSignature: fake.verifyPaymentSignature.bind(fake),
+    },
+  });
+}
+
+/** A prepaid `pending_payment` order placed through `placeOrder`, with its gateway order. */
+async function prepaidOrder(): Promise<OrderDoc> {
+  const input = await placeInput(s, { method: "prepaid" });
+  const placed = await placeOrder({ user: s.user, input, now: clock.now() });
+  if (!placed.ok || placed.order.payment.gatewayOrderId === null) throw new Error("not placed");
+  return placed.order;
+}
+const pay = (
+  o: OrderDoc,
+  outcome: "captured" | "failed" | "authorized" = "captured",
+  amountPaise?: number,
+) => simulateFakePayment({ gatewayOrderId: o.payment.gatewayOrderId!, outcome, amountPaise });
+const reread = async (o: OrderDoc) =>
+  (await (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).findOne({ _id: o._id }))!;
+const audits = async (action: string) =>
+  (await getDb()).collection(AUDIT).find({ action }).toArray();
+const capture = (
+  order: OrderDoc,
+  paymentId: string,
+  source: "checkout" | "webhook" | "reconcile" = "checkout",
+) => capturePayment({ order, paymentId, source, now: clock.now() });
+
+describe("capturePayment", () => {
+  it("places a pending order once: paid, one history entry, one payment.paid row, the cart cleared", async () => {
+    const order = await prepaidOrder();
+    const { paymentId } = await pay(order);
+    clock.advance(60_000);
+    expect(await capture(order, paymentId)).toBe("placed");
+    const after = await reread(order);
+    expect(after).toMatchObject({
+      status: "placed",
+      payment: { status: "paid", paymentId, paidAt: clock.now() },
+    });
+    expect(after.statusHistory).toHaveLength(1);
+    expect(await audits("payment.paid")).toMatchObject([
+      { actor: { type: "system" }, meta: { source: "checkout", amountPaise: 77400 } },
+    ]);
+    expect(await readCart(s.user._id)).toMatchObject({ lines: [] });
+  });
+
+  it("keeps a cart edited after placement (its rev moved), and still places the order", async () => {
+    const order = await prepaidOrder();
+    await addToCart(s.user._id, "sacuwin-100", 1, clock.now());
+    const { paymentId } = await pay(order);
+    expect(await capture(order, paymentId)).toBe("placed");
+    expect((await reread(order)).status).toBe("placed");
+    expect((await readCart(s.user._id))?.lines).toEqual([{ slug: "sacuwin-100", qty: 3 }]);
+  });
+
+  it("Review Focus 2: checkout, webhook and reconcile in parallel give one placed and two already", async () => {
+    const order = await prepaidOrder();
+    const { paymentId } = await pay(order);
+    const outcomes = await Promise.all(
+      (["checkout", "webhook", "reconcile"] as const).map((src) => capture(order, paymentId, src)),
+    );
+    expect(outcomes.sort()).toEqual(["already", "already", "placed"]);
+    const after = await reread(order);
+    expect(after.statusHistory.filter((h) => h.to === "placed")).toHaveLength(1);
+    expect(await audits("payment.paid")).toHaveLength(1);
+    expect(await audits("order.status")).toHaveLength(1);
+  });
+
+  it("answers already to a repeat, writing nothing", async () => {
+    const order = await prepaidOrder();
+    const { paymentId } = await pay(order);
+    await capture(order, paymentId);
+    const rev = (await reread(order)).rev;
+    expect(await capture(await reread(order), paymentId, "webhook")).toBe("already");
+    expect((await reread(order)).rev).toBe(rev);
+    expect(await audits("payment.paid")).toHaveLength(1);
+  });
+
+  it("leaves the order for a failed or an authorized payment: not_captured, nothing written", async () => {
+    const order = await prepaidOrder();
+    for (const outcome of ["failed", "authorized"] as const) {
+      const { paymentId } = await pay(order, outcome);
+      expect(await capture(order, paymentId), outcome).toBe("not_captured");
+    }
+    expect(await reread(order)).toMatchObject({ status: "pending_payment", rev: order.rev });
+    expect(await audits("payment.paid")).toHaveLength(0);
+    expect(await audits("payment.mismatch")).toHaveLength(0);
+  });
+
+  it("does not apply an amount 100 paise short: mismatch, one payment.mismatch row, the order unchanged", async () => {
+    const order = await prepaidOrder();
+    const { paymentId } = await pay(order, "captured", 77300);
+    expect(await capture(order, paymentId, "webhook")).toBe("mismatch");
+    expect(await reread(order)).toMatchObject({ status: "pending_payment", rev: order.rev });
+    expect(await audits("payment.mismatch")).toMatchObject([
+      {
+        actor: { type: "system" },
+        target: { type: "order", id: order._id.toHexString() },
+        meta: { source: "webhook", amountPaise: 77300, expectedPaise: 77400 },
+      },
+    ]);
+    expect(await readCart(s.user._id)).toMatchObject({ lines: [{ slug: "sacuwin-100", qty: 2 }] });
+  });
+
+  it("does not apply a partly refunded payment, or one made against another gateway order", async () => {
+    const order = await prepaidOrder();
+    const { paymentId } = await pay(order);
+    install(async (id) => ({ ...(await fake.fetchPayment(id)), amountRefundedPaise: 100 }));
+    expect(await capture(order, paymentId)).toBe("mismatch");
+    install();
+    const other = await prepaidOrder();
+    const foreign = await pay(other);
+    expect(await capture(order, foreign.paymentId)).toBe("mismatch");
+    expect(await reread(order)).toMatchObject({ status: "pending_payment", rev: order.rev });
+    expect(await audits("payment.mismatch")).toHaveLength(2);
+  });
+});
