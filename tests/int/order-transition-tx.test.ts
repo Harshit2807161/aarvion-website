@@ -6,8 +6,12 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { withTransaction } from "@/server/db/transaction";
 import { resetDepsForTests } from "@/server/deps";
-import { applyTransition, ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
-import type { OrderEvent } from "@/server/orders/status";
+import {
+  applyTransition,
+  ORDERS_COLLECTION,
+  type OrderDoc,
+  type OrderStoreEvent,
+} from "@/server/orders/orders";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "@/server/prescriptions/prescriptions";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
@@ -38,7 +42,7 @@ const rxDoc = async (o: OrderDoc) =>
   (await (await getDb()).collection<RxDoc>(PRESCRIPTIONS_COLLECTION).findOne({ _id: o.rxId! }))!;
 const auditCount = async () => (await getDb()).collection(AUDIT).countDocuments();
 
-function apply(order: OrderDoc, event: OrderEvent, by: "staff" | "system" | "customer") {
+function apply(order: OrderDoc, event: OrderStoreEvent, by: "staff" | "system" | "customer") {
   const actor =
     by === "staff"
       ? STAFF

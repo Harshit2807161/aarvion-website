@@ -1,5 +1,6 @@
 import type { ClientSession, ObjectId } from "mongodb";
-import type { AddressSnapshot } from "../account/addresses.ts";
+import { z } from "zod";
+import { plainText, type AddressSnapshot } from "../account/addresses.ts";
 import { appendAudit, type AuditEntry } from "../audit.ts";
 import type { CartTotals } from "../catalogue/cart-totals.ts";
 import { getDb } from "../db/client.ts";
@@ -7,12 +8,11 @@ import { registerIndexes } from "../db/indexes.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
 import type { RxSnapshot } from "../prescriptions/validity.ts";
-import type { CancelReason, OrderLine } from "./rules.ts";
+import { CANCEL_NOTE_MAX, CANCEL_REASONS, type OrderLine } from "./rules.ts";
 import {
   transition,
   type Actor,
   type OrderEffect,
-  type OrderEvent,
   type OrderStatus,
   type PaymentMethod,
   type PaymentStatus,
@@ -75,7 +75,7 @@ export type OrderDoc = {
     refund: OrderRefund | null;
   };
   cancel: {
-    reason: CancelReason | "payment_not_completed" | "prescription_not_approved";
+    reason: (typeof CANCEL_CODES)[number];
     note: string | null;
     by: Actor;
   } | null;
@@ -148,6 +148,81 @@ export async function getRxSnapshot(
   return rx ? { status: rx.status, rxDate: rx.rxDate, validUntil: rx.validUntil } : MISSING_RX;
 }
 
+/** Why an order was cancelled: the customer's reason codes and the two the system uses. */
+export const CANCEL_CODES = [
+  ...CANCEL_REASONS,
+  "payment_not_completed",
+  "prescription_not_approved",
+] as const;
+
+/**
+ * The events `applyTransition` takes: `transition()`'s, with each payload the store persists
+ * (ruling, O2 review). Parsed inside `applyTransition`; a missing, extra or malformed field throws
+ * before any read. Shape only: blank AWB, courier or hold reason stay `transition()`'s refusals.
+ */
+export const OrderStoreEvent = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("payment_captured"),
+    paymentId: z.string().regex(/^pay_[A-Za-z0-9_-]{1,60}$/),
+    paidAt: z.date(),
+  }),
+  z.strictObject({ type: z.literal("confirm") }),
+  z.strictObject({ type: z.literal("hold"), reason: z.string().max(500) }),
+  z.strictObject({ type: z.literal("pack") }),
+  z.strictObject({
+    type: z.literal("ship"),
+    awb: z.string().max(64),
+    courier: z.string().max(64),
+    trackingUrl: z
+      .url({ protocol: /^https$/ })
+      .max(500)
+      .optional(),
+  }),
+  /** `codCollectedAt` only on a COD order. */
+  z.strictObject({ type: z.literal("deliver"), codCollectedAt: z.date().optional() }),
+  z.strictObject({
+    type: z.literal("cancel"),
+    reason: z.enum(CANCEL_CODES),
+    /** Shown only to the customer and staff; never logged, audited or put in history. */
+    note: plainText(1, CANCEL_NOTE_MAX).nullable().optional(),
+  }),
+]);
+export type OrderStoreEvent = z.infer<typeof OrderStoreEvent>;
+
+/**
+ * What an event writes besides the status, built here and never by the caller: a capture marks
+ * the order paid (the only write of `payment.status: "paid"` outside `unflag_refund`), a ship
+ * stores the AWB `transition()` checked, a cancel records the authorised actor.
+ */
+function eventSet(order: OrderDoc, event: OrderStoreEvent, by: Actor): Record<string, unknown> {
+  switch (event.type) {
+    case "payment_captured":
+      return {
+        "payment.status": "paid",
+        "payment.paymentId": event.paymentId,
+        "payment.paidAt": event.paidAt,
+      };
+    case "ship":
+      return {
+        shipment: {
+          courier: event.courier.trim(),
+          awb: event.awb.trim(),
+          trackingUrl: event.trackingUrl ?? null,
+        },
+      };
+    case "deliver":
+      if (event.codCollectedAt === undefined) return {};
+      if (order.payment.method !== "cod") {
+        throw new Error("applyTransition: codCollectedAt is for a COD order only");
+      }
+      return { "payment.codCollectedAt": event.codCollectedAt };
+    case "cancel":
+      return { cancel: { reason: event.reason, note: event.note ?? null, by } };
+    default:
+      return {};
+  }
+}
+
 function effectSet(order: OrderDoc, effects: readonly OrderEffect[]): Record<string, unknown> {
   const set: Record<string, unknown> = {};
   if (effects.includes("flag_refund") || effects.includes("refund")) {
@@ -161,7 +236,11 @@ function effectSet(order: OrderDoc, effects: readonly OrderEffect[]): Record<str
 }
 
 /** The events whose guard judges the attached Rx (`transition()`'s confirm, pack and ship). */
-const RX_GUARDED_EVENTS: ReadonlySet<OrderEvent["type"]> = new Set(["confirm", "pack", "ship"]);
+const RX_GUARDED_EVENTS: ReadonlySet<OrderStoreEvent["type"]> = new Set([
+  "confirm",
+  "pack",
+  "ship",
+]);
 
 /**
  * The Rx snapshot a transition decides on, inside its transaction. For an event that judges the
@@ -171,7 +250,7 @@ const RX_GUARDED_EVENTS: ReadonlySet<OrderEvent["type"]> = new Set(["confirm", "
  */
 async function rxForDecision(
   rxId: ObjectId | null,
-  type: OrderEvent["type"],
+  type: OrderStoreEvent["type"],
   session: ClientSession,
 ): Promise<RxSnapshot> {
   if (rxId === null) return MISSING_RX;
@@ -203,16 +282,17 @@ export type ApplyTransitionResult =
  * Persists one `transition()` of `order` (as the caller read it), all inside one transaction (its
  * own `withTransaction`, or the caller's `session`, which the caller commits):
  *
- * 0. A `session` with no open transaction throws before any read.
+ * 0. `event` is parsed (`OrderStoreEvent`); a bad payload, a `codCollectedAt` on a prepaid order or
+ *    a `session` with no open transaction throws before any read.
  * 1. The attached Rx is read with the session, and `transition()` decides there. A revocation that
  *    committed first is seen and refuses the change (`rx_not_valid`); a refusal writes nothing.
  *    For confirm, pack and ship the read is also a lock (`rxForDecision`), so a revocation that
  *    commits before this transaction does is a write conflict, and the driver's retry decides
  *    afresh. In our own transaction a refusal aborts it; in a caller's, the lock stays with it.
- * 2. A `findOneAndUpdate` conditional on `{ _id, status, rev }` as read sets the status and the
- *    effects' payment fields, pushes the history entry and `$inc`s `rev`. Of two concurrent
- *    transitions of one order exactly one matches; the other is `conflict` (re-read and decide
- *    again).
+ * 2. A `findOneAndUpdate` conditional on `{ _id, status, rev }` as read sets the status, the
+ *    event's fields (`eventSet`) and the effects' payment fields (which win), pushes the history
+ *    entry and `$inc`s `rev`. Of two concurrent transitions of one order exactly one matches; the
+ *    other is `conflict` (re-read and decide again).
  * 3. The `order.status` audit row, in the same session: a failed audit write aborts the change.
  *
  * Without `session`, `effects` are those of the run that committed, returned once, after the
@@ -225,14 +305,15 @@ export type ApplyTransitionResult =
  */
 export async function applyTransition(i: {
   order: OrderDoc;
-  event: OrderEvent;
+  event: OrderStoreEvent;
   by: Actor;
   actor: AuditEntry["actor"];
   now: Date;
   session?: ClientSession;
 }): Promise<ApplyTransitionResult> {
   const { order, now } = i;
-  const { event } = i;
+  const event = OrderStoreEvent.parse(i.event);
+  const fields = eventSet(order, event, i.by);
   if (i.session && !i.session.inTransaction()) {
     // Outside a transaction the update and the audit row would commit separately.
     throw new Error("applyTransition: the session has no open transaction");
@@ -262,7 +343,7 @@ export async function applyTransition(i: {
     ).findOneAndUpdate(
       { _id: order._id, status: order.status, rev: order.rev },
       {
-        $set: { status: to, updatedAt: now, ...effectSet(order, effects) },
+        $set: { status: to, updatedAt: now, ...fields, ...effectSet(order, effects) },
         $push: { statusHistory: entry },
         $inc: { rev: 1 },
       },
