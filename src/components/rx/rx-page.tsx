@@ -158,7 +158,10 @@ export function RxPage() {
     // A modified or non-primary click keeps the link's own meaning (a new tab of /login).
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    openLogin(ROUTES.uploadRx);
+    // The dialog returns focus to the list heading if it is there when the dialog closes; if the
+    // list arrives later, the re-read focuses it (M2). Either order ends on the heading, never on the
+    // header pill, whose focus return would otherwise run after a fast re-read.
+    openLogin(ROUTES.uploadRx, { returnFocusId: ID.heading });
   }
 
   if (view.kind === "loading") return <RxLoading />;
