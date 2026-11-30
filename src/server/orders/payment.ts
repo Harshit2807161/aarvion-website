@@ -205,6 +205,7 @@ export type VerifyError =
   | "bad_signature"
   | "payment_not_captured"
   | "payment_mismatch"
+  | "online_payments_disabled"
   | "gateway_unavailable";
 
 /**
@@ -214,8 +215,9 @@ export type VerifyError =
  * check inside the gateway), else `bad_signature`. A valid signature only triggers
  * `capturePayment`, which fetches the payment afresh: nothing else in the body is trusted. A
  * gateway that cannot be reached is `gateway_unavailable` (the client retries; the webhook and
- * the cron capture it meanwhile). `placed`, `already` and `refunding` return the order as it now
- * is.
+ * the cron capture it meanwhile); a switched-off one (`payments_disabled`) is
+ * `online_payments_disabled`, which a retry will not change. `placed`, `already` and `refunding`
+ * return the order as it now is.
  */
 export async function verifyCheckoutPayment(i: {
   user: UserDoc;
@@ -236,8 +238,10 @@ export async function verifyCheckoutPayment(i: {
   try {
     outcome = await capturePayment({ order, paymentId, source: "checkout", now: i.now });
   } catch (e) {
-    if (e instanceof GatewayError) return { ok: false, error: "gateway_unavailable" };
-    throw e;
+    if (!(e instanceof GatewayError)) throw e;
+    // A switched-off gateway will not come back on a retry; an unreachable one may.
+    if (e.code === "payments_disabled") return { ok: false, error: "online_payments_disabled" };
+    return { ok: false, error: "gateway_unavailable" };
   }
   if (outcome === "not_captured") return { ok: false, error: "payment_not_captured" };
   if (outcome === "mismatch") return { ok: false, error: "payment_mismatch" };

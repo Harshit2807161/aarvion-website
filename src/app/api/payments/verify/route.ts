@@ -15,6 +15,7 @@ const STATUS: Record<VerifyError, number> = {
   not_found: 404,
   payment_not_captured: 409,
   payment_mismatch: 409,
+  online_payments_disabled: 409,
   gateway_unavailable: 503,
 };
 
@@ -24,7 +25,8 @@ const STATUS: Record<VerifyError, number> = {
  * - 200 `{ order: OrderView }`: the payment was applied now or before, or it landed on an order
  *   already cancelled and is being refunded (the order is answered as it is).
  * - 400 `bad_signature` (or `invalid_request`), 404 `not_found` (also another user's order),
- *   409 `payment_not_captured` / `payment_mismatch`, 503 `gateway_unavailable` with
+ *   409 `payment_not_captured` / `payment_mismatch` / `online_payments_disabled` (the gateway is
+ *   switched off; not retryable), 503 `gateway_unavailable` with
  *   `Retry-After`, 401, 403 (Origin), 415, 429 (`orders:user:<id>`, 60 an hour).
  *
  * The signature only triggers a fresh fetch of the payment (`capturePayment`); the amount and

@@ -423,6 +423,18 @@ describe("POST /api/payments/verify", () => {
     expect((await reread(order)).status).toBe("pending_payment");
   });
 
+  it("answers 409 online_payments_disabled, with no Retry-After, when the gateway is switched off", async () => {
+    const order = await prepaidOrder();
+    const b = await paidBody(order);
+    install(async () => {
+      throw new GatewayError("payments_disabled");
+    });
+    const res = await verifyReq(b);
+    expect(res.status).toBe(409);
+    expect(await json(res)).toEqual({ error: "online_payments_disabled" });
+    expect(res.headers.get("retry-after")).toBeNull();
+  });
+
   it("answers 401 without a session, 403 without an Origin and 400 for a malformed body", async () => {
     const order = await prepaidOrder();
     const b = await paidBody(order);
