@@ -1,0 +1,64 @@
+# Copy awaiting owner approval
+
+Customer-facing sentences the build wrote itself: they are not word for word from the approved
+prototype or the brief. Each one is live in the code at the path given. To approve, reply with
+the item, or give the replacement wording. An agent then changes the string at that path and
+ticks it here in the same PR.
+
+Each phase adds its own section. The KR8 finish review (2026-11-29) consolidated the cart and
+prescription strings below.
+
+## Phase K+R: cart
+
+**`src/components/cart/cart-copy.ts`**
+- [ ] `summary.updating`: "Updating totals…" (also used by the /cart dock and the drawer)
+- [ ] `page.otcHead`: "Medicines without a prescription" (only shown when the cart has such a line)
+- [ ] `page.loading`: "Loading your cart…"
+- [ ] `page.pricePending`: "Price updating…"
+- [ ] `page.qty`: "Qty", as in "Qty 2"
+- [ ] `drawer`: "Close cart", "View cart", "Find your medicine by brand or salt, then add it here.", "Browse medicines" (from the prototype, listed for approval)
+
+**`src/components/cart/cart-sentences.ts`** (loaded on every page)
+- [ ] `opening`: "Opening cart…"
+- [ ] `productLimit`: "You can order up to 10 packs of <name>."
+- [ ] `orderLimit`: "An order can hold up to 20 packs."
+- [ ] `inCart`: "<name>: N in cart"
+- [ ] `removed`: "<name> removed from cart"
+
+**`src/components/cart/cart-sync.tsx` (`COPY`)**
+- [ ] "A medicine in your cart is no longer available, so it was removed."
+- [ ] "Your cart was full, so some packs weren’t added."
+- [ ] "We couldn’t update your cart. Check your connection and try again."
+- [ ] "That medicine isn’t available right now."
+- [ ] "You can order up to 10 packs of one medicine."
+  - This is a second wording of `productLimit` above. **Pick one**; it then becomes the only sentence (KR8 M12).
+- [ ] Still to write, in P1 with the sign-out action: a sentence for when the shopper is signed out and the cart empties, for example "You were signed out, so your cart was cleared".
+
+## Phase K+R: prescriptions
+
+**`src/components/rx/rx-copy.ts`**
+- [ ] `patientInvalid`: "Enter the patient’s name, at least 2 letters."
+- [ ] `patientTooLong`: "Enter a name of 80 characters or fewer."
+- [ ] `sentFor(name)`: "Prescription for <name> sent for review."
+- [ ] `sendAgainIn(t)`: "You can send it again in <t>."
+- [ ] `busy`: "We couldn’t check your file just now. Try again in a minute."
+- [ ] `unconfirmed(t)`: "We couldn’t confirm your upload. Wait <t>, then send it again or check your prescriptions."
+- [ ] `unknown`: "We couldn’t confirm that upload. Check your prescriptions before you send it again."
+- [ ] `signIn`: "Sign in to send your prescription. Your file is still here."
+- [ ] `signedIn`: "Signed in. Press Send for review."
+- [ ] Rejection reasons (`reasons`). The customer sees these, so please confirm each:
+  - unreadable: "We couldn’t read the prescription clearly."
+  - outdated: "The prescription is more than 6 months old."
+  - incomplete: "The doctor’s name, registration number or signature is missing."
+  - patient_mismatch: "The patient’s name doesn’t match the prescription."
+  - not_prescription: "This file isn’t a prescription."
+  - other: "A pharmacist couldn’t approve it."
+
+**`src/components/rx/rx-page-copy.ts`**
+- [ ] `loading`: "Loading your prescriptions…"
+- [ ] `loadFailed`: "We couldn’t load your prescriptions. Check your connection and try again."
+- [ ] `retry`: "Try again"
+- [ ] `approvedPlain`: "Approved" (fallback only)
+- [ ] `expired`: "Expired" (fallback only)
+
+**Removed by ruling, to come back in Phase N:** "We’ll text you when it’s done." It was taken out of the "Under review" explanation because notifications do not exist yet.
