@@ -50,6 +50,8 @@ export type OrderRefund = {
   claimUntil: Date | null;
   requestedAt: Date | null;
   processedAt: Date | null;
+  /** Set only by the store: a refund staff must resolve (phase D); never retried while set. */
+  blocked?: "amount_mismatch" | null;
 };
 
 export type OrderDoc = {
@@ -404,7 +406,7 @@ const SYSTEM_ACTOR: AuditEntry["actor"] = { type: "system" };
 
 /**
  * An order whose refund is due and not yet requested: cancelled, `refund_pending`, paid through
- * the gateway, no refund id. A held order with `refund_pending` is not due (F16): its refund
+ * the gateway, no refund id, not blocked (`blockRefund`). A held order with `refund_pending` is not due (F16): its refund
  * waits for the cancel.
  */
 const refundDue = (orderId: ObjectId) => ({
@@ -414,6 +416,7 @@ const refundDue = (orderId: ObjectId) => ({
   "payment.paymentId": { $type: "string" as const },
   "payment.refund": { $type: "object" as const },
   "payment.refund.id": null,
+  "payment.refund.blocked": null,
 });
 
 export type RefundClaim =
@@ -450,8 +453,8 @@ export async function claimRefund(i: {
 
 /**
  * Records the gateway's answer to the claim holder's refund, in one transaction with its audit
- * rows: `refund.id`, `requestedAt`, the lease cleared and `payment.refund_requested`; a
- * `processed` answer also marks the order `refunded` with `payment.refunded`. Conditional on the
+ * rows: `refund.id`, `requestedAt`, the lease cleared and `refund.requested`; a `processed`
+ * answer also marks the order `refunded` with `refund.processed`. Conditional on the
  * lease still being `claimUntil`, so a caller whose lease expired and was taken over writes
  * nothing (false); the taker gets the same refund back from the gateway (receipt) and records it.
  */
@@ -485,12 +488,12 @@ export async function recordRefundRequested(i: {
     if (!updated) return false;
     const meta = { amountPaise: i.amountPaise };
     await appendAudit(
-      { at: i.now, action: "payment.refund_requested", actor: SYSTEM_ACTOR, target, meta },
+      { at: i.now, action: "refund.requested", actor: SYSTEM_ACTOR, target, meta },
       { session },
     );
     if (i.processed) {
       await appendAudit(
-        { at: i.now, action: "payment.refunded", actor: SYSTEM_ACTOR, target, meta },
+        { at: i.now, action: "refund.processed", actor: SYSTEM_ACTOR, target, meta },
         { session },
       );
     }
@@ -498,17 +501,83 @@ export async function recordRefundRequested(i: {
   });
 }
 
-/** Gives the lease back after the gateway refused or failed, if it is still ours and unrecorded. */
+/** Why a refund attempt failed with no refund made: a gateway code, or a `failed` answer. */
+export type RefundFailure =
+  "rejected" | "not_found" | "payments_disabled" | "unavailable" | "refund_failed";
+
+/**
+ * Gives the lease back after the gateway refused or failed, if it is still ours and unrecorded,
+ * with the `refund.failed` row (meta: amount and `reason`) in the same transaction.
+ */
 export async function releaseRefundClaim(i: {
   orderId: ObjectId;
   claimUntil: Date;
+  amountPaise: number;
+  reason: RefundFailure;
   now: Date;
 }): Promise<boolean> {
-  const res = await (
-    await orders()
-  ).updateOne(
-    { _id: i.orderId, "payment.refund.id": null, "payment.refund.claimUntil": i.claimUntil },
-    { $set: { "payment.refund.claimUntil": null, updatedAt: i.now }, $inc: { rev: 1 } },
-  );
-  return res.modifiedCount === 1;
+  return withTransaction(async (session) => {
+    const res = await (
+      await orders()
+    ).updateOne(
+      { _id: i.orderId, "payment.refund.id": null, "payment.refund.claimUntil": i.claimUntil },
+      { $set: { "payment.refund.claimUntil": null, updatedAt: i.now }, $inc: { rev: 1 } },
+      { session },
+    );
+    if (res.modifiedCount !== 1) return false;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "refund.failed",
+        actor: SYSTEM_ACTOR,
+        target: { type: "order", id: i.orderId.toHexString() },
+        meta: { amountPaise: i.amountPaise, reason: i.reason },
+      },
+      { session },
+    );
+    return true;
+  });
+}
+
+/**
+ * Stops a refund whose captured amount differs from the order's total: sets
+ * `payment.refund.blocked = "amount_mismatch"` and clears the lease, with the `refund.mismatch`
+ * row in the same transaction. A blocked refund is never due again (`refundDue`), so no run
+ * retries it; staff resolve it (phase D). Conditional on the lease still being ours.
+ */
+export async function blockRefund(i: {
+  orderId: ObjectId;
+  claimUntil: Date;
+  amountPaise: number;
+  capturedPaise: number;
+  now: Date;
+}): Promise<boolean> {
+  return withTransaction(async (session) => {
+    const res = await (
+      await orders()
+    ).updateOne(
+      { _id: i.orderId, "payment.refund.id": null, "payment.refund.claimUntil": i.claimUntil },
+      {
+        $set: {
+          "payment.refund.blocked": "amount_mismatch",
+          "payment.refund.claimUntil": null,
+          updatedAt: i.now,
+        },
+        $inc: { rev: 1 },
+      },
+      { session },
+    );
+    if (res.modifiedCount !== 1) return false;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "refund.mismatch",
+        actor: SYSTEM_ACTOR,
+        target: { type: "order", id: i.orderId.toHexString() },
+        meta: { amountPaise: i.amountPaise, capturedPaise: i.capturedPaise },
+      },
+      { session },
+    );
+    return true;
+  });
 }
