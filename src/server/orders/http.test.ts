@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { EnvError } from "../env.ts";
 import { HttpError } from "../http.ts";
 import { numberParam, orderErrorResponse } from "./http.ts";
 
@@ -39,6 +40,14 @@ describe("orderErrorResponse", () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "internal_error" });
     expect(spy.mock.calls).toEqual([["route error", "TypeError"]]);
+    spy.mockRestore();
+  });
+
+  it("answers 500 server_misconfigured for an EnvError, like withErrors", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = orderErrorResponse(new EnvError("RAZORPAY_KEY_ID missing"), new Headers());
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "server_misconfigured" });
     spy.mockRestore();
   });
 });
