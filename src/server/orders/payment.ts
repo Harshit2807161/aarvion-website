@@ -1,0 +1,159 @@
+import { appendAudit, type AuditEntry } from "../audit.ts";
+import { clearCart } from "../cart/carts.ts";
+import { withTransaction } from "../db/transaction.ts";
+import { getDeps } from "../deps.ts";
+import { isPaid } from "../payments/paid.ts";
+import { GatewayError, type GatewayPayment } from "../providers/types.ts";
+import { applyTransition, findOrderForUser, type OrderDoc } from "./orders.ts";
+
+/**
+ * Payment capture (O10): the one path that marks a prepaid order paid, shared by the checkout
+ * callback (`POST /api/payments/verify`), the webhook (O12) and the cron (O13). The amount and
+ * status always come from a fresh `fetchPayment`, never from a request body, and only `isPaid()`
+ * counts as paid. Every order write is a store function (`orders.ts`); logs carry ids only.
+ */
+
+export type CaptureSource = "checkout" | "webhook" | "reconcile";
+export type CaptureOutcome = "placed" | "already" | "mismatch" | "not_captured";
+
+const SYSTEM: AuditEntry["actor"] = { type: "system" };
+
+/** Why a captured payment was not applied, for staff (phase D). */
+type MismatchReason = "order" | "amount" | "refunded" | "state";
+
+async function recordMismatch(
+  order: OrderDoc,
+  payment: GatewayPayment,
+  source: CaptureSource,
+  reason: MismatchReason,
+  now: Date,
+): Promise<"mismatch"> {
+  const orderId = order._id.toHexString();
+  // One row per (order, payment): the checkout, its retries, both webhook events and every cron
+  // run report the same payment, and a repeat must not add rows.
+  const written = await appendAudit({
+    at: now,
+    action: "payment.mismatch",
+    actor: SYSTEM,
+    target: { type: "order", id: orderId },
+    meta: {
+      source,
+      reason,
+      paymentId: payment.id,
+      amountPaise: payment.amountPaise,
+      expectedPaise: order.totals.payablePaise,
+    },
+    dedupeKey: `payment.mismatch:${orderId}:${payment.id}`,
+  });
+  if (written) console.error("payment mismatch", orderId, reason);
+  return "mismatch";
+}
+
+/**
+ * Applies gateway payment `paymentId` to `order`, at most once however many callers report it:
+ *
+ * 1. The order is read again; one already holding this payment is `already` (nothing fetched or
+ *    written).
+ * 2. `fetchPayment`: a payment the gateway does not know (`not_found`, `rejected`) or one that is
+ *    not `captured` (created, authorized, failed, refunded) is `not_captured`. Any other gateway
+ *    error is rethrown (the caller answers 503; the webhook and cron retry).
+ * 3. A captured payment of another gateway order, of another amount or partly refunded (anything
+ *    `isPaid()` refuses) is `mismatch`: one `payment.mismatch` row per (order, payment), naming
+ *    the payment (deduped, so repeated reports add none), nothing else written, the order left
+ *    for staff.
+ * 4. By the order's state, re-read after a lost race:
+ *    - `pending_payment`: placed (`markPaid`) → `placed`;
+ *    - already holding this payment → `already` (a repeat, or the loser of a race);
+ *    - anything else (another payment already applied, a state past payment) → `mismatch` for
+ *      staff.
+ *
+ * Idempotency rests on the store's conditions (`applyTransition`'s `{ status, rev }`), never on a
+ * read-then-write here.
+ */
+export async function capturePayment(i: {
+  order: OrderDoc;
+  paymentId: string;
+  source: CaptureSource;
+  now: Date;
+}): Promise<CaptureOutcome> {
+  const { paymentId, source, now } = i;
+  // Read again: a caller's copy may predate a capture or a cancel by another caller.
+  const order = (await findOrderForUser(i.order.number, i.order.userId)) ?? i.order;
+  if (order.payment.paymentId === paymentId) return "already";
+
+  let payment: GatewayPayment;
+  try {
+    payment = await getDeps().payments.fetchPayment(paymentId);
+  } catch (e) {
+    if (e instanceof GatewayError && (e.code === "not_found" || e.code === "rejected")) {
+      return "not_captured";
+    }
+    throw e;
+  }
+  if (payment.status !== "captured") return "not_captured";
+  if (payment.orderId !== order.payment.gatewayOrderId) {
+    return recordMismatch(order, payment, source, "order", now);
+  }
+  if (!isPaid(payment, order.totals.payablePaise)) {
+    const reason = payment.amountPaise !== order.totals.payablePaise ? "amount" : "refunded";
+    return recordMismatch(order, payment, source, reason, now);
+  }
+
+  // A lost race re-reads the order and decides again; three rounds cover every interleaving of
+  // the callers that report one payment (checkout, webhook, cron).
+  let current: OrderDoc | null = order;
+  for (let round = 0; round < 3 && current; round++) {
+    if (current.payment.paymentId === paymentId) return "already";
+    if (current.status === "pending_payment") {
+      if (await markPaid(current, paymentId, payment, source, now)) return "placed";
+    } else {
+      return recordMismatch(current, payment, source, "state", now);
+    }
+    current = await findOrderForUser(order.number, order.userId);
+  }
+  if (current?.payment.paymentId === paymentId) return "already";
+  throw new Error("capturePayment: the order kept changing");
+}
+
+/**
+ * `pending_payment → placed` in one transaction: the `payment_captured` transition (the store
+ * sets `paid`, the payment id and `paidAt`), the cart cleared only while its `rev` is still the
+ * order's `cartRev` (a cart edited during payment is kept; a miss is fine), and the
+ * `payment.paid` row (meta: `source`, amount). False on a `conflict` (the order changed since it
+ * was read: re-read and decide again); nothing is written then. A caller session's results are
+ * valid only after this commit, which `withTransaction` returns from.
+ */
+async function markPaid(
+  order: OrderDoc,
+  paymentId: string,
+  payment: GatewayPayment,
+  source: CaptureSource,
+  now: Date,
+): Promise<boolean> {
+  return withTransaction(async (session) => {
+    const res = await applyTransition({
+      order,
+      event: { type: "payment_captured", paymentId, paidAt: now },
+      by: "system",
+      actor: SYSTEM,
+      now,
+      session,
+    });
+    if (!res.ok) {
+      if (res.error === "conflict") return false;
+      throw new Error(`capturePayment: ${res.error}`);
+    }
+    await clearCart(order.userId, order.cartRev, now, session);
+    await appendAudit(
+      {
+        at: now,
+        action: "payment.paid",
+        actor: SYSTEM,
+        target: { type: "order", id: order._id.toHexString() },
+        meta: { source, amountPaise: payment.amountPaise },
+      },
+      { session },
+    );
+    return true;
+  });
+}
