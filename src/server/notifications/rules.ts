@@ -1,0 +1,183 @@
+/**
+ * Pure notification rules: message types, the trigger table, dedupe keys, backoff, channel choice
+ * and the vars schema. No DB, no clock (callers pass `now`), no imports at runtime except zod.
+ * Messages carry no Rx content, amount, item or address: see `NotifyVars` for the whole payload.
+ */
+import { z } from "zod";
+import type { OrderStatus } from "@/server/orders/status";
+
+export const NOTIFY_TYPES = [
+  "order_placed",
+  "rx_approved",
+  "rx_rejected",
+  "shipped",
+  "delivered",
+  "cancelled",
+  "refunded",
+] as const;
+export type NotifyType = (typeof NOTIFY_TYPES)[number];
+
+export const NOTIFY_CHANNELS = ["sms", "email"] as const;
+export type NotifyChannel = (typeof NOTIFY_CHANNELS)[number];
+
+/** The DLT templates: OTP (sent directly, never through the outbox) plus one per message type. */
+export const SMS_TEMPLATES = ["otp", ...NOTIFY_TYPES] as const;
+export type SmsTemplate = (typeof SMS_TEMPLATES)[number];
+
+/**
+ * The trigger table, read off the status change an order just made. Status changes only: `refunded`
+ * is raised by `enqueueRefunded` when `payment.status` becomes `refunded`, never here.
+ * An abandoned payment (`pending_payment -> cancelled`) sends nothing: the customer never saw
+ * "placed". Merged `ORDER_EDGES` reach `on_hold` from placed, confirmed and packed, and
+ * `cancelled` from pending_payment, placed, on_hold and confirmed; all of those are covered.
+ */
+export function notifyTypeFor(i: {
+  from: OrderStatus | null;
+  to: OrderStatus;
+  /** `OrderDoc.rxRequired`: an order with no prescription is confirmed without any Rx approval. */
+  rxRequired: boolean;
+}): NotifyType | null {
+  switch (i.to) {
+    case "placed":
+      return i.from === null || i.from === "pending_payment" ? "order_placed" : null;
+    case "confirmed":
+      return i.rxRequired ? "rx_approved" : null;
+    case "on_hold":
+      return "rx_rejected";
+    case "shipped":
+      return "shipped";
+    case "delivered":
+      return "delivered";
+    case "cancelled":
+      return i.from === "pending_payment" ? null : "cancelled";
+    default:
+      return null;
+  }
+}
+
+const OBJECT_ID_HEX = /^[0-9a-f]{24}$/;
+
+/**
+ * `order:<orderIdHex>:<seq>:<channel>`. `seq` is the index of the `statusHistory` entry the change
+ * pushed (so a real repeat, such as on hold -> confirmed -> on hold, gets a new key and a replay
+ * of the same change does not), `"placed"` for a COD order's placement (it is inserted with an empty
+ * `statusHistory`, and index 0 belongs to its first status change), or `"refund"`.
+ */
+export function dedupeKey(i: {
+  orderId: string;
+  seq: number | "placed" | "refund";
+  channel: NotifyChannel;
+}): string {
+  if (!OBJECT_ID_HEX.test(i.orderId))
+    throw new Error("dedupeKey: orderId must be 24 hex characters");
+  if (
+    i.seq !== "refund" &&
+    i.seq !== "placed" &&
+    !(typeof i.seq === "number" && Number.isSafeInteger(i.seq) && i.seq >= 0)
+  ) {
+    throw new Error("dedupeKey: seq must be a non-negative integer, 'placed' or 'refund'");
+  }
+  if (!(NOTIFY_CHANNELS as readonly string[]).includes(i.channel)) {
+    throw new Error("dedupeKey: unknown channel");
+  }
+  return `order:${i.orderId}:${i.seq}:${i.channel}`;
+}
+
+/**
+ * Retries after the first send, so a message is sent at most `TOTAL_SENDS` (6) times: the first
+ * send, then one retry per wait in `BACKOFF_MS` (1, 5, 15, 60 and 240 minutes). The plan lists five
+ * waits and "five attempts"; all five waits can only be used with five retries after the first
+ * send, so the first send is not counted in `MAX_ATTEMPTS`.
+ */
+export const MAX_ATTEMPTS = 5;
+export const TOTAL_SENDS = MAX_ATTEMPTS + 1;
+/** `BACKOFF_MS[n]` is the wait before retry number n + 1 (n = retries already made). */
+export const BACKOFF_MS = [60_000, 300_000, 900_000, 3_600_000, 14_400_000] as const;
+export const SEND_LEASE_MS = 60_000;
+/** A message due this long after it was created is dead (`stale`): a late "shipped" is worse than none. */
+export const STALE_AFTER_MS = 172_800_000;
+/** Outbox rows expire after 90 days. */
+export const OUTBOX_TTL_MS = 7_776_000_000;
+export const NOTIFY_RATE = { limit: 10, windowMs: 3_600_000 } as const;
+export const SEND_BATCH = 50;
+
+/**
+ * When to retry a failed send. `retriesMade` is the number of retries already made BEFORE the send
+ * that just failed: the first send failing is `retryAt(0, now)` (1 minute), the fifth retry failing
+ * is `retryAt(4, now)` (240 minutes), and a failure after that is `retryAt(5, now)` = null (dead).
+ * A claim that increments `attempts` first (1 on the first send) must pass `attempts - 1`.
+ */
+export function retryAt(retriesMade: number, now: Date): Date | null {
+  if (!Number.isInteger(retriesMade) || retriesMade < 0 || retriesMade >= MAX_ATTEMPTS) {
+    return null;
+  }
+  const wait = BACKOFF_MS[retriesMade];
+  return wait === undefined ? null : new Date(now.getTime() + wait);
+}
+
+/** The user's current value for a channel, only if that channel is verified. */
+export function verifiedDestination(
+  user: { phone?: string; phoneVerifiedAt?: Date; email?: string; emailVerifiedAt?: Date },
+  channel: NotifyChannel,
+): string | null {
+  const [value, verifiedAt] =
+    channel === "sms" ? [user.phone, user.phoneVerifiedAt] : [user.email, user.emailVerifiedAt];
+  return value && verifiedAt ? value : null;
+}
+
+const NotifyVarsShape = z.strictObject({
+  number: z.string().regex(/^AAR-\d{4}-\d{5,}$/),
+  link: z.url(),
+  courier: z
+    .string()
+    .regex(/^[A-Za-z0-9 .&-]{1,30}$/)
+    .nullable(),
+  awb: z
+    .string()
+    .regex(/^[A-Za-z0-9-]{4,30}$/)
+    .nullable(),
+  trackingUrl: z
+    .url()
+    .refine((u) => u.startsWith("https://"))
+    .nullable(),
+});
+export type NotifyVars = z.infer<typeof NotifyVarsShape>;
+
+const DEV_APP_URL = "http://localhost:3000";
+
+/**
+ * The whole message payload, strict: an extra key (say `items`) is a bug, not data to pass along.
+ * Built per call with the configured `APP_URL` (never read at import), because `link` must be our
+ * own order page: https, the same origin as `APP_URL`, and exactly `/order/<number>`. `http` is
+ * accepted only for the `http://localhost:3000` development fallback (`APP_URL` unset). The
+ * courier's `trackingUrl` is the one foreign URL, https only, and goes in email only.
+ */
+export function notifyVarsSchema(appUrl: string | undefined) {
+  const base = new URL(appUrl ?? DEV_APP_URL);
+  const devFallback = appUrl === undefined && base.origin === DEV_APP_URL;
+  return NotifyVarsShape.superRefine((v, ctx) => {
+    let link: URL;
+    try {
+      link = new URL(v.link);
+    } catch {
+      return; // z.url() has already reported it
+    }
+    const schemeOk = link.protocol === "https:" || (devFallback && link.protocol === "http:");
+    const ok =
+      schemeOk &&
+      link.origin === base.origin &&
+      !link.username &&
+      !link.password &&
+      !link.search &&
+      !link.hash &&
+      link.pathname === `/order/${v.number}`;
+    if (!ok)
+      ctx.addIssue({ code: "custom", path: ["link"], message: "link must be our order page" });
+  });
+}
+
+/** `<APP_URL>/order/<number>`: a signed-in page, no token in the URL. */
+export function orderLink(appUrl: string | undefined, number: string): string {
+  const base = (appUrl ?? "http://localhost:3000").replace(/\/+$/, "");
+  return `${base}/order/${number}`;
+}
