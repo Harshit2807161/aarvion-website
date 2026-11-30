@@ -1,4 +1,4 @@
-import type { ObjectId } from "mongodb";
+import type { ClientSession, ObjectId } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { HttpError } from "../http.ts";
 import type { CartBlock, CartLine } from "./rules.ts";
@@ -38,6 +38,27 @@ async function carts() {
 
 export async function readCart(userId: ObjectId): Promise<CartDoc | null> {
   return (await carts()).findOne({ _id: userId });
+}
+
+/**
+ * Empties the cart only if it is still at `rev`, and bumps `rev`, so a cart edited since it was
+ * priced is never wiped. True when this call cleared it. With `session` the clear joins that
+ * transaction (a COD placement clears in the order's transaction; a capture clears in its own).
+ */
+export async function clearCart(
+  userId: ObjectId,
+  rev: number,
+  now: Date,
+  session?: ClientSession,
+): Promise<boolean> {
+  const res = await (
+    await carts()
+  ).updateOne(
+    { _id: userId, rev },
+    { $set: { lines: [], updatedAt: now }, $inc: { rev: 1 } },
+    { session },
+  );
+  return res.modifiedCount === 1;
 }
 
 export type CartMutation = {

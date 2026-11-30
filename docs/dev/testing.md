@@ -91,10 +91,14 @@ Helpers in `tests/helpers/`:
   `await POST(jsonPost("/api/auth/otp/send", body))`. Handlers read cookies from `req.headers`
   for this reason.
 - Stub `OTP_PEPPER` in `beforeAll` in every file that sends or verifies a code.
-- **Ports:** each Vitest worker uses a fixed block, `27100 + (VITEST_POOL_ID − 1) × 10`, below
-  every OS ephemeral range; on "port in use" it retries up to 3 times, 200 ports higher. Two int
-  runs at the same time share the blocks and fall back through retries, so run one at a time
-  locally.
+- **Ports:** each Vitest worker uses a fixed block, `base + (VITEST_POOL_ID − 1) × 10`; on "port in
+  use" it retries up to 3 times, 200 ports higher. The base comes from `intPortBase()`
+  (`tests/helpers/mongo-ports.ts`): `INT_MONGO_PORT_BASE` if set, else 27100 when `CI` is set,
+  else a slot (800 ports wide, between 27100 and 60000) picked by a hash of the repo root path.
+  Each git worktree therefore gets its own range, so `pnpm test:int` can run in several worktrees
+  at once. Before this (symptoms: `ECONNREFUSED`, or one suite clearing another's database) you
+  had to run one at a time. Two worktrees can still hash to the same slot (about 1 in 41): set
+  `INT_MONGO_PORT_BASE` in one of them.
 - **The TTL monitor is off** (`ttlMonitorEnabled=false`), so expiry is never deleted for you:
   test it with a fake clock, with the expired document still present.
 - `testTimeout` is 30 s and `hookTimeout` 180 s (replica set start-up).

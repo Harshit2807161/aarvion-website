@@ -34,6 +34,8 @@ const schema = z.object({
   RAZORPAY_WEBHOOK_SECRET: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   /** HMAC key of the fake gateway; at least 32 characters. Unset: a random key per process. */
   FAKE_PAYMENTS_SECRET: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
+  /** `1` lets a dev or preview run take online payments before the store is live; ignored in production. */
+  ONLINE_PAYMENTS_PREVIEW: z.preprocess(emptyToUndefined, z.literal("1").optional()),
   FILE_STORE: z.preprocess(emptyToUndefined, z.enum(["memory", "local", "blob"]).default("memory")),
   /** Folder for FILE_STORE=local (pnpm dev); gitignored. */
   FILE_STORE_LOCAL_DIR: z.preprocess(emptyToUndefined, z.string().min(1).default(".data/files")),

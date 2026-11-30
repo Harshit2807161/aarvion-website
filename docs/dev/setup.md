@@ -70,6 +70,7 @@ add a row below, and a line to the CHANGELOG.
 | `RAZORPAY_WEBHOOK_SECRET` | Secret of the dashboard webhook; signs every webhook body | `PAYMENTS_PROVIDER=razorpay` | never commit it |
 
 **Razorpay dashboard (owner action 6):** turn on **automatic capture** (only a `captured` payment of the exact amount counts as paid). Add a webhook to `<APP_URL>/api/payments/webhook` with the events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed` and `refund.failed`, and put its secret in `RAZORPAY_WEBHOOK_SECRET`. The route itself lands in a later O task.
+| `ONLINE_PAYMENTS_PREVIEW` | `1` turns online payments on before `SITE_CONFIG.onlinePayments` does (`onlinePaymentsEnabled()` in `src/server/orders/payments-config.ts`); only the literal `1` is accepted | dev, e2e and the Vercel Preview scope, to exercise prepaid checkout; ignored wherever mocks are forbidden, and with `PAYMENTS_PROVIDER=none` | empty |
 | `FAKE_PAYMENTS_SECRET` | HMAC key of the fake gateway, 32+ characters; unset gives a random key per process | set it only to share signatures between processes (a dev server and a test run); never in production | empty |
 | `FILE_STORE` | `memory`, `local` or `blob`; default `memory` | `memory` for tests and e2e; `local` for `pnpm dev` when uploads should survive a restart; `blob` on every Vercel scope (memory and local are refused whenever `VERCEL_ENV` is set, and in production) | `memory` |
 | `FILE_STORE_LOCAL_DIR` | Folder for `FILE_STORE=local`; default `.data/files` (gitignored) | `pnpm dev` with `FILE_STORE=local` | `.data/files` |
