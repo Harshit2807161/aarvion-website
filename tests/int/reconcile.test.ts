@@ -690,6 +690,93 @@ describe("reconcile, sweep: a payment captured after a cancel from pending_payme
   });
 });
 
+const DAY = 24 * 60 * MIN;
+
+/** An order put on hold by staff `ageMs` ago; `paid` makes it a prepaid paid order (flagged). */
+async function heldOrder(ageMs: number, paid = true): Promise<OrderDoc> {
+  const order = await pendingOrder(30);
+  const heldAt = new Date(clock.now().getTime() - ageMs);
+  const hold = { from: "placed", to: "on_hold", at: heldAt, by: "staff", reason: "rx_rejected" };
+  const set: Record<string, unknown> = { status: "on_hold", statusHistory: [hold] };
+  if (paid) {
+    const { paymentId } = await pay(order);
+    set["payment.status"] = "refund_pending";
+    set["payment.paymentId"] = paymentId;
+    set["payment.refund"] = { id: null, claimUntil: null, requestedAt: null, processedAt: null };
+  } else {
+    set.payment = { ...order.payment, method: "cod", gatewayOrderId: null };
+  }
+  await setOrder(order, set);
+  return reread(order);
+}
+
+describe("reconcile, step 5: cancel orders on hold for 7 days", () => {
+  it("cancels a paid order held 7 days and 1 minute as the system and refunds it", async () => {
+    const order = await heldOrder(7 * DAY + MIN);
+
+    expect(await run()).toMatchObject({ holdsCancelled: 1, refunded: 0 });
+    const after = await reread(order);
+    expect(after.status).toBe("cancelled");
+    expect(after.cancel).toEqual({ reason: "prescription_not_approved", note: null, by: "system" });
+    expect(after.statusHistory.at(-1)).toEqual({
+      from: "on_hold",
+      to: "cancelled",
+      at: clock.now(),
+      by: "system",
+      reason: "prescription_not_approved",
+    });
+    expect(calls.refunds).toEqual([order.payment.paymentId]);
+    expect(after.payment.status).toBe("refunded");
+  });
+
+  it("leaves an order held 6 days untouched", async () => {
+    const order = await heldOrder(6 * DAY);
+    expect(await run()).toMatchObject({ holdsCancelled: 0 });
+    expect(await reread(order)).toEqual(order);
+  });
+
+  it("times the hold from its last history entry, not from the last write", async () => {
+    const stale = await heldOrder(8 * DAY);
+    await setOrder(stale, { updatedAt: clock.now() });
+    const reheld = await heldOrder(8 * DAY);
+    const hold = { ...reheld.statusHistory[0]!, at: new Date(clock.now().getTime() - DAY) };
+    await setOrder(reheld, { statusHistory: [...reheld.statusHistory, hold] });
+
+    expect(await run()).toMatchObject({ holdsCancelled: 1 });
+    expect((await reread(stale)).status).toBe("cancelled");
+    expect((await reread(reheld)).status).toBe("on_hold");
+  });
+
+  it("cancels a held cash-on-delivery order without a refund", async () => {
+    const order = await heldOrder(7 * DAY + MIN, false);
+    expect(await run()).toMatchObject({ holdsCancelled: 1 });
+    expect((await reread(order)).status).toBe("cancelled");
+    expect(calls.refunds).toEqual([]);
+  });
+
+  it("keeps the cancel when its refund throws, and refunds it on the next run", async () => {
+    const order = await heldOrder(7 * DAY + MIN);
+    install({
+      refund: async () => {
+        throw new TypeError("boom");
+      },
+    });
+    expect(await run()).toMatchObject({ holdsCancelled: 1, refunded: 0 });
+    expect((await reread(order)).status).toBe("cancelled");
+    install();
+    clock.advance(REFUND_CLAIM_MS);
+
+    expect(await run()).toMatchObject({ holdsCancelled: 0, refunded: 1 });
+    expect((await reread(order)).payment.status).toBe("refunded");
+  });
+
+  it("handles at most 50 orders a run", async () => {
+    for (let i = 0; i < 51; i++) await heldOrder(8 * DAY, false);
+    expect(await run()).toMatchObject({ holdsCancelled: 50 });
+    expect(await run()).toMatchObject({ holdsCancelled: 1 });
+  });
+});
+
 describe("reconcile, overlapping runs", () => {
   it("applies each capture and each cancel once when two runs overlap", async () => {
     const paid = await pendingOrder(20);
@@ -717,5 +804,15 @@ describe("reconcile, overlapping runs", () => {
     expect((await reread(polled)).payment.status).toBe("refunded");
     expect(await audits("refund.requested")).toHaveLength(1);
     expect(await audits("refund.processed")).toHaveLength(2);
+  });
+
+  it("cancels and refunds a stale hold once", async () => {
+    const order = await heldOrder(7 * DAY + MIN);
+
+    const [a, b] = await Promise.all([run(), run()]);
+    expect(a.holdsCancelled + b.holdsCancelled).toBe(1);
+    expect(calls.refunds).toEqual([order.payment.paymentId]);
+    expect((await reread(order)).statusHistory).toHaveLength(2);
+    expect(await audits("refund.requested")).toHaveLength(1);
   });
 });

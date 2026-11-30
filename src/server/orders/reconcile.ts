@@ -7,6 +7,7 @@ import {
   listUnpaidCancels,
   listPendingPayments,
   listRequestedRefunds,
+  listStaleHolds,
   recordPaymentCheck,
   recordPaymentCheckError,
   stampRefundPolled,
@@ -15,7 +16,7 @@ import {
 } from "./orders.ts";
 import { capturePayment, type CaptureOutcome } from "./payment.ts";
 import { executeRefund, markRefundProcessed, releaseFailedRefund } from "./refunds.ts";
-import { CAPTURE_CHECK_AFTER_MS, PENDING_PAYMENT_TTL_MS } from "./rules.ts";
+import { CAPTURE_CHECK_AFTER_MS, ON_HOLD_TTL_MS, PENDING_PAYMENT_TTL_MS } from "./rules.ts";
 
 /**
  * The reconcile cron (O13): settles every state a lost checkout callback or webhook can leave.
@@ -44,6 +45,7 @@ export type ReconcileCounts = {
   refunded: number;
   polled: number;
   lateRefunds: number;
+  holdsCancelled: number;
 };
 
 const SYSTEM: AuditEntry["actor"] = { type: "system" };
@@ -164,7 +166,11 @@ const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o ==
  *    payment captured after the cancel (authorised at the check, captured between the check and
  *    the cancel, or paid in a checkout tab left open) whose webhook was lost goes to
  *    `capturePayment`, which records it and refunds it at once (`lateRefunds` counts
- *    `refunding`); a mismatch is left for staff, never refunded.
+ *    `refunding`); a mismatch is left for staff, never refunded;
+ * 6. holds: an `on_hold` order whose last history entry is at least `ON_HOLD_TTL_MS` (7 days)
+ *    old is cancelled by `system`, reason `prescription_not_approved` (`holdsCancelled`), and
+ *    its refund executed when the effect says so; a refund that does not finish here is due, so
+ *    step 3 of a later run finishes it.
  *
  * Steps 1 and 2 read the least recently checked orders first and record every check
  * (`checkGateway`): a gateway order the gateway does not know (`not_found`) counts as unpaid; a
@@ -179,6 +185,7 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
     refunded: 0,
     polled: 0,
     lateRefunds: 0,
+    holdsCancelled: 0,
   };
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const limit = RECONCILE_BATCH;
@@ -267,6 +274,26 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
       // Claimed first, so an overlapping run skips it and an erroring order goes to the back.
       if (!(await stampSwept(order, at))) return;
       if ((await captureFromGateway(order, at)).includes("refunding")) counts.lateRefunds += 1;
+    });
+  });
+
+  await step("holds", async () => {
+    const list = await listStaleHolds({ heldBefore: ago(ON_HOLD_TTL_MS), limit });
+    await each("holds", list, async (order, at) => {
+      const res = await applyTransition({
+        order,
+        event: { type: "cancel", reason: "prescription_not_approved" },
+        by: "system",
+        actor: SYSTEM,
+        now: at,
+      });
+      if (!res.ok) return;
+      counts.holdsCancelled += 1;
+      if (!res.effects.includes("refund")) return;
+      const outcome = await executeRefund(order._id, getDeps().now());
+      if (outcome !== "requested" && outcome !== "processed") {
+        console.info("reconcile holds refund", order._id.toHexString(), outcome);
+      }
     });
   });
 
