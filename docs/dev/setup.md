@@ -64,7 +64,12 @@ add a row below, and a line to the CHANGELOG.
 | `ALLOW_MOCKS_IN_PROD_BUILD` | `1` lets a production build (`pnpm build && pnpm start`) use mocks | the e2e build and the Vercel Preview scope only; **never Production** | `1` |
 | `SMS_PROVIDER` | `mock` or `msg91`; default `mock` | `msg91` is not implemented yet (N phase) and throws | `mock` |
 | `EMAIL_PROVIDER` | `mock` or `resend`; default `mock` | `resend` is not implemented yet (N phase) and throws | `mock` |
-| `PAYMENTS_PROVIDER` | `fake` or `razorpay`; default `fake` | `razorpay` is not implemented yet (O phase) and throws | `fake` |
+| `PAYMENTS_PROVIDER` | `fake`, `razorpay` or `none`; default `fake` | `razorpay` is not built yet (O5 part 2) and throws; `none` (every gateway call fails `payments_disabled`) is the production value until online payments go live; `fake` is a mock and is refused in production | `fake` |
+| `RAZORPAY_KEY_ID` | Razorpay key id, `rzp_test_…` or `rzp_live_…` | `PAYMENTS_PROVIDER=razorpay`; a test key is refused only where mocks are forbidden and `SITE_CONFIG.onlinePayments` is true | `.env.local` only |
+| `RAZORPAY_KEY_SECRET` | Key secret (API Basic auth and the checkout signature) | `PAYMENTS_PROVIDER=razorpay`; **test keys go in `.env.local` only** (Vercel env for deployed scopes), never in a tracked file or a test | never commit it |
+| `RAZORPAY_WEBHOOK_SECRET` | Secret of the dashboard webhook; signs every webhook body | `PAYMENTS_PROVIDER=razorpay` | never commit it |
+
+**Razorpay dashboard (owner action 6, for when the adapter lands):** turn on **automatic capture** (only a `captured` payment of the exact amount counts as paid). Add a webhook to `<APP_URL>/api/payments/webhook` with the events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed` and `refund.failed`, and put its secret in `RAZORPAY_WEBHOOK_SECRET`. The route itself lands in a later O task.
 | `FAKE_PAYMENTS_SECRET` | HMAC key of the fake gateway, 32+ characters; unset gives a random key per process | set it only to share signatures between processes (a dev server and a test run); never in production | empty |
 | `FILE_STORE` | `memory`, `local` or `blob`; default `memory` | `memory` for tests and e2e; `local` for `pnpm dev` when uploads should survive a restart; `blob` on every Vercel scope (memory and local are refused whenever `VERCEL_ENV` is set, and in production) | `memory` |
 | `FILE_STORE_LOCAL_DIR` | Folder for `FILE_STORE=local`; default `.data/files` (gitignored) | `pnpm dev` with `FILE_STORE=local` | `.data/files` |

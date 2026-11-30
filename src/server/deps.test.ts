@@ -5,7 +5,7 @@ vi.mock("@vercel/blob", async (orig) => ({ ...(await orig<object>()), ...sdk }))
 import { EnvError, getEnv, resetEnvForTests } from "./env.ts";
 import { createFileStore } from "./providers/file-store.ts";
 import { readOutbox } from "./providers/outbox.ts";
-import { getDeps, resetDepsForTests, setDepsForTests } from "./deps.ts";
+import { createPaymentGateway, getDeps, resetDepsForTests, setDepsForTests } from "./deps.ts";
 import { createFakePayments, signFakePayment } from "./providers/fake-payments.ts";
 import { createMemoryFiles } from "./providers/memory-files.ts";
 
@@ -30,7 +30,9 @@ function setEnv(vars: Record<string, string>) {
 }
 
 const saved = { ...process.env };
-beforeEach(() => setEnv({}));
+beforeEach(() => {
+  setEnv({});
+});
 afterEach(() => {
   process.env = { ...saved };
   resetEnvForTests();
@@ -72,6 +74,29 @@ describe("getDeps guard", () => {
   ])("throws not implemented for %s=%s", (k, v) => {
     setEnv({ [k]: v });
     expect(() => getDeps()).toThrow(/not implemented yet/);
+  });
+});
+
+describe("payment gateway wiring", () => {
+  it("builds none outside production, as a gateway that is not a mock", () => {
+    setEnv({ PAYMENTS_PROVIDER: "none" });
+    expect(getDeps().payments.kind).toBe("none");
+  });
+  it("builds none under VERCEL_ENV=production, and still refuses fake there", () => {
+    setEnv({ VERCEL_ENV: "production", PAYMENTS_PROVIDER: "none" });
+    expect(createPaymentGateway(getEnv()).kind).toBe("none");
+    setEnv({ VERCEL_ENV: "production", PAYMENTS_PROVIDER: "fake" });
+    expect(() => createPaymentGateway(getEnv())).toThrow(/not allowed in production/);
+    expect(() => getDeps()).toThrow(/not allowed in production/);
+  });
+  it("accepts the Razorpay variables in the env, and rejects a malformed key id", () => {
+    setEnv({
+      RAZORPAY_KEY_ID: "rzp_test_FAKEFAKEFAKE00",
+      RAZORPAY_KEY_SECRET: "fake_secret_value",
+    });
+    expect(getEnv().RAZORPAY_KEY_ID).toBe("rzp_test_FAKEFAKEFAKE00");
+    setEnv({ RAZORPAY_KEY_ID: "key_123" });
+    expect(() => getEnv()).toThrow(/RAZORPAY_KEY_ID/);
   });
 });
 
