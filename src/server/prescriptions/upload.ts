@@ -238,7 +238,7 @@ export async function finishRxUpload(i: {
           target: { type: "prescription", id: _id.toHexString() },
           meta: { kind: file.kind, pages: file.pages },
         },
-        session,
+        { session },
       );
       callbackDone = true;
     }, TRANSACTION_OPTIONS);
