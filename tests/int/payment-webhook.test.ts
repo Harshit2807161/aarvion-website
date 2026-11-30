@@ -293,7 +293,7 @@ describe("POST /api/payments/webhook: concurrency and failure", () => {
   });
 });
 
-describe("POST /api/payments/webhook: malformed signed events (review I1)", () => {
+describe("POST /api/payments/webhook: malformed signed events (review I1, m1, m2)", () => {
   const logged = () => logs.flatMap((l) => l.mock.calls);
 
   it("stores a signed event with malformed ids as rejected, answers 200 and never retries it", async () => {
@@ -309,5 +309,30 @@ describe("POST /api/payments/webhook: malformed signed events (review I1)", () =
       status: 200,
       json: { ok: true, duplicate: true },
     });
+  });
+
+  it("stores a signed body that is not JSON as rejected under its SHA-256, and answers 200", async () => {
+    const raw = "not json";
+    const hash = createHash("sha256").update(raw).digest("hex");
+    expect(await send(delivery(raw, { eventId: null }))).toEqual({
+      status: 200,
+      json: { ok: true, rejected: true },
+    });
+    expect(await events()).toMatchObject([{ _id: hash, event: "unknown", status: "rejected" }]);
+    expect(await send(delivery(raw, { eventId: null }))).toMatchObject({
+      json: { ok: true, duplicate: true },
+    });
+  });
+
+  it("verifies over the exact bytes received, a leading BOM included", async () => {
+    const raw = "\uFEFF" + JSON.stringify({ event: "payout.processed" });
+    const res = await send(delivery(raw));
+    expect(res.json).not.toEqual({ error: "bad_signature" });
+    expect(res).toEqual({ status: 200, json: { ok: true, rejected: true } });
+    // A BOM-less signature does not verify the BOM-prefixed bytes.
+    const other = await send(
+      delivery(raw, { eventId: "evt_2", signature: signFakeWebhook(raw.slice(1)) }),
+    );
+    expect(other).toEqual({ status: 400, json: { error: "bad_signature" } });
   });
 });
