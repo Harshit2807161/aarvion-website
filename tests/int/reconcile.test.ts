@@ -1,0 +1,189 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AuditEntry } from "@/server/audit";
+import { getDb } from "@/server/db/client";
+import { ensureIndexes } from "@/server/db/indexes";
+import "@/server/db/register-all.ts";
+import { resetDepsForTests, setDepsForTests } from "@/server/deps";
+import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { reconcile } from "@/server/orders/reconcile";
+import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
+import {
+  createFakePayments,
+  FAKE_GATEWAY_COLLECTION,
+  simulateFakePayment,
+} from "@/server/providers/fake-payments";
+import { GatewayError, type PaymentGateway } from "@/server/providers/types";
+import { installClock } from "../helpers/clock";
+import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
+import { seedOrder } from "../helpers/orders";
+
+/** The reconcile cron's steps (Task O13), driven by the clock. */
+const AUDIT = "audit_logs";
+const MIN = 60_000;
+let clock: ReturnType<typeof installClock>;
+let fake: PaymentGateway;
+let calls: { orderPayments: string[]; refunds: string[] };
+
+beforeAll(async () => {
+  resetDepsForTests();
+  await startMemoryReplSet();
+  await ensureIndexes(await getDb());
+}, 120_000);
+afterAll(async () => {
+  resetDepsForTests();
+  await stopMemoryReplSet();
+});
+beforeEach(async () => {
+  resetDepsForTests();
+  vi.restoreAllMocks();
+  for (const m of ["info", "warn", "error"] as const) {
+    vi.spyOn(console, m).mockImplementation(() => {});
+  }
+  clock = installClock("2026-11-30T06:00:00Z");
+  await clearCollections(
+    ORDERS_COLLECTION,
+    PRESCRIPTIONS_COLLECTION,
+    AUDIT,
+    FAKE_GATEWAY_COLLECTION,
+  );
+  fake = createFakePayments();
+  install();
+});
+
+/** The fake gateway with its calls counted; `over` replaces some of its methods. */
+function install(over: Partial<PaymentGateway> = {}): void {
+  calls = { orderPayments: [], refunds: [] };
+  const g: PaymentGateway = { ...fake, ...over };
+  setDepsForTests({
+    payments: {
+      ...g,
+      fetchOrderPayments: (id) => {
+        calls.orderPayments.push(id);
+        return g.fetchOrderPayments(id);
+      },
+      refund: (i) => {
+        calls.refunds.push(i.paymentId);
+        return g.refund(i);
+      },
+    },
+  });
+}
+
+/** A prepaid `pending_payment` order with a fake gateway order, created `ageMin` minutes ago. */
+async function pendingOrder(ageMin: number, overrides: Partial<OrderDoc> = {}): Promise<OrderDoc> {
+  const createdAt = new Date(clock.now().getTime() - ageMin * MIN);
+  const base = await seedOrder({ status: "pending_payment", createdAt, updatedAt: createdAt });
+  const { gatewayOrderId } = await fake.createOrder({
+    amountPaise: base.totals.payablePaise,
+    receipt: base.number,
+    notes: {},
+  });
+  const payment = { ...base.payment, method: "prepaid" as const, gatewayOrderId };
+  const order = { ...base, payment, ...overrides };
+  await (
+    await getDb()
+  )
+    .collection<OrderDoc>(ORDERS_COLLECTION)
+    .replaceOne({ _id: base._id }, order);
+  return order;
+}
+const pay = (o: OrderDoc, outcome: "captured" | "authorized" = "captured", amountPaise?: number) =>
+  simulateFakePayment({ gatewayOrderId: o.payment.gatewayOrderId!, outcome, amountPaise });
+const reread = async (o: OrderDoc) =>
+  (await (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).findOne({ _id: o._id }))!;
+const audits = async (action: AuditEntry["action"]) =>
+  (await getDb()).collection<AuditEntry>(AUDIT).find({ action }).toArray();
+const run = () => reconcile(clock.now());
+
+describe("reconcile, step 1: capture a payment the callback and webhook missed", () => {
+  it("places a prepaid order 16 minutes old whose gateway order has a captured payment", async () => {
+    const order = await pendingOrder(16);
+    const { paymentId } = await pay(order);
+
+    expect(await run()).toMatchObject({ captured: 1 });
+    const after = await reread(order);
+    expect(after.status).toBe("placed");
+    expect(after.payment).toMatchObject({ status: "paid", paymentId });
+    expect(after.statusHistory).toEqual([
+      { from: "pending_payment", to: "placed", at: clock.now(), by: "system" },
+    ]);
+    expect((await audits("payment.paid"))[0]!.meta).toMatchObject({ source: "reconcile" });
+  });
+
+  it("leaves an order 14 minutes old to the checkout and never asks the gateway", async () => {
+    const order = await pendingOrder(14);
+    await pay(order);
+
+    expect(await run()).toMatchObject({ captured: 0 });
+    expect((await reread(order)).status).toBe("pending_payment");
+    expect(calls.orderPayments).toEqual([]);
+  });
+
+  it("leaves an order with only an authorised payment pending until its 60 minutes", async () => {
+    const order = await pendingOrder(30);
+    await pay(order, "authorized");
+
+    expect(await run()).toMatchObject({ captured: 0 });
+    expect((await reread(order)).status).toBe("pending_payment");
+  });
+
+  it("handles at most 50 orders a run, oldest first", async () => {
+    const orders: OrderDoc[] = [];
+    for (let i = 0; i < 51; i++) {
+      const order = await pendingOrder(40 - i * 0.1);
+      await pay(order);
+      orders.push(order);
+    }
+
+    expect(await run()).toMatchObject({ captured: 50 });
+    expect((await reread(orders[50]!)).status).toBe("pending_payment");
+    expect((await reread(orders[0]!)).status).toBe("placed");
+    expect(await run()).toMatchObject({ captured: 1 });
+    expect((await reread(orders[50]!)).status).toBe("placed");
+  });
+
+  it("skips an order whose gateway call fails and still settles the others", async () => {
+    const broken = await pendingOrder(20);
+    const order = await pendingOrder(19);
+    await pay(broken);
+    await pay(order);
+    install({
+      fetchOrderPayments: async (id) => {
+        if (id === broken.payment.gatewayOrderId) throw new GatewayError("unavailable");
+        return fake.fetchOrderPayments(id);
+      },
+    });
+
+    expect(await run()).toMatchObject({ captured: 1 });
+    expect((await reread(broken)).status).toBe("pending_payment");
+    expect((await reread(order)).status).toBe("placed");
+  });
+
+  it("survives an unexpected error on one order", async () => {
+    const broken = await pendingOrder(20);
+    const order = await pendingOrder(19);
+    await pay(order);
+    install({
+      fetchOrderPayments: async (id) => {
+        if (id === broken.payment.gatewayOrderId) throw new TypeError("boom");
+        return fake.fetchOrderPayments(id);
+      },
+    });
+
+    expect(await run()).toMatchObject({ captured: 1 });
+    expect((await reread(order)).status).toBe("placed");
+  });
+});
+
+describe("reconcile, overlapping runs", () => {
+  it("applies each capture once when two runs overlap", async () => {
+    const paid = await pendingOrder(20);
+    await pay(paid);
+
+    const [a, b] = await Promise.all([run(), run()]);
+    expect(a.captured + b.captured).toBe(1);
+    expect((await reread(paid)).statusHistory).toHaveLength(1);
+    expect(await audits("payment.paid")).toHaveLength(1);
+    expect(await audits("order.status")).toHaveLength(1);
+  });
+});
