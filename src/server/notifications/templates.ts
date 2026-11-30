@@ -19,8 +19,7 @@ const VAR = "{#var#}";
  */
 export const DLT_TEXT: Record<SmsTemplate, string> = {
   otp: "{#var#} is your Aarvion login code. It expires in {#var#} minutes. Do not share it with anyone. - Aarvion",
-  order_placed:
-    "Aarvion: we have received your order {#var#}. A pharmacist will check your prescription next. Details: {#var#}",
+  order_placed: "Aarvion: we have received your order {#var#}. Track it here: {#var#}",
   rx_approved:
     "Aarvion: your prescription for order {#var#} is approved and the order is confirmed. We will pack it next. Details: {#var#}",
   rx_rejected:

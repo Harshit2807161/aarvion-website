@@ -19,8 +19,7 @@ describe("DLT_TEXT", () => {
   it("has the 8 registered texts, pinned word for word", () => {
     expect(DLT_TEXT).toEqual({
       otp: "{#var#} is your Aarvion login code. It expires in {#var#} minutes. Do not share it with anyone. - Aarvion",
-      order_placed:
-        "Aarvion: we have received your order {#var#}. A pharmacist will check your prescription next. Details: {#var#}",
+      order_placed: "Aarvion: we have received your order {#var#}. Track it here: {#var#}",
       rx_approved:
         "Aarvion: your prescription for order {#var#} is approved and the order is confirmed. We will pack it next. Details: {#var#}",
       rx_rejected:
@@ -155,6 +154,9 @@ describe("privacy and claims", () => {
       expect(text.toLowerCase(), text).not.toMatch(/offer|discount|sale/);
       expect(text, text).not.toContain("%");
     }
+  });
+  it("order_placed names no prescription (an OTC-only order gets it too)", () => {
+    expect(DLT_TEXT.order_placed.toLowerCase()).not.toMatch(/prescription|\brx\b|pharmacist/);
   });
   it("does not assume a prescription on hold (an order with no Rx can be put on hold)", () => {
     // rx_rejected also fires when an order with no prescription is held, so no word of it

@@ -69,7 +69,7 @@ Sentences marked "built" were written by the build; the rest are from the brief.
 
 **SMS (`DLT_TEXT`)**
 - [ ] `otp`: "{#var#} is your Aarvion login code. It expires in {#var#} minutes. Do not share it with anyone. - Aarvion"
-- [ ] `order_placed`: "Aarvion: we have received your order {#var#}. A pharmacist will check your prescription next. Details: {#var#}"
+- [ ] `order_placed` (built; OTC-only orders get it too, so it names no prescription): "Aarvion: we have received your order {#var#}. Track it here: {#var#}"
 - [ ] `rx_approved`: "Aarvion: your prescription for order {#var#} is approved and the order is confirmed. We will pack it next. Details: {#var#}"
 - [ ] `rx_rejected` (built; the brief's text said the prescription could not be approved, but an order with no prescription can be put on hold too): "Aarvion: order {#var#} is on hold and needs your attention. See what to do next: {#var#}"
 - [ ] `shipped`: "Aarvion: order {#var#} has shipped with {#var#}, AWB {#var#}. Details: {#var#}"
