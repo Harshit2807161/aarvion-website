@@ -7,9 +7,10 @@ import { CART_LIMITS, cartPacks } from "../cart/rules.ts";
 import { getCartWithRev, type CartView, type PricedLine } from "../cart/service.ts";
 import { getPurchasableBySlugs } from "../catalogue/queries.ts";
 import { getDeps } from "../deps.ts";
+import { getRxForUser } from "../prescriptions/prescriptions.ts";
 import { GatewayError } from "../providers/types.ts";
 import { findOrderForUser, setGatewayOrderId, type OrderDoc } from "./orders.ts";
-import { snapshotLines } from "./rules.ts";
+import { rxNeeded, rxUsableAt, snapshotLines } from "./rules.ts";
 
 const HexId = z.string().regex(/^[0-9a-f]{24}$/);
 
@@ -54,7 +55,7 @@ export async function cartRefusal(
 }
 
 /** What a checked placement puts on the order. */
-export type PlacementDraft = Pick<OrderDoc, "lines" | "totals" | "address">;
+export type PlacementDraft = Pick<OrderDoc, "lines" | "totals" | "address" | "rxRequired" | "rxId">;
 
 function addressSnapshot(a: AddressDoc): AddressSnapshot {
   return {
@@ -79,6 +80,8 @@ function addressSnapshot(a: AddressDoc): AddressSnapshot {
  *    or a cache) against `expectedPayablePaise` (`price_changed`). Both 409s carry the fresh cart
  *    and its `rev` (`cartRefusal`).
  * 3. Address: one of the user's own (`address_not_found`, the same answer for another user's).
+ * 4. Rx, only when a line needs one: `rx_required`, `rx_not_found` (another user's too), then
+ *    `rxUsableAt` at `now`, the placement time. An `rxId` with no Rx line is ignored, not kept.
  */
 export async function preparePlacement(i: {
   user: UserDoc;
@@ -111,9 +114,20 @@ export async function preparePlacement(i: {
   const address = await getAddress(userId, input.addressId);
   if (!address) return { ok: false, error: "address_not_found" };
 
+  const rxRequired = rxNeeded(lines);
+  let rxId: ObjectId | null = null;
+  if (rxRequired) {
+    if (input.rxId === null) return { ok: false, error: "rx_required" };
+    const rx = await getRxForUser(new ObjectId(input.rxId), userId);
+    if (!rx) return { ok: false, error: "rx_not_found" };
+    const usable = rxUsableAt(rx, i.now);
+    if (usable !== "ok") return { ok: false, error: usable };
+    rxId = rx._id;
+  }
+
   return {
     ok: true,
-    draft: { lines, totals, address: addressSnapshot(address) },
+    draft: { lines, totals, address: addressSnapshot(address), rxRequired, rxId },
   };
 }
 
