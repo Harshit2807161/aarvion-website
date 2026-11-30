@@ -107,6 +107,8 @@ async function check(bytes) {
   return { ok: true, pages };
 }
 
+// pdf-lib is imported (static imports run first), so start the parse clock (see pdf-scan.ts).
+parentPort.postMessage({ ready: true });
 try {
   parentPort.postMessage(await check(workerData));
 } catch {
