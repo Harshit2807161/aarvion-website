@@ -175,15 +175,121 @@ describe("reconcile, step 1: capture a payment the callback and webhook missed",
   });
 });
 
+describe("reconcile, step 2: cancel an order left unpaid for 60 minutes", () => {
+  it("cancels an unpaid order 61 minutes old as the system, reason payment_not_completed", async () => {
+    const order = await pendingOrder(61);
+
+    expect(await run()).toMatchObject({ captured: 0, expired: 1 });
+    const after = await reread(order);
+    expect(after.status).toBe("cancelled");
+    expect(after.cancel).toEqual({ reason: "payment_not_completed", note: null, by: "system" });
+    expect(after.payment.status).toBe("pending");
+    expect(after.statusHistory).toEqual([
+      {
+        from: "pending_payment",
+        to: "cancelled",
+        at: clock.now(),
+        by: "system",
+        reason: "payment_not_completed",
+      },
+    ]);
+    expect(calls.refunds).toEqual([]);
+  });
+
+  it("leaves an unpaid order 59 minutes old untouched", async () => {
+    const order = await pendingOrder(59);
+    expect(await run()).toMatchObject({ expired: 0 });
+    expect(await reread(order)).toEqual(order);
+  });
+
+  it("cancels an order whose gateway order was never created without asking the gateway", async () => {
+    const order = await pendingOrder(61);
+    await (
+      await getDb()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .updateOne({ _id: order._id }, { $set: { "payment.gatewayOrderId": null } });
+
+    expect(await run()).toMatchObject({ expired: 1 });
+    expect((await reread(order)).status).toBe("cancelled");
+    expect(calls.orderPayments).toEqual([]);
+  });
+
+  it("cancels an order with only an authorised payment (not ours until captured)", async () => {
+    const order = await pendingOrder(61);
+    await pay(order, "authorized");
+    expect(await run()).toMatchObject({ captured: 0, expired: 1 });
+    expect((await reread(order)).status).toBe("cancelled");
+  });
+
+  it("asks the gateway once more before cancelling, and captures a payment step 1 missed", async () => {
+    const order = await pendingOrder(61);
+    await pay(order);
+    let first = true;
+    install({
+      fetchOrderPayments: async (id) => {
+        if (first) {
+          first = false;
+          throw new GatewayError("unavailable");
+        }
+        return fake.fetchOrderPayments(id);
+      },
+    });
+
+    expect(await run()).toMatchObject({ captured: 1, expired: 0 });
+    expect((await reread(order)).status).toBe("placed");
+  });
+
+  it("never cancels an order while the gateway cannot say whether it was paid", async () => {
+    const order = await pendingOrder(61);
+    install({
+      fetchOrderPayments: async () => {
+        throw new GatewayError("unavailable");
+      },
+    });
+
+    expect(await run()).toMatchObject({ captured: 0, expired: 0 });
+    expect((await reread(order)).status).toBe("pending_payment");
+  });
+
+  it("cancels but never refunds an order whose captured payment is a mismatch", async () => {
+    const order = await pendingOrder(61);
+    await pay(order, "captured", order.totals.payablePaise - 100);
+
+    expect(await run()).toMatchObject({ captured: 0, expired: 1 });
+    expect(await run()).toMatchObject({ captured: 0, expired: 0 });
+    const after = await reread(order);
+    expect(after.status).toBe("cancelled");
+    expect(after.payment).toMatchObject({ status: "pending", paymentId: null, refund: null });
+    expect(calls.refunds).toEqual([]);
+    const rows = await audits("payment.mismatch");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.meta).toMatchObject({ source: "reconcile", reason: "amount" });
+  });
+
+  it("handles at most 50 orders a run, oldest first", async () => {
+    const orders: OrderDoc[] = [];
+    for (let i = 0; i < 51; i++) orders.push(await pendingOrder(90 - i * 0.1));
+
+    expect(await run()).toMatchObject({ expired: 50 });
+    expect((await reread(orders[50]!)).status).toBe("pending_payment");
+    expect(await run()).toMatchObject({ expired: 1 });
+    expect((await reread(orders[50]!)).status).toBe("cancelled");
+  });
+});
+
 describe("reconcile, overlapping runs", () => {
-  it("applies each capture once when two runs overlap", async () => {
+  it("applies each capture and each cancel once when two runs overlap", async () => {
     const paid = await pendingOrder(20);
     await pay(paid);
+    const unpaid = await pendingOrder(61);
 
     const [a, b] = await Promise.all([run(), run()]);
     expect(a.captured + b.captured).toBe(1);
+    expect(a.expired + b.expired).toBe(1);
     expect((await reread(paid)).statusHistory).toHaveLength(1);
+    expect((await reread(unpaid)).statusHistory).toHaveLength(1);
     expect(await audits("payment.paid")).toHaveLength(1);
-    expect(await audits("order.status")).toHaveLength(1);
+    expect(await audits("order.status")).toHaveLength(2);
   });
 });

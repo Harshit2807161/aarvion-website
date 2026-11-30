@@ -1,8 +1,9 @@
+import type { AuditEntry } from "../audit.ts";
 import { getDeps } from "../deps.ts";
 import { GatewayError } from "../providers/types.ts";
-import { listPendingPayments, type OrderDoc } from "./orders.ts";
+import { applyTransition, listPendingPayments, type OrderDoc } from "./orders.ts";
 import { capturePayment, type CaptureOutcome } from "./payment.ts";
-import { CAPTURE_CHECK_AFTER_MS } from "./rules.ts";
+import { CAPTURE_CHECK_AFTER_MS, PENDING_PAYMENT_TTL_MS } from "./rules.ts";
 
 /**
  * The reconcile cron (O13): settles every state a lost checkout callback or webhook can leave.
@@ -19,7 +20,9 @@ import { CAPTURE_CHECK_AFTER_MS } from "./rules.ts";
 export const RECONCILE_BATCH = 50;
 
 /** How many orders each step changed in this run. */
-export type ReconcileCounts = { captured: number };
+export type ReconcileCounts = { captured: number; expired: number };
+
+const SYSTEM: AuditEntry["actor"] = { type: "system" };
 
 const errorName = (e: unknown): string =>
   e instanceof GatewayError ? `${e.name}:${e.code}` : e instanceof Error ? e.name : "unknown";
@@ -64,14 +67,22 @@ async function captureFromGateway(order: OrderDoc, at: Date): Promise<CaptureOut
   return outcomes;
 }
 
+/** The order now holds a payment, so it must not be cancelled as unpaid. */
+const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o === "refunding";
+
 /**
  * One reconcile run, steps in order:
  * 1. capture: a prepaid `pending_payment` order with a gateway order, created at least
  *    `CAPTURE_CHECK_AFTER_MS` (15 min) ago, whose gateway order has a captured payment
- *    (`captured` counts the orders placed).
+ *    (`captured` counts the orders placed);
+ * 2. expire: a `pending_payment` order created at least `PENDING_PAYMENT_TTL_MS` (60 min) ago is
+ *    cancelled by `system`, reason `payment_not_completed` (`expired`). The gateway is asked once
+ *    more first, so an order step 1 did not reach is captured instead; a gateway error skips the
+ *    order (never cancel an order that may be paid); an authorised-only or mismatched payment
+ *    does not stop the cancel, and a mismatch is never refunded (staff, phase D).
  */
 export async function reconcile(now: Date): Promise<ReconcileCounts> {
-  const counts: ReconcileCounts = { captured: 0 };
+  const counts: ReconcileCounts = { captured: 0, expired: 0 };
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const limit = RECONCILE_BATCH;
 
@@ -83,6 +94,30 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
     });
     await each("capture", list, async (order, at) => {
       if ((await captureFromGateway(order, at)).includes("placed")) counts.captured += 1;
+    });
+  });
+
+  await step("expire", async () => {
+    const list = await listPendingPayments({
+      createdBefore: ago(PENDING_PAYMENT_TTL_MS),
+      withGatewayOrder: false,
+      limit,
+    });
+    await each("expire", list, async (order, at) => {
+      if (order.payment.gatewayOrderId !== null) {
+        const outcomes = await captureFromGateway(order, at);
+        if (outcomes.includes("placed")) counts.captured += 1;
+        if (outcomes.some(settled)) return;
+      }
+      const res = await applyTransition({
+        order,
+        event: { type: "cancel", reason: "payment_not_completed" },
+        by: "system",
+        actor: SYSTEM,
+        now: at,
+      });
+      // A conflict means the order changed since it was read (paid, or another run): leave it.
+      if (res.ok) counts.expired += 1;
     });
   });
 
