@@ -1,7 +1,13 @@
 import type { ObjectId } from "mongodb";
 import { getDeps } from "../deps.ts";
 import { GatewayError } from "../providers/types.ts";
-import { claimRefund, recordRefundRequested, releaseRefundClaim } from "./orders.ts";
+import {
+  blockRefund,
+  claimRefund,
+  recordRefundRequested,
+  releaseRefundClaim,
+  type RefundFailure,
+} from "./orders.ts";
 
 /**
  * Refunds: full refunds only, of a cancelled order whose payment is `refund_pending`. Money
@@ -26,13 +32,15 @@ export type RefundOutcome =
  *    cancelled, not `refund_pending`, held, unpaid or already requested), `busy` while another
  *    caller holds the lease, timed by a fresh `getDeps().now()` (a caller's `now` may be stale).
  * 2. The amount is the order's stored `totals.payablePaise`, and it must equal the amount the
- *    gateway captured; nothing comes from a caller.
+ *    gateway captured (`fetchPayment`); nothing comes from a caller.
  * 3. Asks the gateway for the refund with receipt `rf_<number>`, and records its answer
  *    (`recordRefundRequested`): `processed` marks the order refunded, `pending` is `requested`
  *    (the webhook or the cron's poll finishes it).
- * 4. The lease is given back (`failed`, so the cron retries at once) only when no refund can
- *    have been created: an explicit `failed` answer, an amount mismatch before the POST, an
- *    error from the payment lookup before it, or a `rejected`, `not_found` or `payments_disabled`
+ * 4. A captured amount that differs from the total is never refunded: the refund is blocked
+ *    (`blockRefund`, a `refund.mismatch` row) and no later run retries it; staff resolve it.
+ * 5. The lease is given back (`failed`, with a `refund.failed` row, so the cron retries) only
+ *    when no refund can have been created: an explicit `failed` answer, an error from the
+ *    payment lookup before the POST, or a `rejected`, `not_found` or `payments_disabled`
  *    refusal. An `unavailable` from the refund call (a timeout, a network error, a 5xx) is
  *    ambiguous: the POST may have landed, so the lease is kept until it expires and the result
  *    is `refund_unconfirmed`. The next attempt's gateway call first lists the payment's refunds
@@ -47,19 +55,25 @@ export async function executeRefund(orderId: ObjectId, now: Date): Promise<Refun
   const amountPaise = order.totals.payablePaise;
   const gateway = getDeps().payments;
 
-  const fail = async (reason: string): Promise<"failed"> => {
+  const fail = async (reason: RefundFailure): Promise<"failed"> => {
     console.error("refund failed", orderId.toHexString(), reason);
-    await releaseRefundClaim({ orderId, claimUntil, now });
+    await releaseRefundClaim({ orderId, claimUntil, amountPaise, reason, now });
     return "failed";
   };
 
   // Before the POST: no refund can exist yet, so any gateway error gives the lease back.
+  let capturedPaise;
   try {
-    const payment = await gateway.fetchPayment(paymentId);
-    if (payment.amountPaise !== amountPaise) return await fail("amount_mismatch");
+    capturedPaise = (await gateway.fetchPayment(paymentId)).amountPaise;
   } catch (e) {
-    if (e instanceof GatewayError) return await fail(`${e.name}:${e.code}`);
+    if (e instanceof GatewayError) return await fail(e.code);
     throw e;
+  }
+  if (capturedPaise !== amountPaise) {
+    // Never refund an amount we cannot explain, and never retry it: staff decide (phase D).
+    console.error("refund blocked", orderId.toHexString(), "amount_mismatch");
+    await blockRefund({ orderId, claimUntil, amountPaise, capturedPaise, now });
+    return "failed";
   }
 
   let refund;
@@ -72,9 +86,9 @@ export async function executeRefund(orderId: ObjectId, now: Date): Promise<Refun
       console.error("refund unconfirmed", orderId.toHexString(), `${e.name}:${e.code}`);
       return "refund_unconfirmed";
     }
-    return await fail(`${e.name}:${e.code}`);
+    return await fail(e.code);
   }
-  if (refund.status === "failed") return await fail("refund_status_failed");
+  if (refund.status === "failed") return await fail("refund_failed");
 
   const processed = refund.status === "processed";
   const recorded = await recordRefundRequested({

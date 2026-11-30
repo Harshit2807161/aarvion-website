@@ -18,7 +18,11 @@ export type AuditAction =
   | "payment.paid"
   | "payment.mismatch"
   | "payment.refund_requested"
-  | "payment.refunded";
+  | "payment.refunded"
+  | "refund.requested"
+  | "refund.processed"
+  | "refund.failed"
+  | "refund.mismatch";
 
 /** Ids, hashes and flags only: never a phone, email, code or token. */
 export type AuditEntry = {

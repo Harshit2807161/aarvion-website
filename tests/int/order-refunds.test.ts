@@ -131,7 +131,7 @@ describe("executeRefund", () => {
       processedAt: null,
     });
     expect(after.rev).toBeGreaterThan(order.rev);
-    const rows = await audits("payment.refund_requested");
+    const rows = await audits("refund.requested");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       actor: { type: "system" },
@@ -153,8 +153,8 @@ describe("executeRefund", () => {
       requestedAt: clock.now(),
       processedAt: clock.now(),
     });
-    expect(await audits("payment.refund_requested")).toHaveLength(1);
-    expect(await audits("payment.refunded")).toHaveLength(1);
+    expect(await audits("refund.requested")).toHaveLength(1);
+    expect(await audits("refund.processed")).toHaveLength(1);
     expect(await executeRefund(order._id, clock.now())).toBe("not_due");
   });
 
@@ -166,7 +166,7 @@ describe("executeRefund", () => {
     expect(results.every((r) => ["requested", "busy", "not_due"].includes(r))).toBe(true);
     expect(refundCalls).toHaveLength(1);
     expect(await fakeRefunds()).toHaveLength(1);
-    expect(await audits("payment.refund_requested")).toHaveLength(1);
+    expect(await audits("refund.requested")).toHaveLength(1);
   });
 
   it("is busy while another call holds the claim, and takes over a claim that has expired", async () => {
@@ -248,7 +248,14 @@ describe("executeRefund when the refund cannot be requested", () => {
       const after = await reread(order);
       expect(after.payment.status).toBe("refund_pending");
       expect(after.payment.refund).toMatchObject({ id: null, claimUntil: null, requestedAt: null });
-      expect(await audits("payment.refund_requested")).toHaveLength(0);
+      expect(await audits("refund.requested")).toHaveLength(0);
+      const failed = await audits("refund.failed");
+      expect(failed).toHaveLength(1);
+      expect(failed[0]).toMatchObject({
+        actor: { type: "system" },
+        target: { type: "order", id: order._id.toHexString() },
+        meta: { amountPaise: order.totals.payablePaise, reason: code },
+      });
 
       pendingFake();
       expect(await executeRefund(order._id, clock.now())).toBe("requested");
@@ -274,6 +281,7 @@ describe("executeRefund when the refund cannot be requested", () => {
     expect(await executeRefund(order._id, clock.now())).toBe("failed");
     expect(refundCalls).toHaveLength(0);
     expect((await reread(order)).payment.refund).toMatchObject({ id: null, claimUntil: null });
+    expect((await audits("refund.failed"))[0]?.meta).toMatchObject({ reason: "not_found" });
   });
 
   it("keeps the lease when the refund call is unavailable, logs ids only, and never refunds twice", async () => {
@@ -285,6 +293,8 @@ describe("executeRefund when the refund cannot be requested", () => {
     });
     const order = await seedDueRefund();
     expect(await executeRefund(order._id, clock.now())).toBe("refund_unconfirmed");
+    // Nothing changed hands yet, so nothing is audited until the refund is confirmed.
+    expect(await audits("refund.failed")).toHaveLength(0);
 
     const after = await reread(order);
     expect(after.payment.refund).toMatchObject({
@@ -317,9 +327,10 @@ describe("executeRefund when the refund cannot be requested", () => {
     const order = await seedDueRefund();
     expect(await executeRefund(order._id, clock.now())).toBe("failed");
     expect((await reread(order)).payment.refund).toMatchObject({ id: null, claimUntil: null });
+    expect((await audits("refund.failed"))[0]?.meta).toMatchObject({ reason: "refund_failed" });
   });
 
-  it("never refunds when the captured amount differs from the order's total", async () => {
+  it("blocks the refund for staff when the captured amount differs from the order's total", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const order = await seedDueRefund();
     await (
@@ -329,7 +340,31 @@ describe("executeRefund when the refund cannot be requested", () => {
       .updateOne({ _id: order._id }, { $inc: { "totals.payablePaise": 100 } });
     expect(await executeRefund(order._id, clock.now())).toBe("failed");
     expect(refundCalls).toHaveLength(0);
-    expect((await reread(order)).payment.refund).toMatchObject({ id: null, claimUntil: null });
+    const after = await reread(order);
+    expect(after.payment.status).toBe("refund_pending");
+    expect(after.payment.refund).toMatchObject({
+      id: null,
+      claimUntil: null,
+      blocked: "amount_mismatch",
+    });
+    expect(after.rev).toBeGreaterThan(order.rev);
+    const rows = await audits("refund.mismatch");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      actor: { type: "system" },
+      target: { type: "order", id: order._id.toHexString() },
+      meta: {
+        amountPaise: order.totals.payablePaise + 100,
+        capturedPaise: order.totals.payablePaise,
+      },
+    });
+    expect(await audits("refund.failed")).toHaveLength(0);
+
+    // Blocked: no later run retries it, even after the lease would have expired.
+    clock.advance(REFUND_CLAIM_MS);
+    expect(await executeRefund(order._id, clock.now())).toBe("not_due");
+    expect(refundCalls).toHaveLength(0);
+    expect(await audits("refund.mismatch")).toHaveLength(1);
   });
 
   it("records nothing when its lease was taken over while the gateway answered", async () => {
@@ -350,6 +385,6 @@ describe("executeRefund when the refund cannot be requested", () => {
     const after = await reread(order);
     expect(after.payment.status).toBe("refund_pending");
     expect(after.payment.refund?.id).toBeNull();
-    expect(await audits("payment.refund_requested")).toHaveLength(0);
+    expect(await audits("refund.requested")).toHaveLength(0);
   });
 });
