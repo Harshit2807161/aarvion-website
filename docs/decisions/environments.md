@@ -73,6 +73,8 @@ when `getDeps()` builds, so a mis-set file store never takes login down with it 
 
 The fake payment gateway (`PAYMENTS_PROVIDER=fake`) is a mock: `getDeps()` refuses it where mocks are forbidden, and `createFakePayments()` and its helpers check `isMockForbidden()` again. It keeps its state in `dev_fake_gateway` (24 h TTL) and signs with `FAKE_PAYMENTS_SECRET` (32+ characters, optional; unset gives a random key per process). The variable lives only in `.env.local`; `.env.example` names it empty.
 
+`CRON_SECRET` (the Bearer secret Vercel Cron sends to `/api/cron/*`) is optional and at least 32 characters; it is set per scope (Production and Preview each their own; never "All Environments") in Vercel env and `.env.local` only, and `.env.example` names it empty. It is parsed on its own (`getCronSecret()`), not in `getEnv()`, so a missing or short value makes only the cron routes answer 500 `server_misconfigured`; it never takes the store down.
+
 Production therefore sets `MONGODB_DB=aarvion_prod`. Every dev-only route calls
 `requireDevRoute()` (`src/server/dev-only.ts`), which calls `notFound()` when the guard refuses.
 

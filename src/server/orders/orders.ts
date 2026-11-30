@@ -52,6 +52,8 @@ export type OrderRefund = {
   processedAt: Date | null;
   /** Set only by the store: a refund staff must resolve (phase D); never retried while set. */
   blocked?: RefundBlock | null;
+  /** Set only by the cron's poll (O13): when the gateway was last asked about this refund. */
+  polledAt?: Date | null;
 };
 
 export type OrderDoc = {
@@ -75,6 +77,14 @@ export type OrderDoc = {
     /** Set by phase D. */
     codCollectedAt: Date | null;
     refund: OrderRefund | null;
+    /** Set only by the cron (O13): when it last asked the gateway about this unpaid order. */
+    checkedAt?: Date | null;
+    /** Set only by the cron: failed gateway checks in a row (0 after a check that worked). */
+    checkErrors?: number;
+    /** Set only by the cron after `PAYMENT_CHECK_MAX_ERRORS` failed checks: left for staff. */
+    checkBlocked?: boolean;
+    /** Set only by the cron's sweep: when it last asked the gateway about this unpaid cancel. */
+    sweptAt?: Date | null;
   };
   cancel: {
     reason: (typeof CANCEL_CODES)[number];
@@ -419,15 +429,15 @@ const SYSTEM_ACTOR: AuditEntry["actor"] = { type: "system" };
  * the gateway, no refund id, not blocked (`blockRefund`). A held order with `refund_pending` is not due (F16): its refund
  * waits for the cancel.
  */
-const refundDue = (orderId: ObjectId) => ({
-  _id: orderId,
+const DUE_REFUND = {
   status: "cancelled" as const,
   "payment.status": "refund_pending" as const,
   "payment.paymentId": { $type: "string" as const },
   "payment.refund": { $type: "object" as const },
   "payment.refund.id": null,
   "payment.refund.blocked": null,
-});
+};
+const refundDue = (orderId: ObjectId) => ({ _id: orderId, ...DUE_REFUND });
 
 export type RefundClaim =
   { ok: true; order: OrderDoc; claimUntil: Date } | { ok: false; reason: "not_due" | "busy" };
@@ -697,4 +707,279 @@ export async function clearFailedRefund(i: {
     );
     return true;
   });
+}
+
+// ── payment (O10) ──
+
+/**
+ * A payment captured on an order that was cancelled before it landed (the late-payment race,
+ * Review Focus 3): records the payment and makes its refund due (`refund_pending`, an empty
+ * `payment.refund`), with the `payment.paid` row (meta: `source`, amount, `late: true`) in the same
+ * transaction. Conditional on the order being a cancelled prepaid order holding no payment yet,
+ * so of two callers with the same payment one writes and the other gets false (re-read: the
+ * order then holds it). `executeRefund` moves the money, after this commits.
+ */
+export async function setLatePaymentRefund(i: {
+  orderId: ObjectId;
+  paymentId: string;
+  source: "checkout" | "webhook" | "reconcile";
+  amountPaise: number;
+  now: Date;
+}): Promise<boolean> {
+  return withTransaction(async (session) => {
+    const res = await (
+      await orders()
+    ).updateOne(
+      {
+        _id: i.orderId,
+        status: "cancelled",
+        "payment.method": "prepaid",
+        "payment.paymentId": null,
+      },
+      {
+        $set: {
+          "payment.status": "refund_pending",
+          "payment.paymentId": i.paymentId,
+          "payment.refund": { id: null, claimUntil: null, requestedAt: null, processedAt: null },
+          updatedAt: i.now,
+        },
+        $inc: { rev: 1 },
+      },
+      { session },
+    );
+    if (res.modifiedCount !== 1) return false;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "payment.paid",
+        actor: SYSTEM_ACTOR,
+        target: { type: "order", id: i.orderId.toHexString() },
+        // `late`: money received on a cancelled order and refunded, never an order paid.
+        meta: { source: i.source, amountPaise: i.amountPaise, late: true },
+      },
+      { session },
+    );
+    return true;
+  });
+}
+
+// ── reconcile (O13) ──
+// The cron's reads. Each is one bounded batch, oldest first; the cron acts on each order through
+// the conditional writes above (`applyTransition`, the refund lease), so overlapping runs are safe.
+
+/**
+ * Prepaid `pending_payment` orders created at or before `createdBefore` and not blocked for staff
+ * (`checkBlocked`), least recently checked first (never checked counts as oldest), then oldest:
+ * orders whose gateway check keeps failing go to the back and cannot fill every batch.
+ */
+export async function listPendingPayments(i: {
+  createdBefore: Date;
+  withGatewayOrder: boolean;
+  limit: number;
+}): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      status: "pending_payment",
+      "payment.method": "prepaid",
+      "payment.checkBlocked": { $ne: true },
+      createdAt: { $lte: i.createdBefore },
+      ...(i.withGatewayOrder ? { "payment.gatewayOrderId": { $type: "string" as const } } : {}),
+    })
+    .sort({ "payment.checkedAt": 1, createdAt: 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
+}
+
+/** Failed gateway checks in a row after which the cron leaves an unpaid order to staff. */
+export const PAYMENT_CHECK_MAX_ERRORS = 6;
+
+/**
+ * Records a gateway check of a `pending_payment` order that worked: `checkedAt` stamped, the error
+ * count reset. Returns the order as now stored (pass it on to a conditional write), or null when
+ * it has left `pending_payment`.
+ */
+export async function recordPaymentCheck(orderId: ObjectId, now: Date): Promise<OrderDoc | null> {
+  return (await orders()).findOneAndUpdate(
+    { _id: orderId, status: "pending_payment" },
+    {
+      $set: { "payment.checkedAt": now, "payment.checkErrors": 0, updatedAt: now },
+      $inc: { rev: 1 },
+    },
+    { returnDocument: "after" },
+  );
+}
+
+/**
+ * Records a failed gateway check: `checkedAt` stamped, so the order rotates; only a `permanent`
+ * error (one that will not clear on its own) `$inc`s the error count, so an outage never parks
+ * an order. On reaching
+ * `PAYMENT_CHECK_MAX_ERRORS` the order is blocked for staff (`checkBlocked`), with one
+ * `payment.check_blocked` row (meta: errors and the error `code`) in the same transaction; a
+ * blocked order is never listed again. Returns whether this call blocked it.
+ */
+export async function recordPaymentCheckError(i: {
+  orderId: ObjectId;
+  code: string;
+  permanent: boolean;
+  now: Date;
+}): Promise<boolean> {
+  return withTransaction(async (session) => {
+    const col = await orders();
+    const updated = await col.findOneAndUpdate(
+      { _id: i.orderId, status: "pending_payment", "payment.checkBlocked": { $ne: true } },
+      {
+        $set: { "payment.checkedAt": i.now, updatedAt: i.now },
+        $inc: { "payment.checkErrors": i.permanent ? 1 : 0, rev: 1 },
+      },
+      { returnDocument: "after", session },
+    );
+    const errors = updated?.payment.checkErrors ?? 0;
+    if (!updated || !i.permanent || errors < PAYMENT_CHECK_MAX_ERRORS) return false;
+    await col.updateOne(
+      { _id: i.orderId },
+      { $set: { "payment.checkBlocked": true }, $inc: { rev: 1 } },
+      { session },
+    );
+    await appendAudit(
+      {
+        at: i.now,
+        action: "payment.check_blocked",
+        actor: SYSTEM_ACTOR,
+        target: { type: "order", id: i.orderId.toHexString() },
+        meta: { errors, code: i.code },
+      },
+      { session },
+    );
+    return true;
+  });
+}
+
+/**
+ * Orders whose refund is due (`DUE_REFUND`: cancelled, `refund_pending`, paid, unrequested, not
+ * blocked for staff) and whose lease is free at `now`, least recently written first: a failed
+ * attempt's write sends it to the back of the queue.
+ */
+export async function listDueRefunds(i: { now: Date; limit: number }): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      ...DUE_REFUND,
+      $or: [
+        { "payment.refund.claimUntil": null },
+        { "payment.refund.claimUntil": { $lte: i.now } },
+      ],
+    })
+    .sort({ updatedAt: 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
+}
+
+/**
+ * Cancelled orders whose refund was requested at or before `requestedBefore` and is unsettled,
+ * least recently polled first (never polled counts as oldest), so refunds the gateway keeps
+ * `pending` cannot hold the batch for ever.
+ */
+export async function listRequestedRefunds(i: {
+  requestedBefore: Date;
+  limit: number;
+}): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      status: "cancelled",
+      "payment.status": "refund_pending",
+      "payment.paymentId": { $type: "string" },
+      "payment.refund.id": { $type: "string" },
+      "payment.refund.requestedAt": { $lte: i.requestedBefore },
+    })
+    .sort({ "payment.refund.polledAt": 1, "payment.refund.requestedAt": 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
+}
+
+/**
+ * Records that the cron's poll asked the gateway about the requested refund `refundId` at `now`
+ * (`payment.refund.polledAt`), so the next poll takes others first. False when it is no longer
+ * the order's pending refund.
+ */
+export async function stampRefundPolled(i: {
+  orderId: ObjectId;
+  refundId: string;
+  now: Date;
+}): Promise<boolean> {
+  const res = await (
+    await orders()
+  ).updateOne(
+    {
+      _id: i.orderId,
+      "payment.status": "refund_pending",
+      "payment.refund.id": { $eq: i.refundId },
+    },
+    { $set: { "payment.refund.polledAt": i.now, updatedAt: i.now }, $inc: { rev: 1 } },
+  );
+  return res.modifiedCount === 1;
+}
+
+/**
+ * Prepaid orders cancelled from `pending_payment` (by the cron, the customer or staff, whatever
+ * the reason) with no payment and a gateway order, whose cancel (the last history entry) is at
+ * or after `cancelledAfter`, not swept since `sweptBefore`, least recently swept first (never
+ * swept counts as oldest).
+ */
+export async function listUnpaidCancels(i: {
+  cancelledAfter: Date;
+  sweptBefore: Date;
+  limit: number;
+}): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      status: "cancelled",
+      "payment.method": "prepaid",
+      "payment.paymentId": null,
+      "payment.gatewayOrderId": { $type: "string" },
+      $or: [{ "payment.sweptAt": null }, { "payment.sweptAt": { $lte: i.sweptBefore } }],
+      $expr: {
+        $and: [
+          { $gte: [{ $last: "$statusHistory.at" }, i.cancelledAfter] },
+          { $eq: [{ $last: "$statusHistory.from" }, "pending_payment"] },
+        ],
+      },
+    })
+    .sort({ "payment.sweptAt": 1, updatedAt: 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
+}
+
+/**
+ * Claims one sweep of a cancel from `pending_payment`: stamps `payment.sweptAt` only while it still holds the
+ * value the caller read and the order still has no payment, so of two overlapping runs one
+ * checks the gateway. False when another run got there first or a payment was recorded.
+ */
+export async function stampSwept(order: OrderDoc, now: Date): Promise<boolean> {
+  const res = await (
+    await orders()
+  ).updateOne(
+    {
+      _id: order._id,
+      status: "cancelled",
+      "payment.paymentId": null,
+      "payment.sweptAt": order.payment.sweptAt ?? null,
+    },
+    { $set: { "payment.sweptAt": now, updatedAt: now }, $inc: { rev: 1 } },
+  );
+  return res.modifiedCount === 1;
+}
+
+/**
+ * `on_hold` orders whose last history entry (the hold) is at or before `heldBefore`, least
+ * recently written first. Timed by the history, not `updatedAt`, which other writes move.
+ */
+export async function listStaleHolds(i: { heldBefore: Date; limit: number }): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({
+      status: "on_hold",
+      "statusHistory.0": { $exists: true },
+      $expr: { $lte: [{ $last: "$statusHistory.at" }, i.heldBefore] },
+    })
+    .sort({ updatedAt: 1, _id: 1 })
+    .limit(i.limit)
+    .toArray();
 }
