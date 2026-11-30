@@ -88,7 +88,8 @@ the build instead of deploying an empty store. The `(store)` layout (`src/app/(s
 - **Duration and memory:** the finalise route exports `maxDuration = 60`. Memory cannot be set in
   `vercel.json` under Fluid compute; the project default (Standard, 2 GB / 1 vCPU) is enough for
   one PDF scan per instance (a hostile object stream can take several hundred MB before the 1 s
-  timeout). Keep it at Standard or above in Project Settings, Functions.
+  parse timeout, which starts once the worker has imported pdf-lib; a worker start slower than 5 s
+  answers a retryable `busy`). Keep it at Standard or above in Project Settings, Functions.
 - **Smoke:** `e2e/rx-upload.spec.ts` uploads a PNG and a one-page PDF against the built server
   (`FILE_STORE=memory`). After the first Preview deploy, repeat the same flow by hand against the
   Preview URL (with Blob), and check that a public-access client upload is refused (R7).
