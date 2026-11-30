@@ -1,8 +1,8 @@
 /**
- * The 28 states and 8 union territories, spelled exactly as the prototype's checkout `<select>`
+ * The 28 states (`STATES`) and 8 union territories (`UNION_TERRITORIES`), `INDIAN_STATES` being both, spelled exactly as the prototype's checkout `<select>`
  * (`design/prototype/pages/checkout.html`). Client-safe: no imports.
  */
-export const INDIAN_STATES = [
+export const STATES = [
   "Andhra Pradesh",
   "Arunachal Pradesh",
   "Assam",
@@ -31,6 +31,10 @@ export const INDIAN_STATES = [
   "Uttar Pradesh",
   "Uttarakhand",
   "West Bengal",
+] as const;
+
+/** The 8 union territories. */
+export const UNION_TERRITORIES = [
   "Andaman and Nicobar Islands",
   "Chandigarh",
   "Dadra and Nagar Haveli and Daman and Diu",
@@ -40,5 +44,8 @@ export const INDIAN_STATES = [
   "Lakshadweep",
   "Puducherry",
 ] as const;
+
+/** Every state, then every union territory: the values the server accepts. */
+export const INDIAN_STATES = [...STATES, ...UNION_TERRITORIES] as const;
 
 export type IndianState = (typeof INDIAN_STATES)[number];

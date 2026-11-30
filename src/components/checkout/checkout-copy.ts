@@ -83,6 +83,9 @@ export const CHECKOUT_COPY = {
       return `You’ve saved addresses too often. Try again in ${wait}.`;
     },
     signedOut: "You’re signed out. Sign in again, then save the address.",
+    signIn: "Sign in",
+    rejected: "Some of what you entered wasn’t accepted. Check each field and try again.",
+    forbidden: "We couldn’t save that from this page. Reload the page and try again.",
     failed: "We couldn’t save that address. Check your connection and try again.",
   },
 } as const;
