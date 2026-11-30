@@ -187,4 +187,22 @@ describe("executeRefund with Razorpay", () => {
     expect(refundPosts()).toHaveLength(1);
     expect(state.refunds.size).toBe(1);
   });
+
+  it("never blocks a refund over a wrong key: a 401 keeps the lease for a retry", async () => {
+    const order = await seedDueRefund();
+    setDepsForTests({
+      payments: createRazorpay({ ...env, RAZORPAY_KEY_SECRET: hex(16) } as never),
+    });
+    expect(await executeRefund(order._id, clock.now())).toBe("failed");
+    const after = await reread(order);
+    expect(after.payment.refund?.blocked ?? null).toBeNull();
+    expect(after.payment.refund?.claimUntil).toEqual(
+      new Date(clock.now().getTime() + REFUND_CLAIM_MS),
+    );
+    expect(refundPosts()).toHaveLength(0);
+
+    setDepsForTests({ payments: createRazorpay(env as never) });
+    clock.advance(REFUND_CLAIM_MS);
+    expect(await executeRefund(order._id, clock.now())).toBe("processed");
+  });
 });

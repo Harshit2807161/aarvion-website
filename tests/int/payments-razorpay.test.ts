@@ -204,7 +204,7 @@ describe("Razorpay adapter", () => {
     });
   });
 
-  it("maps 503 to unavailable, 401 to rejected and a network failure to unavailable", async () => {
+  it("maps 503 to unavailable, 401 and 403 to auth and a network failure to unavailable", async () => {
     server.use(
       http.get(`${RAZORPAY_BASE}/payments/:id`, () => new HttpResponse(null, { status: 503 })),
     );
@@ -217,7 +217,11 @@ describe("Razorpay adapter", () => {
     );
     const wrong = createRazorpay({ ...env, RAZORPAY_KEY_SECRET: hex(16) } as never);
     server.resetHandlers(...razorpayHandlers(state));
-    await expect(wrong.fetchPayment("pay_1")).rejects.toEqual(new GatewayError("rejected"));
+    await expect(wrong.fetchPayment("pay_1")).rejects.toEqual(new GatewayError("auth"));
+    server.use(
+      http.get(`${RAZORPAY_BASE}/payments/:id`, () => new HttpResponse(null, { status: 403 })),
+    );
+    await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(new GatewayError("auth"));
   });
 
   it("treats an unparseable or unexpected 200 body as unavailable", async () => {

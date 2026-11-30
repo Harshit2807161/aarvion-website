@@ -24,7 +24,8 @@ export const REFUND_CLAIM_MS = 300_000;
 export const refundReceipt = (number: string): string => `rf_${number}`;
 
 /**
- * `failed` will be retried (the lease is back); `blocked` never will be (staff, phase D);
+ * `failed` will be retried (the lease is back, or expires for an `auth` fault); `blocked` never
+ * will be (staff, phase D);
  * `refund_unconfirmed` and `busy` are left to the cron.
  */
 export type RefundOutcome =
@@ -47,7 +48,9 @@ export type RefundOutcome =
  *    when the lookup showed the payment fully refunded, else `rejected`), or `payments_disabled`.
  * 5. The lease is given back (`failed`, a `refund.failed` row, so the cron retries) only for an
  *    explicit `failed` answer or an `unavailable` payment lookup, before the POST.
- * 6. An `unavailable` from the refund call (a timeout, a network error, a 5xx) is ambiguous: the
+ * 6. `auth` (the gateway refused our keys, a 401 or 403) is a configuration fault: nothing is
+ *    blocked or written, the lease is kept until it expires, and the result is `failed`.
+ * 7. An `unavailable` from the refund call (a timeout, a network error, a 5xx) is ambiguous: the
  *    POST may have landed, so the lease is kept until it expires and the result is
  *    `refund_unconfirmed`. The next attempt's gateway call first lists the payment's refunds and
  *    adopts a pending or processed one with this receipt, so it never refunds twice. Any other
@@ -71,7 +74,13 @@ export async function executeRefund(orderId: ObjectId, now: Date): Promise<Refun
     await blockRefund(b);
     return "blocked";
   };
-  const refused = (code: GatewayError["code"], alreadyRefunded = false) =>
+  // Our keys were refused: a configuration fault, never the payment's. Block nothing and write
+  // nothing; the lease expires on its own, and the cron retries once the keys are fixed.
+  const misconfigured = (e: GatewayError): "failed" => {
+    console.error("refund failed", orderId.toHexString(), e.name);
+    return "failed";
+  };
+  const refused = (code: Exclude<GatewayError["code"], "auth">, alreadyRefunded = false) =>
     block({
       orderId,
       claimUntil,
@@ -92,6 +101,7 @@ export async function executeRefund(orderId: ObjectId, now: Date): Promise<Refun
     payment = await gateway.fetchPayment(paymentId);
   } catch (e) {
     if (!(e instanceof GatewayError)) throw e;
+    if (e.code === "auth") return misconfigured(e);
     return e.code === "unavailable" ? await fail("unavailable") : await refused(e.code);
   }
   if (payment.amountPaise !== amountPaise) {
@@ -120,6 +130,7 @@ export async function executeRefund(orderId: ObjectId, now: Date): Promise<Refun
       console.error("refund unconfirmed", orderId.toHexString(), `${e.name}:${e.code}`);
       return "refund_unconfirmed";
     }
+    if (e.code === "auth") return misconfigured(e);
     return await refused(e.code, alreadyRefunded);
   }
   if (refund.status === "failed") return await fail("refund_failed");

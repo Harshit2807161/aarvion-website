@@ -66,7 +66,9 @@ async function unknownId(res: Response): Promise<boolean> {
 function failureFor(status: number, idUnknown = false): GatewayError {
   if (status === 404 || idUnknown) return new GatewayError("not_found");
   if (status === 429 || status >= 500) return new GatewayError("unavailable");
-  return new GatewayError("rejected"); // 400, 401, 403 and the rest of the 4xx
+  // Our keys were refused: a configuration fault, which must never be read as the payment's.
+  if (status === 401 || status === 403) return new GatewayError("auth");
+  return new GatewayError("rejected"); // 400 and the rest of the 4xx
 }
 
 const toPayment = (p: z.infer<typeof paymentSchema>): GatewayPayment => ({

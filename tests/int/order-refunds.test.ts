@@ -305,6 +305,43 @@ describe("executeRefund when the refund cannot be requested", () => {
     },
   );
 
+  it.each(["lookup", "refund"] as const)(
+    "keeps the lease and blocks nothing when the gateway rejects our keys (auth, at the %s)",
+    async (site) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      const auth = async (): Promise<never> => {
+        throw new GatewayError("auth");
+      };
+      setDepsForTests({
+        payments: {
+          ...fake,
+          ...(site === "lookup" ? { fetchPayment: auth } : {}),
+          refund: async (i) => {
+            refundCalls.push(i);
+            return site === "refund" ? auth() : fake.refund(i);
+          },
+        },
+      });
+      const order = await seedDueRefund();
+      expect(await executeRefund(order._id, clock.now())).toBe("failed");
+      const after = await reread(order);
+      expect(after.payment.refund).toMatchObject({
+        id: null,
+        claimUntil: new Date(clock.now().getTime() + REFUND_CLAIM_MS),
+      });
+      expect(after.payment.refund?.blocked ?? null).toBeNull();
+      expect(await (await getDb()).collection(AUDIT).countDocuments()).toBe(0);
+      // The error name only: a key fault says nothing about the payment.
+      expect(log.mock.calls).toEqual([["refund failed", order._id.toHexString(), "GatewayError"]]);
+      expect(await executeRefund(order._id, clock.now())).toBe("busy");
+
+      // Once the keys are fixed and the lease has expired, the refund goes through.
+      clock.advance(REFUND_CLAIM_MS);
+      pendingFake();
+      expect(await executeRefund(order._id, clock.now())).toBe("requested");
+    },
+  );
+
   it("gives the lease back when the payment lookup is unavailable, and a retry requests it", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     lookupFails("unavailable");
