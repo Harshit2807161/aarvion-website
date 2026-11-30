@@ -88,21 +88,42 @@ export async function getAddress(userId: ObjectId, id: string): Promise<AddressD
  * store exactly 10. The first address, or `makeDefault`, becomes the default and clears the flag
  * on the others. Every user-supplied value goes through `$literal`: in a pipeline a string that
  * starts with `$` would otherwise be read as a field path.
+ *
+ * Idempotent: when the book already holds an address with the same fields (everything but the id,
+ * the default flag and the date), nothing is appended and that address is returned with
+ * `existing: true`, so a retry after a lost reply cannot store a duplicate or spend the cap. The
+ * duplicate check is part of the same conditional update, so two parallel identical posts store
+ * one. `makeDefault` still applies to the existing address.
  */
 export async function addAddress(
   userId: ObjectId,
   input: AddressInput,
   now: Date,
-): Promise<{ ok: true; address: AddressView } | { ok: false; error: "address_limit" }> {
+): Promise<
+  { ok: true; address: AddressView; existing: boolean } | { ok: false; error: "address_limit" }
+> {
   const { makeDefault, ...fields } = input;
   const size = { $size: { $ifNull: ["$addresses", []] } };
   const isDefault = { $or: [{ $literal: makeDefault }, { $eq: [size, 0] }] };
   const id = new ObjectId().toHexString();
   const stored = { id, ...fields, createdAt: now };
+  const same = {
+    $anyElementTrue: {
+      $map: {
+        input: { $ifNull: ["$addresses", []] },
+        as: "a",
+        in: {
+          $and: SAME_FIELDS.map((f) => ({
+            $eq: [{ $ifNull: [`$$a.${f}`, null] }, { $literal: fields[f] ?? null }],
+          })),
+        },
+      },
+    },
+  };
   const after = await (
     await users()
   ).findOneAndUpdate(
-    { _id: userId, $expr: { $lt: [size, ADDRESS_LIMIT] } },
+    { _id: userId, $expr: { $and: [{ $lt: [size, ADDRESS_LIMIT] }, { $not: [same] }] } },
     [
       {
         $set: {
@@ -126,8 +147,46 @@ export async function addAddress(
     ],
     { returnDocument: "after", projection: { addresses: 1 } },
   );
-  // No match: the book is full (the user exists, `requireUser` just read it).
   const saved = after?.addresses?.find((a) => a.id === id);
-  if (!saved) return { ok: false, error: "address_limit" };
-  return { ok: true, address: toView(saved) };
+  if (saved) return { ok: true, address: toView(saved), existing: false };
+  // No match: the same address is already stored, or the book is full (the user exists,
+  // `requireUser` just read it). A duplicate wins over a full book: the retry succeeded earlier.
+  const doc = await (await users()).findOne({ _id: userId }, { projection: { addresses: 1 } });
+  const dup = doc?.addresses?.find((a) =>
+    SAME_FIELDS.every((f) => (a[f] ?? null) === (fields[f] ?? null)),
+  );
+  if (!dup) return { ok: false, error: "address_limit" };
+  if (makeDefault && !dup.isDefault) {
+    await (
+      await users()
+    ).updateOne({ _id: userId }, [
+      {
+        $set: {
+          addresses: {
+            $map: {
+              input: "$addresses",
+              as: "a",
+              in: {
+                $mergeObjects: ["$$a", { isDefault: { $eq: ["$$a.id", { $literal: dup.id }] } }],
+              },
+            },
+          },
+          updatedAt: { $literal: now },
+        },
+      },
+    ]);
+    dup.isDefault = true;
+  }
+  return { ok: true, address: toView(dup), existing: true };
 }
+
+const SAME_FIELDS = [
+  "name",
+  "mobile",
+  "line1",
+  "line2",
+  "landmark",
+  "pincode",
+  "city",
+  "state",
+] as const;
