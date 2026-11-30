@@ -112,4 +112,54 @@ describe("checkoutReducer", () => {
     );
     expect(changed.step).toBe(3);
   });
+  describe("reconcile (a re-read of the checkout changed what the state refers to)", () => {
+    const reconcile = (s: CheckoutState, addressIds: string[], rxNeeded = true) =>
+      checkoutReducer(s, { type: "reconcile", addressIds, rxNeeded });
+
+    it("keeps everything when the chosen address is still there and rx need is unchanged", () => {
+      const s = to4();
+      expect(reconcile(s, ["a1", "a2"])).toBe(s);
+    });
+
+    it("clears a chosen address that no longer exists, and the steps after it, back to step 1", () => {
+      const s = reconcile(to4(), ["a2"]);
+      expect(s).toEqual({ ...initialCheckout(), step: 1 });
+    });
+
+    it("leaves a state with no chosen address alone", () => {
+      const s = initialCheckout();
+      expect(reconcile(s, [])).toBe(s);
+    });
+
+    it("moves off step 2 when the cart stops needing a prescription, and counts step 2 done", () => {
+      const at2 = run([{ type: "choose_address", id: "a1", ...NEEDS }, { type: "next", ...NEEDS }]);
+      const s = reconcile(at2, ["a1"], false);
+      expect(s.step).toBe(3);
+      expect(s.done).toEqual(new Set([1, 2]));
+      expect(s.rxId).toBeNull();
+    });
+
+    it("drops the prescription and marks step 2 done when it is no longer needed past step 2", () => {
+      const s = reconcile(to4(), ["a1"], false);
+      expect(s.step).toBe(4);
+      expect(s.rxId).toBeNull();
+      expect(s.method).toBe("cod");
+      expect(s.done.has(2)).toBe(true);
+    });
+
+    it("reopens step 2 when a skipped prescription step is needed after all", () => {
+      const skipped = run([
+        { type: "choose_address", id: "a1", rxNeeded: false },
+        { type: "next", rxNeeded: false },
+        { type: "choose_method", method: "cod" },
+        { type: "next", rxNeeded: false },
+      ]);
+      expect(skipped.step).toBe(4);
+      const s = reconcile(skipped, ["a1"], true);
+      expect(s.step).toBe(2);
+      expect(s.done).toEqual(new Set([1]));
+      expect(s.method).toBeNull();
+      expect(s.addressId).toBe("a1");
+    });
+  });
 });

@@ -5,6 +5,8 @@
  * Step 2 is skipped, and counts as done, when the cart holds nothing that needs a prescription:
  * every action that can move across it carries `rxNeeded` (`rx.needed` of `GET /api/checkout`),
  * required by the type so a forgotten flag cannot strand a cart with no prescription on step 2.
+ * `reconcile` runs when a re-read of the checkout arrives: a chosen address that is no longer saved
+ * is cleared (the steps fall back to step 1), and a changed `rxNeeded` moves step 2 on or reopens it.
  */
 export type Step = 1 | 2 | 3 | 4;
 export type CheckoutState = {
@@ -22,7 +24,8 @@ export type CheckoutAction =
   | { type: "choose_method"; method: "cod" | "prepaid" }
   | ({ type: "next" } & Needs)
   | ({ type: "goto"; step: Step } & Needs)
-  | ({ type: "reset_after"; step: Step } & Needs);
+  | ({ type: "reset_after"; step: Step } & Needs)
+  | ({ type: "reconcile"; addressIds: readonly string[] } & Needs);
 
 export const initialCheckout = (): CheckoutState => ({
   step: 1,
@@ -44,7 +47,7 @@ function withSkip(done: ReadonlySet<Step>, rxNeeded: boolean, step: Step): Reado
   return !rxNeeded && step > 2 ? new Set([...done, 2 as Step]) : done;
 }
 
-function resetAfter(s: CheckoutState, after: Step, rxNeeded: boolean): CheckoutState {
+function resetAfter(s: CheckoutState, after: Step | 0, rxNeeded: boolean): CheckoutState {
   const done = new Set([...s.done].filter((d) => d <= after));
   const step = firstOpen(done, rxNeeded);
   return {
@@ -87,5 +90,17 @@ export function checkoutReducer(s: CheckoutState, a: CheckoutAction): CheckoutSt
       return a.step === s.step || s.done.has(a.step) ? { ...s, step: a.step } : s;
     case "reset_after":
       return resetAfter(s, a.step, rxNeeded);
+    case "reconcile": {
+      if (s.addressId !== null && !a.addressIds.includes(s.addressId)) {
+        return resetAfter({ ...s, addressId: null }, 0, rxNeeded);
+      }
+      if (!rxNeeded && (s.step === 2 || s.rxId !== null || (s.step > 2 && !s.done.has(2)))) {
+        const done = new Set(s.done);
+        const step = s.step === 2 ? firstOpen(done, false) : s.step;
+        return { ...s, rxId: null, step, done: withSkip(done, false, step) };
+      }
+      if (rxNeeded && s.done.has(2) && s.rxId === null) return resetAfter(s, 1, true);
+      return s;
+    }
   }
 }
