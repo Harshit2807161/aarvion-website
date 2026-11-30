@@ -73,7 +73,7 @@ step per run; see `src/server/orders/reconcile.ts`).
   the per-step counts). Overlapping runs are safe.
 - The route sets `maxDuration = 60` (seconds), and each step stops starting orders after 9 s
   (`STEP_BUDGET_MS`), leaving the rest for the next run, so a slow gateway in one step never stops
-  the later steps from running. An order already started finishes, so a step can overrun by one
+  the later steps from running. After 50 s (`RUN_BUDGET_MS`) the run starts no new step or order. An order already started finishes, so a step can overrun by one
   gateway timeout; a run cut off at the limit is safe, and the next run takes over.
 - With `PAYMENTS_PROVIDER=none`, every gateway check fails (`payments_disabled`): a prepaid order
   still awaiting payment is checked six times, then left for staff with a

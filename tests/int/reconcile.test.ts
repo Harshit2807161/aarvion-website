@@ -5,7 +5,7 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
-import { reconcile, STEP_BUDGET_MS } from "@/server/orders/reconcile";
+import { reconcile, RUN_BUDGET_MS, STEP_BUDGET_MS } from "@/server/orders/reconcile";
 import { executeRefund, REFUND_CLAIM_MS } from "@/server/orders/refunds";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
@@ -803,6 +803,25 @@ describe("reconcile, time budget", () => {
       (o) => o.status === "pending_payment",
     );
     expect(left.length).toBe(20 - counts.captured);
+  });
+});
+
+describe("reconcile, run deadline", () => {
+  it("starts no new step once the run has used RUN_BUDGET_MS", async () => {
+    const slow = await pendingOrder(20);
+    const due = await dueRefund();
+    install({
+      fetchOrderPayments: async (id) => {
+        if (id === slow.payment.gatewayOrderId) clock.advance(RUN_BUDGET_MS + 1_000);
+        return fake.fetchOrderPayments(id);
+      },
+    });
+
+    expect(await run()).toMatchObject({ refunded: 0 });
+    expect(calls.refunds).toEqual([]);
+    install();
+    expect(await run()).toMatchObject({ refunded: 1 });
+    expect((await reread(due)).payment.status).toBe("refunded");
   });
 });
 

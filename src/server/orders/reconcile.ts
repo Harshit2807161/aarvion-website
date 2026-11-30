@@ -38,6 +38,11 @@ export const RECONCILE_BATCH = 50;
  * so a step can overrun by one order's gateway calls.
  */
 export const STEP_BUDGET_MS = 9_000;
+/**
+ * After this long (by `getDeps().now()`) a run starts no new step and its steps start no new
+ * order, so a run whose steps each overran still ends before `maxDuration` (60 s).
+ */
+export const RUN_BUDGET_MS = 50_000;
 /** A refund requested this long ago without a webhook is polled at the gateway. */
 export const REFUND_POLL_AFTER_MS = 3_600_000;
 /** The sweep reads unpaid cancels this recent; each is checked at most once per run within it. */
@@ -68,8 +73,9 @@ async function each(
   step: string,
   list: readonly OrderDoc[],
   act: (order: OrderDoc, at: Date) => Promise<void>,
+  runDeadline = Infinity,
 ): Promise<void> {
-  const deadline = getDeps().now().getTime() + STEP_BUDGET_MS;
+  const deadline = Math.min(getDeps().now().getTime() + STEP_BUDGET_MS, runDeadline);
   for (const [i, order] of list.entries()) {
     if (getDeps().now().getTime() >= deadline) {
       console.info("reconcile", step, "budget spent, left", list.length - i);
@@ -187,6 +193,9 @@ const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o ==
  *    its refund executed when the effect says so; a refund that does not finish here is due, so
  *    step 3 of a later run finishes it.
  *
+ * Each step starts no new order after `STEP_BUDGET_MS` (9 s), and once the run has used
+ * `RUN_BUDGET_MS` (50 s) no new step or order starts; what is left waits for the next run.
+ *
  * Steps 1 and 2 read the least recently checked orders first and record every check
  * (`checkGateway`): a gateway order the gateway does not know (`not_found`) counts as unpaid; a
  * permanent error (`rejected`, `auth`, `payments_disabled`) counts against the order, and after 6
@@ -204,30 +213,39 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
   };
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const limit = RECONCILE_BATCH;
+  const runDeadline = getDeps().now().getTime() + RUN_BUDGET_MS;
+  const runStep = async (name: string, run: () => Promise<void>): Promise<void> => {
+    if (getDeps().now().getTime() >= runDeadline) {
+      console.info("reconcile", name, "skipped: run budget spent");
+      return;
+    }
+    await step(name, run);
+  };
+  const eachInRun: typeof each = (name, list, act) => each(name, list, act, runDeadline);
   // Step 1's check of each order in this run (null: it failed), so step 2 asks the gateway once
   // per order per run, not twice (a permanent error then counts once a run).
   const checked = new Map<string, Awaited<ReturnType<typeof checkGateway>>>();
 
-  await step("capture", async () => {
+  await runStep("capture", async () => {
     const list = await listPendingPayments({
       createdBefore: ago(CAPTURE_CHECK_AFTER_MS),
       withGatewayOrder: true,
       limit,
     });
-    await each("capture", list, async (order, at) => {
+    await eachInRun("capture", list, async (order, at) => {
       const check = await checkGateway(order, at);
       checked.set(order._id.toHexString(), check);
       if (check?.outcomes.includes("placed")) counts.captured += 1;
     });
   });
 
-  await step("expire", async () => {
+  await runStep("expire", async () => {
     const list = await listPendingPayments({
       createdBefore: ago(PENDING_PAYMENT_TTL_MS),
       withGatewayOrder: false,
       limit,
     });
-    await each("expire", list, async (order, at) => {
+    await eachInRun("expire", list, async (order, at) => {
       let current: OrderDoc | null = order;
       if (order.payment.gatewayOrderId !== null) {
         const id = order._id.toHexString();
@@ -251,9 +269,9 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
     });
   });
 
-  await step("refund", async () => {
+  await runStep("refund", async () => {
     const list = await listDueRefunds({ now, limit });
-    await each("refund", list, async (order, at) => {
+    await eachInRun("refund", list, async (order, at) => {
       const outcome = await executeRefund(order._id, at);
       if (outcome === "requested" || outcome === "processed") counts.refunded += 1;
       else if (outcome !== "not_due")
@@ -261,9 +279,9 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
     });
   });
 
-  await step("poll", async () => {
+  await runStep("poll", async () => {
     const list = await listRequestedRefunds({ requestedBefore: ago(REFUND_POLL_AFTER_MS), limit });
-    await each("poll", list, async (order, at) => {
+    await eachInRun("poll", list, async (order, at) => {
       const paymentId = order.payment.paymentId as string;
       const refundId = order.payment.refund?.id as string;
       // Stamped first, so a refund the gateway errors on also goes to the back of the queue.
@@ -279,22 +297,22 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
     });
   });
 
-  await step("sweep", async () => {
+  await runStep("sweep", async () => {
     const list = await listUnpaidCancels({
       cancelledAfter: ago(SWEEP_WINDOW_MS),
       sweptBefore: ago(SWEEP_GAP_MS),
       limit,
     });
-    await each("sweep", list, async (order, at) => {
+    await eachInRun("sweep", list, async (order, at) => {
       // Claimed first, so an overlapping run skips it and an erroring order goes to the back.
       if (!(await stampSwept(order, at))) return;
       if ((await captureFromGateway(order, at)).includes("refunding")) counts.lateRefunds += 1;
     });
   });
 
-  await step("holds", async () => {
+  await runStep("holds", async () => {
     const list = await listStaleHolds({ heldBefore: ago(ON_HOLD_TTL_MS), limit });
-    await each("holds", list, async (order, at) => {
+    await eachInRun("holds", list, async (order, at) => {
       const res = await applyTransition({
         order,
         event: { type: "cancel", reason: "prescription_not_approved" },
