@@ -1,7 +1,7 @@
-# SDD ledger — plan: /Users/harshi/aarvion-build/docs/superpowers/plans/2026-11-16-phase-f-foundation.md
+# SDD ledger — plan: docs/superpowers/plans/2026-11-16-phase-f-foundation.md
 
-Spec: /Users/harshi/.claude/plans/pasted-content-id-83b6-leave-them-misty-micali.md (approved plan; Stage 4 sub-choices delegated)
-Execution adaptation: one PR per task. Each task branches from up-to-date origin/main inside the worktree /Users/harshi/aarvion-build, opens a PR, gets the task review, and is squash-merged by the controller (owner explicitly authorised merging PRs). BASE for each review = origin/main at dispatch.
+Spec: docs/plan/project-plan.md (approved plan; Stage 4 sub-choices delegated)
+Execution adaptation: one PR per task. Each task branches from up-to-date origin/main inside the worktree <local>, opens a PR, gets the task review, and is squash-merged by the controller (owner explicitly authorised merging PRs). BASE for each review = origin/main at dispatch.
 
 ## Pre-flight scan
 | Rows | Produces / consumes | Finding | Ruling |
@@ -18,19 +18,19 @@ Execution adaptation: one PR per task. Each task branches from up-to-date origin
 | T4 self | e2e smoke needs no DB (health db:"skipped" when MONGODB_URI unset) | consistent | Ruling: e2e CI job runs without Mongo for the smoke — cost: none now |
 
 ## Tasks
-Task 1: dispatched (BASE 0806966, branch chore/scaffold-next-app, implementer agent a66c774b8304d2068, model sonnet)
+Task 1: dispatched (BASE 0806966, branch chore/scaffold-next-app, implementer agent <agent>, model sonnet)
 Task 1: report DONE_WITH_CONCERNS (c57cf34, PR #2). Ruling: allow sharp native build — later image optimisation and Rx re-encode need it — cost if wrong: slower installs. Concerns 2-5 accepted as observations. Implementer resumed for the sharp fix.
-Task 1: fix pushed (636078f). Review dispatched (agent a5c61bf42604dfdae, sonnet) on 0806966..636078f
+Task 1: fix pushed (636078f). Review dispatched (agent <agent>, sonnet) on 0806966..636078f
 Task 1: complete (commits 0806966..636078f, review clean: 0 Critical/0 Important, 5 Minor parked). Controller verified the full check locally (exit 0). Merged as PR #2.
   Parked minors → Task 3: make /api/health `dynamic = "force-dynamic"`; read version from package.json import instead of npm_package_version; env import test should also call getEnv(). Commit-type `build:` only in a squashed branch (PR title is chore:), so no action.
 Task 2: dispatching (BASE 97352c8, branch ci/pipeline-and-guards)
-Task 2: dispatched (implementer agent a4df9e1d3b9c421b7, sonnet). Ruling: controller applies branch protection after merge (repo setting covered by plan approval) — cost if wrong: one API revert.
+Task 2: dispatched (implementer agent <agent>, sonnet). Ruling: controller applies branch protection after merge (repo setting covered by plan approval) — cost if wrong: one API revert.
 Task 2: report DONE (PR #3, head ef08f21, CI green). Review dispatching.
 Task 2: complete (commits 97352c8..ef08f21, review clean: 0 Critical/0 Important, 8 Minor). Merged as PR #3 (f940c8f). All 8 CI checks green before merge.
   Branch protection: gh api returned 403 "Upgrade to GitHub Pro or make this repository public". Ruling: keep the repo private (going public is the owner's call); enforce the gate at process level — the controller merges only after `gh pr checks` shows every required check passing — cost if wrong: a red PR could be merged by hand; flagged to the owner.
   Carried into Task 3 (minors): dependabot commit-message prefix (chore(deps) / ci(deps)) so the pr-title check passes; set MONGOMS_DOWNLOAD_DIR to the cached path in the int job; cancel-in-progress only for pull_request events; repo.md must say protection is NOT applied (403 on the free private plan) and how to enable it.
 Task 3: dispatching (BASE f940c8f, branch feat/db-client-and-indexes)
-Task 3: dispatched (implementer agent a28391a9758f3bbf1, sonnet)
+Task 3: dispatched (implementer agent <agent>, sonnet)
 Task 3: report DONE (PR #10, head e9e4a5c, CI green, 391 lines). Review dispatching.
 Dependabot: #9 (@types/node 26) closed — runtime is Node 24; add ignore rule for @types/node majors in Task 4. #4-#8 (actions majors, CI green) to merge after #10, via @dependabot rebase.
 Task 3: complete (commits f940c8f..e9e4a5c, review clean: 0 Critical/0 Important, 9 Minor). Merged as PR #10 (2ec1002), 8/8 checks green.
@@ -38,7 +38,7 @@ Task 3: complete (commits f940c8f..e9e4a5c, review clean: 0 Critical/0 Important
   Parked minors (later hardening phase H): index-name drift detection, health failure logging, test helper env restore.
 Dependabot #4-#8: "@dependabot rebase" requested after #10; merge when green.
 Task 4: dispatching (BASE 2ec1002, branch test/e2e-harness)
-Task 4: dispatched (implementer agent a373bb3866ee54a93, sonnet)
+Task 4: dispatched (implementer agent <agent>, sonnet)
 Task 4: report DONE_WITH_CONCERNS (458 lines > 400). Ruling: split into PR A feat/provider-container (deps, providers, register-all, dependabot ignore) and PR B test/e2e-harness (Playwright + CI e2e), stacked — each independently reviewable and under the cap — cost: one extra review.
 Dependabot: #4 merged (f4c36f8). #5-#8 recomputing mergeability after #4; merge each once MERGEABLE and green (Dependabot auto-rebases on conflict).
 Task 4: split delivered — PR A #11 (a7fd808, 398 lines, green), PR B #12 (stacked, 53 lines, green incl. e2e).

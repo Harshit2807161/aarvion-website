@@ -1,16 +1,16 @@
 <!-- Persisted from the Phase UI execution ledger (.superpowers/sdd/2026-11-17-phase-ui/progress.md) on 2026-11-28, verbatim. Rulings are copied into rulings.md ("Phase UI execution rulings"); this file keeps the order and the context. -->
 
-# SDD ledger — plan: /Users/harshi/aarvion-build/docs/superpowers/plans/2026-11-17-phase-ui.md
+# SDD ledger — plan: docs/superpowers/plans/2026-11-17-phase-ui.md
 
 Spec: DESIGN.md + .impeccable/design.json + design/prototype/** + docs/requirements.md + PRODUCT.md (all on origin/main since PR #37). Owner delegated all decisions (2026-11-16); plan-writer rulings in the plan section "Decisions taken in this plan" are accepted unless the pre-flight overturns one.
 Carries in from Phase CA (docs/decisions/phase-ca-ledger.md): A5 — resetRateLimit try/catch after successful verify; DPDP consent + 18+; K1 — sliding cookie re-issue (not in this plan).
-Setup: Phase CA workspace deleted (ledger persisted in docs/decisions/phase-ca-ledger.md, #41). UI plan committed via PR #42 (merging). merge-gate.sh now waits for checks to register. Pre-flight scan dispatched (opus a4c96223a015d6ea8) → preflight.md.
-Pre-flight (opus a4c96223a015d6ea8): 192 rows → preflight.md; 30 conflicts C1–C31 (C4 unused) with proposed rulings. HELD: owner redirected the home page (2026-11-17, see below) — the plan gets revised (Tasks 14–23 + C-rulings folded in) before Task 1 dispatches.
+Setup: Phase CA workspace deleted (ledger persisted in docs/decisions/phase-ca-ledger.md, #41). UI plan committed via PR #42 (merging). merge-gate.sh now waits for checks to register. Pre-flight scan dispatched (opus <agent>) → preflight.md.
+Pre-flight (opus <agent>): 192 rows → preflight.md; 30 conflicts C1–C31 (C4 unused) with proposed rulings. HELD: owner redirected the home page (2026-11-17, see below) — the plan gets revised (Tasks 14–23 + C-rulings folded in) before Task 1 dispatches.
 OWNER FEEDBACK (2026-11-17): home looks like a startup site, not a web store. Remove the first product zoom-in and the MRP/₹20 discount sequence (Acts 1–2). Keep: the 'how ordering works' scroll animation, the closing logo pan-in, shop-by-area tiles (rename 'therapy'), the product catalogue as tablets on medicine/foil background. Add: rotating hero banners. Format must match a medicine web store (qtways-website.vercel.app; famous Indian e-pharmacies) — format only, not their fonts/animations.
 Carry → UI plan revision: rename CATEGORY_LIST display names to Heart care / Diabetes care / Eye care / Respiratory care (slugs unchanged); section title 'Shop by category' (owner, 2026-11-17).
 Store v2 design: fresh finish review = fix (8) → builder fix round → verdict: 8/8 RESOLVED, 2 phone regressions (uneven banner cards, "Show fewer" jump) → final mechanical edit by the builder (end of the 2-round unattended budget; no third verdict).
 Pre-flight rulings: ACCEPT the scan's proposed rulings C1–C3, C5–C19, C23–C31 as written (preflight.md). C20/C21/C22 are superseded by the v2 home (strip hero gone) — the plan reviser re-derives asset lists, the hero feature fallback and search result order (category sortOrder, then variant order via the shared compareVariants) — cost if wrong: a re-ordered result list.
-Plan revision v2 dispatched (resume plan writer a156d4f29ed5c97c0) on branch docs/phase-ui-plan-v2.
+Plan revision v2 dispatched (resume plan writer <agent>) on branch docs/phase-ui-plan-v2.
 Plan revision 2 written (44 tasks, base eab1c0b; changelog at top). Plan-writer rulings 1–20 ACCEPTED except:
   Ruling (overrides writer #3 in part): shelf order stays the shared rule (category sortOrder → family lowest sortOrder → compareVariants), but the seed data gives the Sacuwin family the lowest product sortOrder in Heart care so the Aarvion-printed packs lead the first rail, matching the banner rule "Win2Age packs never lead" — carried into Task 7's dispatch — cost if wrong: owner reorders via sortOrder.
   Ruling: a scoped pre-flight (rev-2 new/changed tasks 8, 9–11, 15–25, 26–28, 30–33, 35–43) runs in parallel with Task 1; Task 1 itself was scanned in rev 1 and only gained the scan's own C-rulings — cost if wrong: a Task 1 follow-up.
@@ -20,9 +20,9 @@ OWNER (2026-11-18): "the newest prototype design is good" (store v2 APPROVED). N
   Ruling: logo = traced vector master of the owner's image (not a redraw); variants: full colour (light ground), reversed (white wordmark + mint swoosh, for forest ground), one-colour forest/white, swoosh mark, favicon/app icons. Logo colours are brand-only tokens, not UI colours — cost if wrong: owner asks for a different reversed treatment.
   Ruling: the Montserrat 800 wordmark subset (plan Task 2) is DROPPED — the wordmark is now an outlined SVG from the official logo — carried into Task 2's dispatch.
   Ruling: agent-maintainability = AGENTS.md (+ CLAUDE.md importing it), docs/dev/** (setup, architecture, testing, CI, data, deploy, runbooks), docs/handoff.md, CHANGELOG.md; every PR keeps them current (dispatch-common + review-common amended) — cost: a few lines per PR.
-  Parallel worktrees: /Users/harshi/aarvion-docs (docs/agent-handoff), /Users/harshi/aarvion-logo (feat/brand-logo); Task 1 in /Users/harshi/aarvion-build. Files are disjoint except CHANGELOG.md (created by the docs PR only) and README.md (docs PR appends a final section; Task 1 edits its test-projects section).
-Task 1: dispatched (implementer ad8650eb1273c35d5, sonnet, BASE 7352a44, aarvion-build).
-Parallel: logo agent a5d577aa36a94fa07 (opus, worktree aarvion-logo, PR feat/brand-logo); docs agent aafac4559675d491d (opus, worktree aarvion-docs, PR docs/agent-handoff).
+  Parallel worktrees: <local> (docs/agent-handoff), <local> (feat/brand-logo); Task 1 in <local>. Files are disjoint except CHANGELOG.md (created by the docs PR only) and README.md (docs PR appends a final section; Task 1 edits its test-projects section).
+Task 1: dispatched (implementer <agent>, sonnet, BASE 7352a44, <local>).
+Parallel: logo agent <agent> (opus, worktree <local>, PR feat/brand-logo); docs agent <agent> (opus, worktree <local>, PR docs/agent-handoff).
 Carry → Task 2: drop the Montserrat wordmark subset; the header/footer/close use public/brand SVGs from the logo PR.
 Task 1: DONE_WITH_CONCERNS — split: 1a PR #45 (377 lines, green, head 9b24ad3); 1b local wip/ui-tokens-b (4b8b5d8, 2fc0eaf, 70c95b1; 391 lines) to open after 1a merges.
   Ruling: stray pushed branch feat/ui-tokens (no PR) is left in place — deleting a remote branch needs the owner's OK; disclose in the summary — cost: one stale branch on GitHub.
@@ -40,8 +40,8 @@ Carry → Task 4: '--color-*: initial' removes --color-black, so shadcn's bg-bla
 Carry → Task 10 (store header): store.css's html{scroll-padding-top: hdr-h + 12px} conflicts with base.css's flows value (sticky-top + 20px) — keep ONE rule; and the container rule per plan ruling #11 (chrome 1280 everywhere; home scopes --container-page 80rem; customer page content stays 75rem).
 Task 1b: readability commit eea7162 (348 lines, green). Merged PR #46. Task 1: complete (7352a44..eea7162 via #45, #46; reviews clean).
 Docs PR #47 failed pr-size (1,740 lines). Owner flagged it. Ruling: keep the 400-line guard (owner's CLAUDE.md rule); split the docs bootstrap into ~6 PRs ≤400 each (disjoint files, opened in parallel) instead of exempting Markdown — cost: more PRs to merge.
-PARALLEL TRACKS (owner allowed worktrees, 2026-11-18). Ruling: three implementation tracks with disjoint files — A (aarvion-build): 2 → 3 → 4/5/6; B (aarvion-wt-b): 8 → 7 → (38 later); D (aarvion-wt-d): 16 → 18 → 26. Only track A runs local e2e (fixed port 3100 + shared aarvion_e2e DB would collide, and Playwright could reuse another worktree's server); tracks B and D rely on CI's isolated e2e job — cost if wrong: an e2e failure found in CI instead of locally.
-Task 2 (a9087eb962e95aafb, track A), Task 8 (a78b8b7a2f3b39063, track B), Task 16 (a71c84aa7a631ae1a, track D): dispatched, sonnet, BASE 7c73cc7.
+PARALLEL TRACKS (owner allowed worktrees, 2026-11-18). Ruling: three implementation tracks with disjoint files — A (<local>): 2 → 3 → 4/5/6; B (<local>): 8 → 7 → (38 later); D (<local>): 16 → 18 → 26. Only track A runs local e2e (fixed port 3100 + shared aarvion_e2e DB would collide, and Playwright could reuse another worktree's server); tracks B and D rely on CI's isolated e2e job — cost if wrong: an e2e failure found in CI instead of locally.
+Task 2 (<agent>, track A), Task 8 (<agent>, track B), Task 16 (<agent>, track D): dispatched, sonnet, BASE 7c73cc7.
 Task 8: DONE_WITH_CONCERNS PR #51 (55 lines, green). Sacuwin sortOrder 0–2 set in data/products.json. CHANGELOG pending docs landing. Review dispatching (sonnet).
 Task 8: review (sonnet) spec ✅, approved, 0C/0I/3M — pre-merge commit requested: non-destructive reseed note (agents follow docs literally), requirements wording, all-5 cardiology order test; merge on green.
 Task 16: DONE PR #48 (0 counted lines; green). Review dispatching (sonnet).
@@ -49,10 +49,10 @@ Task 16: DONE PR #48 (0 counted lines; green). Review dispatching (sonnet).
 Task 16: review (sonnet) spec ✅, approved, 0C/0I/7M (blob-identical copies verified). Merged PR #48. Task 16: complete.
 Task 16: minor (deferred): pixels test skips sidecars lacking `pixels`; prompt/createdAt only type-checked; banner pixel check runs twice; copied sidecars mention uncopied files; two pr-size rows no longer discriminate; public/** exclusion would hide future code in public/ (watch).
 Carry → Phase H (go-live): public/**/*.json provenance sidecars are publicly served and contain the Figma file key — before launch move them out of public/ (keep provenance in the repo) or redact the key — cost if ignored: an internal design-file id is visible (access still needs Figma permission).
-Task 18: dispatching (track D, aarvion-wt-d).
-Task 8: pre-merge commit 27cfa18 (non-destructive reseed note, all-5 order test). Merged PR #51. Task 8: complete. Task 7: dispatching (track B, aarvion-wt-b, opus — app-wide Cache Components + CI build seeding).
-Task 7: dispatched (ab3927eb33e07dba8, opus, track B, BASE after #51).
-Docs split: #47 closed (branch kept) → #49, #50, #52, #53, #54, #55, #56 (all ≤400, all green). Fact-check review dispatched (opus a6c4310d7f715fa11) → docs-review.md; merge after fixes; #56 gets the changelog catch-up (#45, #46, #48, #51) before it merges.
+Task 18: dispatching (track D, <local>).
+Task 8: pre-merge commit 27cfa18 (non-destructive reseed note, all-5 order test). Merged PR #51. Task 8: complete. Task 7: dispatching (track B, <local>, opus — app-wide Cache Components + CI build seeding).
+Task 7: dispatched (<agent>, opus, track B, BASE after #51).
+Docs split: #47 closed (branch kept) → #49, #50, #52, #53, #54, #55, #56 (all ≤400, all green). Fact-check review dispatched (opus <agent>) → docs-review.md; merge after fixes; #56 gets the changelog catch-up (#45, #46, #48, #51) before it merges.
 Minor (deferred → phase-end review): tests/int/auth-otp-verify.test.ts timed out 3× once on a docs-only CI run (#47), passed on rerun — slow-runner flake to investigate.
 Task 2: DONE_WITH_CONCERNS — split: 2a PR #57 (fonts + shoot.mjs, 284 lines, green); 2b local 2d6e0c7 (icons, BrandMark, formatRupees). Montserrat dropped as amended.
   Found: main's tests/helpers/ui-setup.ts exports vi.hoisted values (Vitest 5 rejects) → no `ui` test can run on main. Ruling: the fix moves into 2a now (unblocks every track), helper named tests/helpers/navigation-mocks.ts because Task 7 owns tests/helpers/next-mocks.ts (next/server + next/cache mocks) — cost: 2a grows ~40 lines.
@@ -63,21 +63,21 @@ Carry → Task 19: the carousel hook owns is-current / is-leaving / inert / img 
 Task 18a: review dispatching (sonnet).
 Task 18a: review (sonnet) spec ✅, approved, 0C/0I/4M. Merged PR #58.
 Carry → 18b (fold in): motion-on must NOT clear a user's explicit pause (track userPaused separately from motion-stop) + test; test motion off→on under an active hold; clamp/guard `go` with NaN/non-integer; tests for `ready` and hold no-op identity.
-Task 26: dispatched (aae227bdfb6e30cb6, sonnet, track D) while 18b waits on #57.
+Task 26: dispatched (<agent>, sonnet, track D) while 18b waits on #57.
 Task 26: DONE PR #59 (~190 lines, green, cda7af1). Review dispatching (sonnet).
-Docs review (opus): all 7 docs PRs "fix first" — 0 Critical, ~15 Important (verify 429 states misdocumented; stale after #48/#51; unguarded "drop and reseed" lines; rotate-secret outage order; add-a-product null MRP breaks pricing.test; merge-gate doesn't check pr-size; handoff not cold-resumable (state only under /Users/harshi paths); CHANGELOG catch-up). Review: docs-review.md.
+Docs review (opus): all 7 docs PRs "fix first" — 0 Critical, ~15 Important (verify 429 states misdocumented; stale after #48/#51; unguarded "drop and reseed" lines; rotate-secret outage order; add-a-product null MRP breaks pricing.test; merge-gate doesn't check pr-size; handoff not cold-resumable (state only under <local> paths); CHANGELOG catch-up). Review: docs-review.md.
   Ruling: merge-gate now REQUIRES pr-size (owner treats the 400 cap as binding); ALLOW_OVERSIZE=1 only with a recorded ruling (e.g. design prototype imports) — local script updated now; the script moves into the repo as scripts/merge-gate.sh (documented in ci.md) so a future maintainer has it.
   Ruling: cold resume — commit the approved project plan as docs/plan/project-plan.md; docs/handoff.md becomes the living state document (its "Current state" section is updated as PRs merge); the repo's stale docs/progress.md is retired to a pointer; SDD ledgers are persisted to docs/decisions/ at each phase end (as for F and CA).
-Task 26: review (sonnet) spec ✅, needs fixes 0C/2I/3M — I1 NaN/zero-width in clamp01/rangeValue/measureAct; I2 deepLinkTarget NaN. Fix round 1 dispatched (resume aae227bdfb6e30cb6), minors folded in. Docs: fixes dispatched (resume aafac4559675d491d) with merge-gate/cold-resume/catch-up/guard/rotate rulings.
+Task 26: review (sonnet) spec ✅, needs fixes 0C/2I/3M — I1 NaN/zero-width in clamp01/rangeValue/measureAct; I2 deepLinkTarget NaN. Fix round 1 dispatched (resume <agent>), minors folded in. Docs: fixes dispatched (resume <agent>) with merge-gate/cold-resume/catch-up/guard/rotate rulings.
 Task 2a: #57 now 325 lines incl. ui-setup fix (navigation-mocks.ts) + ui smoke test; merged origin/main to clear a conflict; green at ff73001. Review dispatching (sonnet).
 Task 2a: review (sonnet) spec ✅, approved, 0C/0I/6M (subsets verified with fontkit: ₹ present, axes, name IDs 13/14, sizes 17–22 KB). Merged PR #57.
 Carry → 2b (fold in): note that the Geist OFL covers Geist Mono (without altering licence text); tie src/fonts weights to FONT_JOBS by test; remove dead `text:"core"` union/branch; add U+2022/U+2212 to the glyph test.
 Carry → all later UI tasks: navigation mock state is imported from tests/helpers/navigation-mocks (plan lines that say ui-setup exports mockPathname are superseded).
 Minor (deferred): globals.css 120-char comment; shoot.mjs dense (copied tool).
 Task 26: fix round 1 → 8f6468a (finite on NaN/zero-width, strict deep-link parse, hasOwn EASE, tests 24). Scoped re-review dispatching (sonnet).
-Process note: Task 26's fix agent finished before 18b switched aarvion-wt-d's branch, so no collision; spare worktree /Users/harshi/aarvion-wt-e created (kept for the next parallel task). Ruling: one live agent per worktree, always.
+Process note: Task 26's fix agent finished before 18b switched <local>'s branch, so no collision; spare worktree <local> created (kept for the next parallel task). Ruling: one live agent per worktree, always.
 Task 26: fix round 1/5 (2I + 3M addressed; 1008 valid-input combos unchanged). Merged PR #59. Task 26: complete. Minor (deferred): deep-link regex rejects a trailing dot ('?p=3:1.'), nothing generates it.
-Task 27: dispatching (track E, aarvion-wt-e; needs 26 ✓).
+Task 27: dispatching (track E, <local>; needs 26 ✓).
 Task 7: DONE_WITH_CONCERNS — split: 7a PR #60 (compareVariants + Cache Components + connection() first; 361 lines; green); 7b local (0ec9416 cached tagged reads + revalidate, 00dd81f seeded CI build).
   Ruling: Heart care leads Sacuwin 50/100/200 then Bemptor (per #51), overriding the brief's older Bemptor-first expectation — accepted.
   Ruling: set experimental/partialPrefetching per the current Next 16 docs' recommendation in 7b (with a config test) — cost: different prefetch behaviour, revertible.
@@ -88,7 +88,7 @@ Task 27: DONE PR #65 (382 lines, green).
   Ruling: with film:false (reduced motion / no JS) createFilm is a full no-op — no scroll, IO, resize or ?p= deep link — accepted: the static composition needs none, and film-frame captures run with motion on — cost: none.
 Task 27: review dispatching (sonnet).
 Task 18b: split → #63 (hook, 399 lines) + 18c #64 (reducer hardening = 18a minors, 54 lines); both green. Review dispatching (sonnet, both).
-Task 2b: review (sonnet) spec ✅, needs fixes 0C/2I/7M — I1 Icon size ineffective (base.css .i width wins); I2 BrandMark no intrinsic size (CLS). Fix round 1 dispatched (resume a9087eb962e95aafb).
+Task 2b: review (sonnet) spec ✅, needs fixes 0C/2I/7M — I1 Icon size ineffective (base.css .i width wins); I2 BrandMark no intrinsic size (CLS). Fix round 1 dispatched (resume <agent>).
   Ruling: BrandMark sizes from an exported BRAND_LOGO_RATIO (provisional 3.0 from the owner's image ~903×302); the logo PR pins the SVG viewBox ratio to it within 1% by test and owns the final value — cost: one constant to update.
 Task 27: review (sonnet) spec ✅, approved, 0C/0I/9M. Merged PR #65. Task 27: complete.
 Task 27: minor (deferred → Task 28 film motion): test the per-item vi/vo skip; destroy test checks handler identity + cancelAnimationFrame + timer; pin the full film:false no-op; use clamp01 for the duplicate clamp; decode() once per element not every enter; drop the extra initial RO measure; run the ?p= jump on load like the prototype.
@@ -110,8 +110,8 @@ Logo #67: review (sonnet) spec ✅, approved after 1 Important (READMEs cite scr
 Task 7b: PR #68 (365 lines, green; unstable_rethrow first in withErrors; partialPrefetching true; 7a minors fixed). Review dispatching (opus).
 Task 2b: fix round 2 → #62 74d6092 (375 lines, fonts changes removed, comments restored) + #69 chore/fonts-tidy (50 lines, complete README). Scoped re-review dispatching (sonnet).
 Task 2b: fix round 2/5 (2 addressed, 0 open). Merged PR #62 and PR #69. Task 2: complete (#57, #62, #69).
-Task 3: dispatching (track A, aarvion-build; needs 2 ✓).
-Task 3: dispatched (a65afd8e78b0ef758, sonnet, track A; BASE after #62/#69).
+Task 3: dispatching (track A, <local>; needs 2 ✓).
+Task 3: dispatched (<agent>, sonnet, track A; BASE after #62/#69).
 Also: dispatch-common rule reinforced in dispatches: never drop tests or meaningful comments/docs to fit 400; split instead.
 Docs fix round: 9 PRs green (#49,#50,#52,#53,#54,#55,#56 + new #61 plan, #66 merge-gate.sh). Scoped re-review dispatching (sonnet). Not done by ruling: v0.1.0 tag (owner call); #61 keeps one /Users path (verbatim plan copy).
 Logo: #67 fix ADDRESSED (READMEs → #70); #70 review approved 0C/0I/5M (exactly 400 lines). Merged PR #67 then PR #70. Official logo is on main (public/brand, app icons, prototype).
@@ -126,14 +126,14 @@ Task 3a: review dispatching (sonnet).
 Task 3a: review (sonnet) spec ✅, approved w/ 1 Important (plan-mandated): PriceInline lacks DESIGN.md's sr-only "Printed"/", our price" text.
   Ruling: DESIGN.md (spec) wins over the brief's markup — add the sr-only spans — cost: none.
   Ruling: never render a "0% off" tag (percentOff < 1 when MRP > ₹2,000) — omit the tag, keep struck MRP + price — cost: none.
-  Fix round 1 dispatched (resume a65afd8e78b0ef758) with edge tests and the phone stamp rules.
+  Fix round 1 dispatched (resume <agent>) with edge tests and the phone stamp rules.
 Docs: final refresh (#50 guarded drop in one command, architecture updated for #62/#67; #56 lines through #70; #55 handoff at 04c83db + AGENTS.md logo text). Merged #50, #56, #55. DOCS BOOTSTRAP COMPLETE: AGENTS.md, CLAUDE.md, docs/dev/**, runbooks, docs/handoff.md, docs/plan/project-plan.md, CHANGELOG.md, scripts/merge-gate.sh all on main.
 From now on every PR carries its own CHANGELOG line and docs updates; the handoff's "Current state" is refreshed at phase checkpoints (gates 29/34/44) and at phase end.
 Task 3a: fix round 1 → bd0f0ab (sr-only price voice, no 0% tag, edge tests, phone stamp, forced-colors). CHANGELOG now on main → asked #71 and #68 to merge main and add their own CHANGELOG/docs lines before review/merge. Rx aria-label not added (would replace the visible 'Rx' accessible name) — accepted.
 Task 3a: fix round 1/5 (1I + rulings addressed). Merged PR #71 (with CHANGELOG + docs). Minor (deferred): price-source regex claim overstated; AGENTS.md long line.
-Task 3b: opening (resume a65afd8e78b0ef758) with the /dev 404 carry.
+Task 3b: opening (resume <agent>) with the /dev 404 carry.
 Task 7b: pre-merge commits re-reviewed (5/5 + docs/changelog ADDRESSED; literal price pins 38700 kept). PR body size corrected by controller. Merged PR #68. Task 7: complete (#60, #68).
-Next free tasks once 3b merges: 4, 5, 6 (need 3) and 9 (needs 3, 7, 8). Track B (aarvion-wt-b) free now → Task 9 waits on 3b; meanwhile nothing else unblocked on track B.
+Next free tasks once 3b merges: 4, 5, 6 (need 3) and 9 (needs 3, 7, 8). Track B (<local>) free now → Task 9 waits on 3b; meanwhile nothing else unblocked on track B.
 #68 hit a CHANGELOG/docs conflict after #71 merged (parallel PRs all add [Unreleased] lines). Implementer resolving via merge commit.
   Ruling: CHANGELOG.md gets git's union merge driver (.gitattributes) so local merges of origin/main keep both sides; AGENTS.md DoD says to check for duplicates — PR #73 (controller bookkeeping) — cost: occasional duplicate line to spot.
 Task 7b: conflict resolved by merge commit d8fc9d3 (both CHANGELOG sides kept). Merged PR #68 (after #73). Task 7: COMPLETE.
@@ -142,23 +142,23 @@ Task 3b: split → 3b1 PR #74 (Button/ButtonLink, 192 lines, green); 3b2 local (
 Task 3b1: review dispatching (sonnet).
 Task 3b1: review (sonnet) spec ✅, needs fixes 0C/2I/5M — I1 busy submit button still submits via keyboard/implicit submission (checkout double-order risk); I2 architecture.md styles row stale. Fix round 1 dispatched.
 Task 3b1: fix round 1/5 (2I addressed; spec-verified implicit-submission cancel). Merged PR #74.
-Task 3b2: opening (resume a65afd8e78b0ef758). Task 9: dispatching (track B, aarvion-wt-b).
-Task 9: dispatched (aaf9754c94bd1214f, sonnet, track B). Carries: metadataBase; footer links/logo; container rule 11; C11 owner action docs.
+Task 3b2: opening (resume <agent>). Task 9: dispatching (track B, <local>).
+Task 9: dispatched (<agent>, sonnet, track B). Carries: metadataBase; footer links/logo; container rule 11; C11 owner action docs.
 Task 3b2: PR #75 (232 lines, green): styleguide + src/proxy.ts 404 for /dev/* + Button 'use client' (latent bug from #74 fix: event handler from server page). Review dispatching (sonnet).
 Task 3b2: review (sonnet) spec ✅, needs fixes 0C/1I/4M — I1 'use client' on all of button.tsx makes buttonClass/ButtonLink client-only; split. Proxy 404 security verified (matcher scoped, case/encoded variants can't reach dev pages). Fix round 1 dispatched (+ no-store on 404, status test, docs).
 Task 3b2: fix measured 412 with #75 → split: #75 reverted to its reviewed 232-line state; fix 619a046 (server-safe buttonClass/ButtonLink, Button.client, proxy no-store + noindex, docs) goes in an immediate follow-up PR.
   Ruling: merge #75 now (reviewed, correct; the open Important is bundle/design, not correctness) and land the follow-up next as Task 3b2 fix round 1 — cost: main briefly has a whole-file client button.
 Merged PR #75.
 Minor (deferred → phase-end review): local MongoMemoryServer startup failures recur when several worktrees run int tests at once (per-worker port blocks collide across worktrees); CI unaffected.
-Task 4: dispatched (af982a3c9b4899aa6, sonnet, track D wt-d). Task 5: dispatched (a479c3d5198e6727d, sonnet, track E wt-e). Track A busy with the button follow-up; Task 6 next on A. Track B: Task 9.
-Rate limit hit (all agents) — resumed after reset: Task 4 (af982a3c9b4899aa6), Task 5 (a479c3d5198e6727d).
+Task 4: dispatched (<agent>, sonnet, track D <local>). Task 5: dispatched (<agent>, sonnet, track E <local>). Track A busy with the button follow-up; Task 6 next on A. Track B: Task 9.
+Rate limit hit (all agents) — resumed after reset: Task 4 (<agent>), Task 5 (<agent>).
 Task 3b2 fix: follow-up PR #77 (195 lines, green). Scoped re-review dispatching.
 Task 9: DONE_WITH_CONCERNS — split: 9a PR #76 (site config + prod legal assertion + route map + metadataBase; 313 lines; green); 9b 6065c6a (store footer + brand, 366 lines; reads live categories → owner seeds Preview before it merges into a Vercel-connected repo); 9c a88a663 (Operate shell). Footer follows ruling 10 (reversed logo, no PHARMACEUTICALS). Review of 9a dispatching.
 Task 3b2: fix round 1/5 via #77 (I1 + 3 minors addressed). Merged PR #77. Task 3: COMPLETE (#71, #74, #75, #77).
 Task 6: dispatched (track A, sonnet). Lockfile ruling: on conflict, take main's pnpm-lock.yaml and re-run pnpm install, commit (merge commit, never rebase).
 Task 5: split → 5a PR #79 (text field + forms.css, 297 lines, green); 5b f3ee3f5 (checkbox + segmented, 230 lines) on feat/ui-fields-b-prep. #78 closed as superseded (branch kept). Review 5a dispatching.
-Task 9a: review (sonnet) spec ✅, needs fixes 0C/1I/6M — I1 generateMetadata calls getEnv() (whole-env validation) so any bad env var breaks every page incl. 404; make metadataBase resolution total. Fix round 1 dispatched (resume aaf9754c94bd1214f). Carry → H4: call the legal assertion gated on VERCEL_ENV=production; APP_URL required (not localhost) in production.
-Task 5a: review (sonnet) spec ✅, needs fixes 0C/2I/5M — I1 field box duplicated ×3 (ruling: shared .field-box class, C12-compatible); I2 no visible focus in forced-colors (outline:none). Fix round 1 dispatched (resume a479c3d5198e6727d).
+Task 9a: review (sonnet) spec ✅, needs fixes 0C/1I/6M — I1 generateMetadata calls getEnv() (whole-env validation) so any bad env var breaks every page incl. 404; make metadataBase resolution total. Fix round 1 dispatched (resume <agent>). Carry → H4: call the legal assertion gated on VERCEL_ENV=production; APP_URL required (not localhost) in production.
+Task 5a: review (sonnet) spec ✅, needs fixes 0C/2I/5M — I1 field box duplicated ×3 (ruling: shared .field-box class, C12-compatible); I2 no visible focus in forced-colors (outline:none). Fix round 1 dispatched (resume <agent>).
 Task 4: split → 4a PR #81 (overlay styles, dialog primitives, phone drag-dismiss hook; 340 lines; green); 4b 3593edd on feat/ui-overlay-b (Overlay dialog + side sheet + styleguide demo + behaviour tests, ~370). #80 closed as superseded (branch kept).
   Accepted: radix-ui/bogus `cn` from the shadcn CLI removed (only @radix-ui/react-dialog); aria-modal added (Radix omits it); Overlay restores focus to a non-Trigger opener; postcss devDependency for the scrim CSS test.
 Minor (deferred → docs): `next dev` rewrites AGENTS.md (inserts an agent-rules block) — find the Next 16 setting to disable it or document "revert it" in AGENTS.md/setup.md.
@@ -171,7 +171,7 @@ Minor (deferred): --color-forest-950 is rgb(14 30 21) vs DESIGN.md's rgb(9 22 15
 Task 5a: fix round 1/5 (2I + 5M addressed). Merged PR #79.
 Carry → login/address forms (A5, R/K): a submit that invalidates many fields must not fire many assertive role="alert"s at once — use an error summary that takes focus, and per-field errors without role=alert in that case.
 Carry → 5b: Checkbox error gets role="alert"; .select/.textarea consumers add `field-box`.
-Task 5b: opening (resume a479c3d5198e6727d).
+Task 5b: opening (resume <agent>).
 Task 9b: PR #82 (366 lines, green). Union driver garbled CHANGELOG lines on cherry-pick (cleaned by hand). Review dispatching (sonnet).
 Task 9b: review (sonnet) spec ✅, needs fixes 0C/1I/7M — I1 brief's VISUAL check (footer vs prototype) not run. Also CONFLICTING with main.
   Ruling: the footer payment line is driven by siteConfig.onlinePayments (default false → "Cash on delivery") — online payments stay hidden until live Razorpay keys exist (plan Stage 6); no claim of UPI/cards/netbanking before then — cost: one go-live flag flip.
@@ -181,7 +181,7 @@ Task 6: split 3-way (850 lines) → 6a PR #83 (toast + polite live region, 380 l
   Accepted: native paste listener — input-otp inserted a pasted full code at the caret ("48"+"482913"→"484829") in a real-browser e2e; full 6-digit pastes now replace the value. 16px pinned with !important (input-otp sets font-size inline). Stray npm `cn` + lucide import removed from the generated file.
   Note: agent's `pkill` was denied — a local `pnpm start` may linger on :3000 (surfaced to the owner, not killed by the controller).
 Task 6a: review dispatching (sonnet).
-Task 6a: review (sonnet) spec ❌, needs fixes 0C/3I/6M — I1 toast action kills the toast it raises; I2 action button 40px (<44); I3 duplicate LiveRegion mounts → duplicate #live. Fix round 1 dispatched (resume af97920ef03e5e354).
+Task 6a: review (sonnet) spec ❌, needs fixes 0C/3I/6M — I1 toast action kills the toast it raises; I2 action button 40px (<44); I3 duplicate LiveRegion mounts → duplicate #live. Fix round 1 dispatched (resume <agent>).
 Task 4a: fix round 1 → #81 now 287 lines (styles + primitives); hook + tests moved to feat/ui-overlay-hook (bed857a) because docs count and the fix took #81 to 556. Overlay (3593edd) imports the hook → next PRs: hook, then Overlay (split again if >400). Scoped re-review dispatching (covers #81 and bed857a logic).
 Task 4a: fix round 1/5 → #81 ADDRESSED (hook moved out; CSS open-animation-only suppression; AGENTS map). PR body corrected by controller. Merged PR #81.
 Hook (bed857a): re-review found the replay persists (removing is-dragging while open re-arms sheet-up-in) — fix round 2 dispatched with the hook PR (feat/ui-drag-dismiss); e2e for getAnimations after snap-back to ride with 4b's demo.
@@ -196,12 +196,12 @@ Task 4 hook: PR #85 (315 lines, green): is-dragging persists while open (only in
 Task 9b: re-review clean (all findings addressed; M7 deferred to 9b2; dbd7ef7 equivalent). #82 CONFLICTING again → merge main requested. Next on track B: 9b2 (revert of 1de2477+ed4a381) then 9c.
 Task 4 hook: fix round 2/5 — all hook findings FIXED (is-dragging persists while open on every path). Merged PR #85.
 Carry → 4b: test onLostPointerCapture; Playwright getAnimations()===0 after snap-back on the styleguide demo; paste command output in PR bodies (Global Constraints).
-Task 4b: opening (resume af982a3c9b4899aa6), rebuilt from main, split if >400.
+Task 4b: opening (resume <agent>), rebuilt from main, split if >400.
 BLOCKER (2026-11-19 ~11:36): GitHub Actions blocked by billing ("recent account payments have failed or your spending limit needs to be increased") — every CI job fails in ~3 s. Owner action. Merges paused (merge gate needs CI). #86 (pr-size pending), #82 (b8f12a6, 393 lines) blocked. #87 got green CI just before the block (11:34) → mergeable after its scoped re-review.
   Ruling: do NOT merge on local evidence without the owner's OK; keep implementing and reviewing; agents run the full local gate and paste output into PR bodies.
 Task 6a fix: PR #87 (202 lines, green before the block). Scoped re-review dispatching.
 Task 6a: fix round 1/5 via #87 (3I + 6M addressed; strict-mode handover race-free). CI was green before the billing block. Merged PR #87.
-Task 5b: fix round 1 → #84 exactly 400 lines (folded overlapping tests, compacted demo — re-review checks no assertion lost); local gate pasted (CI blocked). Re-review dispatching. Task 6b dispatched (resume af97920ef03e5e354) — local gate only.
+Task 5b: fix round 1 → #84 exactly 400 lines (folded overlapping tests, compacted demo — re-review checks no assertion lost); local gate pasted (CI blocked). Re-review dispatching. Task 6b dispatched (resume <agent>) — local gate only.
 Task 4b: split → 4b1 PR #88 (Overlay dialog + side sheet, 320 lines, local gate green, no CI — billing); 4b2 7dcabda (styleguide demo + phone Playwright getAnimations check, ~130 lines).
   Ruling: Radix's aria-hidden on siblings + its focus trap stand in for DESIGN.md's "inert" (brief's test asserts aria-hidden) — accepted — cost: AT-only hiding, focus still trapped.
 Task 4b1: review dispatching (sonnet).
@@ -227,14 +227,14 @@ Queue: #86, #88 merged. #89, #84, #82 CONFLICTING after those merges → impleme
 Merged PR #90 (protection docs).
 Task 5b: merged PR #84 (after main merge ae0d1ea). Task 5: COMPLETE except the forms demo follow-up.
 Task 5 demo: PR #91 restores the demo reviewed inside #84's first round (moved out for size) — Ruling: merged without a new review (restore of already-reviewed content, original strings). Task 5: COMPLETE (#79, #84, #91).
-Task 9b: merged PR #82 (store footer + brand). 9b2 dispatched (resume aaf9754c94bd1214f).
-Task 4b2: dispatched (resume af982a3c9b4899aa6) — overlay demo + phone getAnimations check.
+Task 9b: merged PR #82 (store footer + brand). 9b2 dispatched (resume <agent>).
+Task 4b2: dispatched (resume <agent>) — overlay demo + phone getAnimations check.
 Task 6b: #89 merge FAILED (conflicting after #91–#93); 9b2: PR #92 (72 lines, green) — quick review dispatching.
 Task 4b2: PR #93 (overlay demo + phone getAnimations e2e, 132 lines, green) — merged on green (demo + test carry from the reviewed hook). Note: local 'pnpm build' needs MONGODB_URI since the layout reads categories (C11) — documented build requirement.
 9b2: review clean (0C/0I/3M). Merged PR #92. Carry → go-live: visually check the footer's true-state payment line. Next on track B: 9c (Operate shell).
 Task 9c: PR #94 (Operate shell + (store) route group; root layout keeps Toaster + one LiveRegion; 253 lines; green). Review dispatching (sonnet).
 Carry → Task 12 (404/error pages): the root 404 now sits outside (store) and shows no store footer — decide the 404's chrome (root not-found catches unmatched URLs; a group not-found only catches notFound() inside the group).
-Task 6c: dispatched (resume af97920ef03e5e354) with the 54px + paste-unmount-test carries.
+Task 6c: dispatched (resume <agent>) with the 54px + paste-unmount-test carries.
 Process: a backgrounded merge-gate result was misread (#89 not merged). Ruling: after any backgrounded merge, confirm with gh pr view <n> --json state before reporting or dispatching dependants.
 Task 9c: review (sonnet) spec ❌, 0C/2I/6M — I1 phone (≤720px) shell rules not ported (plan-mandated line range; ruling: prototype wins); I2 stale deploy.md/CHANGELOG. Fix round 1 dispatched.
 Task 6b: merged PR #89 (confirmed MERGED). Task 6c dispatched (hand-port of e585bc0; remove the stale duplicate #83 CHANGELOG line).
@@ -242,7 +242,7 @@ Task 9c: fix round 1 → daed848 + main merge (720px shell block + test, visual 
 Task 6c: PR #95 (180 lines, green; caret beforeinput guard + one paste listener + 54px rule + OTP demo + e2e). Review dispatching (sonnet).
 Task 9c: fix round 1/5 (I1, I2 + minors addressed). Merge attempted for #94 (state confirmed below). Task 9: COMPLETE once #94 is MERGED (#76, #82, #92, #94). Carry → next handoff refresh: handoff.md:71 '9c not opened' is stale.
 Task 9: COMPLETE (#76, #82, #92, #94).
-Dispatched in parallel: Task 10 store header (ac4c43be0e2897cd8, sonnet, wt-b, visual port 3221); Task 13 privacy+terms (add6546132ebaf580, opus, wt-d, port 3231); Task 38 signup consent + session route (a3372c050cf179e22, opus, wt-e — security-critical: C1/C5/C6/C27). Task 6c (#95) in review.
+Dispatched in parallel: Task 10 store header (<agent>, sonnet, <local>, visual port 3221); Task 13 privacy+terms (<agent>, opus, <local>, port 3231); Task 38 signup consent + session route (<agent>, opus, <local> — security-critical: C1/C5/C6/C27). Task 6c (#95) in review.
   Ruling: each track's local visual server uses its own port (3221/3231/…) — never 3100 (CI e2e) — and stops its server when done.
 Task 6c: review (sonnet) spec ❌ (trivial), 0C/1I/5M — I1 missing id=styleguide-otp. C18 guard verified correct. Fix round 1 dispatched.
 Task 6c: fix round 1/5 (id + minors); #95 merge result confirmed below. Task 6: COMPLETE when #95 MERGED (#83, #87, #89, #95).
@@ -261,7 +261,7 @@ Carry → Task 14: /legal/grievance and /legal/returns-cancellation must exist (
 Task 13a: review dispatching (sonnet).
 Task 13a: review (sonnet) spec ✅, approved w/ 1I (plan-mandated: findClaims doesn't enforce C25) + 9M. Ruling: add a C25 guard pattern with an explicit data-derived allRx opt-out; tune /guarantee/ for negated disclaimers; fix AGENTS/testing.md overclaim; style ol. Pre-merge commit requested.
 Task 10b: fix round 1/5 — 2 one-line fixes + test; controller verified the 12-line diff directly (Ruling: trivial fix diff checked by the controller instead of a reviewer seat — cost: none material). #97 merge state confirmed below. Task 10: COMPLETE when MERGED (#96, #97).
-Task 10: COMPLETE (#96, #97). Dispatched: Task 11 category bar (af9668114d355d8be, wt-b, port 3241); Task 15 cart store (a566e9c31ca11db30, aarvion-build, e2e allowed).
+Task 10: COMPLETE (#96, #97). Dispatched: Task 11 category bar (<agent>, <local>, port 3241); Task 15 cart store (<agent>, <local>, e2e allowed).
 Task 11: PR #100 (category bar + chip row, green; visual matches at 1440/390). Review dispatching (sonnet).
 Task 13a: pre-merge fix 36427d9 (C25 guard + allRx opt-out, negated guarantee allowed, docs, ol) + main merge; CI green a16f5af. Scoped re-review dispatching (regex false-negative/positive probe).
 Task 38: split 3-way (~810) → 38a PR #99 (spendAndCompare, non-consuming check, name+consents on insert, C6 try/catch, C5 test updates; 314 lines; green); 38b 256c69c+6c5a465 (consent with first verify + GET /api/auth/session); 38c fb539f7 (409 signup_required + C1 parity tests).
@@ -278,7 +278,7 @@ Task 15a: review (sonnet) spec ✅, needs fixes 0C/1I/6M — I1 no docs/dev entr
 Task 11: #100 merged after main merge 8acfc63 (2 CSS minors folded into the merge commit — noted). Task 11: COMPLETE.
 Task 38a: review (opus) spec ✅ approved 0C/0I/4M. #99 CONFLICTING (testing.md row). Pre-merge commit requested (merge main, challengeId refund-filter test, 38c-forward comments, PR body order).
 Task 39: blocked until 38b/38c merge (SignupInput lives in 38c's diff; its type test imports it).
-Dispatched: Task 12 error pages (ac4f83faa09ed645b, sonnet, wt-b, port 3251); Task 19 hero banner (a31428e1c584d253f, opus, wt-f, port 3261); Task 14 policies (a05254a8b65d52b8b, sonnet, wt-g, port 3271); Task 20 quick+trust (aa9753b603e50dcdb, sonnet, wt-h, port 3281).
+Dispatched: Task 12 error pages (<agent>, sonnet, <local>, port 3251); Task 19 hero banner (<agent>, opus, <local>, port 3261); Task 14 policies (<agent>, sonnet, <local>, port 3271); Task 20 quick+trust (<agent>, sonnet, <local>, port 3281).
   Ruling (Task 20): trust item 4 subline gated on onlinePayments — false → 'Pay when your order arrives' — no online-payment claim before live keys — cost: one string.
   Ruling (Task 14): prepaid refund sentences written conditionally ('If you paid online, …') — true before and after go-live.
   Ruling: merge order 13b → 13c → 14 (links e2e needs privacy/terms on main).
@@ -296,8 +296,8 @@ Task 13c: PR #105 (terms + 2 privacy copy minors, 232 lines, green on efd58fd). 
 Task 13c: review (sonnet) spec ✅ 0C/1I/4M — I1 terms offers Razorpay unconditionally then retracts it. Fix round 1 dispatched.
 Task 38b: PR #107 (consent stored with first verify + GET /api/auth/session; 340 lines; green 1aafafb). Review dispatching (opus, security path).
 Task 14: PR #106 (4 policies + contact + links e2e; 373 lines; DONE_WITH_CONCERNS: no COD-cap constant → '₹5,000' in copy; e2e red only on /legal/terms until #105 merges). Review dispatching (sonnet).
-PAUSE (usage limit, 2026-11-19): review packages ready but reviewers NOT dispatched — 38b #107: review-7660c22..1aafafb.diff (opus); Task 14 #106: review-7660c22..77c5632.diff (sonnet). Still running at pause: Task 19 banner (wt-f), Task 20 quick+trust (wt-h), Task 12 fix round 1 + main merge (#104, wt-b), 15b (aarvion-build), 13c fix round 1 (#105, wt-d). Resume: check each PR/branch state with gh + git, then continue the loop. Merge order: #105 → re-run #106 e2e → #106.
-RESUMED after usage limit: all 5 paused agents resumed; 38b review (ab48bedef07020fed, opus) and Task 14 review (a66b2d57ab514102e, sonnet) dispatched.
+PAUSE (usage limit, 2026-11-19): review packages ready but reviewers NOT dispatched — 38b #107: review-7660c22..1aafafb.diff (opus); Task 14 #106: review-7660c22..77c5632.diff (sonnet). Still running at pause: Task 19 banner (<local>), Task 20 quick+trust (<local>), Task 12 fix round 1 + main merge (#104, <local>), 15b (<local>), 13c fix round 1 (#105, <local>). Resume: check each PR/branch state with gh + git, then continue the loop. Merge order: #105 → re-run #106 e2e → #106.
+RESUMED after usage limit: all 5 paused agents resumed; 38b review (<agent>, opus) and Task 14 review (<agent>, sonnet) dispatched.
 Task 12: fix round 1 + main merge → 435 lines → split: 12A PR #109 (pages, chrome, EmptyState + no-title test; 346 lines; green; /_not-found static). Controller verified A = reviewed code minus e2e + 1 test. #109 MERGED (dc91473); #104 closed as superseded. 12B (feat/error-pages-b, 11d31bd: shell e2e + console helper with the 404-only fix + 6-case unit test) to open next.
 Task 20: PR #108 (283 lines, green; DONE_WITH_CONCERNS: CSS in src/styles; Rx card is a link; 1280 width scoped; #q not focused). Review dispatching (sonnet).
 Task 14: review (sonnet) spec ✅ approved 0C/0I/3M; e2e red = 8 failures all /legal/terms (13c). Minor 1 (customer care Pending → Fact) folded pre-merge; merge after #105 + main merge + green e2e.
@@ -306,7 +306,7 @@ Task 20: review (sonnet) spec ✅ 0C/1I/3M — I1 search card doesn't focus #q. 
   Ruling: store home content width = one root rule '.home { --container-page: 80rem }' (plan's rule), added by Task 20's fix; section-level 80rem overrides are removed. .wrap is not widened globally.
 Carry → Task 19 (banner) and Tasks 21–25: consume .home --container-page; no per-section width overrides. Carry → phase-end: optional --container-chrome token for the 4 duplicated min(80rem,…) chrome rules (header, catbar, footer).
 Task 12B: PR #111 (shell e2e + console helper 404-only + 6-case test; 90 lines; green). Controller verified the I1 fix and its tests directly (scoped). #111 MERGED. Task 12: COMPLETE (#109, #111). Carry → Task 28: collectConsoleErrors ignores only 404s (own URL; _rsc prefetch of PENDING_ROUTES).
-Dispatched: Task 24 ordering steps static (a3cf2e9af1ca1b9d2, sonnet, wt-b, port 3301).
+Dispatched: Task 24 ordering steps static (<agent>, sonnet, <local>, port 3301).
 Task 20: fix round 1 → 345cfbe (+ main merge 9ec5635, CHANGELOG 22d6496; 327 lines; green). Scoped re-review dispatching.
 Task 15b: PR #110 (CartControl, CartPill, CartReconcile in (store) layout, hook test; 382 lines; green). Review dispatching (sonnet).
 Task 20: re-review — all addressed, 0 new C/I, 2M (flag-mock reset not in afterEach; ctrl-click intercepted as prototype). #108 MERGED. Task 20: COMPLETE.
@@ -328,11 +328,11 @@ Task 15b: fix round 1 → 72adf1d (I1 span + live-region test, I2 empty-known gu
 Task 24: fix round 1 → 224c605 (payment copy gated + both-state tests; tokens on .home; 1440 re-shot: 80→1360, 1280 wide); 356 lines; green. Controller verified the fix diff (scoped). #112 MERGED. Task 24: COMPLETE.
 Task 38b: fix round 1 → 120cfd6 (I1 docs; M2–M4 tests; M5 name /^\P{C}*$/u; M7) + main merge 480314b; 400 lines exactly; green. Controller verified the fix diff (scoped). #107 MERGED. 38c next.
   Ruling (carry → 38c): allow U+200C/U+200D (ZWNJ/ZWJ) only between two letters/marks — legitimate in Indic spellings (e.g. Marathi eyelash ra); every other \p{C} stays refused. Cost if wrong: a few rare names refused until fixed (pre-launch, no real users yet).
-Dispatched: Task 39 login API client (sonnet, wt-h) — unblocked: SignupInput on main via #107.
+Dispatched: Task 39 login API client (sonnet, <local>) — unblocked: SignupInput on main via #107.
 Task 15b: split → #110 (controls + pill + I1 span/live-region test + 'Cart, empty' + keyboard/hook tests; 359 lines; green). Controller verified I1 fix + tests and that reconcile is absent. #110 MERGED. 15c (reconcile + I2 + announcement, local feat/cart-reconcile 72adf1d) dispatched.
 CORRECTION: #110 merge FAILED (CONFLICTING after #112/#107) — state OPEN, not merged. Main merge requested. 15c not yet dispatched.
 Task 15b: #110 MERGED after main merge 8455744 (359 lines, green). 15c dispatching.
-Dispatched: Task 17 display helpers + foil pocket (opus, wt-g, port 3311); 15c reconcile (same 15 agent, aarvion-build). Carry → Task 21/22: freshness e2e (P55).
+Dispatched: Task 17 display helpers + foil pocket (opus, <local>, port 3311); 15c reconcile (same 15 agent, <local>). Carry → Task 21/22: freshness e2e (P55).
 Task 15c: PR #115 (reconcile + I2 empty-known guard + once-only announcement + wiring; 82 lines; green). Controller verified source diff (content reviewed in 15b review + I2 fix). #115 MERGED. Task 15: COMPLETE (#102, #110, #115).
 Task 38c: PR #116 (409 signup_required + C1 parity tests + ZWJ/ZWNJ-between-letters ruling; 283 lines; green). Review dispatching (opus).
 Task 39: split → A PR #117 (phone + sanitizeNext, 123 lines) + B 8542f9f (api client, on feat/login-api-b-wip). #114 (unsplit, 425) closed as superseded. One review over A+B dispatching (opus: open-redirect guard).
@@ -362,7 +362,7 @@ Task 39B1: PR #119 (call helper + timeout fallback + sendCode + N1 + N5; 224 lin
 Task 38c: re-review (opus) I1 fixed, 0C/0I/5M (8 scratch int probes: no users read on any failure path; 70 race trials → exactly one session; cap holds). Controller corrected PR body order (N5). #116 MERGED. 38d next with N1–N4 folded (spy watches all users methods + positive control; returning-user race test hitting login.ts:205-206; AGENTS.md consume-after-lookup line; docs/decisions/rulings.md:155 order).
 Task 17A: #118 MERGED (890ffee). 17B next.
 Task 39B2: PR #120 (verifyCode, fetchSession, SignupPayload pin; 218 lines; green). Controller verified api.ts + api.test.ts byte-identical to reviewed tree 21b2895. #120 MERGED. Task 39: COMPLETE (#117, #119, #120).
-Dispatched: Task 21 bento (sonnet, wt-b, port 3321); Task 35 search API (sonnet, wt-d); Task 40 login machine (sonnet, wt-h, with the 3 Task 39 carries + nameInvalid copy key).
+Dispatched: Task 21 bento (sonnet, <local>, port 3321); Task 35 search API (sonnet, <local>); Task 40 login machine (sonnet, <local>, with the 3 Task 39 carries + nameInvalid copy key).
   Ruling: Task 40 adds LOGIN_COPY.nameInvalid (server refused signup name) — the brief's copy list predates the name rule.
 Carry → Task 22 (rails): ship the freshness e2e (P55) and the same-page fragment-link e2e (#medicines, #heart-care, #eye-care).
 Task 19A: fix round 1 → 491af81 (due-tick reducer + tests) + 70d50cb (M1); 400 lines; green. Controller verified the reducer fix + tests (scoped). #113 MERGED. 19B (c2422d5 branch: 64204ab, 2ce4a5c, b3588b1) next, then 19C.
@@ -373,7 +373,7 @@ Carry → Task 36: debounce the combobox; never retry on 429 (60/min reachable i
 Carry → Phase H: q travels in the URL, so hosting/CDN access logs record searches — cover in the privacy copy and the deploy runbook (log retention).
 Task 19B: PR #126 (carousel shell + banner.css in src/styles; 388 lines; green). Controller verified src files byte-identical to reviewed c2422d5. #126 MERGED. 19C next.
 Task 35: fix round 1 → d4d97bb + main merge 984e7a1 + c261d64 (setup row comma); green. Controller verified the refactor. #123 MERGED. Task 35: COMPLETE.
-Dispatched: Task 36 search combobox parts (sonnet, wt-d) with the Task 35 carries (no retry on 429, debounce, client 64-char cap).
+Dispatched: Task 36 search combobox parts (sonnet, <local>) with the Task 35 carries (no retry on 429, debounce, client 64-char cap).
 Task 40: split 4-way (865 lines) → A PR #128 (copy + wait formatters; 141; green), B 113d74b (machine, id/send; 340), C 8a8769e (code step errors/limits; 156), D d44369a (sign-up, nameRefused, session check; 263) on feat/login-machine-rest. #125 (all-in-one) closed by implementer. One review over A–D dispatching (opus).
 Task 21: split → A PR #127 (home model; 217; green) + B 621d18f (bento; 285) on feat/home-category-bento-b-prep2. Review A+B dispatching (sonnet).
   Ruling: tile list follows shelf order (Sacuwin first) — shelf order is pinned in order.test.ts and the prototype; the brief's string predates it. Cost: one test string.
@@ -389,13 +389,13 @@ Task 36: split 3-way (753) → A PR #130 (highlight + useCombobox; 287; green), 
 Carry → Task 37: pass open = items.length > 0; announce() the result count via #live.
 Task 36: review (sonnet, A–C) spec ✅ 0C/4I/8M — I1 IME composition not ignored; I2 render loop (fresh [] each render resets useCombobox); I3 no scrollIntoView for active option; I4 Escape not prevented (native search clear). Fix round 1 dispatched across A/B/C.
 Task 19C: PR #129 (HeroBanner + LCP slide 1, DESIGN.md fixes, footer logo lazy; 362; green). Controller verified files identical to reviewed branch. #129 MERGED. Task 19: COMPLETE (#113, #126, #129).
-Dispatched: Task 31 product facts + strength switcher (sonnet, wt-f, port 3331).
+Dispatched: Task 31 product facts + strength switcher (sonnet, <local>, port 3331).
 Task 40: review (opus, A–D) spec ✅ 0C/6I/11M — I1 busy not a guard (stale/duplicate results corrupt state); I2 failed resend leaves a dead code verifiable; I3 resend failure hidden under lock copy; I4 resend lifts daily/network locks; I5 normMobile truncation can send a code to a stranger's number; I6 rest branch not pushed. #128 (A, copy) merge: OPEN.
   Ruling: nameRefused is the new key for a server-refused sign-up name (nameInvalid already existed).
   Ruling (I5, amends Task 39 brief): normMobile strips one leading +91/91/0 and never truncates — any other length is invalid. Fixed in phone.ts within 40B, with tests; identifierOf exported.
   Ruling: failed resend (delivery_failed) → back to the id step with deliveryFailed; resend_cooldown on the id step → go to the code step (a live code exists); profile-step rate_limited gets lockedUntil + tick.
-Task 36A: fix round 1 → 77beb1b (IME, Escape preventDefault, equal-items compare, aria-expanded); green. #130 merge: OPEN. B (fed359c, f217bdd) and C (89abe24, a12985d) local in wt-d — open after A.
-PAUSE (usage limit): resume points — #128 (40A) needs main merge then merge; 40 B–D fix round running (agent a6ee82a6c2b28ead5); 21A #127 main merge running then 21B fix round; 36B/36C to open; 31 in progress (wt-f). Owner approval needed: delete stray remote branch feat/search-combobox-parts.
+Task 36A: fix round 1 → 77beb1b (IME, Escape preventDefault, equal-items compare, aria-expanded); green. #130 merge: OPEN. B (fed359c, f217bdd) and C (89abe24, a12985d) local in <local> — open after A.
+PAUSE (usage limit): resume points — #128 (40A) needs main merge then merge; 40 B–D fix round running (agent <agent>); 21A #127 main merge running then 21B fix round; 36B/36C to open; 31 in progress (<local>). Owner approval needed: delete stray remote branch feat/search-combobox-parts.
 RESUMED 2026-11-26. Task 40A: #128 (copy + wait formatters; reviewed in the A–D review, no A findings) merge: MERGED.
 Task 40 fix round 1 → B 3194226 (383), C 9b4fef8 (346), D b320def (278) on feat/login-machine-rest (resend moved B→C). Scoped re-review dispatching (opus). 40B PR opening (same agent).
 Task 31: PR #131 (origin, facts, switcher; 327 lines; green). Review dispatching (sonnet).
@@ -409,7 +409,7 @@ Task 36A: #130 merge: MERGED. 36B opening.
 Task 40: re-review (opus) — fix round 1 mostly addressed; NEW I: N1 (C) resend allowed under daily/network lock spends an SMS on a dead code with no message; N2 (B, #137) normMobile drops non-ASCII digits/letters → a typo becomes a different valid number. Fix round 2 dispatched.
   Ruling (N2): map \p{Nd} to ASCII, reject any character outside digits/space/-/./()/one leading +, then strip the prefix.
 Carry → Task 41: the network-lock text is frozen (M3) — render the countdown from lockedUntil.
-Dispatched: Task 22 rails (sonnet, wt-g, port 3341) with P55 freshness e2e + fragment-link e2e + /product/ pending carries.
+Dispatched: Task 22 rails (sonnet, <local>, port 3341) with P55 freshness e2e + fragment-link e2e + /product/ pending carries.
 Task 36B: PR #138 (useProductSearch + stable empty + unmount/interplay tests; 360; green). Controller checked the fix (module NONE; per-response arrays live in state). Merge: MERGED.
 Task 31: fix round → 5f892c7 (customer care row; marker-only origin with word boundaries and street-word guard; 388; green). Controller checked origin.ts. #131 merge: OPEN.
 Task 40: fix round 2 → #137 (B, 383) + #140 (N2 normMobile: \p{Nd}→ASCII, reject stray chars; 58, stacked) + C 5d02fae / D ca8729d on feat/login-machine-rest-v2. Controller verified N2 code. #137 conflicting after #138 → main merge requested.
@@ -424,31 +424,31 @@ PR #131 merge: MERGED
 PR #140 merge: MERGED
 Task 36C: #141 (SuggestionList + scrollIntoView + mousedown; 241; green) merge: OPEN. Task 36 COMPLETE if merged (#130, #138, #141).
 Task 22: split → A PR #142 (rails plan + component; 247; green) + B 93bbbc0/4174c6e (mount, rails.css, PENDING_ANCHORS, freshness + anchors e2e). Review A+B dispatching (sonnet).
-Dispatched: fix/section-token-utility (sonnet, wt-f, port 3351) — move --spacing-section out of @theme static; remove h-auto!/height:auto workarounds once landed.
+Dispatched: fix/section-token-utility (sonnet, <local>, port 3351) — move --spacing-section out of @theme static; remove h-auto!/height:auto workarounds once landed.
 Merge queue now: #139 → #141 → #142 → 40C.
 PR #139 merge: MERGED
 PR #143 merge: OPEN
 Task 21: COMPLETE (#127, #139). Queue next: #141, then #143, #142.
 Task 22: review (sonnet, A+B) spec ✅ 0C/1I/6M — I1 freshness e2e finally can skip cache expiry on failure (stale price leaks to later specs). B fix round dispatched; A #142 queued after #141, #143.
-Dispatched: Task 25 FAQ + close (sonnet, wt-b, port 3361); Task 30 category page (sonnet, wt-e, port 3371) with the aria-current carry.
+Dispatched: Task 25 FAQ + close (sonnet, <local>, port 3361); Task 30 category page (sonnet, <local>, port 3371) with the aria-current carry.
 Task 40C: #143 (resend/lock handling, N1/N3/M4; 367) merge: MERGED.
 fix: #144 (--spacing-section out of @theme static; Tailwind compile test; removed #139's h-auto! workaround; 73 lines) merge: MERGED.
 Agent incident: the token-fix agent killed PID 30085 (a Claude desktop network helper on port 3351) by mistake — rule for dispatches: identify the server PID by the process it started (its own background task), never by port.
 PR #145 merge: MERGED
 PR #141 merge: OPEN
 Task 40: COMPLETE (#128, #137, #140, #143, #145).
-Dispatched: Task 41 /login id + code steps (opus, wt-h, port 3381) with all login carries.
+Dispatched: Task 41 /login id + code steps (opus, <local>, port 3381) with all login carries.
 Task 25: PR #146 (FAQ + close; 309; local gate green; CONFLICTING so no CI). Review dispatching (sonnet). Reconcile PENDING_ANCHORS (#questions, #faq-win2age) between #146 and 22B — whichever lands second.
 Task 25: review (sonnet) spec ❌ 0C/1I/4M — I1 close renders full logo; brief/README/prototype want the mint swoosh (aarvion-mark.svg, 184px) since Task 28 scales it 14×. Fix round dispatched (+ reduced-motion chevron, open <details> on hash).
 Owner copy list: FAQ Q4 off-state sentence ('order is not packed').
 Task 36C: #141 MERGED. Task 36: COMPLETE (#130, #138, #141). Next in queue: #142 (22A).
-Dispatched: Task 37 header search (same Task 36 agent, wt-d, port 3391). #142 (22A) main merge requested — its turn.
+Dispatched: Task 37 header search (same Task 36 agent, <local>, port 3391). #142 (22A) main merge requested — its turn.
 Task 22A: #142 merge: MERGED.
 Task 25: fix round → 0c3d6ae (mint swoosh img, reduced-motion chevron, FaqHashOpen + tests; 367; green). #146 merge: MERGED.
 Task 25: COMPLETE (#146).
-Dispatched: Task 32 product page (Task 31 agent, wt-f, port 3331). Task 23 waits for 22B (same rails files).
+Dispatched: Task 32 product page (Task 31 agent, <local>, port 3331). Task 23 waits for 22B (same rails files).
 Task 22B: #148 (mount, rails.css, freshness + anchors e2e with I1 cleanup, PENDING_ANCHORS emptied; 279; green) merge: MERGED. Task 22 COMPLETE if merged (#142, #148).
-Dispatched: Task 23 rail controls (Task 22 agent, wt-g, port 3341).
+Dispatched: Task 23 rail controls (Task 22 agent, <local>, port 3341).
 Task 37: split → A PR #149 (HeaderSearch, unmounted; 392; green) + B 3e45a47 (chips, mount in store-chrome, e2e). Review A+B dispatching (sonnet).
 Task 23: PR #152 (arrows + interim in-place View all; 310; green). Review dispatching (sonnet).
 Task 41: split 3-way (~950) → A PR #151 (LoginFlow + id step; 325; green), B d204922 (code step), C 090adaf (/login page) on origin/feat/login-page. Review A–C dispatching (opus).
@@ -463,24 +463,24 @@ Task 37A: fix efff14b (chips pointer/mousedown guard + test) + main merge; 400 l
 Task 23: #152 merge: OPEN (after main merge a5c1870). Task 23 COMPLETE if merged.
 Task 23: #152 merge: MERGED (927a861).
 Task 23: COMPLETE (#152). Home sections 19–25 all on main.
-Dispatched: Task 28 film motion (Task 22/23 agent, wt-g, port 3341) with all Task 27/12/19 carries.
+Dispatched: Task 28 film motion (Task 22/23 agent, <local>, port 3341) with all Task 27/12/19 carries.
 Task 37B: #156 (mount + chips + e2e without skips + chip Escape fix; 280; green) merge: OPEN. Task 37 COMPLETE if merged (#149, #156).
 BUDGET FLAG: first-load JS on / is 164.5 kB gzipped (11 scripts) vs the plan's ≤150 KB (product pages). Carry → Task 28 (home budgets) and Task 33 (product budgets): measure the split and trim (likely candidates: Radix dialog/otp chunks, search island, carousel) before asserting budgets.
 Task 41B: #155 (code step + session check with 2 tests; resend moved to C; 371; green) merge: OPEN. #156 (37B) conflicting → main merge requested.
-Ruling: restructure docs/dev/architecture.md to one file per line (docs PR, oversize allowed as a pure move with word-multiset proof) — the long folder rows conflict on every parallel PR and cost a CI cycle per merge. Dispatched (sonnet, wt-b). Owner-requested CHANGELOG.md stays as is (its conflicts are trivial).
+Ruling: restructure docs/dev/architecture.md to one file per line (docs PR, oversize allowed as a pure move with word-multiset proof) — the long folder rows conflict on every parallel PR and cost a CI cycle per merge. Dispatched (sonnet, <local>). Owner-requested CHANGELOG.md stays as is (its conflicts are trivial).
 Task 37B: #156 merge: MERGED. Task 37 COMPLETE if merged.
 Task 41B: #155 merge: OPEN. Plan: 42A → 41C → 42B (accepted).
 Task 41B: controller merged main into #155 (9d2c9c6; CHANGELOG union, components-row edit re-applied by script). Merge: MERGED.
 docs: #157 architecture.md one-file-per-line (263 lines; word-multiset check: only 17 joiners dropped) merge: MERGED. All agents: edit only your file's bullet.
 Task 42: split → 42A1 #159 (ErrorSummary, errorAlert prop, done step; 286; green), then 42A2 (profile), 41C (page), 42B (demo/e2e). Review 42A1 dispatching (sonnet).
-Incident: Task 30 agent wrote View-all-link edits into wt-h (another agent's worktree); wt-h agent stashed them as stash@{0}. Routed back to wt-e; drop the stash after confirmation. Rule reinforced: absolute paths under your own worktree only.
+Incident: Task 30 agent wrote View-all-link edits into <local> (another agent's worktree); <local> agent stashed them as stash@{0}. Routed back to <local>; drop the stash after confirmation. Rule reinforced: absolute paths under your own worktree only.
 Task 42A1: review (sonnet) spec ❌ 0C/1I/6M — I1 no unmount/StrictMode timer test. Fix dispatched (+ modifier clicks, smooth scroll unless reduced motion). Done-step CSS must land by 41C. Owner copy list: 'There’s a problem' / 'There are N problems'.
 Task 28: split 3-way (~950) → A PR #158 (engine minors; 141), B af74589 (FilmRoot/engine wiring/film.css/e2e), C ba5aeb1+7879989 (deferred slides 2–4, home budgets). Review A–C dispatching (opus).
   Ruling (JS budget): home first-load 170.3 kB gz vs 150 target; ~120 kB is React DOM + Next client baseline. Assert a ratchet at 175 kB now (explicit, not silent) and add a follow-up task: lazy-load the header search island on first focus/idle and trim the hero chunk, target ≤160 home; product pages keep the 150 target (Task 33 measures). Cost: ~20 kB more JS than planned on mid-range Android until the follow-up.
   Ruling: font count 3 (not 4) is correct — plan text is stale.
 Task 42A1: fix 439b339 (unmount + StrictMode timer tests, modifier clicks, smooth scroll unless reduced motion); 364; green. #159 merge: MERGED.
 Task 30: split → A PR #153 (category page; 317; green) + B 589a96b/0e5a074/3bde0b0 (aria-current chips, View all → link, e2e). #147 closed as superseded. Review A+B dispatching (opus). Concerns: soft 404 (200 first hit), duplicate chrome on category 404, root children Suspense.
-Note: git stash is shared across worktrees; stash@{0} (category B edits, already applied in wt-e) and stash@{1} ('41C wip', login agent's) — leave both; never drop stashes by index.
+Note: git stash is shared across worktrees; stash@{0} (category B edits, already applied in <local>) and stash@{1} ('41C wip', login agent's) — leave both; never drop stashes by index.
 Task 28: review (opus, A–C) spec ❌ 0C/3I/9M — I1 C's JS budget still fixme and sums content-length (≈0 under gzip); I2 no-JS phones swipe to blank slides 2–4; I3 with JS, film hides content until the engine starts (plan-mandated) → scope hidden states to .film .live. A has no findings: #158 merge: MERGED.
   Ruling (I3, amends the plan): hidden start states apply only under .film .live (acts the engine has armed); an e2e with JS chunks blocked must show tiles and close CTA.
 Task 42A2: review (sonnet) spec ❌ 0C/2I/4M — I1 new-tab legal links lack an accessible hint; I2 duplicate CHANGELOG bullet. Fix dispatched. Consent/DPDP probes all pass.
@@ -504,7 +504,7 @@ Task 28C: #166 (slides 2–4 after load + noscript pictures; 130; green) merge: 
 Task 30B: #167 (CategoryBarLink leaf Suspense w/ plain-link fallback; View all link replaces toggle; aria-current e2e; urology visual; 273; green) merge: MERGED. Task 30 COMPLETE if merged (#153, #167).
 Task 28D: #168 (budgets e2e: real Resource-Timing 175 kB ratchet; 305; green) merge: OPEN. Task 28 COMPLETE if merged (#158, #161, #166, #168). Follow-up: lazy-load header search island + trim hero chunk, then lower HOME_JS_BUDGET_BYTES.
 Task 28D: controller merged main into #168 (2e0cbe9). Merge: MERGED. Task 28 COMPLETE if merged.
-Dispatched: Task 29 home finish-review gate (film agent, wt-g, port 3341).
+Dispatched: Task 29 home finish-review gate (film agent, <local>, port 3341).
 deps: #132 merge: MERGED
 deps: #133 merge: OPEN
 deps: #134 merge: MERGED
@@ -513,12 +513,12 @@ deps: #136 merge: MERGED
 Task 42B: #163 (demo states behind allowDemo=!isMockForbidden — UI-only; login e2e incl. /.//evil.com → /; noindex; 294; green). Controller checked gating. Merge: MERGED. Task 42 COMPLETE if merged (#159, #160, #163).
 Task 32B: #169 (generateMetadata; pocket name link; single-chrome + title e2e; 65; green; cold-build first-hit 404 without 500). #164/#165 closed by implementer. Merge: OPEN. Task 32 COMPLETE if merged (#154, #169).
 Task 32B: controller merged main into #169 (3fa3d48). Merge: MERGED. Task 32 COMPLETE if merged.
-Dispatched: Task 33 product SEO/sitemap/robots/budgets (product agent, wt-f). Main CI after deps merges: watching.
+Dispatched: Task 33 product SEO/sitemap/robots/budgets (product agent, <local>). Main CI after deps merges: watching.
 deps: main CI green with #132 #134 #135 #136 combined (1cf0ce7). #133 (vitest) after rebase: MERGED.
 Task 43: split A #171 (dialog; 196) + B 378a315 (pill, e2e). Review (sonnet) spec ❌ 0C/4I/10M — I1 dialog with next never closes, pill stale; I2 Escape at done skips onSignedIn; I3 split unclean (initialFocus in B); I4 focus untested on real flow. Fix round dispatched.
 Task 29: PR #170 (finish review inline; 3 fixes: View all arrow, rail head alignment, aside search icon; shoot.mjs --click/--wait; 41 lines). Controller viewed the 1440 capture (store format, banner, quick actions, trust, bento — good). Merge: MERGED. Independent finish review folded into the phase-end review.
   Ruling (JS budgets): product first-load is 166.5 kB vs 150 (shared framework + chrome). Assert a ratchet at 170 kB on product pages now (no fixme). Follow-up task NOW: lazy-load the header search island (first focus/idle) and trim chunks, then lower both ratchets (home 175, product 170) to the measured values.
-Task 33: split → A PR #172 (metadata, JSON-LD, sitemap, robots, siteUrl; 350; green) + B f960664 (product budgets, freshness on mucohelp). Review A+B dispatching (sonnet). Dispatched: perf/lazy-header-search (film agent, wt-g).
+Task 33: split → A PR #172 (metadata, JSON-LD, sitemap, robots, siteUrl; 350; green) + B f960664 (product budgets, freshness on mucohelp). Review A+B dispatching (sonnet). Dispatched: perf/lazy-header-search (film agent, <local>).
 Task 33: review (sonnet) spec ❌ 0C/3I/7M — I1 product budget fixme; I2 prod siteUrl silently falls back to localhost; I3 raw process.env bypasses getEnv. Fix round dispatched (prod throws EnvError lazily).
 Task 43A: fix round 5d78fa6 (close + onSignedIn before push; onSignedIn on close at done; Overlay initialFocus fn; real-LoginFlow focus tests; host ?next ignored in dialog; 340; green). #171 merge: MERGED.
 PHASE K+R plan written: docs/superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md (15 tasks: wave 1 K1, R1, R2, R3 parallel; K2→K7; R4→R7; KR8 gate). Docs PR being opened (plan + rulings.md).
@@ -535,9 +535,9 @@ Task 34: PR #183 (product 2-col from 720px; Product details heading scale; 7 lin
 Task 44: fresh finish review (opus) disposition fix — 1 dialog head swoosh (Overlay mark slot), 2 placeholders restored, 3 mono/tabular countdown digits; optional step transition. Dispatched to the login agent.
 Task 43B: #173 (account pill + e2e, fixed-width, Segmenter initial; green) MERGED. Task 43 COMPLETE (#171, #173). Task 44 fix PR next.
 Task 44: round-2 verdict ship (3/3 resolved). #190 merge: MERGED UNKNOWN. Task 44 COMPLETE if merged. ALL 44 UI TASKS COMPLETE → UI phase-end review next.
-PAUSE (usage limit, 2026-11-27): UI phase — all 44 tasks merged (last #190). NEXT: UI phase-end whole-branch review (base eab1c0b → main 74d7c7d, ~33k lines: review by area, opus), one fix wave, persist rulings to docs/decisions, refresh handoff, delete workspace. In flight: ui-phase minors sweep (abb3597, wt-b).
+PAUSE (usage limit, 2026-11-27): UI phase — all 44 tasks merged (last #190). NEXT: UI phase-end whole-branch review (base eab1c0b → main 74d7c7d, ~33k lines: review by area, opus), one fix wave, persist rulings to docs/decisions, refresh handoff, delete workspace. In flight: ui-phase minors sweep (<agent>, <local>).
 UI minors sweep: #192 MERGED (agentRules:false stops next dev rewriting AGENTS.md; C25 reverse-order patterns; --container-chrome; catbar order test; DESIGN.md scrim; plan therapy note).
-UI PHASE-END: final whole-site review dispatched (opus, read-only worktree wt-review).
+UI PHASE-END: final whole-site review dispatched (opus, read-only worktree <local>).
 UI final review (opus): 0C/7I/15M — I1 handoff ~70 PRs stale; I2 rulings after 11-19 not persisted, no phase-ui-ledger.md, 150 kB text stale; I3 AGENTS/docs/dev stale; I4 header search Enter opens previous query's result (wrong-medicine path); I5 no add-to-cart e2e; I6 CTAs to pending routes + no sign-out → deploy blocker/H4 gate; I7 independent home finish review owed.
-  Fix wave: ONE fixer (abb3597, wt-b) for I1–I6 + cheap minors; I7 independent home finish review (opus) in parallel. Security headers → phase H.
+  Fix wave: ONE fixer (<agent>, <local>) for I1–I6 + cheap minors; I7 independent home finish review (opus) in parallel. Security headers → phase H.
 UI I7: independent home finish review (opus) disposition fix — false refund copy in ordering step 2 (gate on onlinePayments); uneven mobile step spacing. Both added to the fix wave. Ruling: ragged rail ends at 1440 stay (match prototype). Owner check: real-device motion smoothness.

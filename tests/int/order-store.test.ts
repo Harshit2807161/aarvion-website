@@ -111,8 +111,8 @@ describe("applyTransition", () => {
 
   it("lets exactly one of two overlapping confirms win; the other is a conflict", async () => {
     const order = await seedOrder();
-    // A barrier: the first order write waits until the second has started, so the two
-    // transactions overlap and the loser takes the write-conflict retry, not just a filter miss.
+    // A barrier: each transaction's first write (the Rx lock) waits until the other has reached
+    // it, so the two overlap and the loser takes the write-conflict retry, not just a filter miss.
     const real = Collection.prototype.findOneAndUpdate;
     let arrived = 0;
     let release!: () => void;
@@ -121,7 +121,7 @@ describe("applyTransition", () => {
       this: InstanceType<typeof Collection>,
       ...args: unknown[]
     ) {
-      if (this.collectionName === ORDERS_COLLECTION && ++arrived <= 2) {
+      if (++arrived <= 2) {
         if (arrived === 2) release();
         await bothStarted;
       }
@@ -203,7 +203,7 @@ describe("applyTransition", () => {
     expect(await auditRows()).toHaveLength(0);
   });
 
-  it("decides again with the Rx read in the retry when a revocation conflicts mid-transaction", async () => {
+  it("decides again from the start when the order write hits a write conflict", async () => {
     const order = await seedOrder();
     const real = Collection.prototype.findOneAndUpdate;
     let orderWrites = 0;
@@ -212,19 +212,18 @@ describe("applyTransition", () => {
       ...args: unknown[]
     ) {
       if (this.collectionName === ORDERS_COLLECTION && ++orderWrites === 1) {
-        // After this transaction read the Rx as approved, a revocation commits together with
-        // another write to the order (which bumps rev): the order write then conflicts.
-        const d = await db();
-        await d
-          .collection(PRESCRIPTIONS_COLLECTION)
-          .updateOne({ _id: order.rxId! }, { $set: { status: "rejected" } });
-        await d.collection(ORDERS_COLLECTION).updateOne({ _id: order._id }, { $inc: { rev: 1 } });
+        // Another writer bumps the order's rev after this transaction's snapshot.
+        await (
+          await db()
+        )
+          .collection(ORDERS_COLLECTION)
+          .updateOne({ _id: order._id }, { $inc: { rev: 1 } });
       }
       return (real as (...a: unknown[]) => unknown).apply(this, args);
     } as typeof real);
-    // The driver retries on the write conflict; the retry reads the revoked Rx and refuses.
-    expect(await confirm(order)).toEqual({ ok: false, error: "rx_not_valid" });
-    expect(orderWrites).toBe(1);
+    // The driver retries the whole callback; the retry no longer matches the read's rev.
+    expect(await confirm(order)).toEqual({ ok: false, error: "conflict" });
+    expect(orderWrites).toBe(2);
     expect((await reread(order)).statusHistory).toEqual([]);
     expect(await auditRows()).toHaveLength(0);
   });
