@@ -1,6 +1,7 @@
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import { closeMongo, getDb } from "../../src/server/db/client";
 import { resetEnvForTests } from "../../src/server/env";
+import { intPortBase, MAX_RETRIES, PORTS_PER_WORKER, RETRY_SHIFT } from "./mongo-ports";
 
 let replSet: MongoMemoryReplSet | undefined;
 
@@ -12,12 +13,9 @@ const MEMBERS = 1;
  * processes, so another worker or any outbound socket can take the port in between ("Port …
  * already in use"). VITEST_POOL_ID (1..maxWorkers) is unique among running workers, and the
  * files in one worker run one after another, each stopping its replica set in afterAll.
+ * The base comes from `intPortBase()` (tests/helpers/mongo-ports.ts): per worktree locally, 27100 in CI.
  */
-const BASE_PORT = 27_100;
-const PORTS_PER_WORKER = 10;
-/** A retry moves the block past every worker's first block (up to 20 workers). */
-const RETRY_SHIFT = 200;
-const MAX_RETRIES = 3;
+const BASE_PORT = intPortBase();
 
 function workerFirstPort(): number {
   const pool = Number(process.env.VITEST_POOL_ID ?? 1);
