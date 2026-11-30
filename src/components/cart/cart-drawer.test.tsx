@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as sessionState from "@/components/auth/session-state";
+import { LOGIN_EVENT } from "@/components/auth/account-pill";
 import { LiveRegion } from "@/components/feedback/live-region";
 import * as api from "@/lib/cart/api";
 import { cartStore, resetCartStore } from "@/lib/cart/store";
@@ -11,6 +12,12 @@ import { pricedLine, seedGuest } from "../../../tests/helpers/cart";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
 import { CartDrawer } from "./cart-drawer";
 import { CartPill } from "./cart-pill";
+import { loadCartDrawer } from "./load-cart-drawer";
+
+// The drawer module is loaded through this one function, so a test can count the loads.
+vi.mock("./load-cart-drawer", () => ({
+  loadCartDrawer: vi.fn(() => import("./cart-drawer").then((m) => ({ default: m.CartDrawer }))),
+}));
 
 vi.mock("@/lib/cart/api", () => ({
   getCart: vi.fn(),
@@ -47,12 +54,112 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   sessionStorage.clear();
   vi.resetAllMocks();
+  vi.mocked(loadCartDrawer).mockImplementation(() =>
+    import("./cart-drawer").then((mod) => ({ default: mod.CartDrawer })),
+  );
+  window.history.replaceState(null, "", "/"); // a followed click in an earlier test moves jsdom to /cart
   resetCartStore();
   mockPathname.value = "/";
   session.mockResolvedValue({ state: "out" });
 });
 afterEach(() => {
   vi.useRealTimers();
+});
+
+// First in the file: `React.lazy` in cart-pill.tsx loads the drawer module once per test run.
+describe("CartPill opens the cart drawer", () => {
+  const renderPill = () =>
+    render(
+      <>
+        <CartPill />
+        <LiveRegion />
+      </>,
+    );
+  async function clickPill() {
+    expect(fireEvent.click(pill())).toBe(false); // default prevented: no navigation to /cart
+    await settle(); // the drawer chunk
+    await settle(); // the quote it starts on open
+  }
+
+  it("loads the drawer once, on the first plain click, and shows it with the cart", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    quotes(SACU);
+    renderPill();
+    expect(loadCartDrawer).not.toHaveBeenCalled();
+    await clickPill();
+    expect(drawer()).toHaveAccessibleName("Your cart 1 pack");
+    expect(drawer().querySelectorAll("li.line")).toHaveLength(1);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await settle();
+    await clickPill();
+    expect(drawer()).toBeInTheDocument();
+    expect(loadCartDrawer).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape returns focus to the pill", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    quotes(SACU);
+    renderPill();
+    await clickPill();
+    expect(drawer().contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(pill());
+  });
+
+  it("a line's + inside the drawer changes the pill count", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    quotes(SACU);
+    renderPill();
+    await clickPill();
+    fireEvent.click(screen.getByRole("button", { name: "One more Sacuwin 100" }));
+    expect(pill()).toHaveAttribute("aria-label", "Cart, 2 packs");
+  });
+
+  it("a guest's Checkout closes the drawer and asks for sign-in, returning focus to the pill", async () => {
+    seedGuest({ "sacuwin-100": 1 });
+    quotes(SACU);
+    renderPill();
+    await clickPill();
+    const asked = vi.fn();
+    window.addEventListener(LOGIN_EVENT, asked);
+    fireEvent.click(drawer().querySelector("[data-checkout]")!);
+    await settle();
+    window.removeEventListener(LOGIN_EVENT, asked);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((asked.mock.calls[0]![0] as CustomEvent).detail).toEqual({
+      next: "/checkout",
+      returnFocusId: pill().id,
+    });
+    expect(pill().id).toBe("cart-pill");
+  });
+
+  it("prefetches the drawer on hover, without opening it", async () => {
+    renderPill();
+    fireEvent.pointerEnter(pill());
+    await settle();
+    expect(loadCartDrawer).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }])(
+    "leaves a modified or non-primary click (%o) to the browser",
+    async (mods) => {
+      renderPill();
+      expect(fireEvent.click(pill(), mods)).toBe(true);
+      await settle();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+
+  it("on /cart itself the pill follows its link", async () => {
+    window.history.replaceState(null, "", "/cart");
+    renderPill();
+    expect(fireEvent.click(pill())).toBe(true);
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
 
 /** The drawer as the header mounts it: beside the pill, which it returns focus to. */

@@ -245,3 +245,40 @@ test("/cart with the quote blocked: pending rows, a working Remove and focus to 
   await expect(rows.first().getByRole("button", { name: /^Remove .* from cart$/ })).toBeFocused();
   await expect(pill(page)).toHaveAttribute("aria-label", "Cart, 1 pack");
 });
+
+test("the header pill opens the cart drawer: a side drawer at 1440, a bottom sheet at 390", async ({
+  page,
+}) => {
+  const errors = collectConsoleErrors(page);
+  await page.addInitScript(
+    ([key, lines]) => sessionStorage.setItem(key as string, JSON.stringify(lines)),
+    [CART_GUEST_STORAGE_KEY, { lines: [{ slug: "sacuwin-100", qty: 1 }] }],
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/product/sacuwin-100");
+  await expect(pill(page)).toHaveAttribute("aria-label", "Cart, 1 pack");
+
+  await pill(page).click();
+  const drawer = page.getByRole("dialog", { name: /^Your cart/ });
+  await expect(drawer).toBeVisible();
+  await expect(page).toHaveURL(/\/product\/sacuwin-100$/); // no navigation
+  await expect(drawer.locator("ul.lines--compact > li.line")).toHaveCount(1);
+  await expect(drawer.locator(".sum-total")).toHaveText(/Total payable\s*₹387/);
+  await expect(drawer.getByRole("link", { name: "View cart" })).toHaveAttribute("href", "/cart");
+  const side = await drawer.boundingBox();
+  expect(side!.x + side!.width).toBeGreaterThan(1400); // against the right edge
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(pill(page)).toBeFocused();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pill(page).click();
+  await expect(drawer).toBeVisible();
+  await expect
+    .poll(async () => {
+      const box = await drawer.boundingBox();
+      return box && Math.round(box.y + box.height);
+    })
+    .toBe(844);
+  expect(errors()).toEqual([]);
+});

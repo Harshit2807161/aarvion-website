@@ -99,11 +99,14 @@ export function Group({
 /**
  * Checkout: signed in, a link to it; otherwise to /login?next=/checkout, whose plain click opens the
  * sign-in dialog. With `checkSession` (the store has not learnt who is signed in yet) a plain click
- * asks the session first and goes straight to /checkout for someone already signed in.
+ * asks the session first and goes straight to /checkout for someone already signed in. The sign-in
+ * dialog returns focus to the element with id `returnFocusId` (the drawer passes the cart pill's,
+ * since the drawer has closed by then), else to the account pill.
  */
 export function CheckoutLink({
   signedIn,
   checkSession = false,
+  returnFocusId,
   className,
   tabIndex,
   anchorRef,
@@ -111,6 +114,7 @@ export function CheckoutLink({
 }: {
   signedIn: boolean;
   checkSession?: boolean;
+  returnFocusId?: string;
   className: string;
   tabIndex?: number;
   anchorRef?: Ref<HTMLAnchorElement>;
@@ -119,10 +123,11 @@ export function CheckoutLink({
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (signedIn || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    if (!checkSession) return openLogin(ROUTES.checkout);
+    const login = () => openLogin(ROUTES.checkout, { returnFocusId });
+    if (!checkSession) return login();
     void fetchSessionState().then((session) => {
       if (session.state === "in") window.location.assign(ROUTES.checkout);
-      else openLogin(ROUTES.checkout);
+      else login();
     });
   };
   // A plain <a>: /checkout is pending until phase O, so it is not prefetched.
