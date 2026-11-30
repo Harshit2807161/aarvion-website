@@ -140,7 +140,7 @@ export async function fillCart(userId: ObjectId, lines: [string, number][]): Pro
   }
 }
 
-export type Shopper = { user: UserDoc; addressId: string; rx: RxDoc };
+export type Shopper = { user: UserDoc; cookie: string; addressId: string; rx: RxDoc };
 
 /**
  * A shopper ready to place an order: the catalogue seeded at the clock, a new signed-in user with
@@ -149,8 +149,13 @@ export type Shopper = { user: UserDoc; addressId: string; rx: RxDoc };
 export async function seedShopper(): Promise<Shopper> {
   const now = getDeps().now();
   await seedCatalogue(await getDb(), { categories: CATEGORY_LIST, products: catalogueDocs() }, now);
-  const { user } = await signedIn();
-  const shopper = { user, addressId: await seedAddress(user._id), rx: await seedRx(user._id) };
+  const { user, cookie } = await signedIn();
+  const shopper = {
+    user,
+    cookie,
+    addressId: await seedAddress(user._id),
+    rx: await seedRx(user._id),
+  };
   await fillCart(user._id, [["sacuwin-100", 2]]);
   return shopper;
 }
