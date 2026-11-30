@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { requireUser, sessionRefreshHeaders } from "@/server/auth/guards";
 import { getDeps } from "@/server/deps";
 import { jsonResponse, readJson, withErrors } from "@/server/http";
@@ -7,9 +8,26 @@ import {
   orderViewFor,
   PAYMENT_RETRY_AFTER_SEC,
 } from "@/server/orders/http";
-import { findOrderForUser } from "@/server/orders/orders";
+import { findOrderForUser, listOrdersForUser } from "@/server/orders/orders";
 import { ensureGatewayOrder, PlaceOrderInput, placeOrder } from "@/server/orders/place";
+import { toOrderSummary } from "@/server/orders/view";
 import { assertSameOrigin } from "@/server/security/origin";
+
+/**
+ * `GET /api/orders`: 200 `{ orders: OrderSummary[] }`, the signed-in user's orders newest first
+ * (50 at most); 401. Every response after the session is read carries `sessionRefreshHeaders`.
+ */
+export const GET = withErrors(async (req) => {
+  await connection();
+  const auth = await requireUser(req);
+  const headers = sessionRefreshHeaders(auth);
+  try {
+    const orders = await listOrdersForUser(auth.user._id);
+    return jsonResponse({ orders: orders.map(toOrderSummary) }, { headers });
+  } catch (err) {
+    return orderErrorResponse(err, headers);
+  }
+});
 
 /**
  * `POST /api/orders` (a `PlaceOrderInput`): places the order from the user's server cart.
