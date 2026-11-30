@@ -20,7 +20,7 @@ export const ORDER: Field[] = ["name", "mobile", "line1", "line2", "landmark", "
 export const EMPTY: Values = Object.fromEntries(ORDER.map((f) => [f, ""])) as Values;
 
 const NO_HIDDEN =
-  /^(?:[^\p{C}\p{Default_Ignorable_Code_Point}]|(?<=[\p{L}\p{M}])[‌‍](?=[\p{L}\p{M}]))*$/u;
+  /^(?:[^\p{C}\p{Default_Ignorable_Code_Point}]|(?<=[\p{L}\p{M}])[\u200C\u200D](?=[\p{L}\p{M}]))*$/u;
 const NO_CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}]/u;
 
 /** Plain text of at most `max` characters; `required` says what an empty value means. */
