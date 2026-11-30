@@ -103,6 +103,15 @@ describe("claimEvent and finishEvent", () => {
     expect(await claim("evt_1", "payment.captured", at(60 * MIN))).toBe("duplicate");
   });
 
+  it("answers duplicate for a rejected (malformed) event, never retrying it", async () => {
+    const t = await token("evt_1", T0);
+    expect(await finishEvent("evt_1", t, "rejected", at(MIN))).toBe(true);
+    expect((await rows())[0]).toMatchObject({ status: "rejected", processedAt: at(MIN) });
+    expect(await claim("evt_1", "payment.captured", at(2 * MIN))).toBe("duplicate");
+    expect(await claim("evt_1", "payment.captured", at(60 * MIN))).toBe("duplicate");
+    expect((await rows())[0]).toMatchObject({ status: "rejected", claimToken: t });
+  });
+
   it("re-claims a failed event at once", async () => {
     const t = await token("evt_1", T0);
     await finishEvent("evt_1", t, "failed", at(MIN));

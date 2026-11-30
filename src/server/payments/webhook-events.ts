@@ -30,7 +30,8 @@ export type WebhookEventDoc = {
   /** `x-razorpay-event-id`, or the SHA-256 hex of the raw body when the header is absent. */
   _id: string;
   event: string;
-  status: "processing" | "done" | "failed";
+  /** `rejected`: a signed event that is malformed; final, like `done`, and never retried. */
+  status: "processing" | "done" | "failed" | "rejected";
   /** Random per claim (takeovers included); `finishEvent` must present it. */
   claimToken: string;
   claimedAt: Date;
@@ -48,8 +49,8 @@ const events = async () => (await getDb()).collection<WebhookEventDoc>(WEBHOOK_E
  * Claims event `id` for handling, with a new random token. A new id is inserted as `processing`
  * → `claimed` with the token. An existing
  * one is taken over with one conditional update when it is `failed` or its claim is older than
- * `WEBHOOK_CLAIM_MS` → `claimed` (of concurrent takeovers one wins); otherwise a `done` row is
- * `duplicate` and a live claim `in_progress`.
+ * `WEBHOOK_CLAIM_MS` → `claimed` (of concurrent takeovers one wins); otherwise a `done` or
+ * `rejected` row is `duplicate` and a live claim `in_progress`.
  */
 export async function claimEvent(id: string, event: string, now: Date): Promise<ClaimResult> {
   const col = await events();
@@ -79,7 +80,8 @@ export async function claimEvent(id: string, event: string, now: Date): Promise<
   if (taken.modifiedCount === 1) return { status: "claimed", token };
   const row = await col.findOne({ _id: id }, { projection: { status: 1 } });
   // No row: it expired in between. Razorpay retries, and the retry inserts it afresh.
-  return { status: row?.status === "done" ? "duplicate" : "in_progress" };
+  const final = row?.status === "done" || row?.status === "rejected";
+  return { status: final ? "duplicate" : "in_progress" };
 }
 
 /**
@@ -90,7 +92,7 @@ export async function claimEvent(id: string, event: string, now: Date): Promise<
 export async function finishEvent(
   id: string,
   token: string,
-  status: "done" | "failed",
+  status: "done" | "failed" | "rejected",
   now: Date,
 ): Promise<boolean> {
   const res = await (
