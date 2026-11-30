@@ -190,6 +190,25 @@ describe("executeRefund", () => {
     expect(refundCalls).toHaveLength(1);
   });
 
+  it("leases from the fresh clock, so a stale caller now cannot let a second call take over", async () => {
+    pendingFake();
+    let answer!: () => void;
+    const gate = new Promise<void>((r) => (answer = r));
+    installGateway(fake, async (i) => {
+      if (refundCalls.length === 1) await gate; // The first refund call is still in flight.
+      return { ...(await fake.refund(i)), status: "pending" };
+    });
+    const order = await seedDueRefund();
+    // A cron run that read its now one lease ago, at the start of the request.
+    const first = executeRefund(order._id, new Date(clock.now().getTime() - REFUND_CLAIM_MS));
+    await vi.waitFor(() => expect(refundCalls).toHaveLength(1));
+    expect(await executeRefund(order._id, clock.now())).toBe("busy");
+    answer();
+    expect(await first).toBe("requested");
+    expect(refundCalls).toHaveLength(1);
+    expect(await fakeRefunds()).toHaveLength(1);
+  });
+
   it("refuses an order whose refund is not due, without calling the gateway", async () => {
     const cod = await seedOrder();
     const held = await seedDueRefund({ status: "on_hold", cancel: null });

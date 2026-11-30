@@ -22,7 +22,7 @@ export type RefundOutcome = "requested" | "processed" | "not_due" | "busy" | "fa
  * Refunds the order in full, once:
  * 1. Claims the refund lease (`claimRefund`): `not_due` when the order has no due refund (not
  *    cancelled, not `refund_pending`, held, unpaid or already requested), `busy` while another
- *    caller holds the lease.
+ *    caller holds the lease, timed by a fresh `getDeps().now()` (a caller's `now` may be stale).
  * 2. The amount is the order's stored `totals.payablePaise`; nothing comes from a caller.
  * 3. Asks the gateway for the refund with receipt `rf_<number>`, and records its answer
  *    (`recordRefundRequested`): `processed` marks the order refunded, `pending` is `requested`
@@ -31,7 +31,7 @@ export type RefundOutcome = "requested" | "processed" | "not_due" | "busy" | "fa
  *    order stays due and the lease expires on its own, so a later call retries.
  */
 export async function executeRefund(orderId: ObjectId, now: Date): Promise<RefundOutcome> {
-  const claim = await claimRefund({ orderId, now, leaseMs: REFUND_CLAIM_MS });
+  const claim = await claimRefund({ orderId, now: getDeps().now(), leaseMs: REFUND_CLAIM_MS });
   if (!claim.ok) return claim.reason;
   const { order, claimUntil } = claim;
   const paymentId = order.payment.paymentId as string;
