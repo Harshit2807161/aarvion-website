@@ -6,7 +6,13 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
-import { executeRefund, REFUND_CLAIM_MS, refundReceipt } from "@/server/orders/refunds";
+import {
+  executeRefund,
+  markRefundProcessed,
+  REFUND_CLAIM_MS,
+  refundReceipt,
+  releaseFailedRefund,
+} from "@/server/orders/refunds";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
   FAKE_GATEWAY_COLLECTION,
@@ -18,7 +24,7 @@ import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { seedOrder } from "../helpers/orders";
 
-/** executeRefund's claim, and its release when the refund cannot be requested (Task O9). */
+/** executeRefund's claim, and the paths that mark a refund processed or failed (Task O9). */
 const AUDIT = "audit_logs";
 let clock: ReturnType<typeof installClock>;
 let fake: PaymentGateway;
@@ -236,19 +242,21 @@ describe("executeRefund", () => {
 });
 
 describe("executeRefund when the refund cannot be requested", () => {
-  /** Asserts the refund is blocked for staff with `blocked`, one `refund.failed` row, never retried. */
+  /** Asserts the refund is blocked for staff with `blocked`, one `refund.blocked` row, never retried. */
   async function expectBlocked(order: OrderDoc, blocked: string, code: string) {
     const after = await reread(order);
     expect(after.payment.status).toBe("refund_pending");
     expect(after.payment.refund).toMatchObject({ id: null, claimUntil: null, blocked });
     expect(await audits("refund.requested")).toHaveLength(0);
-    const failed = await audits("refund.failed");
-    expect(failed).toHaveLength(1);
-    expect(failed[0]).toMatchObject({
+    const rows = await audits("refund.blocked");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
       actor: { type: "system" },
       target: { type: "order", id: order._id.toHexString() },
       meta: { amountPaise: order.totals.payablePaise, reason: blocked, code },
     });
+    // refund.failed is for failures that will be retried.
+    expect(await audits("refund.failed")).toHaveLength(0);
     const calls = refundCalls.length;
     clock.advance(REFUND_CLAIM_MS);
     installGateway(fake);
@@ -465,6 +473,7 @@ describe("executeRefund when the refund cannot be requested", () => {
       },
     });
     expect(await audits("refund.failed")).toHaveLength(0);
+    expect((await audits("refund.blocked"))[0]?.meta).toMatchObject({ reason: "amount_mismatch" });
 
     // Blocked: no later run retries it, even after the lease would have expired.
     clock.advance(REFUND_CLAIM_MS);
@@ -492,5 +501,119 @@ describe("executeRefund when the refund cannot be requested", () => {
     expect(after.payment.status).toBe("refund_pending");
     expect(after.payment.refund?.id).toBeNull();
     expect(await audits("refund.requested")).toHaveLength(0);
+  });
+});
+
+describe("markRefundProcessed and releaseFailedRefund", () => {
+  /** Answers each refund `pending` with a new id, as Razorpay does for a retry (`_2`, `_3`). */
+  function sequentialRefunds(): void {
+    let n = 0;
+    installGateway(fake, async (): Promise<GatewayRefund> => {
+      n += 1;
+      return { refundId: `rfnd_test_${n}`, status: "pending" };
+    });
+  }
+
+  it("refuses refund event ids that do not match the gateway's id patterns", async () => {
+    const now = clock.now();
+    for (const [paymentId, refundId] of [
+      ["pay_ok", "x"],
+      ["x", "rfnd_ok"],
+      ["pay_ok", "rfnd_$ne"],
+      ["pay_" + "a".repeat(61), "rfnd_ok"],
+    ]) {
+      await expect(
+        markRefundProcessed({ paymentId: paymentId!, refundId: refundId!, now }),
+      ).rejects.toThrow();
+      await expect(
+        releaseFailedRefund({ paymentId: paymentId!, refundId: refundId!, now }),
+      ).rejects.toThrow();
+    }
+  });
+
+  it("marks a requested refund processed once", async () => {
+    sequentialRefunds();
+    const order = await seedDueRefund();
+    expect(await executeRefund(order._id, clock.now())).toBe("requested");
+    const paymentId = order.payment.paymentId!;
+    clock.advance(60_000);
+
+    expect(await markRefundProcessed({ paymentId, refundId: "rfnd_other", now: clock.now() })).toBe(
+      false,
+    );
+    expect(
+      await markRefundProcessed({
+        paymentId: "pay_other",
+        refundId: "rfnd_test_1",
+        now: clock.now(),
+      }),
+    ).toBe(false);
+    expect(
+      await markRefundProcessed({ paymentId, refundId: "rfnd_test_1", now: clock.now() }),
+    ).toBe(true);
+    const after = await reread(order);
+    expect(after.payment.status).toBe("refunded");
+    expect(after.payment.refund).toMatchObject({ id: "rfnd_test_1", processedAt: clock.now() });
+    const rows = await audits("refund.processed");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      actor: { type: "system" },
+      target: { type: "order", id: order._id.toHexString() },
+      meta: { amountPaise: order.totals.payablePaise },
+    });
+
+    expect(
+      await markRefundProcessed({ paymentId, refundId: "rfnd_test_1", now: clock.now() }),
+    ).toBe(false);
+    expect(await audits("refund.processed")).toHaveLength(1);
+    expect(
+      await releaseFailedRefund({ paymentId, refundId: "rfnd_test_1", now: clock.now() }),
+    ).toBe(false);
+  });
+
+  it("releases a failed refund so the next executeRefund requests a new one", async () => {
+    sequentialRefunds();
+    const order = await seedDueRefund();
+    const paymentId = order.payment.paymentId!;
+    expect(await executeRefund(order._id, clock.now())).toBe("requested");
+
+    expect(await releaseFailedRefund({ paymentId, refundId: "rfnd_other", now: clock.now() })).toBe(
+      false,
+    );
+    expect(
+      await releaseFailedRefund({ paymentId, refundId: "rfnd_test_1", now: clock.now() }),
+    ).toBe(true);
+    const failedRows = await audits("refund.failed");
+    expect(failedRows).toHaveLength(1);
+    expect(failedRows[0]).toMatchObject({
+      actor: { type: "system" },
+      target: { type: "order", id: order._id.toHexString() },
+      meta: { amountPaise: order.totals.payablePaise, reason: "refund_failed" },
+    });
+    const released = await reread(order);
+    expect(released.payment.status).toBe("refund_pending");
+    expect(released.payment.refund).toEqual({
+      id: null,
+      claimUntil: null,
+      requestedAt: null,
+      processedAt: null,
+    });
+    expect(
+      await releaseFailedRefund({ paymentId, refundId: "rfnd_test_1", now: clock.now() }),
+    ).toBe(false);
+    // A late "processed" for the failed refund changes nothing.
+    expect(
+      await markRefundProcessed({ paymentId, refundId: "rfnd_test_1", now: clock.now() }),
+    ).toBe(false);
+
+    expect(await executeRefund(order._id, clock.now())).toBe("requested");
+    expect(refundCalls).toHaveLength(2);
+    expect(refundCalls[1]).toEqual(refundCalls[0]);
+    expect((await reread(order)).payment.refund?.id).toBe("rfnd_test_2");
+    expect(
+      await markRefundProcessed({ paymentId, refundId: "rfnd_test_2", now: clock.now() }),
+    ).toBe(true);
+    expect((await reread(order)).payment.status).toBe("refunded");
+    expect(await audits("refund.requested")).toHaveLength(2);
   });
 });
