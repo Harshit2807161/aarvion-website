@@ -48,4 +48,14 @@ describe("OperateShell", () => {
     );
     expect(container.querySelector(".work > .work-in [data-testid=kid]")).not.toBeNull();
   });
+
+  it("puts extra band content (the checkout's progress rail) after the title, inside the band", () => {
+    const { container } = render(
+      <OperateShell title="Checkout" extra={<ol data-rail />}>
+        x
+      </OperateShell>,
+    );
+    const rail = container.querySelector(".band-in > [data-rail]")!;
+    expect(rail.previousElementSibling?.tagName).toBe("H1");
+  });
 });

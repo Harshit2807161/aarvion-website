@@ -11,11 +11,14 @@ export function OperateShell({
   title,
   sub,
   back,
+  extra,
   children,
 }: {
   title?: ReactNode;
   sub?: ReactNode;
   back?: { href: string; label: string };
+  /** Content after the title and sub line, still in the band (the checkout's progress rail). */
+  extra?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -30,6 +33,7 @@ export function OperateShell({
           )}
           {title && <h1 className="band-title">{title}</h1>}
           {sub && <p className="band-sub">{sub}</p>}
+          {extra}
         </div>
       </section>
       <div className="work">

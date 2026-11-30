@@ -42,10 +42,13 @@ export function TrashIcon() {
 export function CartLineItem({
   line,
   variant,
+  readOnly = false,
   heading: Heading = "h3",
 }: {
   line: PricedLine;
   variant: "full" | "compact";
+  /** The quantity as text, with no stepper or Remove: the checkout summary, whose view a change here would not reach. */
+  readOnly?: boolean;
   /** The name's heading level: the cart page sets what fits under its h1, the drawer what fits under its title. */
   heading?: "h2" | "h3" | "h4";
 }) {
@@ -107,42 +110,48 @@ export function CartLineItem({
           </span>
         )}
       </p>
-      <div className="line-ctl">
-        <div className="line-stepper" role="group" aria-label={CART_COPY.quantityOf(name)}>
+      {readOnly ? (
+        <p className="line-ctl line-qty">
+          {CART_COPY.page.qty} <b>{qty}</b>
+        </p>
+      ) : (
+        <div className="line-ctl">
+          <div className="line-stepper" role="group" aria-label={CART_COPY.quantityOf(name)}>
+            <button
+              type="button"
+              data-dec
+              aria-label={CART_COPY.oneFewer(name)}
+              aria-disabled={qty <= 1}
+              onClick={() => qty > 1 && step("dec")}
+            >
+              <Icon name="minus" size={18} />
+            </button>
+            <span>{qty}</span>
+            <button
+              type="button"
+              data-inc
+              aria-label={CART_COPY.oneMore(name)}
+              aria-disabled={incDisabled}
+              onClick={() => step("inc")}
+            >
+              <Icon name="plus" size={18} />
+            </button>
+          </div>
           <button
             type="button"
-            data-dec
-            aria-label={CART_COPY.oneFewer(name)}
-            aria-disabled={qty <= 1}
-            onClick={() => qty > 1 && step("dec")}
+            className="line-remove"
+            data-remove
+            aria-label={CART_COPY.removeFrom(name)}
+            onClick={remove}
           >
-            <Icon name="minus" size={18} />
+            <TrashIcon />
+            {variant === "full" && <span>{CART_COPY.remove}</span>}
           </button>
-          <span>{qty}</span>
-          <button
-            type="button"
-            data-inc
-            aria-label={CART_COPY.oneMore(name)}
-            aria-disabled={incDisabled}
-            onClick={() => step("inc")}
-          >
-            <Icon name="plus" size={18} />
-          </button>
+          <span className="line-max" hidden={!incDisabled}>
+            {productFull ? CART_COPY.perProductMax : CART_COPY.perOrderMax}
+          </span>
         </div>
-        <button
-          type="button"
-          className="line-remove"
-          data-remove
-          aria-label={CART_COPY.removeFrom(name)}
-          onClick={remove}
-        >
-          <TrashIcon />
-          {variant === "full" && <span>{CART_COPY.remove}</span>}
-        </button>
-        <span className="line-max" hidden={!incDisabled}>
-          {productFull ? CART_COPY.perProductMax : CART_COPY.perOrderMax}
-        </span>
-      </div>
+      )}
     </li>
   );
 }
