@@ -26,6 +26,7 @@ export type AuditAction =
   | "payment.paid"
   | "payment.mismatch"
   | "payment.failed"
+  | "payment.check_blocked"
   | "refund.requested"
   | "refund.processed"
   | "refund.failed"

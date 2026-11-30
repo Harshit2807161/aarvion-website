@@ -94,6 +94,8 @@ const reread = async (o: OrderDoc) =>
 const audits = async (action: AuditEntry["action"]) =>
   (await getDb()).collection<AuditEntry>(AUDIT).find({ action }).toArray();
 const run = () => reconcile(clock.now());
+const setOrder = async (o: OrderDoc, set: Record<string, unknown>) =>
+  (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).updateOne({ _id: o._id }, { $set: set });
 
 describe("reconcile, step 1: capture a payment the callback and webhook missed", () => {
   it("places a prepaid order 16 minutes old whose gateway order has a captured payment", async () => {
@@ -196,10 +198,12 @@ describe("reconcile, step 2: cancel an order left unpaid for 60 minutes", () => 
     expect(calls.refunds).toEqual([]);
   });
 
-  it("leaves an unpaid order 59 minutes old untouched", async () => {
+  it("leaves an unpaid order 59 minutes old pending (step 1 only records its check)", async () => {
     const order = await pendingOrder(59);
     expect(await run()).toMatchObject({ expired: 0 });
-    expect(await reread(order)).toEqual(order);
+    const after = await reread(order);
+    expect(after).toMatchObject({ status: "pending_payment", statusHistory: [], cancel: null });
+    expect(after.payment).toMatchObject({ checkedAt: clock.now(), checkErrors: 0 });
   });
 
   it("cancels an order whose gateway order was never created without asking the gateway", async () => {
@@ -222,13 +226,25 @@ describe("reconcile, step 2: cancel an order left unpaid for 60 minutes", () => 
     expect((await reread(order)).status).toBe("cancelled");
   });
 
-  it("asks the gateway once more before cancelling, and captures a payment step 1 missed", async () => {
+  it("asks the gateway before cancelling an order step 1 did not reach, and captures it", async () => {
+    // Step 1 takes the 50 never-checked orders; this one was checked a minute ago.
+    for (let i = 0; i < 50; i++) await pendingOrder(20);
     const order = await pendingOrder(61);
     await pay(order);
+    await setOrder(order, { "payment.checkedAt": new Date(clock.now().getTime() - MIN) });
+
+    expect(await run()).toMatchObject({ captured: 1, expired: 0 });
+    expect((await reread(order)).status).toBe("placed");
+    expect(calls.orderPayments).toHaveLength(51);
+  });
+
+  it("checks an order once a run: step 2 reuses step 1's check", async () => {
+    const unpaid = await pendingOrder(61);
+    const failing = await pendingOrder(62);
     let first = true;
     install({
       fetchOrderPayments: async (id) => {
-        if (first) {
+        if (id === failing.payment.gatewayOrderId && first) {
           first = false;
           throw new GatewayError("unavailable");
         }
@@ -236,8 +252,12 @@ describe("reconcile, step 2: cancel an order left unpaid for 60 minutes", () => 
       },
     });
 
-    expect(await run()).toMatchObject({ captured: 1, expired: 0 });
-    expect((await reread(order)).status).toBe("placed");
+    expect(await run()).toMatchObject({ expired: 1 });
+    expect((await reread(unpaid)).status).toBe("cancelled");
+    // Step 1's check of `failing` failed, so step 2 leaves it for the next run.
+    expect((await reread(failing)).status).toBe("pending_payment");
+    expect(calls.orderPayments).toHaveLength(2);
+    expect(await run()).toMatchObject({ expired: 1 });
   });
 
   it("never cancels an order while the gateway cannot say whether it was paid", async () => {
@@ -267,14 +287,105 @@ describe("reconcile, step 2: cancel an order left unpaid for 60 minutes", () => 
     expect(rows[0]!.meta).toMatchObject({ source: "reconcile", reason: "amount" });
   });
 
-  it("handles at most 50 orders a run, oldest first", async () => {
+  it("handles at most 50 orders a run, least recently checked first", async () => {
     const orders: OrderDoc[] = [];
     for (let i = 0; i < 51; i++) orders.push(await pendingOrder(90 - i * 0.1));
+    const pending = async () =>
+      (await Promise.all(orders.map(reread))).filter((o) => o.status === "pending_payment");
 
     expect(await run()).toMatchObject({ expired: 50 });
-    expect((await reread(orders[50]!)).status).toBe("pending_payment");
-    expect(await run()).toMatchObject({ expired: 1 });
+    // Step 1 checked the 50 oldest, so step 2 took the one it had not checked first.
     expect((await reread(orders[50]!)).status).toBe("cancelled");
+    expect(await pending()).toHaveLength(1);
+    expect(await run()).toMatchObject({ expired: 1 });
+    expect(await pending()).toHaveLength(0);
+  });
+});
+
+describe("reconcile, gateway errors that never clear", () => {
+  /** Makes `fetchOrderPayments` fail with `code` for the gateway orders of `orders`. */
+  const failFor = (orders: OrderDoc[], code: GatewayError["code"]) => {
+    const ids = new Set(orders.map((o) => o.payment.gatewayOrderId));
+    install({
+      fetchOrderPayments: async (id) => {
+        if (ids.has(id)) throw new GatewayError(code);
+        return fake.fetchOrderPayments(id);
+      },
+    });
+  };
+
+  it("treats a gateway order the gateway does not know as unpaid and cancels it at 60 minutes", async () => {
+    const order = await pendingOrder(61);
+    failFor([order], "not_found");
+    expect(await run()).toMatchObject({ expired: 1 });
+    expect((await reread(order)).status).toBe("cancelled");
+  });
+
+  it("rotates past 60 orders whose check keeps failing, so a new unpaid order is still cancelled", async () => {
+    const stuck: OrderDoc[] = [];
+    for (let i = 0; i < 60; i++) stuck.push(await pendingOrder(120 - i * 0.1));
+    const order = await pendingOrder(61);
+    failFor(stuck, "rejected");
+
+    expect(await run()).toMatchObject({ expired: 1 });
+    expect((await reread(order)).status).toBe("cancelled");
+    const after = await reread(stuck[0]!);
+    expect(after.status).toBe("pending_payment");
+    expect(after.payment).toMatchObject({ checkedAt: clock.now(), checkErrors: 1 });
+  });
+
+  it("stamps each check and resets the error count when a check succeeds", async () => {
+    const order = await pendingOrder(20);
+    failFor([order], "rejected");
+    await run();
+    expect((await reread(order)).payment).toMatchObject({ checkErrors: 1 });
+    install();
+    clock.advance(10 * MIN);
+    await run();
+    expect((await reread(order)).payment).toMatchObject({ checkedAt: clock.now(), checkErrors: 0 });
+  });
+
+  it("stops checking an order after 6 failed checks in a row and leaves it for staff", async () => {
+    const order = await pendingOrder(20);
+    failFor([order], "rejected");
+    for (let i = 0; i < 6; i++) {
+      await run(); // one check a run: step 2 reuses step 1's
+      clock.advance(30 * MIN);
+    }
+    const blocked = await reread(order);
+    expect(blocked.status).toBe("pending_payment");
+    expect(blocked.payment).toMatchObject({ checkErrors: 6, checkBlocked: true });
+    const rows = await audits("payment.check_blocked");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.meta).toMatchObject({ errors: 6, code: "rejected" });
+    const before = calls.orderPayments.length;
+    await run();
+    expect(calls.orderPayments).toHaveLength(before);
+    expect(await audits("payment.check_blocked")).toHaveLength(1);
+  });
+
+  it("never parks an order for an outage: 10 unavailable checks only rotate it", async () => {
+    const order = await pendingOrder(20);
+    failFor([order], "unavailable");
+    for (let i = 0; i < 10; i++) {
+      await run(); // one check a run
+      clock.advance(10 * MIN);
+    }
+    expect(calls.orderPayments).toHaveLength(10);
+    const after = await reread(order);
+    expect(after.status).toBe("pending_payment");
+    expect(after.payment).toMatchObject({ checkErrors: 0 });
+    expect(after.payment.checkBlocked).toBeUndefined();
+    expect(after.payment.checkedAt).toEqual(new Date(clock.now().getTime() - 10 * MIN));
+    expect(await audits("payment.check_blocked")).toHaveLength(0);
+  });
+
+  it("only reads prepaid orders", async () => {
+    const order = await pendingOrder(61);
+    const cod = { ...order.payment, method: "cod" as const, gatewayOrderId: null };
+    await setOrder(order, { payment: cod });
+    expect(await run()).toMatchObject({ expired: 0 });
+    expect((await reread(order)).status).toBe("pending_payment");
   });
 });
 

@@ -1,7 +1,13 @@
 import type { AuditEntry } from "../audit.ts";
 import { getDeps } from "../deps.ts";
 import { GatewayError } from "../providers/types.ts";
-import { applyTransition, listPendingPayments, type OrderDoc } from "./orders.ts";
+import {
+  applyTransition,
+  listPendingPayments,
+  recordPaymentCheck,
+  recordPaymentCheckError,
+  type OrderDoc,
+} from "./orders.ts";
 import { capturePayment, type CaptureOutcome } from "./payment.ts";
 import { CAPTURE_CHECK_AFTER_MS, PENDING_PAYMENT_TTL_MS } from "./rules.ts";
 
@@ -58,7 +64,14 @@ async function step(name: string, run: () => Promise<void>): Promise<void> {
  */
 async function captureFromGateway(order: OrderDoc, at: Date): Promise<CaptureOutcome[]> {
   const gatewayOrderId = order.payment.gatewayOrderId as string;
-  const payments = await getDeps().payments.fetchOrderPayments(gatewayOrderId);
+  let payments;
+  try {
+    payments = await getDeps().payments.fetchOrderPayments(gatewayOrderId);
+  } catch (e) {
+    // A gateway that does not know the order holds no money for it: the same as no payments.
+    if (e instanceof GatewayError && e.code === "not_found") return [];
+    throw e;
+  }
   const outcomes: CaptureOutcome[] = [];
   for (const p of payments) {
     if (p.status !== "captured") continue;
@@ -66,6 +79,44 @@ async function captureFromGateway(order: OrderDoc, at: Date): Promise<CaptureOut
   }
   return outcomes;
 }
+
+/**
+ * One gateway check of an unpaid order (`captureFromGateway`), recorded through the store so the
+ * batch rotates: a check that worked stamps `checkedAt` and resets the error count (the order as
+ * now stored is returned, null once it left `pending_payment`); a failed one counts an error and,
+ * after `PAYMENT_CHECK_MAX_ERRORS` in a row, blocks the order for staff. A failed check returns
+ * null and is logged by order id and error name.
+ */
+async function checkGateway(
+  order: OrderDoc,
+  at: Date,
+): Promise<{ outcomes: CaptureOutcome[]; order: OrderDoc | null } | null> {
+  const id = order._id.toHexString();
+  let outcomes: CaptureOutcome[];
+  try {
+    outcomes = await captureFromGateway(order, at);
+  } catch (e) {
+    console.error("reconcile check", id, errorName(e));
+    const code = e instanceof GatewayError ? e.code : e instanceof Error ? e.name : "unknown";
+    const permanent = e instanceof GatewayError && PERMANENT_CHECK_ERRORS.has(e.code);
+    if (await recordPaymentCheckError({ orderId: order._id, code, permanent, now: at })) {
+      console.error("reconcile check blocked", id);
+    }
+    return null;
+  }
+  return { outcomes, order: await recordPaymentCheck(order._id, at) };
+}
+
+/**
+ * Gateway errors that will not clear on their own (our keys or account, a switched-off gateway):
+ * only these count towards parking an order. `unavailable`, a timeout or any other error only
+ * rotates it, so an outage never hands orders to staff.
+ */
+const PERMANENT_CHECK_ERRORS: ReadonlySet<GatewayError["code"]> = new Set([
+  "rejected",
+  "auth",
+  "payments_disabled",
+]);
 
 /** The order now holds a payment, so it must not be cancelled as unpaid. */
 const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o === "refunding";
@@ -77,14 +128,24 @@ const settled = (o: CaptureOutcome) => o === "placed" || o === "already" || o ==
  *    (`captured` counts the orders placed);
  * 2. expire: a `pending_payment` order created at least `PENDING_PAYMENT_TTL_MS` (60 min) ago is
  *    cancelled by `system`, reason `payment_not_completed` (`expired`). The gateway is asked once
- *    more first, so an order step 1 did not reach is captured instead; a gateway error skips the
- *    order (never cancel an order that may be paid); an authorised-only or mismatched payment
- *    does not stop the cancel, and a mismatch is never refunded (staff, phase D).
+ *    more first (step 1's check of it in this run is reused, so each order is checked once a
+ *    run), so an order step 1 did not reach is captured instead; a gateway error skips the order
+ *    (never cancel an order that may be paid); an authorised-only or mismatched payment does not
+ *    stop the cancel, and a mismatch is never refunded (staff, phase D).
+ *
+ * Both steps read the least recently checked orders first and record every check
+ * (`checkGateway`): a gateway order the gateway does not know (`not_found`) counts as unpaid; a
+ * permanent error (`rejected`, `auth`, `payments_disabled`) counts against the order, and after 6
+ * in a row it is left to staff (`payment.check_blocked`); any other error (an outage) only
+ * rotates it. Orders whose check never works cannot fill every batch.
  */
 export async function reconcile(now: Date): Promise<ReconcileCounts> {
   const counts: ReconcileCounts = { captured: 0, expired: 0 };
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const limit = RECONCILE_BATCH;
+  // Step 1's check of each order in this run (null: it failed), so step 2 asks the gateway once
+  // per order per run, not twice (a permanent error then counts once a run).
+  const checked = new Map<string, Awaited<ReturnType<typeof checkGateway>>>();
 
   await step("capture", async () => {
     const list = await listPendingPayments({
@@ -93,7 +154,9 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
       limit,
     });
     await each("capture", list, async (order, at) => {
-      if ((await captureFromGateway(order, at)).includes("placed")) counts.captured += 1;
+      const check = await checkGateway(order, at);
+      checked.set(order._id.toHexString(), check);
+      if (check?.outcomes.includes("placed")) counts.captured += 1;
     });
   });
 
@@ -104,13 +167,19 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
       limit,
     });
     await each("expire", list, async (order, at) => {
+      let current: OrderDoc | null = order;
       if (order.payment.gatewayOrderId !== null) {
-        const outcomes = await captureFromGateway(order, at);
-        if (outcomes.includes("placed")) counts.captured += 1;
-        if (outcomes.some(settled)) return;
+        const id = order._id.toHexString();
+        const reused = checked.has(id);
+        const check = reused ? checked.get(id) : await checkGateway(order, at);
+        if (!check) return;
+        if (!reused && check.outcomes.includes("placed")) counts.captured += 1;
+        if (check.outcomes.some(settled)) return;
+        current = check.order;
       }
+      if (!current) return;
       const res = await applyTransition({
-        order,
+        order: current,
         event: { type: "cancel", reason: "payment_not_completed" },
         by: "system",
         actor: SYSTEM,
