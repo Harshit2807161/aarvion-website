@@ -371,3 +371,27 @@ export async function applyTransition(i: {
     throw e;
   }
 }
+
+// ── placement (O6) ──
+
+/**
+ * Links a prepaid `pending_payment` order to its gateway order, once: only while none is stored,
+ * with `$inc: { rev: 1 }`. Null when one is already stored or the order has left
+ * `pending_payment` (re-read to see which).
+ */
+export async function setGatewayOrderId(
+  id: ObjectId,
+  gatewayOrderId: string,
+  now: Date,
+): Promise<OrderDoc | null> {
+  return (await orders()).findOneAndUpdate(
+    {
+      _id: id,
+      status: "pending_payment",
+      "payment.method": "prepaid",
+      "payment.gatewayOrderId": null,
+    },
+    { $set: { "payment.gatewayOrderId": gatewayOrderId, updatedAt: now }, $inc: { rev: 1 } },
+    { returnDocument: "after" },
+  );
+}
