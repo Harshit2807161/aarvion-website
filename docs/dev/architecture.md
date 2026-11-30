@@ -372,7 +372,7 @@ ported prototype CSS imported by `globals.css`.
 | `sessions` | SHA-256 of the token | `expiresAt_ttl`, `userId_1` | `createSession`, `resolveSession`, `revokeSession` |
 | `carts` | the user's ObjectId | none | `mutateCart` (through `service.ts`) |
 | `audit_logs` | ObjectId | `at_desc`, `actorUserId_at_desc` | `appendAudit` |
-| `prescriptions` | ObjectId | `userId_createdAt_desc`, `status_createdAt` (the pharmacist queue, oldest first) | `insertRx` (the upload service), `applyRxReview` (a conditional update on the status it was read in) |
+| `prescriptions` | ObjectId | `userId_createdAt_desc`, `status_createdAt` (the pharmacist queue, oldest first), `stagingId_unique` (partial unique, one record per slot) | `insertRx` (the upload service), `applyRxReview` (a conditional update on the status it was read in) |
 | `rx_staging` | base64url of 16 random bytes (22 chars) | `expiresAt_ttl` (TTL 0; a slot lives 15 minutes) | `createStaging`, `takeStaging` (single use) |
 | `dev_outbox` | `mock_<uuid>` | `expiresAt_1` (TTL 24 h), `to_1_createdAt_1` | mock SMS and email |
 | `dev_fake_gateway` | `order_fake_<uuid>`, `pay_fake_<uuid>`, `rfnd_fake_<hash>` | `expiresAt_ttl` (TTL 24 h), `type_1_orderId_1_createdAt_1` | the fake payment gateway's orders, payments and refunds |

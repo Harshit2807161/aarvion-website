@@ -127,7 +127,7 @@ Nothing below exists yet; each lands before or with the production deploy.
 
 - **H4 production gates:**
   - refuse a production build while `PENDING_ROUTES` (`src/config/routes.ts`) is non-empty: `/checkout`
-    (linked from the cart), `/account` and `/account/prescriptions` 404 until O, R and P build them (a unit test keyed on `VERCEL_ENV=production`, or an `instrumentation.ts` check);
+    (linked from the cart) and `/account` 404 until O and P build them (`/account/prescriptions` shipped with R7, #268) (a unit test keyed on `VERCEL_ENV=production`, or an `instrumentation.ts` check);
   - a Sign out action must exist (account pill menu or `/account`) before deploy: nothing calls
     `POST /api/auth/logout` yet, so a signed-in shopper cannot end the 30-day sliding session;
   - security headers (`next.config.ts`): CSP, `frame-ancestors 'none'` (`/login` can be framed
