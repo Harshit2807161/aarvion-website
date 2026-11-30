@@ -16,8 +16,17 @@ export type PdfScan =
 
 /** The most pages a prescription PDF may have (the worker enforces it; keep the two in step). */
 export const PDF_MAX_PAGES = 20;
-/** A parse that takes longer than this is killed and the file refused (real files take ~90 ms). */
+/**
+ * A parse that takes longer than this is killed and the file refused (real files take ~90 ms).
+ * The clock starts when the worker reports it is ready (pdf-lib imported), so a slow worker start
+ * on a cold or loaded instance never counts against the file.
+ */
 export const PDF_SCAN_TIMEOUT_MS = 1000;
+/**
+ * How long a worker may take to start and import pdf-lib. Overrunning it, or a worker that fails
+ * before it is ready, is `busy` (retryable, the upload keeps its slot), never a refusal of the file.
+ */
+export const PDF_WORKER_START_TIMEOUT_MS = 5000;
 /** Scans waiting behind the running one; a further request is refused as `busy` (retryable). */
 export const PDF_MAX_WAITING = 4;
 
@@ -33,32 +42,55 @@ const release = () => {
   else running = false;
 };
 
+/** The worker's first message: it has imported pdf-lib and is about to parse. */
+type Ready = { ready: true };
+const BUSY: PdfScan = { ok: false, error: "busy" };
+const CORRUPT: PdfScan = { ok: false, error: "corrupt" };
+
 function runWorker(bytes: Uint8Array): Promise<PdfScan> {
   return new Promise((resolve) => {
-    // The worker gets its own copy: a transferred buffer would detach the caller's bytes.
-    const worker = new Worker(WORKER, { workerData: new Uint8Array(bytes) });
+    let worker: Worker;
+    try {
+      // The worker gets its own copy: a transferred buffer would detach the caller's bytes.
+      worker = new Worker(WORKER, { workerData: new Uint8Array(bytes) });
+    } catch {
+      return resolve(BUSY); // could not start a thread (for example out of resources): retryable
+    }
+    let ready = false;
     let settled = false;
-    const finish = (r: PdfScan) => {
+    let timer = setTimeout(() => finish(BUSY), PDF_WORKER_START_TIMEOUT_MS);
+    function finish(r: PdfScan) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       void worker.terminate();
       resolve(r);
-    };
-    const timer = setTimeout(() => finish({ ok: false, error: "corrupt" }), PDF_SCAN_TIMEOUT_MS);
-    worker.once("message", (m: PdfScan) => finish(m));
-    worker.once("error", () => finish({ ok: false, error: "corrupt" }));
-    worker.once("exit", () => finish({ ok: false, error: "corrupt" }));
+    }
+    // Before ready, a failure is the server's (start-up), so busy; after it, the file's, so corrupt.
+    const failed = () => finish(ready ? CORRUPT : BUSY);
+    worker.on("message", (m: PdfScan | Ready) => {
+      if ("ready" in m) {
+        if (ready || settled) return;
+        ready = true;
+        clearTimeout(timer);
+        timer = setTimeout(() => finish(CORRUPT), PDF_SCAN_TIMEOUT_MS);
+      } else if (ready) finish(m);
+      else failed(); // a result before ready is not a protocol this worker speaks
+    });
+    worker.once("error", failed);
+    worker.once("exit", failed);
   });
 }
 
 /**
  * Validate a PDF by parsing it, not by pattern-matching its text. pdf-lib reads the file with
  * strict options in a worker thread (a hostile file cannot hold the server past
- * PDF_SCAN_TIMEOUT_MS), and the worker walks every definition of every indirect object,
+ * PDF_SCAN_TIMEOUT_MS of parsing), and the worker walks every definition of every indirect object,
  * object-stream members and duplicates included, refusing any dictionary key or action that can
  * run code, open a file or leak a path, and any reference to an object it never parsed.
- * Encryption, any parse error, a timeout, 0 pages and more than PDF_MAX_PAGES pages are refused.
+ * Encryption, any parse error, a parse timeout, 0 pages and more than PDF_MAX_PAGES pages are
+ * refused. A worker that cannot start, or is not ready within PDF_WORKER_START_TIMEOUT_MS, is
+ * `busy`: the server is at fault, not the file, so the shopper may retry.
  * The bytes are only read, never rewritten: the caller stores the original, so a digital
  * signature stays valid. Fail closed: only a clean result from the worker is `ok`.
  *

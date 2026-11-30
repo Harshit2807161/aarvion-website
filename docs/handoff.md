@@ -12,27 +12,40 @@ PRs ([project plan](plan/project-plan.md), Context, point 3); every ruling made 
 
 ## Current state
 
-**As of 2026-11-28, `main` is at `b5cd2f5` (#197).** The UI phase (44 tasks) is complete and
-reviewed. Phase K+R (server cart and prescriptions) is in progress. Nothing is deployed.
+**As of 2026-11-29, `main` is at `e95f469` (#278).** The UI phase (44 tasks) and Phase K+R
+(server cart and prescriptions, K1–K7 and R1–R7) are complete; K+R's finish-review gate (KR8) is
+in its fix wave (see "In flight"). Phase O (orders and payments) is under way. Nothing is deployed.
 
 What a visitor sees on a local build: the store chrome (announcement bar, header with search,
-sign-in dialog and cart pill, category bar, footer); a complete home page (hero banner, quick
-actions, trust strip, "Shop by category" bento, product rails, How ordering works with the
-scroll film, FAQ, the close); category pages (`/category/<slug>`, with coming-soon and 404
-cases); product pages (`/product/<slug>`: gallery, buy box, strength switcher, facts, JSON-LD);
-header search; the sign-in dialog and `/login` (OTP by email or phone, sign-up with consent);
-the policy pages (`/legal/{privacy,terms,returns-cancellation,shipping,prescription-policy,
-grievance}`) and `/contact`; `/sitemap.xml` and `/robots.txt`; 404 and error pages. Cart
-controls work on a session-only cart (a server cart is being built, below). `/account` still 404s
-(`PENDING_ROUTES`, with `/checkout`): see "Deploy blockers". `/account/prescriptions` (R7) lists
-the shopper's prescriptions and holds the upload form; signed out it asks them to sign in.
+sign-in dialog, cart pill and cart drawer, category bar, footer); a complete home page (hero
+banner, quick actions, trust strip, "Shop by category" bento, product rails, How ordering works
+with the scroll film, FAQ, the close); category pages (`/category/<slug>`, with coming-soon and
+404 cases); product pages (`/product/<slug>`: gallery, buy box, strength switcher, facts,
+JSON-LD); header search; the sign-in dialog and `/login` (OTP by email or phone, sign-up with
+consent); the policy pages (`/legal/{privacy,terms,returns-cancellation,shipping,
+prescription-policy,grievance}`) and `/contact`; `/sitemap.xml` and `/robots.txt`; 404 and error
+pages. The cart is a server cart: a guest's lines live in `sessionStorage` and are priced by the
+quote route, and on sign-in they merge into the account's cart (the larger quantity per
+medicine, at most 10 per medicine and 20 packs per order). `/cart` and the drawer price every
+line from Mongo. `/account/prescriptions` lists the shopper's prescriptions with their status and
+holds the upload form (a photo or a PDF up to 8 MiB, checked and stored privately); signed out
+it asks them to sign in. Checkout links to `/checkout`, which 404s until O, and `/account` still
+404s (`PENDING_ROUTES`): see "Deploy blockers".
 
 Routes on `main`:
 - Pages: `/`, `/category/[slug]`, `/product/[slug]`, `/login`, `/contact`, `/legal/*`,
   `/cart`, `/account/prescriptions`, `/sitemap.xml`, `/robots.txt`, and the dev-only `/dev/styleguide`.
-- APIs: `GET /api/health`, `POST /api/auth/otp/send`, `POST /api/auth/otp/verify`,
-  `GET /api/auth/me`, `GET /api/auth/session`, `POST /api/auth/logout`, `GET /api/products`
-  (search).
+- APIs, auth and catalogue: `GET /api/health`, `POST /api/auth/otp/send`,
+  `POST /api/auth/otp/verify`, `GET /api/auth/me`, `GET /api/auth/session`,
+  `POST /api/auth/logout`, `GET /api/products` (search).
+- APIs, cart (signed in, except the quote): `GET /api/cart`, `POST /api/cart/items`,
+  `PUT` and `DELETE /api/cart/items/[slug]`, `POST /api/cart/merge`, and the public, no-write
+  `POST /api/cart/quote` (60 a minute per IP bucket).
+- APIs, prescriptions (signed in): `GET` and `POST /api/prescriptions` (list; finalise an
+  upload), `POST /api/prescriptions/staging` (a staging slot), `PUT /api/prescriptions/staging/[id]`
+  (the bytes, when `FILE_STORE` is not `blob`), `POST /api/prescriptions/blob-token` (the Blob
+  client-upload token), and `GET /api/prescriptions/[id]/file` (owner only, audited `rx.view`).
+- APIs, account (signed in, Phase O): `GET` and `POST /api/account/addresses`.
 - Dev only (a real 404 in production, decided in `src/proxy.ts`): `GET /dev/outbox`,
   `/dev/styleguide`, `/dev/catalogue/revalidate`.
 
@@ -49,30 +62,33 @@ Collections: [architecture.md](dev/architecture.md#collections-and-indexes).
 | O1 order domain | #35, #36, #38, #39 | Rx validity, pure order state machine, order numbers |
 | Agent docs and merge gate | #49–#66, #86 | AGENTS.md, CLAUDE.md, `docs/dev/`, CHANGELOG, `scripts/merge-gate.sh`, the project plan |
 | **UI phase (complete)** | #45–#192 (44 tasks) | tokens, fonts, icons, base and form components, overlay, toast and live region; cached tagged catalogue reads; shell (header, category bar, footer, 404 and error pages, policies); cart store, controls and pill (session-only); the whole home with the scroll film; category and product pages with SEO; header search; login, sign-up and the sign-in dialog; the official logo. Execution ledger: [decisions/phase-ui-ledger.md](decisions/phase-ui-ledger.md); rulings: [decisions/rulings.md](decisions/rulings.md) ("Phase UI") |
-| K+R, merged so far | #179, #181, #184, #185, #186, #187, #189, #180, #182, #191, #194, #195, #197 | pure cart rules and totals, the compare-and-set cart store and priced cart service; IST date helpers, review transitions and the list view for prescriptions; image validation and re-encode; local and private Vercel Blob file stores; `sessionRefreshHeaders`; the exported `PersonName` rule |
+| **K+R: cart and prescriptions (complete)** | K #179–#266, R #180–#268 (K1–K7, R1–R7) | K: pure cart rules and totals, the compare-and-set cart store and priced service, the cart and quote routes, guest merge, the cart store backed by the server cart when signed in (`CartSync`), `/cart` and the cart drawer. R: IST dates, review transitions and the list view; image re-encode and the pdf-lib PDF check; local and private Vercel Blob file stores with a build gate; records, staging slots, the leased and idempotent finalise; the five prescription routes; the upload form and `/account/prescriptions`. Execution ledger: [decisions/phase-kr-ledger.md](decisions/phase-kr-ledger.md); rulings: [decisions/rulings.md](decisions/rulings.md) ("Phase K+R plan" and "Phase K+R execution rulings") |
+| O wave 1 (orders and payments) | O1 #264, #269; O2 parts 1–2 #272, #278; O3 #267, #270; O4 #265, #271; O5 #273, #276, #277, #279 | the order rules and actor-checked state machine with the refund deferral; the address book service and routes; the `PaymentGateway` contract, the Mongo-backed fake and the shared contract suite; `withTransaction`, the `orders` collection, its indexes and reads; the `none` gateway and the Razorpay adapter over `fetch`, wired into `getDeps()` |
 
 ### In flight
 
-Phase K+R: [superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md](superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md)
-(15 tasks K1–K7, R1–R7, the KR8 gate; provisional rulings in `decisions/rulings.md`). K1 (cart
-API) and R1–R3 are largely on `main`; K2–K6 (`/cart`) and R4–R6 (upload routes, upload form) have
-merged, and K7 (the cart drawer, #259 and #262) has too; R7 (`/account/prescriptions`) lands with this change, which completes K1–K7 and R1–R7 ahead of the KR8 gate.
+Phase K+R ([plan](superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md)): every task is
+merged. The KR8 finish review (approved with fixes: 0 Critical, 3 Important, 12 Minor) is being
+fixed in three PRs: A #274 (the PDF scan's start-up timeout, I1), B #275 (this handoff, the rulings,
+the persisted ledger and the owner copy list: I2, I3) and C (the cheap Minors). Minors not fixed
+are carried with reasons in `decisions/rulings.md`, "KR8 finish-review carries". The phase closes
+when all three merge.
 
-Open PRs on 2026-11-28:
-- Phase K+R: #193 (R2, PDF check), #198 (R4, prescription records and staging slots), #199 (K1,
-  guest merge and the no-write quote).
-- Phase-end review fixes for the UI phase: #196 (search Enter never opens an earlier query's
-  result), #200 (add-to-cart e2e), #201 (ordering steps: refund copy gated on `onlinePayments`,
-  phone spacing), #202 (UI ledger and rulings persisted), and this handoff refresh with the docs
-  fixes.
+Open PRs on 2026-11-29:
+- KR8: #274 (A) and #275 (B); C follows.
+- Phase O: #280 (O2 part 3, `applyTransition`). #261 is the original unsplit O1 PR, superseded
+  by #264 and #269; it can be closed.
 
-Phase O (orders and payments) has a plan, not started:
+Phase O (orders and payments) is in progress:
 [superpowers/plans/2026-11-28-phase-o-orders-payments.md](superpowers/plans/2026-11-28-phase-o-orders-payments.md)
-(21 tasks O1–O21; its provisional rulings are in `decisions/rulings.md`, "Phase O plan"). Its wave 1
-(O1 order rules, O3 address book, O4 gateway contract and fake) is pure or server-only and can
-run beside K4–K7 and R5–R7.
+(21 tasks O1–O21; its provisional rulings are in `decisions/rulings.md`, "Phase O plan"). O1 (order
+rules), O3 (address book), O4 (gateway contract and fake) and O5 (the `none` gateway and the
+Razorpay adapter) are merged; O2 (order store and transactions) is in progress, with parts 1 and
+2 merged and `applyTransition` open in #280. O6 (placement)
+reads the K+R cart and prescriptions: `readCart`, priced with `getPurchasableBySlugs` and
+`cartTotals`, and `listRxForUser` with `rxView` (see the K+R plan, "After this plan").
 
-Phase N (notifications) has a plan, not started:
+Phase N (notifications) has a plan, not started yet:
 [superpowers/plans/2026-11-28-phase-n-notifications.md](superpowers/plans/2026-11-28-phase-n-notifications.md)
 (12 tasks N1–N12; its provisional rulings are in `decisions/rulings.md`, "Phase N plan"). Its wave 1
 (N1–N8: rules, templates, MSG91 and Resend adapters, the outbox, the sender and notify cron,
@@ -82,7 +98,8 @@ N9–N11 wait for O2, O6, O9, O10, O18 and O20. Real SMS needs DLT (owner action
 
 The controller keeps a per-phase execution ledger in the gitignored `.superpowers/sdd/<plan>/`
 of its build checkout. **At the end of each phase it is persisted to `docs/decisions/`**
-(`phase-f-ledger.md`, `phase-ca-ledger.md`, `phase-ui-ledger.md`), and its rulings are copied
+(`phase-f-ledger.md`, `phase-ca-ledger.md`, `phase-ui-ledger.md`, `phase-kr-ledger.md`), with local
+paths and agent ids redacted (the repo is public), and its rulings are copied
 into `docs/decisions/rulings.md`.
 
 ### Deploy blockers
@@ -105,14 +122,15 @@ be checked in code.
    cannot be framed), `nosniff` or HSTS. Phase H.
 5. **The database must be seeded** (`pnpm db:indexes && pnpm seed`) in every Vercel scope before
    a build: every build reads the catalogue (owner action 5).
-6. **Cart, account, prescription upload and order tracking are not built, and there is no
-   sign-out.** `/account` and `/checkout` are in `PENDING_ROUTES` (`/cart` and
-   `/account/prescriptions` have landed): the account pill, the footer and the privacy page link
-   to `/account` and 404, and order tracking (part of `/account`, P) does not exist. Since #173 a real
-   sign-in exists, but no UI calls `POST /api/auth/logout`, so a shopper on a shared device has
-   a 30-day sliding session, no way to end it and an Account button that 404s. Built in K2, R
-   and P (put a Sign out action in the account pill menu or `/account`; `RxPage` must then clear its list on sign-out, so patient names do not stay on a shared screen: R7 review M6, a P1 carry); the H4 gate must refuse
-   a production build while `PENDING_ROUTES` is non-empty.
+6. **Checkout, account and order tracking are not built, and there is no sign-out.** `/account`
+   and `/checkout` are in `PENDING_ROUTES` (the cart, `/cart` and `/account/prescriptions` have
+   shipped): the cart's Checkout, the account pill, the footer and the privacy page link to
+   routes that 404, and order tracking (part of `/account`, P) does not exist. Since #173 a real
+   sign-in exists, but no UI calls `POST /api/auth/logout`, so a shopper on a shared device has a
+   30-day sliding session, no way to end it and an Account button that 404s. Built in O (checkout)
+   and P (put a Sign out action in the account pill menu or `/account`; `RxPage` must then clear
+   its list on sign-out, so patient names do not stay on a shared screen: R7 review M6, a P1
+   carry); the H4 gate must refuse a production build while `PENDING_ROUTES` is non-empty.
 7. **Online payments stay hidden** while `SITE_CONFIG.onlinePayments` is false (no UPI or card
    claims; the ordering steps, FAQ, footer, trust strip and Terms already branch on it). Flip it
    only with live Razorpay keys.
@@ -120,10 +138,16 @@ be checked in code.
    "Where everything lives" table below name the owner's Figma file key (access still needs
    Figma permission): move or redact; decide log retention for the search `q` parameter (it
    travels in the URL).
-9. **Watch after launch:** search, `/api/products` and OTP send are rate limited per IPv4;
+9. **Watch after launch:** search, `/api/products`, OTP send and the guest cart quote
+   (`/api/cart/quote`, 60 a minute) are rate limited per IPv4 bucket;
    mobile carrier NAT can put many shoppers behind one address, so watch the 429 rate.
 
-UI plan tasks: all 44 are merged; see the ledger for the per-task record.
+10. **K+R deploy prerequisites** (owner actions 25–30 below): the Blob stores, `pnpm db:indexes`
+    on every target, the build command, the Preview smoke, the Safari check and the copy
+    approval. Finalise also needs a replica set (Atlas has one; a standalone `mongod` fails every
+    upload), and Functions memory stays at Standard (2 GB) or above.
+
+UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have the per-task record.
 
 ### Open owner actions and blockers
 
@@ -153,32 +177,37 @@ UI plan tasks: all 44 are merged; see the ledger for the per-task record.
 | 22 | Set `APP_URL` to the real site URL in the Production scope (H4 gate) | without it `metadataBase` falls back to localhost and Open Graph links point there | launch |
 | 23 | Where personal data is stored and how long each kind is kept; then a legal review of the privacy policy | `/legal/privacy` shows "To be added" for both (DPDP Act retention limits); the H4 gate does not check page copy | launch |
 | 24 | Limits on liability, and the governing law and jurisdiction, for the terms of use; then a legal review of the terms | `/legal/terms` shows "To be added" for both; the H4 gate does not check page copy | launch |
+| 25 | **Blob stores:** create two private Vercel Blob stores, one connected to Production and one to Preview, never shared (Production in `bom1` if offered; data residency is the owner's legal call). Set `FILE_STORE=blob` in both scopes, at build time and run time; connecting a store sets `BLOB_READ_WRITE_TOKEN`. Never set `DEBUG` containing `blob` | prescription files need private, persistent storage; `pnpm vercel-build` refuses a Vercel build without it | every upload; previews and deploy |
+| 26 | **`pnpm db:indexes` on each deploy target** (Preview first, then `aarvion_prod`), from a checkout with dev dependencies (`tsx`), after K+R and before its first deploy: it creates the `prescriptions` (`userId_createdAt_desc`, `status_createdAt`, `stagingId_unique`) and `rx_staging` (`expiresAt_ttl`) indexes. Re-run it on every deploy that adds an index (`ensureIndexes` is idempotent and matches by name) | idempotent finalise depends on `stagingId_unique`; the staging TTL cleans up abandoned slots | uploads |
+| 27 | **Build command:** confirm the Vercel project runs `pnpm vercel-build` (the gate, then `next build`) with no dashboard override, and keep `check:rx-trace` (CI `build` job) a required check | a bypassed gate builds with `FILE_STORE=memory`; a lost trace ships uploads without pdf-lib | deploy |
+| 28 | **Preview smoke (manual), after the first Preview deploy** (script in #268's PR body): upload a photo and a one-page PDF with `FILE_STORE=blob`, and an 8 MiB multi-page scan (times the PDF check, KR8 I1); View both; see only private `rx-staging/…` and `rx/…` keys in the Blob dashboard; confirm a public-access client upload into the private store is refused; confirm a second account's fetch of the file is 404 | e2e runs with memory files and direct uploads, so the Blob path and the store's privacy are only checked by hand | production deploy |
+| 29 | **Safari / iOS and Android Chrome check** of the prescription file view (`/api/prescriptions/[id]/file`) for a photo and a PDF under the `sandbox` CSP | only Chromium and Firefox were checked | production deploy |
+| 30 | **Copy approval:** the cart and prescription sentences in [owner/copy-approvals.md](owner/copy-approvals.md), including one pick between two wordings of the 10-pack limit | new customer copy not in the approved prototype | launch |
 
 ## What is next
 
-Phases K (cart) and R (prescriptions) have a plan (in progress):
-[superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md](superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md)
-(15 tasks K1–K7, R1–R7 and the KR8 gate; its provisional rulings are in `decisions/rulings.md`). The other
-phases after UI each get their own plan under `docs/superpowers/plans/` before work starts. Scope comes from the [project plan](plan/project-plan.md)
-(Stage 5 phase table) and `docs/requirements.md`; obligations already carried are listed per phase. K and R are in flight (see "In flight"); the rest have no plan yet.
+Phases K (cart) and R (prescriptions) are complete apart from the KR8 fix wave:
+[superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md](superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md).
+O and N have plans; the other phases each get their own plan under `docs/superpowers/plans/`
+before work starts. Scope comes from the [project plan](plan/project-plan.md)
+(Stage 5 phase table) and `docs/requirements.md`; obligations already carried are listed per phase. O is in flight and N is planned (see "In flight"); D, P and H have no plan yet.
 
 | Phase | Ships | Carried obligations (where recorded) |
 | --- | --- | --- |
-| **K** Cart | K1 cart API with guest merge; K2 shared cart store and drawer, replacing the UI plan's session-only cart and removing `/cart` from `PENDING_ROUTES` | enforce 10 per product and 20 packs per order; `requireUser` re-issues the sliding customer cookie whenever it slides the session; restore the cart-merge line on the login page (phase-ca-ledger "Carry → … K1"; UI plan "After this plan") |
-| **R** Prescriptions | file validation (magic bytes, sharp re-encode, PDF checks); private storage (Vercel Blob) and API; upload UI; `/account/prescriptions` (R3) | store `rxDate` as IST midnight via an `istMidnight` helper; pharmacist valid-until = next IST midnight; no Rx content in logs or messages (phase-ca-ledger "Carry → R phase") |
-| **O** Orders and payments ([plan](superpowers/plans/2026-11-28-phase-o-orders-payments.md); the handoff's O2 is the plan's O6, O5 is O4) | O2 COD placement (idempotent, priced on the server); checkout stepper and reduced checkout header; order history; Razorpay order + verify; webhook; reconcile cron | O2 judges the Rx at `createdAt` and passes server time as `ctx.at`; `hold` is staff-only; customer cancel only until packed; `refund_pending` in the same write as the hold; idempotent refunds; decide whether a refund is deferred while on hold (F16); COD ≤ ₹5,000; replace the fake gateway with a contract-tested fake (phase-ca-ledger, phase-f-ledger "Parked … O5") |
-| **N** Notifications ([plan](superpowers/plans/2026-11-28-phase-n-notifications.md)) | outbox and cron; MSG91 SMS; Resend email and templates; event wiring; the `rx-staging/` and orphaned `rx/` file sweep | adapters keep OTP codes out of logs; DLT templates; messages never carry prescription content (phase-ca-ledger "Carry → N phase") |
-| **D** Admin | shell and roles; Rx review API and UI; orders API and UI; products API and UI (MRP edit, photo swap, "needs photo swap" filter) | every MRP, photo, active or category write calls `revalidateCatalogue()`; category names admin-editable; D1 creates staff users and revokes a user's sessions on a role change; a user status (block or delete) honoured by verify and `getAuth`; prototype carries: `AAR-` order ids, ship URL with AWB over https, Rx re-check on confirm/pack/ship, required match attestation on approve, append-only audit trail UI, confirm MRP changes over 25 %, confirm deactivation (UI plan "After this plan"; phase-ca-ledger "Carry → H2/D"; the admin prototype review, recorded here) |
-| **P** Account | P1 `/account`: track an order, profile, addresses, marketing opt-out, data download and deletion; **a Sign out action** (nothing calls `POST /api/auth/logout` yet) | DPDP rights (requirements §10); deploy blocker 6 |
-| **H** Hardening and deploy | security headers (CSP) and log redaction; privacy rights and retention; Lighthouse CI; H4 production gates; index drift detection; H5 production deploy and runbook | H4: startup assertion `VERCEL_ENV=production ⇒ MONGODB_DB=aarvion_prod`, `assertLegalConfigComplete()` from `instrumentation.ts`, refuse a production build while `PENDING_ROUTES` is non-empty, an `https` `APP_URL`, security headers incl. `frame-ancestors 'none'`; production `db:indexes` needs dev dependencies (tsx); parked minors: health failure logging, pingDb timeout log, test env restore, the double build in e2e, stale `public/products` file and hash checks ([deploy.md](dev/deploy.md#production-gates-phase-h-planned); phase-f-ledger and phase-ca-ledger "Parked … Phase H") |
+| **K** Cart | done (#179–#266) | carries below, under O, P and H |
+| **R** Prescriptions | done (#180–#268) | carries below, under O, N, D, P and H |
+| **O** Orders and payments ([plan](superpowers/plans/2026-11-28-phase-o-orders-payments.md); the handoff's O2 is the plan's O6, O5 is O4) | O2 COD placement (idempotent, priced on the server); checkout stepper and reduced checkout header; order history; Razorpay order + verify; webhook; reconcile cron | O2 judges the Rx at `createdAt` and passes server time as `ctx.at`; `hold` is staff-only; customer cancel only until packed; `refund_pending` in the same write as the hold; idempotent refunds; decide whether a refund is deferred while on hold (F16); COD ≤ ₹5,000; replace the fake gateway with a contract-tested fake (phase-ca-ledger, phase-f-ledger "Parked … O5"); from K+R: `placeOrder` prices with `readCart`, `getPurchasableBySlugs` and `cartTotals`, never the client; the checkout Rx step uses `listRxForUser` and `rxView` (valid ones only) and R's upload flow; `/checkout` leaves `PENDING_ROUTES`; the cart empty state gains "Reorder a past order"; checkout stays lazy on its own route, since first-load headroom is about 320 B locally and 65–70 B in CI (KR8 M11) |
+| **N** Notifications ([plan](superpowers/plans/2026-11-28-phase-n-notifications.md)) | outbox and cron; MSG91 SMS; Resend email and templates; event wiring; the `rx-staging/` and orphaned `rx/` file sweep | adapters keep OTP codes out of logs; DLT templates; messages never carry prescription content (phase-ca-ledger "Carry → N phase"); from K+R: sweep `rx-staging/` blobs older than 1 h and `rx/` files with no record; restore "We’ll text you when it’s done."; Rx approved and rejected messages carry only the reason code's generic copy, never the staff note |
+| **D** Admin | shell and roles; Rx review API and UI; orders API and UI; products API and UI (MRP edit, photo swap, "needs photo swap" filter) | every MRP, photo, active or category write calls `revalidateCatalogue()`; category names admin-editable; D1 creates staff users and revokes a user's sessions on a role change; a user status (block or delete) honoured by verify and `getAuth`; prototype carries: `AAR-` order ids, ship URL with AWB over https, Rx re-check on confirm/pack/ship, required match attestation on approve, append-only audit trail UI, confirm MRP changes over 25 %, confirm deactivation (UI plan "After this plan"; phase-ca-ledger "Carry → H2/D"; the admin prototype review, recorded here); from K+R: **pharmacist PDFs only through pdf.js with scripting off in a sandboxed iframe** (hard requirement), the Rx queue on `status_createdAt`, `reviewRx` + `applyRxReview`, staff file reads with `rx.view` audit, linked orders moved on approve or reject; the returns flow |
+| **P** Account | P1 `/account`: track an order, profile, addresses, marketing opt-out, data download and deletion; **a Sign out action** (nothing calls `POST /api/auth/logout` yet) | DPDP rights (requirements §10); deploy blocker 6; from K+R: wrap `/account/prescriptions` in the tab rail; `RxPage` clears its list on sign-out; copy for a 401 that empties the cart; deletion removes `rx/<userId>/` files and the `carts` doc; decide taps made before `CartSync` mounts in a fresh signed-in tab (KR8 M7) |
+| **H** Hardening and deploy | security headers (CSP) and log redaction; privacy rights and retention; Lighthouse CI; H4 production gates; index drift detection; H5 production deploy and runbook | H4: startup assertion `VERCEL_ENV=production ⇒ MONGODB_DB=aarvion_prod`, `assertLegalConfigComplete()` from `instrumentation.ts`, refuse a production build while `PENDING_ROUTES` is non-empty, an `https` `APP_URL`, security headers incl. `frame-ancestors 'none'`; production `db:indexes` needs dev dependencies (tsx); parked minors: health failure logging, pingDb timeout log, test env restore, the double build in e2e, stale `public/products` file and hash checks; from K+R: CSP `connect-src` must allow the Vercel Blob API host (KR8 M8); a per-process image re-encode queue or `sharp.concurrency(1)`, measured on Preview (KR8 M9); the first-load budget-recovery task (a framework chunk audit, KR8 M11); triage the unit and e2e flakes seen under parallel load (heavy image tests, one unidentified e2e failure); PDF active content in compressed streams and retained PDF metadata; Blob data residency; the Preview smoke and Safari check (owner actions 28, 29) ([deploy.md](dev/deploy.md#production-gates-phase-h-planned); phase-f-ledger and phase-ca-ledger "Parked … Phase H") |
 
 ## Known issues
 
 - **Production cannot serve logins yet:** the real providers (`msg91`, `resend`, `razorpay`)
   are accepted by the env schema but throw "not implemented yet"; mocks are refused in
-  production. Built in N and O. The private Blob file store (`FILE_STORE=blob`) exists since R3;
-  `pnpm vercel-build` refuses a Vercel build without it (confirm on the first deploy that the
-  project's build command runs `vercel-build`).
+  production. Built in N and O. Prescription uploads need the private Blob stores and
+  `pnpm vercel-build` (owner actions 25–27).
 - **The repository is public** (since 2026-11-19): keep secrets and personal data out of every file and commit.
 - **`MONGODB_DB=aarvion_prod` is not asserted at startup** until H4. A production deploy on
   another DB name, sharing a database with a mocks-enabled preview, would bypass the guard.
@@ -208,7 +237,7 @@ phases after UI each get their own plan under `docs/superpowers/plans/` before w
 1. Read [AGENTS.md](../AGENTS.md), this page, [dev/README.md](dev/README.md) and the
    [project plan](plan/project-plan.md).
 2. See what changed since "Current state" was written:
-   `git fetch origin && git log --oneline b5cd2f5..origin/main` (the `main` commit this page was last refreshed at), `gh pr list --state open`, and
+   `git fetch origin && git log --oneline e95f469..origin/main` (the `main` commit this page was last refreshed at), `gh pr list --state open`, and
    the `[Unreleased]` section of the CHANGELOG. Update "Current state" first if it is stale.
 3. Find each task's status by matching merged and open PR branch names against the task table
    (the plan names every branch), and read new rulings in `docs/decisions/rulings.md`. If you
@@ -235,7 +264,8 @@ phases after UI each get their own plan under `docs/superpowers/plans/` before w
 | Project plan | [plan/project-plan.md](plan/project-plan.md): context, owner decisions, Stages 0–6, the phase table, owner inputs |
 | Phase plans | [superpowers/plans/](superpowers/plans/) |
 | Product and requirements | [PRODUCT.md](../PRODUCT.md), [requirements.md](requirements.md), [catalogue.md](catalogue.md), [missing-products.md](missing-products.md) |
-| Decisions and ledgers | [decisions/](decisions/): `rulings.md`, `stack.md`, `db.md`, `environments.md`, `repo.md`, and one ledger per finished phase (`phase-f-ledger.md`, `phase-ca-ledger.md`, `phase-ui-ledger.md`) |
+| Decisions and ledgers | [decisions/](decisions/): `rulings.md`, `stack.md`, `db.md`, `environments.md`, `repo.md`, and one ledger per finished phase (`phase-f-ledger.md`, `phase-ca-ledger.md`, `phase-ui-ledger.md`, `phase-kr-ledger.md`) |
+| Owner approvals | [owner/copy-approvals.md](owner/copy-approvals.md): customer copy awaiting approval |
 | Design system | [DESIGN.md](../DESIGN.md), `.impeccable/design.json`, surface briefs in `.impeccable/surfaces/`, [design/direction-round-1.md](design/direction-round-1.md), review pages in [review/](review/) |
 | Prototype | [design/prototype/](../design/prototype/) (generator in `design/prototype/src/`); published copy https://claude.ai/artifact/BCPDh3iJPP6asGvRz3xJkc |
 | Seed data and images | `data/products.json`, `data/product-images.json`, `data/source/`, `assets/products/{original,cutout}/`, `public/products/` |
