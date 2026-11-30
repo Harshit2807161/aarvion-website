@@ -12,15 +12,15 @@ const EVENT_NAME = /^[a-z_.]{1,64}$/;
 /**
  * `POST /api/payments/webhook`: Razorpay's server-to-server webhook. No Origin check and no
  * session: it is authenticated by `x-razorpay-signature`, `HMAC-SHA256(webhook_secret, rawBody)`,
- * checked over the raw bytes received before anything is parsed.
+ * checked over the exact bytes received (a leading BOM included) before anything is parsed.
  *
- * - 413 `payload_too_large` over 64 KiB; 400 `bad_signature` (also a body that is not UTF-8),
- *   400 `invalid_json`; nothing is stored for any of them.
+ * - 413 `payload_too_large` over 64 KiB; 400 `bad_signature` (also a body that is not UTF-8);
+ *   nothing is stored for either.
  * - The event id is `x-razorpay-event-id` (`^[A-Za-z0-9_-]{1,64}$`), else the SHA-256 hex of the
  *   body; `claimEvent` answers a handled event 200 `{ ok: true, duplicate: true }` and one still
  *   being handled 409 `in_progress` (Razorpay retries).
  * - 200 `{ ok: true }` once `handleRazorpayEvent` is done (an unknown event too).
- * - A signed event that is malformed (a handled event whose ids do not parse:
+ * - A signed event that is malformed (not JSON, or a handled event whose ids do not parse:
  *   `MalformedEventError`) is stored `rejected` and answered 200 `{ ok: true, rejected: true }`,
  *   never retried: Razorpay disables an endpoint that keeps failing. Any other thrown error marks
  *   the event `failed` and answers 500, so Razorpay retries and the retry takes it over.
@@ -34,7 +34,8 @@ export const POST = withErrors(async (req) => {
   const bytes = await readCappedBytes(req, WEBHOOK_MAX_BYTES);
   let raw: string;
   try {
-    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    // `ignoreBOM`: keep a leading U+FEFF, so the HMAC covers exactly the bytes received.
+    raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     throw new HttpError(400, "bad_signature");
   }
@@ -43,10 +44,11 @@ export const POST = withErrors(async (req) => {
     throw new HttpError(400, "bad_signature");
   }
   let payload: unknown;
+  let malformed = false;
   try {
     payload = JSON.parse(raw);
   } catch {
-    throw new HttpError(400, "invalid_json");
+    malformed = true;
   }
 
   const header = req.headers.get("x-razorpay-event-id") ?? "";
@@ -60,6 +62,7 @@ export const POST = withErrors(async (req) => {
     return jsonResponse({ error: "in_progress" }, { status: 409 });
   }
   try {
+    if (malformed) throw new MalformedEventError();
     await handleRazorpayEvent(payload, now);
   } catch (e) {
     if (e instanceof MalformedEventError) {
