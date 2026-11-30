@@ -204,3 +204,4 @@ or `fetchCache`, or a GET does not start with `await connection()`.
 `pnpm test:int` 18 files, 141 tests
 (Vitest prints a harmless warning that `vitest.config.ts` is ESM loaded as CommonJS). `pnpm
 test:e2e` was not run here.
+- Payment gateways: every `PaymentGateway` runs `runGatewayContract(name, setup)` from `tests/helpers/payment-contract.ts` (the fake in `tests/int/payments-fake.test.ts`; the Razorpay adapter in its own test).

@@ -13,10 +13,13 @@ import {
 export const FAKE_GATEWAY_COLLECTION = "dev_fake_gateway";
 const TTL_MS = 24 * 60 * 60 * 1000;
 
-registerIndexes(FAKE_GATEWAY_COLLECTION, [
-  { key: { expiresAt: 1 }, name: "expiresAt_ttl", expireAfterSeconds: 0 },
-  { key: { type: 1, orderId: 1, createdAt: 1 }, name: "type_1_orderId_1_createdAt_1" },
-]);
+// Not registered where mocks are forbidden, so `pnpm db:indexes` never creates it in production.
+if (!isMockForbidden()) {
+  registerIndexes(FAKE_GATEWAY_COLLECTION, [
+    { key: { expiresAt: 1 }, name: "expiresAt_ttl", expireAfterSeconds: 0 },
+    { key: { type: 1, orderId: 1, createdAt: 1 }, name: "type_1_orderId_1_createdAt_1" },
+  ]);
+}
 
 type Base = { _id: string; createdAt: Date; expiresAt: Date };
 type OrderDoc = Base & {
@@ -56,7 +59,7 @@ function sign(purpose: "payment" | "webhook", message: string): string {
 }
 
 function matches(expectedHex: string, given: string): boolean {
-  if (!/^[0-9a-f]{64}$/i.test(given)) return false;
+  if (!/^[0-9a-f]{64}$/.test(given)) return false;
   return timingSafeEqual(Buffer.from(expectedHex, "hex"), Buffer.from(given, "hex"));
 }
 
@@ -182,7 +185,7 @@ export function createFakePayments(): PaymentGateway {
         payment.status !== "captured" ||
         !Number.isSafeInteger(amountPaise) ||
         amountPaise <= 0 ||
-        amountPaise > payment.amountPaise
+        amountPaise !== payment.amountPaise
       ) {
         throw new GatewayError("rejected");
       }
@@ -200,7 +203,7 @@ export function createFakePayments(): PaymentGateway {
         },
         { upsert: true },
       );
-      if (res.upsertedCount === 1 && amountPaise === payment.amountPaise) {
+      if (res.upsertedCount === 1) {
         await payments.updateOne(
           { _id: paymentId, status: "captured" },
           { $set: { status: "refunded" } },
