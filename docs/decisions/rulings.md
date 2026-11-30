@@ -673,3 +673,49 @@ Copied from the Phase H plan's "Decisions taken in this plan" (`docs/superpowers
 - Ruling: KR8 M1 (a thrown `HttpError` after `requireUser` answers without the refresh header) stays accepted. H adds no auth hook to `withErrors` — cost: cosmetic, and it self-heals.
 - Ruling: Vercel BotID (the project plan's "rate limits and BotID") is not in H v1. The OTP send and verify limits, the per-identifier caps and the lockout are the defence, and BotID needs a client script and Pro features that cannot be tested before the owner's Vercel account exists — cost if wrong: SMS pumping costs money before someone notices. H17 watches the OTP send volume for its first week.
 
+## Phase P plan (provisional)
+Copied from the Phase P plan's "Decisions taken in this plan" (`docs/superpowers/plans/2026-11-30-phase-p-account.md`, 2026-11-30). Each line is "Ruling: what — why — cost if wrong". All are provisional and await the owner (owner gate PG2); each can be overridden. Older documents say "P1" for the whole account phase; the plan's tasks are P1–P12. These lines settle the "P1" carries: the K+R RxPage shell and R7 M6, KR8 M7 (accepted), the copy-list sentence for a signed-out cart, O's address edit and delete and the `/account/orders` tab rail, N's per-channel preference (none in v1) and phone linking, and H6's `SignOutButton` placement.
+
+**Structure**
+- Ruling: one route per section (`/account`, `/account/addresses`, `/account/orders`, `/account/prescriptions`, `/account/privacy`). The rail is a `nav` of links with `aria-current="page"`, styled with the prototype's `.tabs`/`.tab` — not ARIA tabs on one page — R7 and O19 already ship separate routes, each section stays its own lazy chunk, Back and deep links work, and moving between pages is navigation, not a tab widget — cost if wrong: one client page with ARIA tabs that hosts the five bodies.
+- Ruling: the rail has five entries in the prototype's order (Profile, Addresses, Prescriptions, Orders, Privacy). Privacy holds the consents view, the marketing switch, export and deletion — the prototype has the Privacy tab, and the H plan expects one — cost: none.
+- Ruling: there is no `account/layout.tsx`. Each page renders the server component `AccountShell current="…"` — a layout cannot know the active section without `usePathname` in a client component, while a prop costs no JS — cost: five page files repeat a one-line shell.
+- Ruling: the band title is the static "Your account", not the prototype's "Hello, <first name>". The signed-in phone and email show in Profile — the shell stays static, with no session fetch on every account page — cost if wrong: a small client greeting in the band later.
+- Ruling: the rail shows no counts (the prototype's `.num`) — counts need three list fetches on every account page — cost: cosmetic.
+- Ruling: account-only paths live in `ACCOUNT_ROUTES` (`src/components/account/account-routes.ts`), not in `ROUTES`, which ships in every page's first-load JS with about 300 B of headroom. Sections not built yet go into `PENDING_ROUTES`, which only server code and tests import, and each building task removes its own entry — cost: two route maps to search.
+
+**Sign out and session**
+- Ruling: H6's `SignOutButton` sits once, under the rail, on every account page. It replaces H6's placement in the `/account/prescriptions` page head, and it shows even to a signed-out visitor — one consistent place, and it includes the prototype's Profile placement — cost: a signed-out visitor sees "Sign out", which simply goes home.
+- Ruling: R7 M6 (the Rx list stays on screen after sign-out) is closed in two ways. In the same tab, H6's full `location.assign("/")` does it. In other tabs, `useSignedOutWatch` re-asks the session when the tab comes to the front or gains focus, and drops the section's data on `out`. Every account body, `RxPage` included, uses it — cost: one session request per wake-up of an account tab.
+- Ruling: KR8 M7 is accepted with no code. A tap made before `CartSync` mounts, in a fresh signed-in tab, stays max-merged — the fix would replay taps from the first-load cart store, and the ratchets have about 300 B — cost: a rare stepper jump from 1 to the server quantity, with no message.
+- Ruling: when a signed-in cart call answers 401, `CartSync` announces "You’ve been signed out. Sign in again to see your cart." The cart is not cleared on the server (it returns at the next sign-in), so the copy list's example "your cart was cleared" would be untrue — cost: one issue kind in the first-load store (tens of bytes), checked by `budgets.spec.ts`.
+
+**Profile and channels**
+- Ruling: date of birth and gender (§5.3, both optional) are not collected in v1 — no feature uses them, and the DPDP Act asks for data minimisation — cost if wrong: two optional fields, one form row and two export fields.
+- Ruling: link codes are bound to their purpose and to the user. The challenge key is `link:<userIdHex>:<channel>:<value>`, beside login's `<channel>:<value>`. A login code cannot link, a link code cannot sign in, and another session cannot use the code — cost: a small refactor of `otp.ts`, with defaults that keep every login caller unchanged.
+- Ruling: a channel can be **added or replaced**, never removed, in v1. The write sets the new value and its `…VerifiedAt` together and unsets nothing, so at least one verified channel always remains — §5.3 says "changed only via OTP", and a removal action would give a stolen session a short path to taking over the account — cost if wrong: one route, refused when it would remove the last verified channel.
+- Ruling: changing a channel needs only the code sent to the **new** identifier, with no step-up code to the current one. The session is the authority, as in the prototype's flow — cost: a stolen session can move the account to the thief's phone. Mitigation: the change ends every other session and is audited.
+- Ruling: a successful add or change revokes every other session of the user (`revokeOtherSessions`) and keeps the current one — cost: the customer signs in again on their other devices.
+- Ruling: sending a code answers the same for a free or a taken identifier. Only after a correct code does verify say `identifier_taken` (409), the same rule as login's `signup_required`. There is no account merge in v1 — cost if wrong: a customer with two accounts asks support to merge them.
+- Ruling: an identifier the customer replaces is released, so signing in with the old phone afterwards creates a new account — we do not keep an identifier its owner gave up — cost: none.
+- Ruling: the link SMS uses N's registered DLT `otp` template ("…your Aarvion login code…"), and only the email says "verification code" — DLT templates are registered word for word, and a new one is an owner registration — cost: an SMS that says "login code" while linking.
+- Ruling: linking has its own limits, 5 sends an hour and 10 wrong codes a day per user, on top of the shared OTP IP and identifier limits — a signed-in account must not become an SMS pump to many numbers — cost if wrong: one constant each.
+- Ruling: name, marketing and channel changes are audited (`account.*`, with a channel name or a flag only). Address edits are not, matching O3's adds — cost: none.
+- Ruling: after a name change, the header pill's initial updates on the next page load — no new event in the first-load chrome — cost: cosmetic.
+
+**Addresses**
+- Ruling: an edit replaces every field (`AddressInput`) and keeps `id`, `createdAt` and the default flag. `makeDefault: true` moves the default; `false` never unsets it — cost: none.
+- Ruling: deleting the default makes the newest remaining address the default, in the same update. The UI follows the prototype and shows no "Remove" on the default card unless it is the only address — cost: none.
+- Ruling: "Undo" after "Remove" re-adds the address as a new one (a new id) through O3's `addAddress` — orders hold snapshots, so the id does not matter — cost: Undo fails, and says so, if the book filled up in between.
+- Ruling: the add and edit form is O15's `AddressForm` (`src/components/checkout/address-form.tsx`), reused — cost if wrong: P8 adds `initial` and `submitLabel` props to it in its own PR.
+
+**Privacy**
+- Ruling: there is no per-channel or transactional opt-out. N's ruling stands, and the Privacy section shows the prototype's line "Sign-in codes and updates about your orders are always sent." — cost if wrong: a preference field and one check in N's `resolveDestination`.
+- Ruling: the marketing switch writes `consents.marketing = { optedIn, at }`, with `at` changing only when the value changes. A user with no consent record (staff added by hand, accounts from before #173) sees "Not recorded" and no switch — cost: such a user cannot opt in from the page.
+- Ruling: the consents view is read-only: the Terms and Privacy version and date, and the 18+ date. Withdrawing the Terms means asking for deletion — cost: none.
+- Ruling: "Download a copy" fetches H8's export and saves it through a temporary object URL, so a 429 or an error shows on the page rather than as a downloaded error file. This replaces the prototype's "We’ll text a download link" (H made the export immediate) — cost: new copy.
+- Ruling: deletion is confirmed in a dialog, and its status comes from H9's `GET`. There is no SMS confirmation (no DLT template), which replaces the prototype's "We’ll confirm by SMS" — cost: the customer checks the page for progress.
+- Ruling: what the export contains (orders, notifications, D's returns) and what an erase removes (`rx/<userId>/` files, the `carts` document) belong to H8 and H9. P only links to them. This closes those "P1" carries from K+R, O, N and D — cost: none.
+
+**Process**
+- Ruling: P3 and P4 (authentication) run on Opus with Opus reviews, and everything else on Sonnet — the owner's model split — cost: none.
