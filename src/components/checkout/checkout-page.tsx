@@ -3,9 +3,9 @@
 /**
  * The /checkout body: the steps column and the order summary. It loads `GET /api/checkout` after
  * hydration (the page shell is static), so a signed-out visitor sees a sign-in link, an empty
- * cart the empty state, and a failed load a retry. The step sections are headings only for now:
- * the address, prescription and payment steps (O15 to O17) fill them, and the step state and the
- * rail follow in the next PR.
+ * cart the empty state, and a failed load a retry. The step state is the page's `CheckoutFlow`
+ * (shared with the rail); the sections are headings only for now: the address, prescription and
+ * payment steps (O15 to O17) fill them.
  *
  * Sign in is a real link to `/login?next=/checkout`: this layout mounts no account pill, so the
  * header dialog's `openLogin` event would have no listener. The login page returns here on its own.
@@ -21,7 +21,9 @@ import { cn } from "@/lib/cn";
 import type { CheckoutView } from "@/server/orders/checkout";
 import { getCheckout } from "./checkout-api";
 import { CHECKOUT_COPY as C } from "./checkout-copy";
+import { useCheckoutFlow } from "./checkout-flow";
 import { OrderSummary } from "./order-summary";
+import type { CheckoutState } from "./stepper";
 
 type Load =
   | { kind: "loading" }
@@ -32,21 +34,29 @@ type Load =
 const STEPS = [1, 2, 3, 4] as const;
 const LOGIN_HREF = `${ROUTES.login}?next=${encodeURIComponent(ROUTES.checkout)}`;
 
-function Steps({ current }: { current: number }) {
+function Steps({ state, rxNeeded }: { state: CheckoutState; rxNeeded: boolean }) {
   return (
     <div className="co-steps">
-      {STEPS.map((n) => (
-        <section key={n} className={cn("cstep", n === current ? "is-current" : "is-todo")} data-cstep={n}>
-          <div className="cstep-head">
-            <span className="cstep-num" aria-hidden="true">
-              {n}
-            </span>
-            <h2 id={`s${n}-h`} tabIndex={-1}>
-              {C.headings[n - 1]}
-            </h2>
-          </div>
-        </section>
-      ))}
+      {STEPS.map((n) => {
+        const done = state.done.has(n) && n !== state.step;
+        return (
+          <section
+            key={n}
+            className={cn("cstep", n === state.step ? "is-current" : done ? "is-done" : "is-todo")}
+            data-cstep={n}
+          >
+            <div className="cstep-head">
+              <span className="cstep-num" aria-hidden="true">
+                {n}
+              </span>
+              <h2 id={`s${n}-h`} tabIndex={-1}>
+                {C.headings[n - 1]}
+              </h2>
+            </div>
+            {n === 2 && !rxNeeded && done && <p className="cstep-summary">{C.noRx}</p>}
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -54,6 +64,8 @@ function Steps({ current }: { current: number }) {
 export function CheckoutPage() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const reading = useRef<AbortController | null>(null);
+  const { state, setRxNeeded } = useCheckoutFlow();
+  const shownStep = useRef(state.step);
 
   const read = useCallback(() => {
     reading.current?.abort();
@@ -61,15 +73,24 @@ export function CheckoutPage() {
     reading.current = ctrl;
     void getCheckout().then((r) => {
       if (ctrl.signal.aborted) return;
+      setRxNeeded(r.ok ? r.view.rx.needed : null);
       if (r.ok) setLoad({ kind: "ready", view: r.view });
       else setLoad({ kind: r.error === "unauthenticated" ? "out" : "failed" });
     });
-  }, []);
+  }, [setRxNeeded]);
 
   useEffect(() => {
     read();
     return () => reading.current?.abort();
   }, [read]);
+
+  // Moving to a step focuses its heading, which is what a screen reader speaks; the first render
+  // does not move focus. (Nothing is announced as well: that would say the step twice.)
+  useEffect(() => {
+    if (shownStep.current === state.step) return;
+    shownStep.current = state.step;
+    document.getElementById(`s${state.step}-h`)?.focus();
+  }, [state.step]);
 
   if (load.kind === "loading") {
     return (
@@ -134,7 +155,7 @@ export function CheckoutPage() {
 
   return (
     <div className="co-grid">
-      <Steps current={1} />
+      <Steps state={state} rxNeeded={view.rx.needed} />
       <OrderSummary view={view} />
     </div>
   );
