@@ -13,13 +13,11 @@ import {
 export const FAKE_GATEWAY_COLLECTION = "dev_fake_gateway";
 const TTL_MS = 24 * 60 * 60 * 1000;
 
-// Not registered where mocks are forbidden, so `pnpm db:indexes` never creates it in production.
-if (!isMockForbidden()) {
-  registerIndexes(FAKE_GATEWAY_COLLECTION, [
-    { key: { expiresAt: 1 }, name: "expiresAt_ttl", expireAfterSeconds: 0 },
-    { key: { type: 1, orderId: 1, createdAt: 1 }, name: "type_1_orderId_1_createdAt_1" },
-  ]);
-}
+// `ensureIndexes` skips every `dev_*` collection where mocks are forbidden (db/indexes.ts).
+registerIndexes(FAKE_GATEWAY_COLLECTION, [
+  { key: { expiresAt: 1 }, name: "expiresAt_ttl", expireAfterSeconds: 0 },
+  { key: { type: 1, orderId: 1, createdAt: 1 }, name: "type_1_orderId_1_createdAt_1" },
+]);
 
 type Base = { _id: string; createdAt: Date; expiresAt: Date };
 type OrderDoc = Base & {

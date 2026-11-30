@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  GatewayError,
-  type GatewayPayment,
-  type PaymentGateway,
-} from "../../src/server/providers/types";
+import { isPaid } from "../../src/server/payments/paid";
+import { GatewayError, type PaymentGateway } from "../../src/server/providers/types";
 
 export type PayOutcome = "captured" | "authorized" | "failed";
 
@@ -17,19 +14,12 @@ export type GatewayHarness = {
   ): Promise<{ paymentId: string; signature: string }>;
   /** Signs a webhook body the way the gateway does. */
   signWebhook(raw: string): string;
-  /** The outcomes `pay` can produce besides "captured" (a real test mode may offer fewer). */
-  outcomes: readonly PayOutcome[];
-  /** True when `pay` can capture an amount other than the order's (the fake can; Razorpay cannot). */
-  canPayOtherAmount: boolean;
 };
-
-/** The only rule O10 may use: captured, and exactly the order's amount. */
-const isPaid = (p: GatewayPayment, amountPaise: number) =>
-  p.status === "captured" && p.amountPaise === amountPaise;
 
 /**
  * The behaviour every `PaymentGateway` must show. The fake runs it in tests/int/payments-fake.test.ts;
- * the Razorpay adapter (O5) runs it against Razorpay's test mode.
+ * the Razorpay adapter (O5) runs it with Razorpay mocked (MSW). Every case is mandatory: a harness
+ * must be able to make a captured, an authorized and a failed payment, and one of another amount.
  */
 export function runGatewayContract(name: string, setup: () => Promise<GatewayHarness>): void {
   describe(`PaymentGateway contract: ${name}`, () => {
@@ -62,9 +52,8 @@ export function runGatewayContract(name: string, setup: () => Promise<GatewayHar
     });
 
     for (const outcome of ["authorized", "failed"] as const) {
-      it(`a ${outcome} payment keeps that status and does not count as paid`, async (ctx) => {
+      it(`a ${outcome} payment keeps that status and does not count as paid`, async () => {
         const h = await setup();
-        if (!h.outcomes.includes(outcome)) return ctx.skip();
         const { gatewayOrderId } = await order(h, `rcpt-${outcome}`);
         const { paymentId } = await h.pay(gatewayOrderId, 45_000, outcome);
         const payment = await h.gateway.fetchPayment(paymentId);
@@ -80,9 +69,8 @@ export function runGatewayContract(name: string, setup: () => Promise<GatewayHar
       });
     }
 
-    it("a captured payment of another amount does not count as paid", async (ctx) => {
+    it("a captured payment of another amount does not count as paid", async () => {
       const h = await setup();
-      if (!h.canPayOtherAmount) return ctx.skip();
       const { gatewayOrderId } = await order(h, "rcpt-short");
       await h.pay(gatewayOrderId, 30_000);
       const listed = await h.gateway.fetchOrderPayments(gatewayOrderId);
@@ -101,6 +89,8 @@ export function runGatewayContract(name: string, setup: () => Promise<GatewayHar
       const flipped = (signature[0] === "0" ? "1" : "0") + signature.slice(1);
       expect(check(flipped)).toBe(false);
       expect(check(signature.slice(0, -1))).toBe(false);
+      // Lowercase hex only: one signature has one spelling.
+      if (signature !== signature.toUpperCase()) expect(check(signature.toUpperCase())).toBe(false);
       expect(check("z".repeat(signature.length))).toBe(false);
       expect(check("")).toBe(false);
       // Bound to both ids: a valid signature fails for another order or another payment.

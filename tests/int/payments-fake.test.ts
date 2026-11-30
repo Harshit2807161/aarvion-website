@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all";
@@ -36,8 +36,6 @@ runGatewayContract("fake", async () => ({
   pay: (gatewayOrderId, amountPaise, outcome = "captured") =>
     simulateFakePayment({ gatewayOrderId, outcome, amountPaise }),
   signWebhook: signFakeWebhook,
-  outcomes: ["captured", "authorized", "failed"],
-  canPayOtherAmount: true,
 }));
 
 describe("fake gateway", () => {
@@ -166,13 +164,11 @@ describe("fake gateway", () => {
     expect(doc?.expiresAt.getTime() - doc?.createdAt.getTime()).toBe(24 * 60 * 60 * 1000);
   });
 
-  it("registers no indexes where mocks are forbidden, so db:indexes skips it", async () => {
+  it("ensureIndexes creates no dev_ collection where mocks are forbidden", async () => {
     useEnv({ VERCEL_ENV: "production" });
-    vi.resetModules();
-    const { getRegisteredIndexes } = await import("@/server/db/indexes");
-    await import("@/server/providers/fake-payments");
-    expect(getRegisteredIndexes(FAKE_GATEWAY_COLLECTION)).toEqual([]);
-    vi.resetModules();
+    const names = (await ensureIndexes(await getDb())).map((r) => r.collection);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((n) => n.startsWith("dev_"))).toEqual([]);
   });
 
   it("is refused in production, including its test helpers", async () => {
