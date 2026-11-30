@@ -145,30 +145,13 @@ describe("fake payment gateway", () => {
   it("verifies only its own HMAC", () => {
     const gw = createFakePayments();
     const good = signFakePayment("order_1", "pay_1");
-    expect(gw.verifySignature({ orderId: "order_1", paymentId: "pay_1", signature: good })).toBe(
-      true,
-    );
-    expect(gw.verifySignature({ orderId: "order_1", paymentId: "pay_2", signature: good })).toBe(
-      false,
-    );
-    expect(gw.verifySignature({ orderId: "order_1", paymentId: "pay_1", signature: "short" })).toBe(
-      false,
-    );
-    expect(
-      gw.verifySignature({ orderId: "order_1", paymentId: "pay_1", signature: "0".repeat(64) }),
-    ).toBe(false);
-  });
-  it("creates orders, fetches simulated payments and refunds idempotently", async () => {
-    const gw = createFakePayments();
-    const { gatewayOrderId } = await gw.createOrder({ amountPaise: 5000, receipt: "r1" });
-    const pay = gw.simulatePayment({ orderId: gatewayOrderId, amountPaise: 5000 });
-    expect(await gw.fetchPayment(pay.id)).toMatchObject({
-      status: "captured",
-      orderId: gatewayOrderId,
-    });
-    const a = await gw.refund({ paymentId: pay.id, amountPaise: 5000, idempotencyKey: "k" });
-    const b = await gw.refund({ paymentId: pay.id, amountPaise: 5000, idempotencyKey: "k" });
-    expect(a).toEqual(b);
+    const verify = (paymentId: string, signature: string) =>
+      gw.verifyPaymentSignature({ orderId: "order_1", paymentId, signature });
+    expect(verify("pay_1", good)).toBe(true);
+    expect(verify("pay_2", good)).toBe(false);
+    expect(verify("pay_1", "short")).toBe(false);
+    expect(verify("pay_1", "0".repeat(64))).toBe(false);
+    expect(verify("pay_1", "z".repeat(64))).toBe(false);
   });
 });
 

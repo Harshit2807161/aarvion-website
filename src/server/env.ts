@@ -17,6 +17,8 @@ const schema = z.object({
   SMS_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["mock", "msg91"]).default("mock")),
   EMAIL_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["mock", "resend"]).default("mock")),
   PAYMENTS_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["fake", "razorpay"]).default("fake")),
+  /** HMAC key of the fake gateway; at least 32 characters. Unset: a random key per process. */
+  FAKE_PAYMENTS_SECRET: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
   FILE_STORE: z.preprocess(emptyToUndefined, z.enum(["memory", "local", "blob"]).default("memory")),
   /** Folder for FILE_STORE=local (pnpm dev); gitignored. */
   FILE_STORE_LOCAL_DIR: z.preprocess(emptyToUndefined, z.string().min(1).default(".data/files")),

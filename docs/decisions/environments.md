@@ -69,6 +69,8 @@ persist across Vercel functions. The refusal happens on the first file access (a
 when `getDeps()` builds, so a mis-set file store never takes login down with it (review R3, I1). Every Vercel scope uses `FILE_STORE=blob` with its own private store and
 `BLOB_READ_WRITE_TOKEN` (Phase K+R plan, Task R3); `pnpm vercel-build` fails the build otherwise.
 
+The fake payment gateway (`PAYMENTS_PROVIDER=fake`) is a mock: `getDeps()` refuses it where mocks are forbidden, and `createFakePayments()` and its helpers check `isMockForbidden()` again. It keeps its state in `dev_fake_gateway` (24 h TTL) and signs with `FAKE_PAYMENTS_SECRET` (32+ characters, optional; unset gives a random key per process). The variable lives only in `.env.local`; `.env.example` names it empty.
+
 Production therefore sets `MONGODB_DB=aarvion_prod`. Every dev-only route calls
 `requireDevRoute()` (`src/server/dev-only.ts`), which calls `notFound()` when the guard refuses.
 
