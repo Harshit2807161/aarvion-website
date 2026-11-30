@@ -152,10 +152,10 @@ export async function executeRefund(orderId: ObjectId, now: Date): Promise<Refun
   return processed ? "processed" : "requested";
 }
 
-/** A gateway refund event's ids (webhook or poll); parsed so only plain strings reach Mongo. */
+/** A gateway refund event's ids (webhook or poll), matched to the gateway's id patterns. */
 const RefundEvent = z.strictObject({
-  paymentId: z.string().min(1).max(64),
-  refundId: z.string().min(1).max(64),
+  paymentId: z.string().regex(/^pay_[A-Za-z0-9_-]{1,60}$/),
+  refundId: z.string().regex(/^rfnd_[A-Za-z0-9_-]{1,60}$/),
   now: z.date(),
 });
 type RefundEvent = z.infer<typeof RefundEvent>;

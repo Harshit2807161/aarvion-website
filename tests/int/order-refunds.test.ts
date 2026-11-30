@@ -514,6 +514,23 @@ describe("markRefundProcessed and releaseFailedRefund", () => {
     });
   }
 
+  it("refuses refund event ids that do not match the gateway's id patterns", async () => {
+    const now = clock.now();
+    for (const [paymentId, refundId] of [
+      ["pay_ok", "x"],
+      ["x", "rfnd_ok"],
+      ["pay_ok", "rfnd_$ne"],
+      ["pay_" + "a".repeat(61), "rfnd_ok"],
+    ]) {
+      await expect(
+        markRefundProcessed({ paymentId: paymentId!, refundId: refundId!, now }),
+      ).rejects.toThrow();
+      await expect(
+        releaseFailedRefund({ paymentId: paymentId!, refundId: refundId!, now }),
+      ).rejects.toThrow();
+    }
+  });
+
   it("marks a requested refund processed once", async () => {
     sequentialRefunds();
     const order = await seedDueRefund();
