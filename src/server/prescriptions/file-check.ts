@@ -85,6 +85,9 @@ async function checkImage(
     if (Math.min(info.width, info.height) < RX_IMAGE_MIN_SIDE) {
       return { ok: false, error: "too_small" };
     }
+    // The stored WebP must fit the file route's read cap, or every View would fail. A noisy,
+    // high-detail photo near 3000 × 3000 can encode larger than its input.
+    if (data.length > RX_MAX_BYTES) return { ok: false, error: "too_large" };
     return {
       ok: true,
       file: {
