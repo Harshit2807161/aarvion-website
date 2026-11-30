@@ -74,13 +74,15 @@ export function orderTimeline(order: OrderDoc, rx: RxListItem | null): TimelineS
     return steps;
   }
 
-  const front = FRONT[order.status] ?? 0;
+  // Without an Rx step, the wait for confirmation is the confirmed step.
+  const base = FRONT[order.status] ?? 0;
+  const front = base === 1 && !order.rxRequired ? 2 : base;
   const onHold = order.status === "on_hold";
   const rxRejected = onHold || (front === 1 && rx?.status === "rejected");
   const steps: TimelineStep[] = [];
   FLOW.forEach((key, i) => {
     if (key === "rx" && !order.rxRequired) return;
-    let state: TimelineStep["state"] = i < front ? "done" : i === front ? "current" : "todo";
+    const state: TimelineStep["state"] = i < front ? "done" : i === front ? "current" : "todo";
     if (key === "placed") {
       steps.push({ key, state, at: state === "current" ? null : placedAt });
       return;
@@ -96,7 +98,15 @@ export function orderTimeline(order: OrderDoc, rx: RxListItem | null): TimelineS
       return;
     }
     // A held order that was confirmed once has not reached confirmed now.
-    if (onHold) state = "todo";
+    if (onHold) {
+      const noRxHold = key === "confirmed" && !order.rxRequired;
+      steps.push({
+        key,
+        state: noRxHold ? "bad" : "todo",
+        at: noRxHold ? enteredAt(order, "on_hold") : null,
+      });
+      return;
+    }
     steps.push(withShipment({ key, state, at: state === "done" ? enteredAt(order, key) : null }));
   });
   return steps;
