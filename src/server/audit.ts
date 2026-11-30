@@ -8,7 +8,17 @@ registerIndexes("audit_logs", [
   { key: { "actor.userId": 1, at: -1 }, name: "actorUserId_at_desc" },
 ]);
 
-export type AuditAction = "auth.login" | "auth.logout" | "rx.upload" | "rx.view";
+export type AuditAction =
+  | "auth.login"
+  | "auth.logout"
+  | "rx.upload"
+  | "rx.view"
+  | "order.place"
+  | "order.status"
+  | "payment.paid"
+  | "payment.mismatch"
+  | "payment.refund_requested"
+  | "payment.refunded";
 
 /** Ids, hashes and flags only: never a phone, email, code or token. */
 export type AuditEntry = {
@@ -19,7 +29,17 @@ export type AuditEntry = {
   meta?: Record<string, string | number | boolean | null>;
 };
 
-/** Append-only, and the only writer of the collection. A `session` joins the caller's transaction. */
-export async function appendAudit(entry: AuditEntry, session?: ClientSession): Promise<void> {
-  await (await getDb()).collection<AuditEntry>("audit_logs").insertOne(entry, { session });
+/**
+ * Append-only, and the only writer of the collection. With `session` the row joins the caller's
+ * transaction: it commits with it, and a failed insert aborts it. Without one it is written at once.
+ */
+export async function appendAudit(
+  entry: AuditEntry,
+  opts: { session?: ClientSession } = {},
+): Promise<void> {
+  await (
+    await getDb()
+  )
+    .collection<AuditEntry>("audit_logs")
+    .insertOne(entry, { session: opts.session });
 }

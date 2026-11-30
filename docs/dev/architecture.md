@@ -9,6 +9,11 @@
 - **Time is a parameter.** Domain and database functions take `now: Date`; a route reads
   `getDeps().now()` once per request. Expiry is decided in code from `now`, never left to the TTL
   monitor, so tests use a fake clock and never wait.
+- **Writes that must land together run in one transaction** through `withTransaction`
+  (`src/server/db/transaction.ts`: snapshot reads, majority writes), with `session` passed to every
+  write, `appendAudit` included. An audit row that belongs to a change (a status change, a placed
+  order, a captured payment) is written in that change's transaction, so a failed audit aborts it.
+  An unknown commit result is rethrown, never retried by hand or compensated: read back first.
 - **Writes that can race are one atomic single-document operation:** rate-limit counters, OTP
   attempts and single use, sessions, user find-or-create, the order counter. Nothing reads and
   then writes. A concurrent upsert that hits E11000 retries once.
@@ -339,6 +344,7 @@ ported prototype CSS imported by `globals.css`.
 | `http.ts` | `HttpError`, `jsonResponse` (`no-store`), `readCappedBytes` (a body as bytes under a cap, 413 `payload_too_large`, also without a Content-Length), `readJson` (16 KB cap, exact `application/json`), `withErrors` |
 | `db/client.ts` | one cached `MongoClient` per process on `globalThis` (survives HMR, drops a failed connect); `getDb()` uses `MONGODB_DB` |
 | `db/indexes.ts` | `registerIndexes(collection, specs)` (names mandatory), `ensureIndexes(db)` (creates missing indexes by name) |
+| `db/transaction.ts` | `withTransaction(fn)`: one transaction on a fresh session (`TRANSACTION_OPTIONS`: snapshot read concern, majority write concern), returning `fn`'s value; the driver retries `fn` on a transient error, and an unknown commit result is rethrown |
 | `db/register-all.ts` | imports every module that registers indexes, for `pnpm db:indexes` and int tests |
 | `catalogue/` | `schema.ts` (zod), `pricing.ts` (`sellingPricePaise`, `percentOff`; client-safe), `cart-totals.ts` (`cartTotals`: packs, MRP, discount, payable from each line's MRP; client-safe, its own module so the lazy cart surfaces do not add it to first-load code that imports `pricing.ts`), `categories.ts`, `collections.ts`, `seed.ts`, `search.ts`, `queries.ts` (also `getPurchasableBySlugs`: a direct, never cached read of the active products in live categories, for cart pricing), `order.ts` (pure `compareVariants`, `orderForShelf`; client-safe) |
 | `cart/rules.ts` | pure cart rules, client-safe and import-free: `CART_LIMITS` (10 per product, 20 per order), `CartLine`, `addLine`, `setLineQty`, `removeLine` (a refused or no-op change returns the same array; `product_limit` then `order_limit`), `capLines` (untrusted input to a valid cart, cut at 20 packs from the end) and `mergeLines` (max per slug, server order first, idempotent); lines are an array, so a slug like `__proto__` is ordinary |
@@ -349,7 +355,7 @@ ported prototype CSS imported by `globals.css`.
 | `account/addresses.ts` | the address book on `users.addresses` (personal data under the DPDP Act): `plainText(min, max)` (trimmed, no `\p{Cc}` or `\p{Cf}`), `AddressInput` (strict, every field capped), `AddressDoc`, `AddressSnapshot` (what an order copies), `AddressView`, `ADDRESS_LIMIT = 10`; `listAddresses` (default first, then newest), `getAddress` (reads the caller's own document, so ownership is by construction), `addAddress` (one conditional pipeline update: the 10 cap is in the filter, so parallel adds cannot exceed it; the first or a `makeDefault` address clears the other defaults in the same write; user text goes in through `$literal`) |
 | `auth/` | `identifier.ts`, `otp.ts`, `users.ts`, `sessions.ts`, `cookie.ts`, `login.ts` (`sendOtp`, `verifyOtpAndLogin`), `guards.ts` (`getAuth`, `requireUser`, `requireRole`, `sessionRefreshHeaders`: the `Set-Cookie` that re-issues the sliding customer cookie, which every customer route that calls `requireUser` merges into its response), `roles.ts` |
 | `security/` | `rate-limit.ts` (`hitRateLimit`, `peekRateLimit`, `resetRateLimit`), `client-ip.ts` (`clientIp`, `ipBucket`), `origin.ts` (`assertSameOrigin`) |
-| `audit.ts` | `appendAudit(entry, session?)`, the only writer of `audit_logs` (pass a session to write inside a transaction) (actions `auth.login`, `auth.logout`, `rx.upload`, `rx.view`) |
+| `audit.ts` | `appendAudit(entry, { session }?)`, the only writer of `audit_logs` (with a session the row commits or aborts with that transaction) (actions `auth.login`, `auth.logout`, `rx.upload`, `rx.view`, `order.place`, `order.status`, `payment.paid`, `payment.mismatch`, `payment.refund_requested`, `payment.refunded`) |
 | `orders/status.ts` | pure state machine: `ORDER_EDGES`, `transition()`, `initialStatus()`; the actor table (`forbidden_actor`) and the `OrderEffect`s `refund`, `flag_refund`, `unflag_refund` |
 | `orders/rules.ts` | client-safe order rules (a client import allowed by `server-imports.test.ts`): `COD_LIMIT_PAISE`, the TTLs, `CANCEL_REASONS`, `canCustomerCancel`, `paymentOptions`, `rxNeeded`, `rxUsableAt`, `snapshotLines` |
 | `orders/order-number.ts` | `nextOrderNumber(now)`, `formatOrderNumber`, `orderMonthKey` |
