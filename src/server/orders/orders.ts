@@ -51,7 +51,7 @@ export type OrderRefund = {
   requestedAt: Date | null;
   processedAt: Date | null;
   /** Set only by the store: a refund staff must resolve (phase D); never retried while set. */
-  blocked?: "amount_mismatch" | null;
+  blocked?: RefundBlock | null;
 };
 
 export type OrderDoc = {
@@ -502,8 +502,11 @@ export async function recordRefundRequested(i: {
 }
 
 /** Why a refund attempt failed with no refund made: a gateway code, or a `failed` answer. */
-export type RefundFailure =
-  "rejected" | "not_found" | "payments_disabled" | "unavailable" | "refund_failed";
+/** Why a refund attempt was released for retry: a transient lookup error, or a `failed` answer. */
+export type RefundFailure = "unavailable" | "refund_failed";
+
+/** Why a refund is blocked for staff: a permanent refusal, or an amount we cannot explain. */
+export type RefundBlock = "amount_mismatch" | "already_refunded" | "rejected" | "payments_disabled";
 
 /**
  * Gives the lease back after the gateway refused or failed, if it is still ours and unrecorded,
@@ -540,18 +543,18 @@ export async function releaseRefundClaim(i: {
 }
 
 /**
- * Stops a refund whose captured amount differs from the order's total: sets
- * `payment.refund.blocked = "amount_mismatch"` and clears the lease, with the `refund.mismatch`
- * row in the same transaction. A blocked refund is never due again (`refundDue`), so no run
- * retries it; staff resolve it (phase D). Conditional on the lease still being ours.
+ * Blocks a refund for staff (phase D): sets `payment.refund.blocked` and clears the lease, with
+ * its audit row in the same transaction: `refund.mismatch` (amount and captured amount) for an
+ * amount mismatch, else `refund.failed` (amount, `reason` and the gateway `code`). A blocked
+ * refund is never due again (`refundDue`), so no run retries it. Conditional on the lease still
+ * being ours.
  */
-export async function blockRefund(i: {
-  orderId: ObjectId;
-  claimUntil: Date;
-  amountPaise: number;
-  capturedPaise: number;
-  now: Date;
-}): Promise<boolean> {
+export async function blockRefund(
+  i: { orderId: ObjectId; claimUntil: Date; amountPaise: number; now: Date } & (
+    | { reason: "amount_mismatch"; capturedPaise: number }
+    | { reason: Exclude<RefundBlock, "amount_mismatch">; code: string }
+  ),
+): Promise<boolean> {
   return withTransaction(async (session) => {
     const res = await (
       await orders()
@@ -559,7 +562,7 @@ export async function blockRefund(i: {
       { _id: i.orderId, "payment.refund.id": null, "payment.refund.claimUntil": i.claimUntil },
       {
         $set: {
-          "payment.refund.blocked": "amount_mismatch",
+          "payment.refund.blocked": i.reason,
           "payment.refund.claimUntil": null,
           updatedAt: i.now,
         },
@@ -571,10 +574,13 @@ export async function blockRefund(i: {
     await appendAudit(
       {
         at: i.now,
-        action: "refund.mismatch",
+        action: i.reason === "amount_mismatch" ? "refund.mismatch" : "refund.failed",
         actor: SYSTEM_ACTOR,
         target: { type: "order", id: i.orderId.toHexString() },
-        meta: { amountPaise: i.amountPaise, capturedPaise: i.capturedPaise },
+        meta:
+          i.reason === "amount_mismatch"
+            ? { amountPaise: i.amountPaise, capturedPaise: i.capturedPaise }
+            : { amountPaise: i.amountPaise, reason: i.reason, code: i.code },
       },
       { session },
     );

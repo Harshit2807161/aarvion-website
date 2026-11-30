@@ -162,4 +162,29 @@ describe("executeRefund with Razorpay", () => {
     ]);
     expect((await reread(order)).payment.status).toBe("refunded");
   });
+
+  it("blocks for staff when the payment was already refunded outside our receipt", async () => {
+    const order = await seedDueRefund();
+    // Staff refunded it by hand in the Razorpay dashboard: no rf_ receipt.
+    const payment = state.payments.get(order.payment.paymentId!)!;
+    state.refunds.set("rfnd_manual", {
+      id: "rfnd_manual",
+      payment_id: payment.id,
+      amount: payment.amount,
+      receipt: null,
+      status: "processed",
+    });
+    payment.status = "refunded";
+
+    expect(await executeRefund(order._id, clock.now())).toBe("blocked");
+    expect((await reread(order)).payment.refund).toMatchObject({
+      id: null,
+      claimUntil: null,
+      blocked: "already_refunded",
+    });
+    clock.advance(REFUND_CLAIM_MS);
+    expect(await executeRefund(order._id, clock.now())).toBe("not_due");
+    expect(refundPosts()).toHaveLength(1);
+    expect(state.refunds.size).toBe(1);
+  });
 });

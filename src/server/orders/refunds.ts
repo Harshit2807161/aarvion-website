@@ -23,29 +23,35 @@ export const REFUND_CLAIM_MS = 300_000;
 /** The gateway receipt of an order's refund; the gateway returns an existing refund for it. */
 export const refundReceipt = (number: string): string => `rf_${number}`;
 
+/**
+ * `failed` will be retried (the lease is back); `blocked` never will be (staff, phase D);
+ * `refund_unconfirmed` and `busy` are left to the cron.
+ */
 export type RefundOutcome =
-  "requested" | "processed" | "not_due" | "busy" | "failed" | "refund_unconfirmed";
+  "requested" | "processed" | "not_due" | "busy" | "failed" | "blocked" | "refund_unconfirmed";
 
 /**
  * Refunds the order in full, once:
  * 1. Claims the refund lease (`claimRefund`): `not_due` when the order has no due refund (not
- *    cancelled, not `refund_pending`, held, unpaid or already requested), `busy` while another
- *    caller holds the lease, timed by a fresh `getDeps().now()` (a caller's `now` may be stale).
+ *    cancelled, not `refund_pending`, held, unpaid, blocked or already requested), `busy` while
+ *    another caller holds the lease, timed by a fresh `getDeps().now()` (a caller's `now` may be
+ *    stale).
  * 2. The amount is the order's stored `totals.payablePaise`, and it must equal the amount the
  *    gateway captured (`fetchPayment`); nothing comes from a caller.
  * 3. Asks the gateway for the refund with receipt `rf_<number>`, and records its answer
  *    (`recordRefundRequested`): `processed` marks the order refunded, `pending` is `requested`
  *    (the webhook or the cron's poll finishes it).
- * 4. A captured amount that differs from the total is never refunded: the refund is blocked
- *    (`blockRefund`, a `refund.mismatch` row) and no later run retries it; staff resolve it.
- * 5. The lease is given back (`failed`, with a `refund.failed` row, so the cron retries) only
- *    when no refund can have been created: an explicit `failed` answer, an error from the
- *    payment lookup before the POST, or a `rejected`, `not_found` or `payments_disabled`
- *    refusal. An `unavailable` from the refund call (a timeout, a network error, a 5xx) is
- *    ambiguous: the POST may have landed, so the lease is kept until it expires and the result
- *    is `refund_unconfirmed`. The next attempt's gateway call first lists the payment's refunds
- *    and adopts a pending or processed one with this receipt, so it never refunds twice. Any
- *    other error is rethrown and the lease expires on its own.
+ * 4. A permanent refusal is `blocked` for staff (`blockRefund`) and never retried: a captured
+ *    amount that differs from the total (`amount_mismatch`, a `refund.mismatch` row, never
+ *    refunded), a lookup or refund call answered `rejected` or `not_found` (`already_refunded`
+ *    when the lookup showed the payment fully refunded, else `rejected`), or `payments_disabled`.
+ * 5. The lease is given back (`failed`, a `refund.failed` row, so the cron retries) only for an
+ *    explicit `failed` answer or an `unavailable` payment lookup, before the POST.
+ * 6. An `unavailable` from the refund call (a timeout, a network error, a 5xx) is ambiguous: the
+ *    POST may have landed, so the lease is kept until it expires and the result is
+ *    `refund_unconfirmed`. The next attempt's gateway call first lists the payment's refunds and
+ *    adopts a pending or processed one with this receipt, so it never refunds twice. Any other
+ *    error is rethrown and the lease expires on its own.
  */
 export async function executeRefund(orderId: ObjectId, now: Date): Promise<RefundOutcome> {
   const claim = await claimRefund({ orderId, now: getDeps().now(), leaseMs: REFUND_CLAIM_MS });
@@ -60,21 +66,49 @@ export async function executeRefund(orderId: ObjectId, now: Date): Promise<Refun
     await releaseRefundClaim({ orderId, claimUntil, amountPaise, reason, now });
     return "failed";
   };
+  const block = async (b: Parameters<typeof blockRefund>[0]): Promise<"blocked"> => {
+    console.error("refund blocked", orderId.toHexString(), b.reason);
+    await blockRefund(b);
+    return "blocked";
+  };
+  const refused = (code: GatewayError["code"], alreadyRefunded = false) =>
+    block({
+      orderId,
+      claimUntil,
+      amountPaise,
+      now,
+      code,
+      reason:
+        code === "payments_disabled"
+          ? "payments_disabled"
+          : alreadyRefunded
+            ? "already_refunded"
+            : "rejected",
+    });
 
-  // Before the POST: no refund can exist yet, so any gateway error gives the lease back.
-  let capturedPaise;
+  // Before the POST, no refund can exist yet: only a transient error is worth a retry.
+  let payment;
   try {
-    capturedPaise = (await gateway.fetchPayment(paymentId)).amountPaise;
+    payment = await gateway.fetchPayment(paymentId);
   } catch (e) {
-    if (e instanceof GatewayError) return await fail(e.code);
-    throw e;
+    if (!(e instanceof GatewayError)) throw e;
+    return e.code === "unavailable" ? await fail("unavailable") : await refused(e.code);
   }
-  if (capturedPaise !== amountPaise) {
-    // Never refund an amount we cannot explain, and never retry it: staff decide (phase D).
-    console.error("refund blocked", orderId.toHexString(), "amount_mismatch");
-    await blockRefund({ orderId, claimUntil, amountPaise, capturedPaise, now });
-    return "failed";
+  if (payment.amountPaise !== amountPaise) {
+    // Never refund an amount we cannot explain, and never retry it.
+    const capturedPaise = payment.amountPaise;
+    return await block({
+      orderId,
+      claimUntil,
+      amountPaise,
+      now,
+      reason: "amount_mismatch",
+      capturedPaise,
+    });
   }
+  // Refunded in full already (by us, adopted below by receipt, or by hand in the dashboard).
+  const alreadyRefunded =
+    payment.status === "refunded" || payment.amountRefundedPaise >= payment.amountPaise;
 
   let refund;
   try {
@@ -86,7 +120,7 @@ export async function executeRefund(orderId: ObjectId, now: Date): Promise<Refun
       console.error("refund unconfirmed", orderId.toHexString(), `${e.name}:${e.code}`);
       return "refund_unconfirmed";
     }
-    return await fail(e.code);
+    return await refused(e.code, alreadyRefunded);
   }
   if (refund.status === "failed") return await fail("refund_failed");
 
