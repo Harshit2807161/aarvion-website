@@ -8,6 +8,7 @@ import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests } from "@/server/deps";
+import { resetEnvForTests } from "@/server/env";
 import { preparePlacement, type PlaceOrderInput } from "@/server/orders/place";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "@/server/prescriptions/prescriptions";
 import { isRxValidOn } from "@/server/prescriptions/validity";
@@ -24,7 +25,7 @@ import {
 } from "../helpers/orders";
 import { signedIn } from "../helpers/session";
 
-/** preparePlacement: the cart, price, address and Rx checks, in the ruling's order. */
+/** preparePlacement: the cart, price, address, Rx and method checks, in the ruling's order. */
 let clock: ReturnType<typeof installClock>;
 let s: Shopper;
 
@@ -33,10 +34,14 @@ beforeAll(async () => {
   await ensureIndexes(await getDb());
 }, 120_000);
 afterAll(async () => {
+  delete process.env.ONLINE_PAYMENTS_PREVIEW;
+  resetEnvForTests();
   resetDepsForTests();
   await stopMemoryReplSet();
 });
 beforeEach(async () => {
+  delete process.env.ONLINE_PAYMENTS_PREVIEW;
+  resetEnvForTests();
   clock = installClock("2026-11-27T06:00:00Z");
   await clearCollections(
     ...[PRODUCTS_COLLECTION, CATEGORIES_COLLECTION, CARTS_COLLECTION],
@@ -80,6 +85,27 @@ describe("preparePlacement", () => {
     expect(await prepare(await input())).toEqual({ ok: false, error: "cart_empty" });
     await clearCollections(CARTS_COLLECTION);
     expect(await prepare(await input())).toEqual({ ok: false, error: "cart_empty" });
+  });
+
+  it("refuses COD over the cap (10 x Bemptor R40, 610,000) and allows exactly 500,000", async () => {
+    await fillCart(s.user._id, [["bemptor-r40", 10]]);
+    expect(await prepare(await input())).toEqual({ ok: false, error: "cod_limit" });
+    await insertTestProduct("test-cap-pack", { mrpPaise: 52000 });
+    await fillCart(s.user._id, [["test-cap-pack", 10]]);
+    expect(await prepare(await input())).toMatchObject({
+      ok: true,
+      draft: { totals: { payablePaise: 500_000 } },
+    });
+  });
+
+  it("refuses prepaid while online payments are off, at any amount; the preview flag allows it", async () => {
+    const off = { ok: false, error: "online_payments_disabled" };
+    expect(await prepare(await input({ method: "prepaid" }))).toEqual(off);
+    await fillCart(s.user._id, [["bemptor-r40", 10]]);
+    expect(await prepare(await input({ method: "prepaid" }))).toEqual(off);
+    process.env.ONLINE_PAYMENTS_PREVIEW = "1";
+    resetEnvForTests();
+    expect(await prepare(await input({ method: "prepaid" }))).toMatchObject({ ok: true });
   });
 });
 
@@ -209,6 +235,22 @@ describe("Review Focus 5: someone else's or an unusable address or prescription"
     expect(await prepare(await input({ rxId: new ObjectId().toHexString() }))).toMatchObject({
       ok: true,
       draft: { rxRequired: false, rxId: null },
+    });
+  });
+
+  it("checks in the ruling's order: cart, price, address, Rx, method", async () => {
+    const foreignAddress = await seedAddress((await signedIn()).user._id);
+    const bad = { addressId: foreignAddress, rxId: null, method: "prepaid" } as const;
+    expect(await prepare(await input({ ...bad, cartRev: 9 }))).toMatchObject({
+      error: "cart_changed",
+    });
+    expect(await prepare(await input({ ...bad, expectedPayablePaise: 1 }))).toMatchObject({
+      error: "price_changed",
+    });
+    expect(await prepare(await input(bad))).toEqual({ ok: false, error: "address_not_found" });
+    expect(await prepare(await input({ ...bad, addressId: s.addressId }))).toEqual({
+      ok: false,
+      error: "rx_required",
     });
   });
 });

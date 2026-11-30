@@ -10,7 +10,8 @@ import { getDeps } from "../deps.ts";
 import { getRxForUser } from "../prescriptions/prescriptions.ts";
 import { GatewayError } from "../providers/types.ts";
 import { findOrderForUser, setGatewayOrderId, type OrderDoc } from "./orders.ts";
-import { rxNeeded, rxUsableAt, snapshotLines } from "./rules.ts";
+import { onlinePaymentsEnabled } from "./payments-config.ts";
+import { paymentOptions, rxNeeded, rxUsableAt, snapshotLines } from "./rules.ts";
 
 const HexId = z.string().regex(/^[0-9a-f]{24}$/);
 
@@ -82,6 +83,9 @@ function addressSnapshot(a: AddressDoc): AddressSnapshot {
  * 3. Address: one of the user's own (`address_not_found`, the same answer for another user's).
  * 4. Rx, only when a line needs one: `rx_required`, `rx_not_found` (another user's too), then
  *    `rxUsableAt` at `now`, the placement time. An `rxId` with no Rx line is ignored, not kept.
+ * 5. Method: prepaid while `onlinePaymentsEnabled()` is false is `online_payments_disabled`; COD
+ *    over `COD_LIMIT_PAISE` is `cod_limit`. Together they refuse any payable over the COD cap
+ *    until online payments are live.
  */
 export async function preparePlacement(i: {
   user: UserDoc;
@@ -124,6 +128,15 @@ export async function preparePlacement(i: {
     if (usable !== "ok") return { ok: false, error: usable };
     rxId = rx._id;
   }
+
+  const options = paymentOptions({
+    payablePaise: totals.payablePaise,
+    onlineEnabled: onlinePaymentsEnabled(),
+  });
+  if (input.method === "prepaid" && !options.online) {
+    return { ok: false, error: "online_payments_disabled" };
+  }
+  if (input.method === "cod" && !options.cod.allowed) return { ok: false, error: "cod_limit" };
 
   return {
     ok: true,
