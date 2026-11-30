@@ -4,11 +4,17 @@ import { START_PAGES } from "./helpers/pages";
 
 /**
  * Site-wide link check. Starting from each page below, every same-origin `a[href]` (hash
- * stripped, deduped) must return 200, except a path in PENDING_ROUTES, which must still 404.
+ * stripped, deduped) must return 200, except a path in PENDING_ROUTES (less BUILT_PENDING), which must still 404.
  * Add pages to START_PAGES (e2e/helpers/pages.ts).
  */
 
-const pending = new Set<string>(PENDING_ROUTES);
+/**
+ * Built but not launched: the page exists (so it answers 200) while its entry stays in
+ * PENDING_ROUTES, until the task that completes it removes the entry and adds the page to
+ * START_PAGES. `/checkout` is the shell of O14 to O16; O17 deletes it here and from PENDING_ROUTES.
+ */
+const BUILT_PENDING = new Set<string>(["/checkout"]);
+const pending = new Set<string>(PENDING_ROUTES.filter((p) => !BUILT_PENDING.has(p)));
 
 for (const start of START_PAGES) {
   test(`links on ${start} resolve`, async ({ page, request }) => {

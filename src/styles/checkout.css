@@ -73,7 +73,7 @@ button.prog-step:active:not(:disabled) .prog-dot { transform: scale(0.94); }
 .co-sum-toggle { display: none; }
 .co-items-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .co-items-head .link { min-height: 44px; }
-.co-loading { padding: 48px 0; text-align: center; color: var(--color-text-muted); }
+.co-loading { min-height: 22rem; padding: 48px 0; text-align: center; color: var(--color-text-muted); }
 
 /* Option cards (radio) */
 .opts { display: grid; gap: 12px; }

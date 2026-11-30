@@ -54,4 +54,10 @@ describe("checkout.css", () => {
     expect(media).toMatch(/@media \(max-width: 960px\) \{ \.co-grid \{ grid-template-columns: minmax\(0, 1fr\)/);
     expect(media).toMatch(/@media \(max-width: 880px\) \{ :root:has\(\.store-head--reduced\) \{ --hdr-h: 56px/);
   });
+
+  it("reserves height for the loading block, so the footer does not jump when the steps arrive", () => {
+    let minHeight = "";
+    root.walkRules(".co-loading", (r) => r.walkDecls("min-height", (d) => void (minHeight = d.value)));
+    expect(minHeight).not.toBe("");
+  });
 });
