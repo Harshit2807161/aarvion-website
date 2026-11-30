@@ -1,10 +1,13 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isPaid } from "@/server/payments/paid";
+import { GatewayError } from "@/server/providers/types";
 import { createRazorpay } from "@/server/providers/razorpay";
 import { runGatewayContract } from "../helpers/payment-contract";
 import {
+  RAZORPAY_BASE,
   msPay,
   newRazorpayState,
   razorpayHandlers,
@@ -31,6 +34,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   server.resetHandlers();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const gatewayOf = () => createRazorpay(env as never);
@@ -162,5 +167,190 @@ describe("Razorpay refunds and partial refunds", () => {
     const payment = await gw.fetchPayment(paymentId);
     expect(payment).toMatchObject({ status: "captured", amountRefundedPaise: 100 });
     expect(isPaid(payment, 45_000)).toBe(false);
+  });
+});
+
+describe("Razorpay adapter", () => {
+  it("identifies itself and exposes the public key id", () => {
+    const gw = gatewayOf();
+    expect(gw.kind).toBe("razorpay");
+    expect(gw.publicKeyId).toBe(keyId);
+  });
+
+  it("sends the documented request shapes with Basic auth", async () => {
+    const seen: { url: string; auth: string | null; body: unknown }[] = [];
+    server.use(
+      http.post(`${RAZORPAY_BASE}/orders`, async ({ request }) => {
+        seen.push({
+          url: request.url,
+          auth: request.headers.get("authorization"),
+          body: await request.json(),
+        });
+        return HttpResponse.json({ id: "order_X1", amount: 45_000 });
+      }),
+    );
+    const out = await gatewayOf().createOrder({
+      amountPaise: 45_000,
+      receipt: "AAR-2611-00001",
+      notes: { orderNumber: "AAR-2611-00001" },
+    });
+    expect(out).toEqual({ gatewayOrderId: "order_X1", amountPaise: 45_000 });
+    expect(seen[0]?.auth).toBe(`Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`);
+    expect(seen[0]?.body).toEqual({
+      amount: 45_000,
+      currency: "INR",
+      receipt: "AAR-2611-00001",
+      notes: { orderNumber: "AAR-2611-00001" },
+    });
+  });
+
+  it("maps 503 to unavailable, 401 to rejected and a network failure to unavailable", async () => {
+    server.use(
+      http.get(`${RAZORPAY_BASE}/payments/:id`, () => new HttpResponse(null, { status: 503 })),
+    );
+    await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(
+      new GatewayError("unavailable"),
+    );
+    server.use(http.get(`${RAZORPAY_BASE}/payments/:id`, () => HttpResponse.error()));
+    await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(
+      new GatewayError("unavailable"),
+    );
+    const wrong = createRazorpay({ ...env, RAZORPAY_KEY_SECRET: hex(16) } as never);
+    server.resetHandlers(...razorpayHandlers(state));
+    await expect(wrong.fetchPayment("pay_1")).rejects.toEqual(new GatewayError("rejected"));
+  });
+
+  it("treats an unparseable or unexpected 200 body as unavailable", async () => {
+    server.use(
+      http.get(`${RAZORPAY_BASE}/payments/:id`, () => new HttpResponse("<html>", { status: 200 })),
+    );
+    await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(
+      new GatewayError("unavailable"),
+    );
+    server.use(
+      http.get(`${RAZORPAY_BASE}/payments/:id`, () =>
+        HttpResponse.json({ id: "pay_1", order_id: "o", amount: 5, status: "weird" }),
+      ),
+    );
+    await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(
+      new GatewayError("unavailable"),
+    );
+  });
+
+  it("gives up on a request that never answers after 10 s, as unavailable", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    server.use(http.get(`${RAZORPAY_BASE}/payments/:id`, () => new Promise<never>(() => {})));
+    const result = gatewayOf()
+      .fetchPayment("pay_1")
+      .catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(9_999);
+    let settled = false;
+    void result.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toEqual(new GatewayError("unavailable"));
+  });
+
+  it("refuses a path id outside [A-Za-z0-9_]{1,64} before any request", async () => {
+    const gw = gatewayOf();
+    for (const bad of ["../x", "pay 1", "", "a".repeat(65), "pay_1/refunds"]) {
+      await expect(gw.fetchPayment(bad)).rejects.toEqual(new GatewayError("rejected"));
+      await expect(gw.fetchOrderPayments(bad)).rejects.toEqual(new GatewayError("rejected"));
+      await expect(gw.fetchRefund(bad, "rfnd_1")).rejects.toEqual(new GatewayError("rejected"));
+      await expect(gw.fetchRefund("pay_1", bad)).rejects.toEqual(new GatewayError("rejected"));
+      await expect(gw.refund({ paymentId: bad, amountPaise: 100, receipt: "r" })).rejects.toEqual(
+        new GatewayError("rejected"),
+      );
+    }
+    expect(state.calls).toEqual([]);
+  });
+
+  it("refuses a non-positive or fractional order amount before any request", async () => {
+    for (const amountPaise of [0, -1, 10.5]) {
+      await expect(
+        gatewayOf().createOrder({ amountPaise, receipt: "r", notes: {} }),
+      ).rejects.toEqual(new GatewayError("rejected"));
+    }
+    expect(state.calls).toEqual([]);
+  });
+
+  it("posts the refund with the receipt and speed normal when none matches, and maps statuses", async () => {
+    const bodies: unknown[] = [];
+    const gw = gatewayOf();
+    const { gatewayOrderId } = await gw.createOrder({
+      amountPaise: 45_000,
+      receipt: "r",
+      notes: {},
+    });
+    const { paymentId } = msPay(state, gatewayOrderId, 45_000);
+    server.use(
+      http.post(`${RAZORPAY_BASE}/payments/:id/refund`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ id: "rfnd_N1", status: "pending" });
+      }),
+    );
+    expect(
+      await gw.refund({ paymentId, amountPaise: 45_000, receipt: "rf_AAR-2611-00002" }),
+    ).toEqual({
+      refundId: "rfnd_N1",
+      status: "pending",
+    });
+    expect(bodies).toEqual([{ amount: 45_000, receipt: "rf_AAR-2611-00002", speed: "normal" }]);
+    for (const status of ["pending", "processed", "failed"] as const) {
+      state.refunds.set("rfnd_S", {
+        id: "rfnd_S",
+        payment_id: paymentId,
+        amount: 1,
+        receipt: null,
+        status,
+      });
+      expect(await gw.fetchRefund(paymentId, "rfnd_S")).toEqual({ refundId: "rfnd_S", status });
+    }
+  });
+
+  it("logs no key, secret, signature or Basic header, even on failures", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation(() => {}),
+    );
+    const gw = gatewayOf();
+    const { gatewayOrderId } = await gw.createOrder({
+      amountPaise: 45_000,
+      receipt: "r",
+      notes: {},
+    });
+    const { paymentId, signature } = msPay(state, gatewayOrderId, 45_000);
+    gw.verifyPaymentSignature({ orderId: gatewayOrderId, paymentId, signature });
+    gw.verifyWebhookSignature("{}", signature);
+    server.use(
+      http.get(`${RAZORPAY_BASE}/payments/:id`, () => new HttpResponse(null, { status: 503 })),
+    );
+    await gw.fetchPayment(paymentId).catch(() => {});
+    await createRazorpay({ ...env, RAZORPAY_KEY_SECRET: hex(16) } as never)
+      .fetchOrderPayments(gatewayOrderId)
+      .catch(() => {});
+    const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
+    for (const secret of [keyId, keySecret, webhookSecret, signature, "Basic "]) {
+      expect(logged).not.toContain(secret);
+    }
+  });
+
+  it("maps 400 to rejected unless it says the id does not exist, which is not_found", async () => {
+    const bad = (description: string) =>
+      http.get(`${RAZORPAY_BASE}/payments/:id`, () =>
+        HttpResponse.json({ error: { code: "BAD_REQUEST_ERROR", description } }, { status: 400 }),
+      );
+    server.use(bad("The id provided does not exist"));
+    await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(new GatewayError("not_found"));
+    server.use(bad("The amount is invalid"));
+    await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(new GatewayError("rejected"));
+    server.use(
+      http.get(`${RAZORPAY_BASE}/payments/:id`, () => HttpResponse.json({}, { status: 400 })),
+    );
+    await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(new GatewayError("rejected"));
+    server.use(
+      http.get(`${RAZORPAY_BASE}/payments/:id`, () => new HttpResponse(null, { status: 404 })),
+    );
+    await expect(gatewayOf().fetchPayment("pay_1")).rejects.toEqual(new GatewayError("not_found"));
   });
 });

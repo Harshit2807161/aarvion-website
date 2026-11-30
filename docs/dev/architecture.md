@@ -446,8 +446,11 @@ hash → refuse if idle or absolute expiry has passed (and delete it) → touch 
 
 `getDeps()` builds once per process from env. If the SMS, email or payment provider is a mock
 (`mock`, `fake`) and `isMockForbidden()` holds, it throws "Mock providers are not allowed in
-production". The other real providers (`msg91`, `resend`, `razorpay`) are accepted by the env schema but
-throw "not implemented yet" until the N and O phases build them.
+production". `PAYMENTS_PROVIDER=razorpay` builds the adapter (all three `RAZORPAY_*` keys, else an
+`EnvError` naming the first missing; a `rzp_test_` key throws only when `isMockForbidden()` and
+`SITE_CONFIG.onlinePayments` are both true) and `none` builds a gateway that fails every call with
+`payments_disabled`; `none` is not a mock. The other real providers (`msg91`, `resend`) are accepted by
+the env schema but throw "not implemented yet" until the N phase builds them.
 
 `getDeps().files` (`providers/file-store.ts`, `createFileStore`) is resolved on **first use**, so a
 mis-set `FILE_STORE` fails only file access, with an `EnvError` that names the cause, and never
