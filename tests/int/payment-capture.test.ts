@@ -168,6 +168,18 @@ describe("capturePayment", () => {
     expect(await readCart(s.user._id)).toMatchObject({ lines: [{ slug: "sacuwin-100", qty: 2 }] });
   });
 
+  it("records one payment.mismatch row per payment, naming it, however often it is reported", async () => {
+    const order = await prepaidOrder();
+    const { paymentId } = await pay(order, "captured", 77300);
+    const sources = ["checkout", "webhook", "reconcile", "checkout"] as const;
+    const outcomes = await Promise.all(sources.map((src) => capture(order, paymentId, src)));
+    expect(outcomes).toEqual(["mismatch", "mismatch", "mismatch", "mismatch"]);
+    expect(await capture(order, paymentId, "webhook")).toBe("mismatch");
+    const rows = await audits("payment.mismatch");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.meta).toMatchObject({ paymentId, reason: "amount" });
+  });
+
   it("does not apply a partly refunded payment, or one made against another gateway order", async () => {
     const order = await prepaidOrder();
     const { paymentId } = await pay(order);

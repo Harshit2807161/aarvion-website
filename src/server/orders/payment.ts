@@ -28,19 +28,24 @@ async function recordMismatch(
   reason: MismatchReason,
   now: Date,
 ): Promise<"mismatch"> {
-  console.error("payment mismatch", order._id.toHexString(), reason);
-  await appendAudit({
+  const orderId = order._id.toHexString();
+  // One row per (order, payment): the checkout, its retries, both webhook events and every cron
+  // run report the same payment, and a repeat must not add rows.
+  const written = await appendAudit({
     at: now,
     action: "payment.mismatch",
     actor: SYSTEM,
-    target: { type: "order", id: order._id.toHexString() },
+    target: { type: "order", id: orderId },
     meta: {
       source,
       reason,
+      paymentId: payment.id,
       amountPaise: payment.amountPaise,
       expectedPaise: order.totals.payablePaise,
     },
+    dedupeKey: `payment.mismatch:${orderId}:${payment.id}`,
   });
+  if (written) console.error("payment mismatch", orderId, reason);
   return "mismatch";
 }
 
@@ -53,8 +58,9 @@ async function recordMismatch(
  *    not `captured` (created, authorized, failed, refunded) is `not_captured`. Any other gateway
  *    error is rethrown (the caller answers 503; the webhook and cron retry).
  * 3. A captured payment of another gateway order, of another amount or partly refunded (anything
- *    `isPaid()` refuses) is `mismatch`: one `payment.mismatch` row, nothing else written, the
- *    order left for staff.
+ *    `isPaid()` refuses) is `mismatch`: one `payment.mismatch` row per (order, payment), naming
+ *    the payment (deduped, so repeated reports add none), nothing else written, the order left
+ *    for staff.
  * 4. By the order's state, re-read after a lost race:
  *    - `pending_payment`: placed (`markPaid`) → `placed`;
  *    - already holding this payment → `already` (a repeat, or the loser of a race);
