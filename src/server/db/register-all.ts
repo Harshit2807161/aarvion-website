@@ -8,3 +8,4 @@ import "../auth/sessions.ts";
 import "../audit.ts";
 import "../prescriptions/prescriptions.ts";
 import "../providers/fake-payments.ts";
+import "../orders/orders.ts";

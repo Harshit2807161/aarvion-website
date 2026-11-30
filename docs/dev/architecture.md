@@ -9,6 +9,11 @@
 - **Time is a parameter.** Domain and database functions take `now: Date`; a route reads
   `getDeps().now()` once per request. Expiry is decided in code from `now`, never left to the TTL
   monitor, so tests use a fake clock and never wait.
+- **Writes that must land together run in one transaction** through `withTransaction`
+  (`src/server/db/transaction.ts`: snapshot reads, majority writes), with `session` passed to every
+  write, `appendAudit` included. An audit row that belongs to a change (a status change, a placed
+  order, a captured payment) is written in that change's transaction, so a failed audit aborts it.
+  An unknown commit result is rethrown, never retried by hand or compensated: read back first.
 - **Writes that can race are one atomic single-document operation:** rate-limit counters, OTP
   attempts and single use, sessions, user find-or-create, the order counter. Nothing reads and
   then writes. A concurrent upsert that hits E11000 retries once.
@@ -333,12 +338,14 @@ ported prototype CSS imported by `globals.css`.
 | `env.ts` | `getEnv()`, `getSiteEnv()` (only `APP_URL` and `VERCEL_ENV`, validated on their own; in production a missing or invalid `APP_URL` throws, never a localhost fallback), `requireEnv(key)`, `EnvError`, `resetEnvForTests()` |
 | `deps.ts` | `getDeps()` → `{ sms, email, payments, files, now }`; `setDepsForTests`, `resetDepsForTests`; re-exports `readOutbox` |
 | `providers/` | `types.ts` (interfaces, `PaymentGateway`, `GatewayError`), `mock-sms.ts`, `mock-email.ts`, `outbox.ts` (`dev_outbox`), `fake-payments.ts` (the Mongo-backed fake gateway in `dev_fake_gateway`; `simulateFakePayment`, `signFakePayment`, `signFakeWebhook`; refused where `isMockForbidden()` holds), `memory-files.ts`, `local-files.ts` (`FILE_STORE=local`, dev disk store), `blob-files.ts` (`FILE_STORE=blob`, private Vercel Blob; maps the SDK's already-exists error to `FileExistsError`), `file-store.ts` (`createFileStore`, the lazily resolved `getDeps().files`), `file-keys.ts` (`assertSafeKey`, `assertStoredType`, `FileExistsError`, `FileTooLargeError`, `DEFAULT_MAX_READ_BYTES`), `guard.ts` (`isMockForbidden`, `PRODUCTION_DB_NAME`) |
-| `payments/paid.ts` | `isPaid(payment, orderAmountPaise)`: the one rule that a gateway payment pays an order (`captured` and exactly the order's amount); O10 uses it, the gateway contract tests it |
+| `payments/paid.ts` | `isPaid(payment, orderAmountPaise)`: the one rule that a gateway payment pays an order (`captured`, exactly the order's amount and nothing refunded); O10 uses it, the gateway contract tests it |
+| `providers/razorpay.ts` | `createRazorpay(env)`: the Razorpay gateway over `fetch` (no SDK): Basic auth, a 10 s timeout per request, path ids checked, refunds found by receipt before any POST; payment and webhook signatures compared timing-safe after a lowercase 64-hex check; no logging |
 | `providers/none-payments.ts` | `nonePayments`, the gateway for `PAYMENTS_PROVIDER=none`: every async call rejects `GatewayError("payments_disabled")`, both verifiers return false, `publicKeyId` is null; not a mock, so production may use it |
 | `dev-only.ts` | `requireDevRoute()`: `notFound()` whenever mocks are forbidden |
 | `http.ts` | `HttpError`, `jsonResponse` (`no-store`), `readCappedBytes` (a body as bytes under a cap, 413 `payload_too_large`, also without a Content-Length), `readJson` (16 KB cap, exact `application/json`), `withErrors` |
 | `db/client.ts` | one cached `MongoClient` per process on `globalThis` (survives HMR, drops a failed connect); `getDb()` uses `MONGODB_DB` |
 | `db/indexes.ts` | `registerIndexes(collection, specs)` (names mandatory), `ensureIndexes(db)` (creates missing indexes by name) |
+| `db/transaction.ts` | `withTransaction(fn)`: one transaction on a fresh session (`TRANSACTION_OPTIONS`: snapshot read concern, majority write concern), returning `fn`'s value; the driver retries `fn` on a transient error, and an unknown commit result is rethrown |
 | `db/register-all.ts` | imports every module that registers indexes, for `pnpm db:indexes` and int tests |
 | `catalogue/` | `schema.ts` (zod), `pricing.ts` (`sellingPricePaise`, `percentOff`; client-safe), `cart-totals.ts` (`cartTotals`: packs, MRP, discount, payable from each line's MRP; client-safe, its own module so the lazy cart surfaces do not add it to first-load code that imports `pricing.ts`), `categories.ts`, `collections.ts`, `seed.ts`, `search.ts`, `queries.ts` (also `getPurchasableBySlugs`: a direct, never cached read of the active products in live categories, for cart pricing), `order.ts` (pure `compareVariants`, `orderForShelf`; client-safe) |
 | `cart/rules.ts` | pure cart rules, client-safe and import-free: `CART_LIMITS` (10 per product, 20 per order), `CartLine`, `addLine`, `setLineQty`, `removeLine` (a refused or no-op change returns the same array; `product_limit` then `order_limit`), `capLines` (untrusted input to a valid cart, cut at 20 packs from the end) and `mergeLines` (max per slug, server order first, idempotent); lines are an array, so a slug like `__proto__` is ordinary |
@@ -349,9 +356,10 @@ ported prototype CSS imported by `globals.css`.
 | `account/addresses.ts` | the address book on `users.addresses` (personal data under the DPDP Act): `plainText(min, max)` (trimmed, no `\p{Cc}` or `\p{Cf}`), `AddressInput` (strict, every field capped), `AddressDoc`, `AddressSnapshot` (what an order copies), `AddressView`, `ADDRESS_LIMIT = 10`; `listAddresses` (default first, then newest), `getAddress` (reads the caller's own document, so ownership is by construction), `addAddress` (one conditional pipeline update: the 10 cap is in the filter, so parallel adds cannot exceed it; the first or a `makeDefault` address clears the other defaults in the same write; user text goes in through `$literal`) |
 | `auth/` | `identifier.ts`, `otp.ts`, `users.ts`, `sessions.ts`, `cookie.ts`, `login.ts` (`sendOtp`, `verifyOtpAndLogin`), `guards.ts` (`getAuth`, `requireUser`, `requireRole`, `sessionRefreshHeaders`: the `Set-Cookie` that re-issues the sliding customer cookie, which every customer route that calls `requireUser` merges into its response), `roles.ts` |
 | `security/` | `rate-limit.ts` (`hitRateLimit`, `peekRateLimit`, `resetRateLimit`), `client-ip.ts` (`clientIp`, `ipBucket`), `origin.ts` (`assertSameOrigin`) |
-| `audit.ts` | `appendAudit(entry, session?)`, the only writer of `audit_logs` (pass a session to write inside a transaction) (actions `auth.login`, `auth.logout`, `rx.upload`, `rx.view`) |
+| `audit.ts` | `appendAudit(entry, { session }?)`, the only writer of `audit_logs` (with a session the row commits or aborts with that transaction) (actions `auth.login`, `auth.logout`, `rx.upload`, `rx.view`, `order.place`, `order.status`, `payment.paid`, `payment.mismatch`, `payment.refund_requested`, `payment.refunded`) |
 | `orders/status.ts` | pure state machine: `ORDER_EDGES`, `transition()`, `initialStatus()`; the actor table (`forbidden_actor`) and the `OrderEffect`s `refund`, `flag_refund`, `unflag_refund` |
 | `orders/rules.ts` | client-safe order rules (a client import allowed by `server-imports.test.ts`): `COD_LIMIT_PAISE`, the TTLs, `CANCEL_REASONS`, `canCustomerCancel`, `paymentOptions`, `rxNeeded`, `rxUsableAt`, `snapshotLines` |
+| `orders/orders.ts` | the `orders` collection and its indexes; `OrderDoc` (with `rev`, the version); `insertOrder` (takes a session; refuses a `rev` other than 0), `findOrderForUser` (ownership in the filter), `findOrderByKey`, `findOrderByGatewayOrderId` (`$type: "string"` for the partial index), `listOrdersForUser` (newest first, 50); `getRxSnapshot(rxId)` (null when none is attached, a missing record reads as rejected) |
 | `orders/order-number.ts` | `nextOrderNumber(now)`, `formatOrderNumber`, `orderMonthKey` |
 | `prescriptions/file-check.ts` | `checkRxFile(bytes)`: magic-byte type (`sniffType`), 1 to 8 MiB; an image is re-encoded with sharp (loaded with `createRequire`, never `import`, which would grow every page's Turbopack browser runtime by about 450 B) to WebP q85 (longest side 3000, shortest at least 400, 50 MP input cap, one frame, EXIF rotation applied, all metadata dropped, 5 s timeout); a PDF goes through `scanPdf` (`pdf-scan.ts`) and is stored unchanged; returns `{ ok, file }` or a named `RxFileError`, plus the sha256 of the stored body |
 | `prescriptions/pdf-scan.ts` | `scanPdf(bytes)`: validates a PDF by parsing it, never by pattern: runs `pdf-worker.mjs` in a worker thread with a 1 s hard timeout (refused as `corrupt` on timeout, error or exit), one scan per process with up to four waiting and then `busy` (retryable), and only a clean answer from the worker is `ok`. Residual risk and the Phase D viewer requirement are in its header and `docs/decisions/rulings.md`. It needs `%%EOF` in the last 1024 bytes (a prefilter that can only refuse) |
@@ -377,6 +385,7 @@ ported prototype CSS imported by `globals.css`.
 | `rx_staging` | base64url of 16 random bytes (22 chars) | `expiresAt_ttl` (TTL 0; a slot lives 15 minutes) | `createStaging`, `takeStaging` (single use) |
 | `dev_outbox` | `mock_<uuid>` | `expiresAt_1` (TTL 24 h), `to_1_createdAt_1` | mock SMS and email |
 | `dev_fake_gateway` | `order_fake_<uuid>`, `pay_fake_<uuid>`, `rfnd_fake_<hash>` | `expiresAt_ttl` (TTL 24 h), `type_1_orderId_1_createdAt_1` | the fake payment gateway's orders, payments and refunds |
+| `orders` | ObjectId | `number_unique`, `userId_idempotencyKey_unique`, `userId_createdAt_desc`, `status_updatedAt`, `payment_gatewayOrderId_unique` (partial on a string), `rxId_status` | `insertOrder` (`rev` 0); every later write `$inc`s `rev` (the order's version) and sets `updatedAt` |
 | `counters` | `order-number:<YYMM>` | none | `nextOrderNumber` |
 
 Rate-limit keys: `otp-send:ip:<bucket>` (20/h), `otp-send:id:<channel>:<value>` (3/10 min),
@@ -439,8 +448,11 @@ hash → refuse if idle or absolute expiry has passed (and delete it) → touch 
 
 `getDeps()` builds once per process from env. If the SMS, email or payment provider is a mock
 (`mock`, `fake`) and `isMockForbidden()` holds, it throws "Mock providers are not allowed in
-production". The other real providers (`msg91`, `resend`, `razorpay`) are accepted by the env schema but
-throw "not implemented yet" until the N and O phases build them.
+production". `PAYMENTS_PROVIDER=razorpay` builds the adapter (all three `RAZORPAY_*` keys, else an
+`EnvError` naming the first missing; a `rzp_test_` key throws only when `isMockForbidden()` and
+`SITE_CONFIG.onlinePayments` are both true) and `none` builds a gateway that fails every call with
+`payments_disabled`; `none` is not a mock. The other real providers (`msg91`, `resend`) are accepted by
+the env schema but throw "not implemented yet" until the N phase builds them.
 
 `getDeps().files` (`providers/file-store.ts`, `createFileStore`) is resolved on **first use**, so a
 mis-set `FILE_STORE` fails only file access, with an `EnvError` that names the cause, and never
