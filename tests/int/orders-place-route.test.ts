@@ -188,8 +188,7 @@ describe("POST /api/orders: cash on delivery", () => {
       cookie: other.cookie,
     });
     expect(res.status).toBe(201);
-    const theirs = await body(res);
-    expect(theirs.order.number).not.toBe(mine.order.number);
+    expect((await body(res)).order.number).not.toBe(mine.order.number);
     expect(await orderCount()).toBe(2);
   });
 
