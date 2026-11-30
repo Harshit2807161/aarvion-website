@@ -125,6 +125,20 @@ export function verifiedDestination(
   return value && verifiedAt ? value : null;
 }
 
+/** Longest courier tracking URL we keep (a tracking page URL is well under this). */
+const TRACKING_URL_MAX = 256;
+
+/** https only (the literal scheme), no userinfo. */
+function isPlainHttps(u: string): boolean {
+  if (!u.startsWith("https://")) return false;
+  try {
+    const url = new URL(u);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 const NotifyVarsShape = z.strictObject({
   number: z.string().regex(/^AAR-\d{4}-\d{5,}$/),
   link: z.url(),
@@ -136,10 +150,7 @@ const NotifyVarsShape = z.strictObject({
     .string()
     .regex(/^[A-Za-z0-9-]{4,30}$/)
     .nullable(),
-  trackingUrl: z
-    .url()
-    .refine((u) => u.startsWith("https://"))
-    .nullable(),
+  trackingUrl: z.url().max(TRACKING_URL_MAX).refine(isPlainHttps).nullable(),
 });
 export type NotifyVars = z.infer<typeof NotifyVarsShape>;
 
@@ -176,8 +187,10 @@ export function notifyVarsSchema(appUrl: string | undefined) {
   });
 }
 
-/** `<APP_URL>/order/<number>`: a signed-in page, no token in the URL. */
+/**
+ * `<APP_URL origin>/order/<number>`: a signed-in page, no token in the URL. Built from the origin
+ * only, exactly as `notifyVarsSchema` checks it, so a path in `APP_URL` is ignored by both.
+ */
 export function orderLink(appUrl: string | undefined, number: string): string {
-  const base = (appUrl ?? "http://localhost:3000").replace(/\/+$/, "");
-  return `${base}/order/${number}`;
+  return `${new URL(appUrl ?? DEV_APP_URL).origin}/order/${number}`;
 }
