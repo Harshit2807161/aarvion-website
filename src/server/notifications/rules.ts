@@ -100,8 +100,7 @@ export function verifiedDestination(
   return value && verifiedAt ? value : null;
 }
 
-/** The whole message payload. Strict: an extra key (say `items`) is a bug, not data to pass along. */
-export const NotifyVars = z.strictObject({
+const NotifyVarsShape = z.strictObject({
   number: z.string().regex(/^AAR-\d{4}-\d{5,}$/),
   link: z.url(),
   courier: z
@@ -117,7 +116,40 @@ export const NotifyVars = z.strictObject({
     .refine((u) => u.startsWith("https://"))
     .nullable(),
 });
-export type NotifyVars = z.infer<typeof NotifyVars>;
+export type NotifyVars = z.infer<typeof NotifyVarsShape>;
+
+const DEV_APP_URL = "http://localhost:3000";
+
+/**
+ * The whole message payload, strict: an extra key (say `items`) is a bug, not data to pass along.
+ * Built per call with the configured `APP_URL` (never read at import), because `link` must be our
+ * own order page: https, the same origin as `APP_URL`, and exactly `/order/<number>`. `http` is
+ * accepted only for the `http://localhost:3000` development fallback (`APP_URL` unset). The
+ * courier's `trackingUrl` is the one foreign URL, https only, and goes in email only.
+ */
+export function notifyVarsSchema(appUrl: string | undefined) {
+  const base = new URL(appUrl ?? DEV_APP_URL);
+  const devFallback = appUrl === undefined && base.origin === DEV_APP_URL;
+  return NotifyVarsShape.superRefine((v, ctx) => {
+    let link: URL;
+    try {
+      link = new URL(v.link);
+    } catch {
+      return; // z.url() has already reported it
+    }
+    const schemeOk = link.protocol === "https:" || (devFallback && link.protocol === "http:");
+    const ok =
+      schemeOk &&
+      link.origin === base.origin &&
+      !link.username &&
+      !link.password &&
+      !link.search &&
+      !link.hash &&
+      link.pathname === `/order/${v.number}`;
+    if (!ok)
+      ctx.addIssue({ code: "custom", path: ["link"], message: "link must be our order page" });
+  });
+}
 
 /** `<APP_URL>/order/<number>`: a signed-in page, no token in the URL. */
 export function orderLink(appUrl: string | undefined, number: string): string {

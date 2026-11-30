@@ -5,7 +5,6 @@ import {
   NOTIFY_CHANNELS,
   NOTIFY_RATE,
   NOTIFY_TYPES,
-  NotifyVars,
   OUTBOX_TTL_MS,
   SEND_BATCH,
   SEND_LEASE_MS,
@@ -13,6 +12,7 @@ import {
   STALE_AFTER_MS,
   dedupeKey,
   notifyTypeFor,
+  notifyVarsSchema,
   orderLink,
   retryAt,
   verifiedDestination,
@@ -130,7 +130,9 @@ describe("verifiedDestination", () => {
   });
 });
 
-describe("NotifyVars", () => {
+describe("notifyVarsSchema", () => {
+  const APP = "https://shop.example.test";
+  const NotifyVars = notifyVarsSchema(APP);
   const ok = {
     number: "AAR-2611-00042",
     link: "https://shop.example.test/order/AAR-2611-00042",
@@ -141,6 +143,36 @@ describe("NotifyVars", () => {
   it("accepts a full and a minimal set", () => {
     expect(NotifyVars.parse(ok)).toEqual(ok);
     expect(NotifyVars.parse({ ...ok, courier: null, awb: null, trackingUrl: null })).toBeTruthy();
+  });
+  it("accepts only our own order page as the link", () => {
+    const bad = (link: string) => NotifyVars.safeParse({ ...ok, link }).success;
+    expect(bad("javascript:alert(1)")).toBe(false);
+    expect(bad("http://shop.example.test/order/AAR-2611-00042")).toBe(false);
+    expect(bad("https://evil.example.test/order/AAR-2611-00042")).toBe(false);
+    expect(bad("https://shop.example.test.evil.test/order/AAR-2611-00042")).toBe(false);
+    expect(bad("https://shop.example.test:8443/order/AAR-2611-00042")).toBe(false);
+    expect(bad("https://user@shop.example.test/order/AAR-2611-00042")).toBe(false);
+    expect(bad("https://shop.example.test/login")).toBe(false);
+    expect(bad("https://shop.example.test/order/AAR-2611-99999")).toBe(false);
+    expect(bad(orderLink(APP, "AAR-2611-00042"))).toBe(true);
+  });
+  it("reads the configured origin when the schema is built, not at import", () => {
+    const other = notifyVarsSchema("https://other.example.test/");
+    expect(other.safeParse(ok).success).toBe(false);
+    expect(
+      other.safeParse({ ...ok, link: "https://other.example.test/order/AAR-2611-00042" }).success,
+    ).toBe(true);
+  });
+  it("allows http only for the localhost development fallback", () => {
+    const dev = notifyVarsSchema(undefined);
+    expect(
+      dev.safeParse({ ...ok, link: "http://localhost:3000/order/AAR-2611-00042" }).success,
+    ).toBe(true);
+    expect(dev.safeParse(ok).success).toBe(false);
+    const http = notifyVarsSchema("http://shop.example.test");
+    expect(
+      http.safeParse({ ...ok, link: "http://shop.example.test/order/AAR-2611-00042" }).success,
+    ).toBe(false);
   });
   it("refuses an extra key such as items", () => {
     expect(NotifyVars.safeParse({ ...ok, items: ["x"] }).success).toBe(false);
