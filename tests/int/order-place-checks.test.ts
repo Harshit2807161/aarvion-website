@@ -1,0 +1,167 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { USERS_COLLECTION } from "@/server/auth/users";
+import { CARTS_COLLECTION, clearCart, readCart } from "@/server/cart/carts";
+import { addToCart } from "@/server/cart/service";
+import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/collections";
+import { getDb } from "@/server/db/client";
+import { ensureIndexes } from "@/server/db/indexes";
+import "@/server/db/register-all.ts";
+import { resetDepsForTests } from "@/server/deps";
+import { preparePlacement, type PlaceOrderInput } from "@/server/orders/place";
+import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
+import { installClock } from "../helpers/clock";
+import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
+import { placeInput, seedAddress, seedShopper, type Shopper } from "../helpers/orders";
+import { signedIn } from "../helpers/session";
+
+/** preparePlacement: the cart, price and address checks, in the ruling's order. */
+let clock: ReturnType<typeof installClock>;
+let s: Shopper;
+
+beforeAll(async () => {
+  await startMemoryReplSet();
+  await ensureIndexes(await getDb());
+}, 120_000);
+afterAll(async () => {
+  resetDepsForTests();
+  await stopMemoryReplSet();
+});
+beforeEach(async () => {
+  clock = installClock("2026-11-27T06:00:00Z");
+  await clearCollections(
+    ...[PRODUCTS_COLLECTION, CATEGORIES_COLLECTION, CARTS_COLLECTION],
+    ...[PRESCRIPTIONS_COLLECTION, USERS_COLLECTION],
+  );
+  s = await seedShopper();
+});
+
+const prepare = (input: PlaceOrderInput) =>
+  preparePlacement({ user: s.user, input, now: clock.now() });
+const input = (o: Partial<PlaceOrderInput> = {}) => placeInput(s, o);
+const setProduct = async (slug: string, set: Record<string, unknown>) =>
+  (await getDb()).collection(PRODUCTS_COLLECTION).updateOne({ slug }, { $set: set });
+
+describe("preparePlacement", () => {
+  it("prices the cart from Mongo and copies the address", async () => {
+    const res = await prepare(await input());
+    expect(res).toEqual({
+      ok: true,
+      draft: {
+        lines: [expect.objectContaining({ slug: "sacuwin-100", qty: 2, mrpPaise: 40700 })],
+        totals: expect.objectContaining({ payablePaise: 77400 }),
+        address: {
+          name: "Asha Rao",
+          mobile: "9876543210",
+          line1: "Flat 404 Zebra Residency",
+          line2: "Shahdara",
+          pincode: "110092",
+          city: "New Delhi",
+          state: "Delhi",
+        },
+      },
+    });
+    expect(res.ok && res.draft.lines[0]!.unitPaise).toBe(38700);
+  });
+
+  it("an empty cart (none, or cleared) is cart_empty", async () => {
+    await clearCart(s.user._id, 1, clock.now());
+    expect(await prepare(await input())).toEqual({ ok: false, error: "cart_empty" });
+    await clearCollections(CARTS_COLLECTION);
+    expect(await prepare(await input())).toEqual({ ok: false, error: "cart_empty" });
+  });
+});
+
+describe("Review Focus 4: the cart or a price changed since Review", () => {
+  it("a stale cartRev is cart_changed with the fresh cart", async () => {
+    const i = await input();
+    await addToCart(s.user._id, "sacuwin-100", 1, clock.now());
+    expect(await prepare(i)).toMatchObject({
+      ok: false,
+      error: "cart_changed",
+      cart: { lines: [{ qty: 3 }] },
+    });
+  });
+
+  it("an MRP edited by staff is price_changed with the repriced cart", async () => {
+    const i = await input();
+    await setProduct("sacuwin-100", { mrpPaise: 41700 });
+    expect(await prepare(i)).toMatchObject({
+      ok: false,
+      error: "price_changed",
+      cart: { totals: { payablePaise: 79400 } },
+    });
+  });
+
+  it("a retired product, or a line over a cap, is cart_changed", async () => {
+    const i = await input();
+    await setProduct("sacuwin-100", { active: false });
+    expect(await prepare(i)).toMatchObject({
+      ok: false,
+      error: "cart_changed",
+      cart: { lines: [] },
+    });
+    await setProduct("sacuwin-100", { active: true });
+    await (
+      await getDb()
+    )
+      .collection(CARTS_COLLECTION)
+      .updateOne({ _id: s.user._id }, { $set: { lines: [{ slug: "sacuwin-100", qty: 11 }] } });
+    expect(await prepare(await input())).toMatchObject({ ok: false, error: "cart_changed" });
+    expect((await readCart(s.user._id))!.lines).toEqual([{ slug: "sacuwin-100", qty: 11 }]);
+  });
+});
+
+describe("a 409 carries the fresh cart's rev, so a resubmit with it is accepted", () => {
+  /** The input a client sends after showing the 409's cart again. */
+  async function resubmit(i: PlaceOrderInput) {
+    const refused = await prepare(i);
+    if (refused.ok || !refused.cart) throw new Error("expected a 409 with a cart");
+    expect(refused.cartRev).toBe((await readCart(s.user._id))!.rev);
+    const next = {
+      ...i,
+      cartRev: refused.cartRev!,
+      expectedPayablePaise: refused.cart.totals.payablePaise,
+    };
+    return { refused, retried: await prepare(next) };
+  }
+
+  it("after a stale cartRev", async () => {
+    const i = await input();
+    await addToCart(s.user._id, "sacuwin-100", 1, clock.now());
+    const { refused, retried } = await resubmit(i);
+    expect(refused).toMatchObject({ error: "cart_changed", cartRev: 2 });
+    expect(retried).toMatchObject({ ok: true, draft: { totals: { payablePaise: 116100 } } });
+  });
+
+  it("after an MRP change", async () => {
+    const i = await input();
+    await setProduct("sacuwin-100", { mrpPaise: 41700 });
+    const { refused, retried } = await resubmit(i);
+    expect(refused).toMatchObject({ error: "price_changed", cartRev: 1 });
+    expect(retried).toMatchObject({ ok: true, draft: { totals: { payablePaise: 79400 } } });
+  });
+
+  it("after a retired product was pruned from the cart by the 409 itself", async () => {
+    await addToCart(s.user._id, "bemptor-180", 1, clock.now());
+    const i = await input();
+    await setProduct("bemptor-180", { active: false });
+    const { refused, retried } = await resubmit(i);
+    // The prune wrote the cart (rev 2 -> 3); the 409 carries the rev after that write.
+    expect(refused).toMatchObject({
+      error: "cart_changed",
+      cartRev: 3,
+      cart: { lines: [{ slug: "sacuwin-100" }], removed: ["bemptor-180"] },
+    });
+    expect(retried).toMatchObject({ ok: true, draft: { totals: { payablePaise: 77400 } } });
+  });
+});
+
+describe("Review Focus 5: someone else's address", () => {
+  it("another user's address is address_not_found", async () => {
+    const other = (await signedIn()).user;
+    expect(await prepare(await input({ addressId: await seedAddress(other._id) }))).toEqual({
+      ok: false,
+      error: "address_not_found",
+    });
+  });
+});
