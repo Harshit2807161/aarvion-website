@@ -23,7 +23,8 @@ export type OrderForTransition = {
   createdAt: Date;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
-  rx: RxSnapshot;
+  /** The Rx attached to the order; null when no line needs one (the Rx guard is skipped). */
+  rx: RxSnapshot | null;
 };
 
 export type OrderEvent =
@@ -35,8 +36,20 @@ export type OrderEvent =
   | { type: "deliver" }
   | { type: "cancel"; reason: string };
 
+/**
+ * What the caller must do in the same write as the status change: `refund` starts the refund,
+ * `flag_refund` sets `refund_pending` (the refund waits while the order is on hold), and
+ * `unflag_refund` clears it when a held order resumes.
+ */
+export type OrderEffect = "refund" | "flag_refund" | "unflag_refund";
+
 export type TransitionErrorCode =
-  "invalid_transition" | "rx_not_valid" | "payment_required" | "awb_required" | "reason_required";
+  | "invalid_transition"
+  | "forbidden_actor"
+  | "rx_not_valid"
+  | "payment_required"
+  | "awb_required"
+  | "reason_required";
 
 export type StatusHistoryEntry = {
   from: OrderStatus;
@@ -47,7 +60,7 @@ export type StatusHistoryEntry = {
 };
 
 export type TransitionResult =
-  | { ok: true; to: OrderStatus; entry: StatusHistoryEntry; effects: "refund"[] }
+  | { ok: true; to: OrderStatus; entry: StatusHistoryEntry; effects: OrderEffect[] }
   | { ok: false; error: TransitionErrorCode };
 
 export function initialStatus(method: PaymentMethod): OrderStatus {
@@ -68,12 +81,16 @@ export function initialStatus(method: PaymentMethod): OrderStatus {
  * `hold` the order (from placed, confirmed or packed), ask the customer for a new
  * Rx, and `confirm` again from on_hold once a replacement is approved.
  *
- * F16: `hold` and `cancel` on a paid order return a `refund` effect, yet
- * `on_hold -> confirmed` stays an edge (a new Rx is approved). If the caller
- * executes the refund, the prepaid order is `refunded` and `confirm` fails with
- * `payment_required`, so such an order can only leave `on_hold` via `cancel`.
- * It can resume only if a later order phase defers executing the refund while
- * the order is on hold.
+ * Actors: `payment_captured` is `system` only; `confirm`, `hold`, `pack`, `ship` and `deliver`
+ * are `staff` only; `cancel` is open to any actor (the customer-facing "cancel until packed"
+ * window is the cancel edges themselves). The actor is checked after the edge and before the
+ * guards.
+ *
+ * Refund deferral (replaces F16): `hold` on a paid order returns `flag_refund`, so the caller
+ * sets `refund_pending` and does not refund yet. The order can then resume: `confirm` from
+ * `on_hold` with `refund_pending` passes the payment guard and returns `unflag_refund`. `cancel`
+ * on a `paid` or `refund_pending` order returns `refund`, the only effect that moves money.
+ * `ship` still needs `cod` or `paid`, so a `refund_pending` order cannot ship.
  */
 export const ORDER_EDGES: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = Object.freeze({
   pending_payment: Object.freeze(["placed", "cancelled"] as const),
@@ -96,6 +113,16 @@ const TARGET: Record<OrderEvent["type"], OrderStatus> = {
   cancel: "cancelled",
 };
 
+const ACTORS: Record<OrderEvent["type"], readonly Actor[]> = {
+  payment_captured: ["system"],
+  confirm: ["staff"],
+  hold: ["staff"],
+  pack: ["staff"],
+  ship: ["staff"],
+  deliver: ["staff"],
+  cancel: ["customer", "staff", "system"],
+};
+
 const validReason = (reason: string): boolean => {
   const n = reason.trim().length;
   return n >= 1 && n <= 500;
@@ -116,12 +143,19 @@ function guard(
       // Compliance: dispensing happens at dispatch, so an expired Rx cannot
       // authorise it. Judge the Rx currently on the order at the moment of this
       // gated transition (`at`) only.
-      if (!isRxValidOn(order.rx, at)) return "rx_not_valid";
+      // A null Rx means no line needs one.
+      if (order.rx !== null && !isRxValidOn(order.rx, at)) return "rx_not_valid";
       if (event.type === "pack") return null;
-      if (order.paymentMethod !== "cod" && order.paymentStatus !== "paid") {
-        return "payment_required";
+      if (order.paymentMethod === "cod" || order.paymentStatus === "paid") return null;
+      // A held order whose refund was deferred may resume.
+      if (
+        event.type === "confirm" &&
+        order.status === "on_hold" &&
+        order.paymentStatus === "refund_pending"
+      ) {
+        return null;
       }
-      return null;
+      return "payment_required";
     }
     case "hold":
     case "cancel":
@@ -141,13 +175,24 @@ export function transition(
   const edges = Object.hasOwn(ORDER_EDGES, order.status) ? ORDER_EDGES[order.status] : [];
   if (!edges.includes(to)) return { ok: false, error: "invalid_transition" };
 
+  if (!ACTORS[event.type].includes(ctx.by)) return { ok: false, error: "forbidden_actor" };
+
   const error = guard(order, event, ctx.at);
   if (error) return { ok: false, error };
 
   const entry: StatusHistoryEntry = { from: order.status, to, at: ctx.at, by: ctx.by };
   if (event.type === "hold" || event.type === "cancel") entry.reason = event.reason.trim();
 
-  const refund =
-    (event.type === "hold" || event.type === "cancel") && order.paymentStatus === "paid";
-  return { ok: true, to, entry, effects: refund ? ["refund"] : [] };
+  const effects: OrderEffect[] = [];
+  if (event.type === "hold" && order.paymentStatus === "paid") effects.push("flag_refund");
+  if (
+    event.type === "cancel" &&
+    (order.paymentStatus === "paid" || order.paymentStatus === "refund_pending")
+  ) {
+    effects.push("refund");
+  }
+  if (event.type === "confirm" && order.paymentStatus === "refund_pending") {
+    effects.push("unflag_refund");
+  }
+  return { ok: true, to, entry, effects };
 }

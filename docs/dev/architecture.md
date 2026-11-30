@@ -341,7 +341,7 @@ ported prototype CSS imported by `globals.css`.
 | `auth/` | `identifier.ts`, `otp.ts`, `users.ts`, `sessions.ts`, `cookie.ts`, `login.ts` (`sendOtp`, `verifyOtpAndLogin`), `guards.ts` (`getAuth`, `requireUser`, `requireRole`, `sessionRefreshHeaders`: the `Set-Cookie` that re-issues the sliding customer cookie, which every customer route that calls `requireUser` merges into its response), `roles.ts` |
 | `security/` | `rate-limit.ts` (`hitRateLimit`, `peekRateLimit`, `resetRateLimit`), `client-ip.ts` (`clientIp`, `ipBucket`), `origin.ts` (`assertSameOrigin`) |
 | `audit.ts` | `appendAudit(entry, session?)`, the only writer of `audit_logs` (pass a session to write inside a transaction) (actions `auth.login`, `auth.logout`, `rx.upload`, `rx.view`) |
-| `orders/status.ts` | pure state machine: `ORDER_EDGES`, `transition()`, `initialStatus()` |
+| `orders/status.ts` | pure state machine: `ORDER_EDGES`, `transition()`, `initialStatus()`; the actor table (`forbidden_actor`) and the `OrderEffect`s `refund`, `flag_refund`, `unflag_refund` |
 | `orders/order-number.ts` | `nextOrderNumber(now)`, `formatOrderNumber`, `orderMonthKey` |
 | `prescriptions/file-check.ts` | `checkRxFile(bytes)`: magic-byte type (`sniffType`), 1 to 8 MiB; an image is re-encoded with sharp (loaded with `createRequire`, never `import`, which would grow every page's Turbopack browser runtime by about 450 B) to WebP q85 (longest side 3000, shortest at least 400, 50 MP input cap, one frame, EXIF rotation applied, all metadata dropped, 5 s timeout); a PDF goes through `scanPdf` (`pdf-scan.ts`) and is stored unchanged; returns `{ ok, file }` or a named `RxFileError`, plus the sha256 of the stored body |
 | `prescriptions/pdf-scan.ts` | `scanPdf(bytes)`: validates a PDF by parsing it, never by pattern: runs `pdf-worker.mjs` in a worker thread with a 1 s hard timeout (refused as `corrupt` on timeout, error or exit), one scan per process with up to four waiting and then `busy` (retryable), and only a clean answer from the worker is `ok`. Residual risk and the Phase D viewer requirement are in its header and `docs/decisions/rulings.md`. It needs `%%EOF` in the last 1024 bytes (a prefilter that can only refuse) |
@@ -453,7 +453,8 @@ Tests swap parts with `setDepsForTests({ now, sms, … })` and restore with `res
 ## Orders and prescriptions
 
 - `transition(order, event, { at, by })` returns `{ ok, to, entry, effects }` or
-  `{ ok: false, error }`. Edges, guards and effects are listed in
+  `{ ok: false, error }`. Edges, actors, guards and effects (`refund`, `flag_refund`,
+  `unflag_refund`) are listed in
   [AGENTS.md](../../AGENTS.md#business-invariants-never-break-these). It is pure: the O phase
   persists it with a conditional update on `{ _id, status: from }`.
 - `isRxValidOn(rx, at)`: approved, `rxDate` set, and `rxDate ≤ at < min(validUntil, rxDate + 6

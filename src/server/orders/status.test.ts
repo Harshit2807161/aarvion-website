@@ -8,12 +8,14 @@ import {
   type OrderForTransition,
   type OrderStatus,
 } from "./status";
+import type { RxSnapshot } from "@/server/prescriptions/validity";
 
 const d = (s: string) => new Date(s);
 const at = d("2026-11-16T07:00:00Z");
 const ctx = { at, by: "staff" } as const;
+const sys = { at, by: "system" } as const;
 
-const happy = (status: OrderStatus): OrderForTransition => ({
+const happy = (status: OrderStatus): OrderForTransition & { rx: RxSnapshot } => ({
   status,
   createdAt: d("2026-11-16T06:00:00Z"),
   paymentMethod: "prepaid",
@@ -70,13 +72,15 @@ describe("all 64 from/to pairs", () => {
       expect(allowed).toBe(false);
       return;
     }
-    const r = transition(happy(from), event, ctx);
+    const r = transition(happy(from), event, to === "placed" ? sys : ctx);
     expect(r.ok).toBe(allowed);
     if (r.ok) {
       expect(r.to).toBe(to);
-      // The fixture is paid: only hold and cancel emit a refund and carry a reason.
+      // The fixture is paid: hold flags the refund, cancel refunds; both carry a reason.
       const hasReason = to === "on_hold" || to === "cancelled";
-      expect(r.effects).toEqual(hasReason ? ["refund"] : []);
+      expect(r.effects).toEqual(
+        to === "on_hold" ? ["flag_refund"] : to === "cancelled" ? ["refund"] : [],
+      );
       expect("reason" in r.entry).toBe(hasReason);
     } else expect(r.error).toBe("invalid_transition");
   });
@@ -126,7 +130,7 @@ describe("confirm guards", () => {
     };
     expect(transition(o, confirm, ctx).ok).toBe(true);
   });
-  it("on_hold prepaid refunded needs payment (F16)", () => {
+  it("on_hold prepaid refunded needs payment", () => {
     const o = { ...happy("on_hold"), paymentStatus: "refunded" as const };
     expect(transition(o, confirm, ctx)).toEqual({ ok: false, error: "payment_required" });
   });
@@ -195,10 +199,10 @@ describe("reason guards", () => {
   });
 });
 
-describe("refund effects (F16)", () => {
-  it("hold on a paid prepaid order refunds", () => {
+describe("refund effects", () => {
+  it("hold on a paid prepaid order flags the refund", () => {
     const r = transition(happy("placed"), { type: "hold", reason: "Rx unreadable" }, ctx);
-    expect(r.ok && r.effects).toEqual(["refund"]);
+    expect(r.ok && r.effects).toEqual(["flag_refund"]);
   });
   it("cancel from confirmed, paid refunds", () => {
     const r = transition(happy("confirmed"), { type: "cancel", reason: "x" }, ctx);
@@ -221,6 +225,96 @@ describe("refund effects (F16)", () => {
   it("non-refunding transitions have no effects", () => {
     const r = transition(happy("placed"), { type: "confirm" }, ctx);
     expect(r.ok && r.effects).toEqual([]);
+  });
+});
+
+describe("actors", () => {
+  it("hold is staff only", () => {
+    const o = { ...happy("placed"), paymentMethod: "cod" as const };
+    const hold: OrderEvent = { type: "hold", reason: "x" };
+    expect(transition(o, hold, { at, by: "customer" })).toEqual({
+      ok: false,
+      error: "forbidden_actor",
+    });
+    expect(transition(o, hold, ctx).ok).toBe(true);
+  });
+  it.each(["confirm", "pack", "deliver"] as const)("%s by system is forbidden", (type) => {
+    const from = { confirm: "placed", pack: "confirmed", deliver: "shipped" } as const;
+    expect(transition(happy(from[type]), { type }, { at, by: "system" })).toEqual({
+      ok: false,
+      error: "forbidden_actor",
+    });
+  });
+  it("payment_captured is system only", () => {
+    const o = { ...happy("pending_payment"), paymentStatus: "pending" as const };
+    expect(transition(o, { type: "payment_captured" }, ctx)).toEqual({
+      ok: false,
+      error: "forbidden_actor",
+    });
+    expect(transition(o, { type: "payment_captured" }, sys).ok).toBe(true);
+  });
+  it("customer may cancel from confirmed but not from packed", () => {
+    const by = { at, by: "customer" } as const;
+    expect(transition(happy("confirmed"), { type: "cancel", reason: "x" }, by).ok).toBe(true);
+    expect(transition(happy("packed"), { type: "cancel", reason: "x" }, by)).toEqual({
+      ok: false,
+      error: "invalid_transition",
+    });
+  });
+  it("checks the edge before the actor, and the actor before the guards", () => {
+    expect(
+      transition(happy("shipped"), { type: "hold", reason: "x" }, { at, by: "customer" }),
+    ).toEqual({
+      ok: false,
+      error: "invalid_transition",
+    });
+    expect(
+      transition(happy("placed"), { type: "hold", reason: "" }, { at, by: "customer" }),
+    ).toEqual({
+      ok: false,
+      error: "forbidden_actor",
+    });
+  });
+});
+
+describe("deferred refund", () => {
+  const held = { ...happy("on_hold"), paymentStatus: "refund_pending" as const };
+  it("cancel of a refund_pending order refunds", () => {
+    const r = transition(held, { type: "cancel", reason: "x" }, ctx);
+    expect(r.ok && r.effects).toEqual(["refund"]);
+  });
+  it("confirm from on_hold with refund_pending unflags the refund", () => {
+    const r = transition(held, { type: "confirm" }, ctx);
+    expect(r.ok && r.effects).toEqual(["unflag_refund"]);
+  });
+  it("ship with refund_pending needs payment", () => {
+    const packed = { ...held, status: "packed" as const };
+    expect(transition(packed, { type: "ship", awb: "A", courier: "C" }, ctx)).toEqual({
+      ok: false,
+      error: "payment_required",
+    });
+  });
+  it("confirm with refund_pending outside on_hold needs payment", () => {
+    expect(transition({ ...held, status: "placed" }, { type: "confirm" }, ctx)).toEqual({
+      ok: false,
+      error: "payment_required",
+    });
+  });
+});
+
+describe("no Rx on the order", () => {
+  const cod = (status: OrderStatus) => ({
+    ...happy(status),
+    paymentMethod: "cod" as const,
+    paymentStatus: "pending" as const,
+    rx: null,
+  });
+  it("confirm and pack skip the Rx guard", () => {
+    expect(transition(cod("placed"), { type: "confirm" }, ctx).ok).toBe(true);
+    expect(transition(cod("confirmed"), { type: "pack" }, ctx).ok).toBe(true);
+  });
+  it("ship with an AWB passes for COD", () => {
+    expect(transition(cod("packed"), { type: "ship", awb: "A", courier: "C" }, ctx).ok).toBe(true);
   });
 });
 
@@ -327,7 +421,7 @@ describe("Rx is judged at ctx.at on the Rx currently attached", () => {
     expect(transition(packed, ship, expiredNow)).toEqual({ ok: false, error: "rx_not_valid" });
     const held = transition(packed, { type: "hold", reason: "Rx lapsed" }, expiredNow);
     expect(held.ok && held.to).toBe("on_hold");
-    expect(held.ok && held.effects).toEqual(["refund"]);
+    expect(held.ok && held.effects).toEqual(["flag_refund"]);
     expect(
       transition({ ...packed, status: "on_hold" }, { type: "cancel", reason: "x" }, expiredNow).ok,
     ).toBe(true);
