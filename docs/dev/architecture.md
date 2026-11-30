@@ -359,7 +359,7 @@ ported prototype CSS imported by `globals.css`.
 | `audit.ts` | `appendAudit(entry, { session }?)`, the only writer of `audit_logs` (with a session the row commits or aborts with that transaction) (actions `auth.login`, `auth.logout`, `rx.upload`, `rx.view`, `order.place`, `order.status`, `payment.paid`, `payment.mismatch`, `payment.refund_requested`, `payment.refunded`) |
 | `orders/status.ts` | pure state machine: `ORDER_EDGES`, `transition()`, `initialStatus()`; the actor table (`forbidden_actor`) and the `OrderEffect`s `refund`, `flag_refund`, `unflag_refund` |
 | `orders/rules.ts` | client-safe order rules (a client import allowed by `server-imports.test.ts`): `COD_LIMIT_PAISE`, the TTLs, `CANCEL_REASONS`, `canCustomerCancel`, `paymentOptions`, `rxNeeded`, `rxUsableAt`, `snapshotLines` |
-| `orders/orders.ts` | the `orders` collection and its indexes; `OrderDoc` (with `rev`, the version); `insertOrder` (takes a session; refuses a `rev` other than 0), `findOrderForUser` (ownership in the filter), `findOrderByKey`, `findOrderByGatewayOrderId` (`$type: "string"` for the partial index), `listOrdersForUser` (newest first, 50); `getRxSnapshot(rxId)` (null when none is attached, a missing record reads as rejected) |
+| `orders/orders.ts` | the `orders` collection and its indexes; `OrderDoc` (with `rev`, the version); `insertOrder` (takes a session; refuses a `rev` other than 0), `findOrderForUser` (ownership in the filter), `findOrderByKey`, `findOrderByGatewayOrderId` (`$type: "string"` for the partial index), `listOrdersForUser` (newest first, 50); `getRxSnapshot(rxId)` (null when none is attached, a missing record reads as rejected; takes a session); `applyTransition`: one transaction that reads the Rx with the session and runs `transition()` there (nothing written on a refusal, and a driver retry decides again), then a `findOneAndUpdate` conditional on `{ _id, status, rev }` as read with `$inc: { rev: 1 }`, so of two concurrent transitions one wins and the other is `conflict`, plus the `order.status` audit row (a failed audit aborts it); `flag_refund` and `refund` set `refund_pending` (and an empty `payment.refund`) in the same write, `unflag_refund` sets `paid`; effects of the committed run are returned once, after the commit; an unknown commit result is rethrown |
 | `orders/order-number.ts` | `nextOrderNumber(now)`, `formatOrderNumber`, `orderMonthKey` |
 | `prescriptions/file-check.ts` | `checkRxFile(bytes)`: magic-byte type (`sniffType`), 1 to 8 MiB; an image is re-encoded with sharp (loaded with `createRequire`, never `import`, which would grow every page's Turbopack browser runtime by about 450 B) to WebP q85 (longest side 3000, shortest at least 400, 50 MP input cap, one frame, EXIF rotation applied, all metadata dropped, 5 s timeout); a PDF goes through `scanPdf` (`pdf-scan.ts`) and is stored unchanged; returns `{ ok, file }` or a named `RxFileError`, plus the sha256 of the stored body |
 | `prescriptions/pdf-scan.ts` | `scanPdf(bytes)`: validates a PDF by parsing it, never by pattern: runs `pdf-worker.mjs` in a worker thread with a 1 s hard timeout (refused as `corrupt` on timeout, error or exit), one scan per process with up to four waiting and then `busy` (retryable), and only a clean answer from the worker is `ok`. Residual risk and the Phase D viewer requirement are in its header and `docs/decisions/rulings.md`. It needs `%%EOF` in the last 1024 bytes (a prefilter that can only refuse) |
@@ -385,7 +385,7 @@ ported prototype CSS imported by `globals.css`.
 | `rx_staging` | base64url of 16 random bytes (22 chars) | `expiresAt_ttl` (TTL 0; a slot lives 15 minutes) | `createStaging`, `takeStaging` (single use) |
 | `dev_outbox` | `mock_<uuid>` | `expiresAt_1` (TTL 24 h), `to_1_createdAt_1` | mock SMS and email |
 | `dev_fake_gateway` | `order_fake_<uuid>`, `pay_fake_<uuid>`, `rfnd_fake_<hash>` | `expiresAt_ttl` (TTL 24 h), `type_1_orderId_1_createdAt_1` | the fake payment gateway's orders, payments and refunds |
-| `orders` | ObjectId | `number_unique`, `userId_idempotencyKey_unique`, `userId_createdAt_desc`, `status_updatedAt`, `payment_gatewayOrderId_unique` (partial on a string), `rxId_status` | `insertOrder` (`rev` 0); every later write `$inc`s `rev` (the order's version) and sets `updatedAt` |
+| `orders` | ObjectId | `number_unique`, `userId_idempotencyKey_unique`, `userId_createdAt_desc`, `status_updatedAt`, `payment_gatewayOrderId_unique` (partial on a string), `rxId_status` | `insertOrder` (`rev` 0), `applyTransition`; every later write `$inc`s `rev` (the order's version) and sets `updatedAt` |
 | `counters` | `order-number:<YYMM>` | none | `nextOrderNumber` |
 
 Rate-limit keys: `otp-send:ip:<bucket>` (20/h), `otp-send:id:<channel>:<value>` (3/10 min),
@@ -478,8 +478,10 @@ Tests swap parts with `setDepsForTests({ now, sms, … })` and restore with `res
 - `transition(order, event, { at, by })` returns `{ ok, to, entry, effects }` or
   `{ ok: false, error }`. Edges, actors, guards and effects (`refund`, `flag_refund`,
   `unflag_refund`) are listed in
-  [AGENTS.md](../../AGENTS.md#business-invariants-never-break-these). It is pure: the O phase
-  persists it with a conditional update on `{ _id, status: from }`.
+  [AGENTS.md](../../AGENTS.md#business-invariants-never-break-these). It is pure:
+  `applyTransition` (`orders/orders.ts`) reads the Rx and decides inside one transaction, then
+  writes a conditional update on `{ _id, status, rev }` as read (`$inc: { rev: 1 }`) and its
+  audit row in it.
 - `isRxValidOn(rx, at)`: approved, `rxDate` set, and `rxDate ≤ at < min(validUntil, rxDate + 6
   calendar months in IST)`. The R phase stores `rxDate` as IST midnight through a helper
   (`istMidnight`, carried in `docs/decisions/phase-ca-ledger.md`).
