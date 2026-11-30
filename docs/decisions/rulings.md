@@ -404,6 +404,7 @@ Copied from the Phase O plan's "Decisions taken in this plan" (`docs/superpowers
 
 **O2 review (2026-11-29)**
 - Ruling (O2 review, 2026-11-29): an order carries an explicit integer `rev`, 0 on insert and `$inc`ed by 1 on every order write; a status transition matches `{ _id, status, rev }` as read — matching on `updatedAt` breaks on two writes in the same millisecond and on any future write that forgets to set it — cost if wrong: one extra field.
+- Ruling (O2 review, 2026-11-29): a status transition reads the attached Rx inside its transaction, with its session, and decides there, so a revocation that commits first refuses the transition (`rx_not_valid`), and a driver retry after a write conflict decides again — cost if wrong: none.
 
 ## Phase N plan (provisional)
 Copied from the Phase N plan's "Decisions taken in this plan" (`docs/superpowers/plans/2026-11-28-phase-n-notifications.md`, 2026-11-28). Each line is "Ruling: what — why — cost if wrong". All are provisional and await the owner; each can be overridden. Two lines supersede earlier K+R rulings: the `/account/prescriptions` string "We'll text you when it's done." stays dropped, and rejection messages carry no reason code.

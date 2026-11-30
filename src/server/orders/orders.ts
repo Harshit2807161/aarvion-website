@@ -1,17 +1,23 @@
 import type { ClientSession, ObjectId } from "mongodb";
 import type { AddressSnapshot } from "../account/addresses.ts";
+import { appendAudit, type AuditEntry } from "../audit.ts";
 import type { CartTotals } from "../catalogue/cart-totals.ts";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
+import { withTransaction } from "../db/transaction.ts";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
 import type { RxSnapshot } from "../prescriptions/validity.ts";
 import type { CancelReason, OrderLine } from "./rules.ts";
-import type {
-  Actor,
-  OrderStatus,
-  PaymentMethod,
-  PaymentStatus,
-  StatusHistoryEntry,
+import {
+  transition,
+  type Actor,
+  type OrderEffect,
+  type OrderEvent,
+  type OrderStatus,
+  type PaymentMethod,
+  type PaymentStatus,
+  type StatusHistoryEntry,
+  type TransitionErrorCode,
 } from "./status.ts";
 
 /**
@@ -123,14 +129,108 @@ const MISSING_RX: RxSnapshot = Object.freeze({
 
 /**
  * The validity fields of the Rx `rxId`, or null when no Rx is attached. A missing record (deleted,
- * or an id that never existed) reads as rejected, so a guard on it fails closed.
+ * or an id that never existed) reads as rejected, so a guard on it fails closed. With `session`
+ * the read is part of that transaction.
  */
-export async function getRxSnapshot(rxId: ObjectId | null): Promise<RxSnapshot | null> {
+export async function getRxSnapshot(
+  rxId: ObjectId | null,
+  session?: ClientSession,
+): Promise<RxSnapshot | null> {
   if (rxId === null) return null;
   const rx = await (
     await getDb()
   )
     .collection<RxDoc>(PRESCRIPTIONS_COLLECTION)
-    .findOne({ _id: rxId }, { projection: { _id: 0, status: 1, rxDate: 1, validUntil: 1 } });
+    .findOne(
+      { _id: rxId },
+      { projection: { _id: 0, status: 1, rxDate: 1, validUntil: 1 }, session },
+    );
   return rx ? { status: rx.status, rxDate: rx.rxDate, validUntil: rx.validUntil } : MISSING_RX;
+}
+
+function effectSet(order: OrderDoc, effects: readonly OrderEffect[]): Record<string, unknown> {
+  const set: Record<string, unknown> = {};
+  if (effects.includes("flag_refund") || effects.includes("refund")) {
+    set["payment.status"] = "refund_pending";
+    if (order.payment.refund === null) {
+      set["payment.refund"] = { id: null, claimUntil: null, requestedAt: null, processedAt: null };
+    }
+  }
+  if (effects.includes("unflag_refund")) set["payment.status"] = "paid";
+  return set;
+}
+
+export type ApplyTransitionResult =
+  | { ok: true; order: OrderDoc; effects: OrderEffect[] }
+  | { ok: false; error: TransitionErrorCode | "conflict" };
+
+/**
+ * Persists one `transition()` of `order` (as the caller read it), all inside one
+ * `withTransaction`:
+ *
+ * 1. The attached Rx is read with the session, and `transition()` decides there. A revocation that
+ *    committed first is seen and refuses the change (`rx_not_valid`); a refusal writes nothing.
+ *    The driver may run the callback again after a transient error, and each run decides afresh.
+ * 2. A `findOneAndUpdate` conditional on `{ _id, status, rev }` as read sets the status and the
+ *    effects' payment fields, pushes the history entry and `$inc`s `rev`.
+ *    Of two concurrent transitions of one order exactly one matches; the other is `conflict`
+ *    (re-read and decide again).
+ * 3. The `order.status` audit row, in the same session: a failed audit write aborts the change.
+ *
+ * `effects` are those of the run that committed, returned once, after the commit. An unknown
+ * commit result is rethrown,
+ * never compensated: the change may have landed, and the `refund_pending` state it leaves is what
+ * the cron acts on, so lost effects are recovered from the order itself.
+ */
+export async function applyTransition(i: {
+  order: OrderDoc;
+  event: OrderEvent;
+  by: Actor;
+  actor: AuditEntry["actor"];
+  now: Date;
+}): Promise<ApplyTransitionResult> {
+  const { order, now } = i;
+
+  const run = async (session: ClientSession): Promise<ApplyTransitionResult> => {
+    const rx = order.rxRequired ? ((await getRxSnapshot(order.rxId, session)) ?? MISSING_RX) : null;
+    const decided = transition(
+      {
+        status: order.status,
+        createdAt: order.createdAt,
+        paymentMethod: order.payment.method,
+        paymentStatus: order.payment.status,
+        rx,
+      },
+      i.event,
+      { at: now, by: i.by },
+    );
+    if (!decided.ok) return decided;
+    const { to, entry, effects } = decided;
+
+    const updated = await (
+      await orders()
+    ).findOneAndUpdate(
+      { _id: order._id, status: order.status, rev: order.rev },
+      {
+        $set: { status: to, updatedAt: now, ...effectSet(order, effects) },
+        $push: { statusHistory: entry },
+        $inc: { rev: 1 },
+      },
+      { returnDocument: "after", session },
+    );
+    if (!updated) return { ok: false, error: "conflict" };
+    await appendAudit(
+      {
+        at: now,
+        action: "order.status",
+        actor: i.actor,
+        target: { type: "order", id: order._id.toHexString() },
+        meta: { from: order.status, to, by: i.by },
+      },
+      { session },
+    );
+    return { ok: true, order: updated, effects };
+  };
+
+  return withTransaction(run);
 }
