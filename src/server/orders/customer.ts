@@ -2,6 +2,7 @@ import type { ObjectId } from "mongodb";
 import { z } from "zod";
 import { plainText } from "../account/addresses.ts";
 import type { UserDoc } from "../auth/users.ts";
+import { mergeGuestCart, type CartView } from "../cart/service.ts";
 import { applyTransition, findOrderForUser, type OrderDoc } from "./orders.ts";
 import { executeRefund } from "./refunds.ts";
 import { CANCEL_NOTE_MAX, CANCEL_REASONS } from "./rules.ts";
@@ -75,4 +76,23 @@ async function refundAfterCancel(orderId: ObjectId, now: Date): Promise<void> {
       err instanceof Error ? err.name : "unknown",
     );
   }
+}
+
+/**
+ * Puts the user's order's lines in their cart by the guest-merge rule (`mergeGuestCart`): the
+ * larger quantity per slug, cut at 20 packs (`trimmed`; a full cart takes no new pack, and a
+ * bigger line can cut the user's own last one), retired products dropped and listed in `removed`.
+ * Idempotent, so a double tap does not double the cart.
+ */
+export async function reorder(i: {
+  user: UserDoc;
+  number: string;
+  now: Date;
+}): Promise<
+  { ok: true; cart: CartView & { trimmed: boolean } } | { ok: false; error: "not_found" }
+> {
+  const order = await findOrderForUser(i.number, i.user._id);
+  if (!order) return { ok: false, error: "not_found" };
+  const lines = order.lines.map(({ slug, qty }) => ({ slug, qty }));
+  return { ok: true, cart: await mergeGuestCart(i.user._id, lines, i.now) };
 }
