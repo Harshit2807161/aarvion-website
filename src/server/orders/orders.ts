@@ -75,6 +75,12 @@ export type OrderDoc = {
     /** Set by phase D. */
     codCollectedAt: Date | null;
     refund: OrderRefund | null;
+    /** Set only by the cron (O13): when it last asked the gateway about this unpaid order. */
+    checkedAt?: Date | null;
+    /** Set only by the cron: failed gateway checks in a row (0 after a check that worked). */
+    checkErrors?: number;
+    /** Set only by the cron after `PAYMENT_CHECK_MAX_ERRORS` failed checks: left for staff. */
+    checkBlocked?: boolean;
   };
   cancel: {
     reason: (typeof CANCEL_CODES)[number];
@@ -757,7 +763,11 @@ export async function setLatePaymentRefund(i: {
 // The cron's reads. Each is one bounded batch, oldest first; the cron acts on each order through
 // the conditional writes above (`applyTransition`, the refund lease), so overlapping runs are safe.
 
-/** Prepaid `pending_payment` orders created at or before `createdBefore`, oldest first. */
+/**
+ * Prepaid `pending_payment` orders created at or before `createdBefore` and not blocked for staff
+ * (`checkBlocked`), least recently checked first (never checked counts as oldest), then oldest:
+ * orders whose gateway check keeps failing go to the back and cannot fill every batch.
+ */
 export async function listPendingPayments(i: {
   createdBefore: Date;
   withGatewayOrder: boolean;
@@ -766,10 +776,73 @@ export async function listPendingPayments(i: {
   return (await orders())
     .find({
       status: "pending_payment",
+      "payment.method": "prepaid",
+      "payment.checkBlocked": { $ne: true },
       createdAt: { $lte: i.createdBefore },
       ...(i.withGatewayOrder ? { "payment.gatewayOrderId": { $type: "string" as const } } : {}),
     })
-    .sort({ createdAt: 1, _id: 1 })
+    .sort({ "payment.checkedAt": 1, createdAt: 1, _id: 1 })
     .limit(i.limit)
     .toArray();
+}
+
+/** Failed gateway checks in a row after which the cron leaves an unpaid order to staff. */
+export const PAYMENT_CHECK_MAX_ERRORS = 6;
+
+/**
+ * Records a gateway check of a `pending_payment` order that worked: `checkedAt` stamped, the error
+ * count reset. Returns the order as now stored (pass it on to a conditional write), or null when
+ * it has left `pending_payment`.
+ */
+export async function recordPaymentCheck(orderId: ObjectId, now: Date): Promise<OrderDoc | null> {
+  return (await orders()).findOneAndUpdate(
+    { _id: orderId, status: "pending_payment" },
+    {
+      $set: { "payment.checkedAt": now, "payment.checkErrors": 0, updatedAt: now },
+      $inc: { rev: 1 },
+    },
+    { returnDocument: "after" },
+  );
+}
+
+/**
+ * Records a failed gateway check: `checkedAt` stamped, the error count `$inc`ed. On reaching
+ * `PAYMENT_CHECK_MAX_ERRORS` the order is blocked for staff (`checkBlocked`), with one
+ * `payment.check_blocked` row (meta: errors and the error `code`) in the same transaction; a
+ * blocked order is never listed again. Returns whether this call blocked it.
+ */
+export async function recordPaymentCheckError(i: {
+  orderId: ObjectId;
+  code: string;
+  now: Date;
+}): Promise<boolean> {
+  return withTransaction(async (session) => {
+    const col = await orders();
+    const updated = await col.findOneAndUpdate(
+      { _id: i.orderId, status: "pending_payment", "payment.checkBlocked": { $ne: true } },
+      {
+        $set: { "payment.checkedAt": i.now, updatedAt: i.now },
+        $inc: { "payment.checkErrors": 1, rev: 1 },
+      },
+      { returnDocument: "after", session },
+    );
+    const errors = updated?.payment.checkErrors ?? 0;
+    if (!updated || errors < PAYMENT_CHECK_MAX_ERRORS) return false;
+    await col.updateOne(
+      { _id: i.orderId },
+      { $set: { "payment.checkBlocked": true }, $inc: { rev: 1 } },
+      { session },
+    );
+    await appendAudit(
+      {
+        at: i.now,
+        action: "payment.check_blocked",
+        actor: SYSTEM_ACTOR,
+        target: { type: "order", id: i.orderId.toHexString() },
+        meta: { errors, code: i.code },
+      },
+      { session },
+    );
+    return true;
+  });
 }
