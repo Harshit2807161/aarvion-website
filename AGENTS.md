@@ -207,7 +207,7 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 
 **Notifications** ([rules.ts](src/server/notifications/rules.ts), pure)
 
-- Triggers (`notifyTypeFor`, the only table): to `placed` from nothing (COD) or `pending_payment` →
+- Triggers (`notifyTypeFor`, the only table; `rx_approved` only if the order has an Rx): to `placed` from nothing (COD) or `pending_payment` →
   `order_placed`; to `confirmed` → `rx_approved`; to `on_hold` → `rx_rejected`; to `shipped`,
   `delivered` → the same name; to `cancelled` from anything but `pending_payment` → `cancelled`;
   `payment.status` becoming `refunded` → `refunded` (not a status change). Nothing else notifies.
@@ -216,8 +216,12 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   patient or doctor name, reason code, staff note, address or diagnosis. `NotifyVars` is strict.
 - **No phone or email in clear in the outbox or logs.** The destination is read from `users` at send
   time and only if verified; the outbox keeps a masked form (`toMasked`) only.
-- Dedupe key `order:<orderIdHex>:<seq>:<channel>` (`seq` = the pushed `statusHistory` index, or
-  `refund`); enqueue as an upsert inside the order's transaction, never `insertOne`.
+- Dedupe key `order:<orderIdHex>:<seq>:<channel>` (`seq` = the pushed `statusHistory` index, `placed`
+  for a COD order's placement, which has no history entry yet, or `refund`); enqueue as an upsert inside the order's transaction, never `insertOne`.
+- Retries: the first send, then at most 5 retries after 1, 5, 15, 60 and 240 minutes (6 sends in all);
+  `retryAt(retriesMade, now)` takes the retries made before the send that failed (`attempts - 1`
+  when `attempts` is counted at claim). Masks (`maskPhone`, `maskEmail` in
+  [mask.ts](src/server/security/mask.ts)) are the only form of a phone or email stored.
 
 **OTP and sessions** ([src/server/auth/](src/server/auth/))
 

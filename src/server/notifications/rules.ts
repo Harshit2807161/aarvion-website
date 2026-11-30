@@ -31,12 +31,17 @@ export type SmsTemplate = (typeof SMS_TEMPLATES)[number];
  * "placed". Merged `ORDER_EDGES` reach `on_hold` from placed, confirmed and packed, and
  * `cancelled` from pending_payment, placed, on_hold and confirmed; all of those are covered.
  */
-export function notifyTypeFor(i: { from: OrderStatus | null; to: OrderStatus }): NotifyType | null {
+export function notifyTypeFor(i: {
+  from: OrderStatus | null;
+  to: OrderStatus;
+  /** `OrderDoc.rxRequired`: an order with no prescription is confirmed without any Rx approval. */
+  rxRequired: boolean;
+}): NotifyType | null {
   switch (i.to) {
     case "placed":
       return i.from === null || i.from === "pending_payment" ? "order_placed" : null;
     case "confirmed":
-      return "rx_approved";
+      return i.rxRequired ? "rx_approved" : null;
     case "on_hold":
       return "rx_rejected";
     case "shipped":
@@ -55,23 +60,38 @@ const OBJECT_ID_HEX = /^[0-9a-f]{24}$/;
 /**
  * `order:<orderIdHex>:<seq>:<channel>`. `seq` is the index of the `statusHistory` entry the change
  * pushed (so a real repeat, such as on hold -> confirmed -> on hold, gets a new key and a replay
- * of the same change does not), or `"refund"`.
+ * of the same change does not), `"placed"` for a COD order's placement (it is inserted with an empty
+ * `statusHistory`, and index 0 belongs to its first status change), or `"refund"`.
  */
 export function dedupeKey(i: {
   orderId: string;
-  seq: number | "refund";
+  seq: number | "placed" | "refund";
   channel: NotifyChannel;
 }): string {
   if (!OBJECT_ID_HEX.test(i.orderId))
     throw new Error("dedupeKey: orderId must be 24 hex characters");
-  if (i.seq !== "refund" && !(Number.isSafeInteger(i.seq) && i.seq >= 0)) {
-    throw new Error("dedupeKey: seq must be a non-negative integer or 'refund'");
+  if (
+    i.seq !== "refund" &&
+    i.seq !== "placed" &&
+    !(typeof i.seq === "number" && Number.isSafeInteger(i.seq) && i.seq >= 0)
+  ) {
+    throw new Error("dedupeKey: seq must be a non-negative integer, 'placed' or 'refund'");
+  }
+  if (!(NOTIFY_CHANNELS as readonly string[]).includes(i.channel)) {
+    throw new Error("dedupeKey: unknown channel");
   }
   return `order:${i.orderId}:${i.seq}:${i.channel}`;
 }
 
+/**
+ * Retries after the first send, so a message is sent at most `TOTAL_SENDS` (6) times: the first
+ * send, then one retry per wait in `BACKOFF_MS` (1, 5, 15, 60 and 240 minutes). The plan lists five
+ * waits and "five attempts"; all five waits can only be used with five retries after the first
+ * send, so the first send is not counted in `MAX_ATTEMPTS`.
+ */
 export const MAX_ATTEMPTS = 5;
-/** The wait after the Nth failed attempt (index = attempts made so far, before this failure). */
+export const TOTAL_SENDS = MAX_ATTEMPTS + 1;
+/** `BACKOFF_MS[n]` is the wait before retry number n + 1 (n = retries already made). */
 export const BACKOFF_MS = [60_000, 300_000, 900_000, 3_600_000, 14_400_000] as const;
 export const SEND_LEASE_MS = 60_000;
 /** A message due this long after it was created is dead (`stale`): a late "shipped" is worse than none. */
@@ -81,12 +101,17 @@ export const OUTBOX_TTL_MS = 7_776_000_000;
 export const NOTIFY_RATE = { limit: 10, windowMs: 3_600_000 } as const;
 export const SEND_BATCH = 50;
 
-/** When to retry after `attemptsSoFar` failed attempts; null once they are used up. */
-export function retryAt(attemptsSoFar: number, now: Date): Date | null {
-  if (!Number.isInteger(attemptsSoFar) || attemptsSoFar < 0 || attemptsSoFar >= MAX_ATTEMPTS) {
+/**
+ * When to retry a failed send. `retriesMade` is the number of retries already made BEFORE the send
+ * that just failed: the first send failing is `retryAt(0, now)` (1 minute), the fifth retry failing
+ * is `retryAt(4, now)` (240 minutes), and a failure after that is `retryAt(5, now)` = null (dead).
+ * A claim that increments `attempts` first (1 on the first send) must pass `attempts - 1`.
+ */
+export function retryAt(retriesMade: number, now: Date): Date | null {
+  if (!Number.isInteger(retriesMade) || retriesMade < 0 || retriesMade >= MAX_ATTEMPTS) {
     return null;
   }
-  const wait = BACKOFF_MS[attemptsSoFar];
+  const wait = BACKOFF_MS[retriesMade];
   return wait === undefined ? null : new Date(now.getTime() + wait);
 }
 
