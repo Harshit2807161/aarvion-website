@@ -3,10 +3,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { GET as list } from "@/app/api/orders/route";
 import { GET as detail } from "@/app/api/orders/[number]/route";
 import { POST as cancel } from "@/app/api/orders/[number]/cancel/route";
+import { POST as reorder } from "@/app/api/orders/[number]/reorder/route";
 import type { AuditEntry } from "@/server/audit";
 import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
 import { USERS_COLLECTION } from "@/server/auth/users";
-import { CARTS_COLLECTION } from "@/server/cart/carts";
+import { CARTS_COLLECTION, readCart } from "@/server/cart/carts";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/collections";
 import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
@@ -25,7 +26,14 @@ import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { installClock } from "../helpers/clock";
 import { jsonReq } from "../helpers/http";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
-import { seedOrder, seedShopper, type Shopper } from "../helpers/orders";
+import {
+  fillCart,
+  insertTestProduct,
+  seedOrder,
+  seedShopper,
+  type Shopper,
+} from "../helpers/orders";
+import { signedIn } from "../helpers/session";
 
 vi.mock("@/server/orders/orders", async (importOriginal) => {
   const m = await importOriginal<typeof import("@/server/orders/orders")>();
@@ -45,6 +53,10 @@ const get = (number: string, cookie: string | undefined = s.cookie) =>
 const slide = () => clock.advance(2 * 60_000);
 const cancelAs = (number: string, b: unknown = { reason: "change_address" }, cookie = s.cookie) =>
   cancel(jsonReq("POST", `/api/orders/${number}/cancel`, b, { cookie }), ctx(number));
+const reorderAs = (number: string, cookie = s.cookie) =>
+  reorder(jsonReq("POST", `/api/orders/${number}/reorder`, undefined, { cookie }), ctx(number));
+const cartLines = async () =>
+  Object.fromEntries(((await readCart(s.user._id))?.lines ?? []).map((l) => [l.slug, l.qty]));
 const mine = (o: Partial<OrderDoc> = {}) => seedOrder({ userId: s.user._id, rxId: s.rx._id, ...o });
 const stored = async (o: OrderDoc) =>
   (await (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).findOne({ _id: o._id }))!;
@@ -305,5 +317,118 @@ describe("POST /api/orders/[number]/cancel", () => {
     expect(res.status).toBe(200);
     expect((await body(res)).order).toMatchObject({ number: base.number, status: "cancelled" });
     expect((await stored(base)).status).toBe("cancelled");
+  });
+});
+
+describe("POST /api/orders/[number]/reorder", () => {
+  it("puts the order's lines in the cart", async () => {
+    const o = await mine();
+    await fillCart(s.user._id, []);
+    slide();
+    const res = await reorderAs(o.number);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("set-cookie")).toMatch(/^__Host-aarv_sid=/);
+    expect(await body(res)).toMatchObject({
+      lines: [{ slug: "sacuwin-100", qty: 2 }],
+      removed: [],
+      trimmed: false,
+    });
+    expect(await cartLines()).toEqual({ "sacuwin-100": 2 });
+  });
+
+  it("two parallel re-orders equal one, and the larger quantity per slug wins", async () => {
+    const o = await mine();
+    await fillCart(s.user._id, [["sacuwin-100", 5]]);
+    await Promise.all([reorderAs(o.number), reorderAs(o.number)]);
+    expect(await cartLines()).toEqual({ "sacuwin-100": 5 });
+    await fillCart(s.user._id, []);
+    await Promise.all([reorderAs(o.number), reorderAs(o.number)]);
+    expect(await cartLines()).toEqual({ "sacuwin-100": 2 });
+  });
+
+  it("drops a retired product and reports it in removed", async () => {
+    await insertTestProduct("test-retired-pack", { active: false });
+    const o = await mine();
+    const retired = { ...o.lines[0]!, slug: "test-retired-pack" };
+    await (
+      await getDb()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .updateOne({ _id: o._id }, { $set: { lines: [...o.lines, retired] } });
+    await fillCart(s.user._id, []);
+    const out = await body(await reorderAs(o.number));
+    expect(out.removed).toEqual(["test-retired-pack"]);
+    expect(await cartLines()).toEqual({ "sacuwin-100": 2 });
+  });
+
+  it("cuts the cart at 20 packs and says so", async () => {
+    await insertTestProduct("test-cap-a", {});
+    await insertTestProduct("test-cap-b", {});
+    const o = await mine();
+    const line = (slug: string, qty: number) => ({ ...o.lines[0]!, slug, qty });
+    await (
+      await getDb()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .updateOne(
+        { _id: o._id },
+        { $set: { lines: [line("test-cap-a", 10), line("test-cap-b", 10)] } },
+      );
+    await fillCart(s.user._id, [["sacuwin-100", 4]]);
+    const out = await body(await reorderAs(o.number));
+    expect(out.trimmed).toBe(true);
+    expect(Object.values(await cartLines()).reduce((a, b) => a + b, 0)).toBe(20);
+  });
+
+  it("Review Focus 5: another user's order is 404 and the cart is untouched", async () => {
+    const theirs = await seedOrder({ userId: new ObjectId() });
+    const res = await reorderAs(theirs.number);
+    expect(res.status).toBe(404);
+    expect(await body(res)).toEqual({ error: "not_found" });
+    expect(await cartLines()).toEqual({ "sacuwin-100": 2 });
+  });
+
+  it("M2: a full cart takes no new pack, and a bigger line cuts the user's own last one (trimmed)", async () => {
+    await insertTestProduct("test-full-a", {});
+    await insertTestProduct("test-full-b", {});
+    const o = await mine();
+    const line = (slug: string, qty: number) => ({ ...o.lines[0]!, slug, qty });
+    await (
+      await getDb()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .updateOne({ _id: o._id }, { $set: { lines: [line("test-full-a", 5)] } });
+    await fillCart(s.user._id, [
+      ["test-full-a", 3],
+      ["test-full-b", 10],
+      ["sacuwin-100", 7],
+    ]);
+    const out = await body(await reorderAs(o.number));
+    expect(out.trimmed).toBe(true);
+    expect(await cartLines()).toEqual({ "test-full-a": 5, "test-full-b": 10, "sacuwin-100": 5 });
+    const cart = await readCart(s.user._id);
+    await reorderAs(o.number);
+    expect(await readCart(s.user._id)).toEqual(cart);
+  });
+
+  it("answers 401 without a session", async () => {
+    expect((await reorderAs((await mine()).number, "")).status).toBe(401);
+  });
+});
+
+describe("the shared limit", () => {
+  it("cancel and re-order share 60 an hour: the 61st is 429 with Retry-After; another user is unaffected", async () => {
+    const o = await mine();
+    for (let n = 0; n < 60; n++) expect((await reorderAs(o.number)).status).toBe(200);
+    clock.advance(10 * 60_000);
+    const res = await cancelAs(o.number);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe(String(50 * 60));
+    expect(res.headers.get("set-cookie")).toMatch(/^__Host-aarv_sid=/);
+    expect((await stored(o)).status).toBe("placed");
+    const other = await signedIn();
+    expect((await reorderAs(o.number, other.cookie)).status).toBe(404);
+    clock.advance(51 * 60_000);
+    expect((await cancelAs(o.number)).status).toBe(200);
   });
 });
