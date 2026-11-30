@@ -44,7 +44,6 @@ export const RX_COPY = {
   submit: "Send for review",
   sending: "Sending…",
   cancel: "Cancel",
-  sent: "Prescription sent for review.",
   // NEW: the success note names the patient as the server recorded it (a resume may return the
   // name first sent, not the one typed since).
   sentFor: (name: string) => `Prescription for ${name} sent for review.`,

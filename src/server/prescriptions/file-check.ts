@@ -1,9 +1,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import type Sharp from "sharp";
-import { PDF_MAX_PAGES, scanPdf } from "./pdf-scan";
-
-export { scanPdf };
+import { scanPdf } from "./pdf-scan";
 
 // Loaded through createRequire, not `import`: a static or dynamic import of sharp anywhere in the
 // app makes Turbopack ship extra runtime code (about 450 B gzipped) to every page's browser
@@ -22,7 +20,6 @@ export const RX_IMAGE_MAX_SIDE = 3000;
 export const RX_IMAGE_MIN_SIDE = 400;
 export const RX_MAX_INPUT_PIXELS = 50_000_000;
 export const RX_WEBP_QUALITY = 85;
-export const RX_PDF_MAX_PAGES = PDF_MAX_PAGES;
 /** A slow decode or encode is cut off and refused as corrupt. */
 export const RX_IMAGE_TIMEOUT_SECONDS = 5;
 
@@ -88,6 +85,9 @@ async function checkImage(
     if (Math.min(info.width, info.height) < RX_IMAGE_MIN_SIDE) {
       return { ok: false, error: "too_small" };
     }
+    // The stored WebP must fit the file route's read cap, or every View would fail. A noisy,
+    // high-detail photo near 3000 × 3000 can encode larger than its input.
+    if (data.length > RX_MAX_BYTES) return { ok: false, error: "too_large" };
     return {
       ok: true,
       file: {
