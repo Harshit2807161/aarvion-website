@@ -221,6 +221,7 @@ React components, added task by task. The folders below exist today:
   - `rx-option.test.tsx`
   - `rx-step.tsx`: `RxStep({ rx, rxLines, chosenId, onChosen, onUploaded })` (client): the prescription step body: the lede naming the Rx medicines (`rxLines`), the `Segmented` "Where is your prescription?" (Saved only with saved items, Past order only with past ones, no control when only Upload new is left) and "Use this prescription" (`onChosen(rxId)`; a past order resolves to its `rx.id`, the API takes only the id). Only the chosen mode's panel is rendered, so nothing hidden can be tabbed to; `onUploaded` hands the item to the page (which keeps the list), selects it, switches to Saved, focuses its radio and speaks through `announce()`. Adds no live region
   - `rx-step.test.tsx`
+  - `rx-step-upload.test.tsx`
   - `checkout-flow.test.tsx`
   - `checkout-api.test.ts`
   - `stepper.ts`: pure `checkoutReducer` and `initialCheckout` (actions `choose_address`, `choose_rx`, `choose_method`, `next`, `goto`, `reset_after`, `reconcile`; a change to an earlier step clears the later choices; `reconcile` (a fresh read of the checkout) clears a chosen address that is no longer saved and falls back to step 1, and moves step 2 on or reopens it when `rxNeeded` changed; step 2 is skipped when `rxNeeded` is false; `rxNeeded` is required on every action that can cross step 2)
