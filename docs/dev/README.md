@@ -21,6 +21,7 @@ Each runbook gives exact steps, commands, files touched, tests to run and the CH
 - [Swap a product photo (Win2Age → Aarvion)](runbooks/swap-a-product-photo.md)
 - [Add a category](runbooks/add-a-category.md)
 - [Rotate a secret](runbooks/rotate-a-secret.md)
+- [Register the SMS templates (DLT)](runbooks/register-sms-templates.md)
 - [Handle a failed deploy](runbooks/handle-a-failed-deploy.md)
 
 ## Keeping these pages true
