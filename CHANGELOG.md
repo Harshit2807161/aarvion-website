@@ -17,6 +17,7 @@ bottom use commit SHAs.
 ## [Unreleased]
 
 ### Added
+- Checkout prescription step, part 3 (O16): `RxStep`, the step body: the lede naming the prescription medicines, Saved / Upload new / Past order (each only when it has something; a past order resolves to its `rx.id`) and "Use this prescription"; only the chosen mode's panel is rendered.
 - Checkout prescription step, part 2 (O16): `RxOption`, `RxTag`, `savedText` and `pickUsable` in `rx-option.tsx`: a prescription as `label.opt.opt-rx` (patient, kind and upload day with no file name, status tag; expired or rejected ones disabled with the reason tied by `aria-describedby`); `.opt-rx` ported to `checkout.css`.
 - Checkout prescription step, part 1 (O16, #345): `UploadPanel` loads R6's `RxUploadForm` lazily for the step's "Upload new" (a failed chunk load shows a note with Try again), and `RxSignIn` answers the form's sign-in request with the sign-in dialog, because the checkout layout mounts no account pill; the step's strings are in `CHECKOUT_COPY.rx` and await owner approval (`sent`, `rejectedWhy`, `formLoading`, `formFailed`).
 - Phase N, task N2 part 3: the DLT template registration runbook `docs/dev/runbooks/register-sms-templates.md` (the 8 texts verbatim, header and URL whitelisting, where each MSG91 template id goes in `MSG91_TEMPLATES`, SMS part counts at the 60-character link cap) with its README link, and the N2 text ruling in `docs/decisions/rulings.md` updated for the generic `rx_rejected` and `order_placed` wording (#346)
