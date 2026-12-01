@@ -217,6 +217,8 @@ React components, added task by task. The folders below exist today:
   - `rx-upload-panel.tsx`: `UploadPanel({ onUploaded, onCancel })` (client): R6's `RxUploadForm` loaded on first use through `loadRxUploadForm` and used as it is (a failed chunk load shows a note, focuses it and offers Try again), with `RxSignIn` beside it
   - `rx-upload-panel.test.tsx`
   - `rx-sign-in.tsx`: `RxSignIn` (client): answers the upload form's `openLogin` event with the sign-in dialog (lazy; no `next`, focus returns to the form's Send), because this layout has no account pill; mounted only while the upload form is
+  - `rx-option.tsx`: `RxOption` (`label.opt.opt-rx`: the Rx mark, title, a line of text, `RxTag` and the reason), `RxTag` (R7's status wording), `savedText` ("Photo" or "PDF · N pages", then "uploaded <day>"; never the file name) and `pickUsable` (the one picked, else the one already chosen, else the first usable); an option the server marks not `usable` (expired, rejected) is a disabled radio with `aria-describedby` to its `.opt-why`
+  - `rx-option.test.tsx`
   - `checkout-flow.test.tsx`
   - `checkout-api.test.ts`
   - `stepper.ts`: pure `checkoutReducer` and `initialCheckout` (actions `choose_address`, `choose_rx`, `choose_method`, `next`, `goto`, `reset_after`, `reconcile`; a change to an earlier step clears the later choices; `reconcile` (a fresh read of the checkout) clears a chosen address that is no longer saved and falls back to step 1, and moves step 2 on or reopens it when `rxNeeded` changed; step 2 is skipped when `rxNeeded` is false; `rxNeeded` is required on every action that can cross step 2)
@@ -292,7 +294,7 @@ ported prototype CSS imported by `globals.css`.
 - `cart.css`: the cart page's own states (`.cart-loading`, the drawer's `.cart-drawer-foot`, `.line--pending`, `.line-pending`), the cart line (`.line*`, `.well`, `.mrp`, `.line-stepper`, `.line-remove`, `.line-max`), the compact lines, the receipt (`.receipt`, `.sum*`, `.sum-updating`), the cart page grid and the phone `.dock`, with their responsive rules (flows.css 474 to 545 and 553 to 563 plus the cart rules of its 960, 720 and reduced-motion blocks; `.qty` is `.line-stepper` because `cart-control.css` owns `.qty`; `.empty*` is `empty.css`)
 - `catbar.css`: the category bar and the 880px chip row, `.catbar*`
 - `category.css`: the category page's foil sheet, coming-soon panel and other-category pills, `.cat-*`
-- `checkout.css`: the reduced header (`.store-head--reduced`, `.sh-secure`), the progress rail `.prog*`, `.co-*`, `.cstep*`, the option cards `.opts`, `.opt*`, `.opt-add`, `.addr-form`, `.review*` and `.place*` (flows.css 566 to 619, 287 to 320 and 786 to 800)
+- `checkout.css`: the reduced header (`.store-head--reduced`, `.sh-secure`), the progress rail `.prog*`, `.co-*`, `.cstep*`, the option cards `.opts`, `.opt*`, `.opt-rx`, `.opt-add`, `.addr-form`, `.review*` and `.place*` (flows.css 566 to 619, 287 to 320 and 786 to 800)
 - `checkout.test.ts`: imports, the ported rules and the `--color-line-strong` fix
 - `css-hygiene.test.ts`
 - `empty.css`: the empty-state well, `.empty*` and `.well-count`, and the drawer's `.empty--compact` (also the empty prescriptions list's)
