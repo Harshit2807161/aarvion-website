@@ -17,6 +17,7 @@ bottom use commit SHAs.
 ## [Unreleased]
 
 ### Added
+- Checkout prescription step, part 5 (O16): `/checkout` section 2 shows `RxStep` while it is the current step and, once done, the patient and status tag with a Change button; an uploaded prescription joins the page's list; a cart with no prescription medicine still skips it ("No prescription needed").
 - Checkout prescription step, part 4 (O16): `rx-step-upload.test.tsx` pins the upload flow in `RxStep`: the form loads only when chosen, an uploaded prescription joins Saved, is checked, focused and announced, and Cancel.
 - Phase N, task N3: the MSG91 SMS adapter `src/server/providers/msg91-sms.ts` (Flow API over `fetch`, no SDK, 10 s timeout; failures are `ProviderError` `retryable` or `permanent` from `provider-error.ts` and never carry a body or number; a template with no id is permanent `no_template`), built by `getDeps()` for `SMS_PROVIDER=msg91` from the new `MSG91_AUTH_KEY`, `MSG91_SENDER_ID` and `MSG91_TEMPLATES` env vars (`requireMsg91Config`; a bad value fails naming the variable, never echoing it); SMS and email providers gain a `kind`, `SmsProvider.send` takes the closed `SmsTemplate` union, `EmailProvider.send` an optional `idempotencyKey`, and `tests/helpers/notify.ts` adds `fakeFetch` (#348)
 - Checkout prescription step, part 3 (O16): `RxStep`, the step body: the lede naming the prescription medicines, Saved / Upload new / Past order (each only when it has something; a past order resolves to its `rx.id`) and "Use this prescription"; only the chosen mode's panel is rendered (#349)
