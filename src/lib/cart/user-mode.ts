@@ -52,6 +52,17 @@ export function createUserMode(host: Host): UserMode {
   let chain: Promise<void> = Promise.resolve();
   let refreshQueued = false; // a refresh is already waiting in the queue
 
+  /**
+   * A 401 on a signed-in cart: empty to guest and say why, once. Only a cart that was in user mode
+   * drops; a guest (or a second 401 after the first drop) changes nothing and says nothing. The
+   * epoch bump in `abandon` already makes any other queued reply moot.
+   */
+  function dropToGuest(): void {
+    if (cartStore.getMode() !== "user") return;
+    cartStore.toGuest();
+    host.emit({ kind: "signed_out" });
+  }
+
   function adopt(v: CartView): void {
     serverLines = toRecord(v.lines.map((l) => ({ slug: l.slug, qty: l.qty })));
     host.setView(v);
@@ -83,7 +94,7 @@ export function createUserMode(host: Host): UserMode {
       host.notify();
       return;
     }
-    if (res.error === "unauthenticated") return cartStore.toGuest();
+    if (res.error === "unauthenticated") return dropToGuest();
     if (quiet) return; // a failed background reload changes nothing and says nothing
     if (res.view) adopt(res.view);
     host.setLines(serverLines); // a refusal or a lost request puts the lines back as the server has them
@@ -116,7 +127,7 @@ export function createUserMode(host: Host): UserMode {
     const replay = host.endSignIn();
     if (!res.ok) {
       if (res.error === "unauthenticated") {
-        if (cartStore.getMode() === "user") cartStore.toGuest();
+        dropToGuest();
         return none; // signed out: asking again cannot help
       }
       host.emit({ kind: "sync_failed", signIn: true });

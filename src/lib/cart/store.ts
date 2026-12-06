@@ -23,7 +23,9 @@ export type CartIssue =
   | { kind: "removed"; slugs: string[] }
   | { kind: "refused"; error: CartBlock | "product_not_found" }
   | { kind: "sync_failed"; signIn?: true }
-  | { kind: "trimmed" };
+  | { kind: "trimmed" }
+  /** A signed-in cart call answered 401: the cart emptied to guest (the server keeps it for the next sign-in). */
+  | { kind: "signed_out" };
 
 /** The lines as a prototype-less record, so a slug like "constructor" or "__proto__" is just a key. */
 function toRecord(lines: readonly CartLine[]): CartLines {
