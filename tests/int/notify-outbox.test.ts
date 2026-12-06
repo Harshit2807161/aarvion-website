@@ -13,7 +13,7 @@ import {
   settle,
   type NotificationDoc,
 } from "@/server/notifications/outbox";
-import { OUTBOX_TTL_MS, SEND_LEASE_MS } from "@/server/notifications/rules";
+import { OUTBOX_TTL_MS, SEND_LEASE_MS, TOTAL_SENDS } from "@/server/notifications/rules";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { NOTIFY_VARS, seedNotification } from "../helpers/notify";
@@ -202,11 +202,12 @@ describe("settle", () => {
     const c = await claimed();
     clock.advance(500);
     expect(
-      await settle(c._id, clock.now(), {
-        kind: "sent",
-        providerMessageId: "abc",
-        toMasked: "+91******3210",
-      }),
+      await settle(
+        c._id,
+        clock.now(),
+        { kind: "sent", providerMessageId: "abc", toMasked: "+91******3210" },
+        c.leaseUntil!,
+      ),
     ).toBe(true);
     expect(await reread(c._id)).toMatchObject({
       status: "sent",
@@ -221,9 +222,14 @@ describe("settle", () => {
 
   it("returns false on a message that is no longer sending, and changes nothing", async () => {
     const c = await claimed();
-    await settle(c._id, clock.now(), { kind: "dead", error: "permanent" });
+    await settle(c._id, clock.now(), { kind: "dead", error: "permanent" }, c.leaseUntil!);
     expect(
-      await settle(c._id, clock.now(), { kind: "sent", providerMessageId: "x", toMasked: "x" }),
+      await settle(
+        c._id,
+        clock.now(),
+        { kind: "sent", providerMessageId: "x", toMasked: "x" },
+        c.leaseUntil!,
+      ),
     ).toBe(false);
     expect(await reread(c._id)).toMatchObject({ status: "dead", lastError: "permanent" });
   });
@@ -250,7 +256,9 @@ describe("settle", () => {
   it("retries: pending at the given time, lease cleared, error recorded", async () => {
     const c = await claimed();
     const at = new Date(clock.now().getTime() + 60_000);
-    expect(await settle(c._id, clock.now(), { kind: "retry", error: "retryable", at })).toBe(true);
+    expect(
+      await settle(c._id, clock.now(), { kind: "retry", error: "retryable", at }, c.leaseUntil!),
+    ).toBe(true);
     expect(await reread(c._id)).toMatchObject({
       status: "pending",
       nextAttemptAt: at,
@@ -263,7 +271,7 @@ describe("settle", () => {
   it("defers without counting the attempt", async () => {
     const c = await claimed();
     const at = new Date(clock.now().getTime() + 3_600_000);
-    expect(await settle(c._id, clock.now(), { kind: "defer", at })).toBe(true);
+    expect(await settle(c._id, clock.now(), { kind: "defer", at }, c.leaseUntil!)).toBe(true);
     expect(await reread(c._id)).toMatchObject({
       status: "pending",
       nextAttemptAt: at,
@@ -272,7 +280,7 @@ describe("settle", () => {
       lastError: null,
     });
     const c2 = (await claimNext(at))!;
-    await settle(c2._id, at, { kind: "defer", at, error: "mock_in_production" });
+    await settle(c2._id, at, { kind: "defer", at, error: "mock_in_production" }, c2.leaseUntil!);
     expect(await reread(c._id)).toMatchObject({ attempts: 0, lastError: "mock_in_production" });
   });
 
@@ -295,8 +303,23 @@ describe("settle", () => {
     ],
   ] as const)("settles %j", async (outcome, want) => {
     const c = await claimed();
-    expect(await settle(c._id, clock.now(), outcome)).toBe(true);
+    expect(await settle(c._id, clock.now(), outcome, c.leaseUntil!)).toBe(true);
     expect(await reread(c._id)).toMatchObject({ ...want, leaseUntil: null });
+  });
+
+  it.each([
+    { kind: "retry", error: "retryable", at: new Date("2026-12-01T06:00:00Z") },
+    { kind: "dead", error: "permanent" },
+    { kind: "sent", providerMessageId: "late", toMasked: "+91******3210" },
+  ] as const)("refuses %j with a stale lease and changes nothing", async (outcome) => {
+    await seedNotification(clock.now(), { channel: "email" });
+    const first = (await claimNext(clock.now()))!;
+    clock.advance(SEND_LEASE_MS);
+    await recoverExpiredLeases(clock.now());
+    const second = (await claimNext(clock.now()))!;
+    const before = await reread(second._id);
+    expect(await settle(second._id, clock.now(), outcome, first.leaseUntil!)).toBe(false);
+    expect(await reread(second._id)).toEqual(before);
   });
 });
 
@@ -337,6 +360,25 @@ describe("recoverExpiredLeases", () => {
       leaseUntil: live.leaseUntil,
     });
     expect(await recoverExpiredLeases(now)).toEqual({ resent: 0, lost: 0 });
+  });
+});
+
+describe("recoverExpiredLeases attempt cap", () => {
+  it.each([
+    [TOTAL_SENDS - 1, { status: "pending", lastError: null }],
+    [TOTAL_SENDS, { status: "dead", lastError: "outcome_unknown" }],
+    [TOTAL_SENDS + 1, { status: "dead", lastError: "outcome_unknown" }],
+  ] as const)("an expired email with %i attempts becomes %j", async (attempts, want) => {
+    const now = clock.now();
+    const email = await seedNotification(now, {
+      channel: "email",
+      status: "sending",
+      attempts,
+      leaseUntil: now,
+    });
+    const resent = want.status === "pending" ? 1 : 0;
+    expect(await recoverExpiredLeases(now)).toEqual({ resent, lost: 1 - resent });
+    expect(await reread(email._id)).toMatchObject({ ...want, leaseUntil: null, attempts });
   });
 });
 

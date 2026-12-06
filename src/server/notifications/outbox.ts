@@ -6,6 +6,7 @@ import {
   NOTIFY_CHANNELS,
   OUTBOX_TTL_MS,
   SEND_LEASE_MS,
+  TOTAL_SENDS,
   dedupeKey,
   notifyVarsSchema,
   type NotifyChannel,
@@ -23,7 +24,8 @@ import {
  * States: `pending` (due at `nextAttemptAt`) → `sending` (claimed, lease until `leaseUntil`) →
  * `sent`, `skipped` or `dead` (final), or back to `pending` (retry or defer). An expired SMS lease
  * is `dead` `outcome_unknown` (MSG91 has no idempotency key, so it may have gone); an expired
- * email lease is resent (Resend dedupes on the `dedupeKey` idempotency key).
+ * email lease is resent (Resend dedupes on the `dedupeKey` idempotency key) until the email has
+ * used `TOTAL_SENDS` attempts, then it is `dead` `outcome_unknown` too.
  */
 export const NOTIFICATIONS_COLLECTION = "notifications";
 
@@ -147,10 +149,11 @@ export async function claimNext(now: Date): Promise<NotificationDoc | null> {
 }
 
 /**
- * Records a claim's outcome, conditional on the message still being `sending`, and, when `lease`
- * (the claimed document's `leaseUntil`) is given, on still being that claim: a sender whose lease
- * expired and whose message was recovered and claimed again cannot settle the newer claim. Pass
- * it. Returns false when nothing matched.
+ * Records a claim's outcome, conditional on the message still being `sending` under the same
+ * claim: `lease` is the claimed document's `leaseUntil`, unique per claim (a message is claimed
+ * again only after its old lease is at or before `now`, and the new one is `now` +
+ * `SEND_LEASE_MS`). So a sender whose lease expired, and whose message was recovered and claimed
+ * again, cannot settle the newer claim. Returns false, changing nothing, when nothing matched.
  * - `sent`: `providerMessageId`, `toMasked` and `sentAt`;
  * - `skipped`: final, `lastError` the reason;
  * - `retry`: `pending` at `at`;
@@ -162,7 +165,7 @@ export async function settle(
   id: ObjectId,
   now: Date,
   outcome: SettleOutcome,
-  lease?: Date,
+  lease: Date,
 ): Promise<boolean> {
   const common = { leaseUntil: null, updatedAt: now };
   let update: Record<string, unknown>;
@@ -202,30 +205,32 @@ export async function settle(
       update = { $set: { ...common, status: "dead", lastError: outcome.error } };
       break;
   }
-  const res = await (
-    await notifications()
-  ).updateOne({ _id: id, status: "sending", ...(lease ? { leaseUntil: lease } : {}) }, update);
+  const col = await notifications();
+  const res = await col.updateOne({ _id: id, status: "sending", leaseUntil: lease }, update);
   return res.modifiedCount === 1;
 }
 
 /**
  * Settles every `sending` message whose lease ended at or before `now` (its sender died or hung).
- * An email goes back to `pending`, due now: Resend dedupes the resend on its idempotency key. An
- * SMS is `dead` with `outcome_unknown` and is never resent: it may already have gone. Each is one
- * conditional update on `{ status: "sending", leaseUntil <= now, channel }`.
+ * An email with fewer than `TOTAL_SENDS` attempts goes back to `pending`, due now: Resend dedupes
+ * the resend on its idempotency key. Everything else is `dead` with `outcome_unknown` and is never
+ * resent, because it may already have gone: an SMS (MSG91 has no idempotency key), and an email
+ * that has used all its sends (a later resend could fall outside Resend's ~24 h key window). Each
+ * is one conditional update on `{ status: "sending", leaseUntil <= now, ... }`; `resent` counts
+ * the requeued, `lost` the dead.
  */
 export async function recoverExpiredLeases(now: Date): Promise<{ resent: number; lost: number }> {
   const col = await notifications();
   const expired = { status: "sending" as const, leaseUntil: { $lte: now } };
   const email = await col.updateMany(
-    { ...expired, channel: "email" },
+    { ...expired, channel: "email", attempts: { $lt: TOTAL_SENDS } },
     { $set: { status: "pending", nextAttemptAt: now, leaseUntil: null, updatedAt: now } },
   );
-  const sms = await col.updateMany(
-    { ...expired, channel: "sms" },
-    { $set: { status: "dead", lastError: "outcome_unknown", leaseUntil: null, updatedAt: now } },
-  );
-  return { resent: email.modifiedCount, lost: sms.modifiedCount };
+  // After the requeue above, every message still matching is an SMS or a capped email.
+  const lost = await col.updateMany(expired, {
+    $set: { status: "dead", lastError: "outcome_unknown", leaseUntil: null, updatedAt: now },
+  });
+  return { resent: email.modifiedCount, lost: lost.modifiedCount };
 }
 
 /** An order's messages, oldest first (then SMS before email). For tests and the staff view. */
