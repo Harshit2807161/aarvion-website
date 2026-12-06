@@ -14,7 +14,8 @@ here**.
 - **MongoDB Atlas**, Mumbai region.
 - Real providers: MSG91 (SMS, needs DLT registration), Resend (email, needs a verified domain),
   Razorpay (test keys first, live keys after KYC), Vercel Blob (private) for prescription files.
-  None is implemented yet; see [setup.md](setup.md#environment-variables).
+  All four adapters are built; their variables are in [setup.md](setup.md#environment-variables)
+  and the per-scope table below.
 - The site may start on its `vercel.app` URL; email needs a domain.
 
 ## Environments
@@ -41,12 +42,13 @@ refuses mocks whenever the database is `aarvion_prod`.
 | `OTP_PEPPER` | its own 64-hex secret | its own, different secret |
 | `CRON_SECRET` | its own 64-hex secret (`openssl rand -hex 32`) | its own, different secret (or unset: the cron then answers 500 and does nothing) |
 | `APP_URL` | the production URL (also the base for Open Graph and icon URLs; unset falls back to `http://localhost:3000`) | set it, or shared links point at localhost |
-| `SMS_PROVIDER`, `EMAIL_PROVIDER`, `PAYMENTS_PROVIDER` | `msg91`, `resend` (once N4 builds it), `razorpay` | `mock`, `mock`, `fake` |
+| `SMS_PROVIDER`, `EMAIL_PROVIDER`, `PAYMENTS_PROVIDER` | `msg91`, `resend`, `razorpay` (or `none` until online payments go live) | `mock`, `mock`, `fake` (or real providers with test keys) |
 | `FILE_STORE` | `blob` | `blob` too: `memory` and `local` are refused whenever `VERCEL_ENV` is set, because files must persist across functions |
 | `BLOB_READ_WRITE_TOKEN` | the production private Blob store's token | the preview store's token (a separate store, never production's) |
 | `ALLOW_MOCKS_IN_PROD_BUILD` | unset | `1` |
 | MSG91 (`MSG91_AUTH_KEY`, `MSG91_SENDER_ID`, `MSG91_TEMPLATES`; see [setup.md](setup.md)) | the live key, the DLT header and the registered template ids | unset with `SMS_PROVIDER=mock` |
-| Provider keys (Resend, Razorpay) | names defined by the N and O phases | test keys |
+| Resend (`RESEND_API_KEY`, `EMAIL_FROM`, optional `EMAIL_REPLY_TO`) | the live key and a sender on the verified domain; `getDeps()` refuses an `@resend.dev` sender here | unset with `EMAIL_PROVIDER=mock`; with `resend`, a test key and the `onboarding@resend.dev` sender are allowed |
+| Razorpay (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) | live keys | test keys |
 
 `VERCEL_ENV` and `NODE_ENV` are set by the platform.
 
@@ -54,6 +56,22 @@ refuses mocks whenever the database is `aarvion_prod`.
 every Vercel scope needs `MONGODB_URI` and `MONGODB_DB` at build time, a seeded database, and
 Atlas network access for Vercel builds. An empty catalogue throws `CatalogueEmptyError` and fails
 the build instead of deploying an empty store. The `(store)` layout (`src/app/(store)/layout.tsx`) renders the footer from the live categories, so every customer page build reads the DB (`/api/*` and `/dev/*` sit outside `(store)` and do not; the 404 page reads the same cached categories for its chrome). **Seed the Preview database before the repo is connected to Vercel** (no Vercel project exists yet, so CI, which seeds its own Mongo, is the only build today); otherwise Preview deploys fail closed. Seed `aarvion_prod` before the first production deploy: `pnpm db:indexes && pnpm seed` with that scope's `MONGODB_URI` and `MONGODB_DB` exported. Redeploy after a direct database edit.
+
+## SMS and email providers (owner actions)
+
+Production refuses a mock SMS or email provider and Resend's test sender, both when `getDeps()`
+builds and again at send time (`assertSendable` in `src/server/notifications/sendable.ts`), so it
+stays blocked until both of these are done. There is no "off" value for SMS or email.
+
+- **Resend:** add and verify the sending domain (the SPF and DKIM DNS records Resend lists), then
+  set `EMAIL_FROM` to an address on it, for example `Aarvion <orders@aarvion.in>`. In the Resend
+  domain settings turn **open tracking and click tracking off**: messages are transactional and
+  carry no tracking pixel or rewritten links. Create a sending-only API key for `RESEND_API_KEY`.
+- **MSG91 / DLT:** register the entity and the 6-letter sender id (header) on a DLT portal, register
+  the 8 templates word for word, whitelist the site's `https://<domain>/order/` URL, then put the
+  header in `MSG91_SENDER_ID` and each MSG91 template id in `MSG91_TEMPLATES`
+  ([runbook](runbooks/register-sms-templates.md)). A non-OTP template not yet registered only
+  skips that SMS (`no_template`); `otp` is required.
 
 ## Cron jobs
 

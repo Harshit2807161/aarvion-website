@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { SmsTemplate } from "../notifications/rules.ts";
 import { SMS_VAR_ORDER } from "../notifications/templates.ts";
-import { ProviderError, classifyHttp } from "./provider-error.ts";
+import { ProviderError, classifyHttp, fetchFailure } from "./provider-error.ts";
 import type { SmsProvider } from "./types.ts";
 
 const FLOW_URL = "https://control.msg91.com/api/v5/flow";
@@ -20,11 +20,6 @@ export type Msg91Config = {
   fetchImpl?: typeof fetch;
 };
 
-/** `AbortSignal.timeout` rejects with a TimeoutError; any other abort is an AbortError. */
-function isTimeout(e: unknown): boolean {
-  return e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
-}
-
 /** The vars must be exactly the template's variables, so nothing (say `mobiles`) is overwritten. */
 function varsMatch(template: SmsTemplate, vars: Record<string, string>): boolean {
   const want = SMS_VAR_ORDER[template];
@@ -41,7 +36,8 @@ function varsMatch(template: SmsTemplate, vars: Record<string, string>): boolean
  * idempotency key, so the sender treats SMS as at-most-once. Every failure is a `ProviderError`
  * with a fixed code: no response body, number, variable or key is ever carried or logged.
  * - bad input (`no_template`, `bad_recipient`, `bad_vars`): permanent, and no request is made;
- * - a connection failure: retryable `network` (it never reached MSG91, so a resend is safe);
+ * - a connection failure: retryable `network` (very likely not sent: DNS or a refused connection
+ *   never reached MSG91, though a reset can follow an accepted request);
  * - a timeout or abort: retryable `timeout` (MSG91 may have sent it: the sender treats it, and a
  *   502 or 504, as outcome unknown);
  * - a non-2xx status: `classifyHttp`;
@@ -78,10 +74,7 @@ export function createMsg91Sms(cfg: Msg91Config): SmsProvider {
           cache: "no-store",
         });
       } catch (e) {
-        // Both retryable, but `timeout` may have reached MSG91 (outcome unknown) while `network`
-        // (DNS, refused or reset connection) did not. Only the error's name is read; nothing from
-        // the cause is kept.
-        throw new ProviderError("retryable", undefined, isTimeout(e) ? "timeout" : "network");
+        throw fetchFailure(e); // retryable `timeout` (outcome unknown) or `network`
       }
       if (!res.ok) throw new ProviderError(classifyHttp(res.status), res.status);
 

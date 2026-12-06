@@ -40,6 +40,9 @@ function setEnv(vars: Record<string, string>) {
     "MSG91_AUTH_KEY",
     "MSG91_SENDER_ID",
     "MSG91_TEMPLATES",
+    "RESEND_API_KEY",
+    "EMAIL_FROM",
+    "EMAIL_REPLY_TO",
   ]) {
     delete process.env[k];
   }
@@ -91,10 +94,6 @@ describe("getDeps guard", () => {
     expect(getDeps().sms.kind).toBe("mock");
     expect(getDeps().email.kind).toBe("mock");
   });
-  it("throws not implemented for EMAIL_PROVIDER=resend (until N4)", () => {
-    setEnv({ EMAIL_PROVIDER: "resend" });
-    expect(() => getDeps()).toThrow(/not implemented yet/);
-  });
 });
 
 // Fake MSG91 values for tests only; no real key exists in the repo.
@@ -117,6 +116,54 @@ describe("SMS provider wiring", () => {
   it("reads no MSG91 variable when SMS_PROVIDER is mock", () => {
     setEnv({});
     expect(getDeps().sms.kind).toBe("mock");
+  });
+});
+
+// Fake Resend values for tests only.
+const RESEND = {
+  RESEND_API_KEY: "re_test_0123456789abcdef",
+  EMAIL_FROM: "Aarvion <orders@aarvion.test>",
+};
+const REAL_PROD = {
+  VERCEL_ENV: "production",
+  SMS_PROVIDER: "msg91",
+  EMAIL_PROVIDER: "resend",
+  PAYMENTS_PROVIDER: "none",
+  ...MSG91,
+  ...RESEND,
+};
+
+describe("email provider wiring", () => {
+  it("builds the Resend adapter for EMAIL_PROVIDER=resend outside production", () => {
+    setEnv({ EMAIL_PROVIDER: "resend", ...RESEND });
+    expect(getDeps().email.kind).toBe("resend");
+  });
+  it("still allows the resend.dev test sender outside production", () => {
+    setEnv({ EMAIL_PROVIDER: "resend", ...RESEND, EMAIL_FROM: "Aarvion <onboarding@resend.dev>" });
+    expect(getDeps().email.testSender).toBe(true);
+  });
+  it.each(["RESEND_API_KEY", "EMAIL_FROM"])(
+    "throws an EnvError naming %s when it is missing",
+    (k) => {
+      setEnv({ EMAIL_PROVIDER: "resend", ...RESEND, [k]: "" });
+      expect(() => getDeps()).toThrow(EnvError);
+      expect(() => getDeps()).toThrow(new RegExp(k));
+    },
+  );
+  it("builds real SMS and email in production", () => {
+    setEnv(REAL_PROD);
+    const deps = getDeps();
+    expect([deps.sms.kind, deps.email.kind]).toEqual(["msg91", "resend"]);
+  });
+  it("refuses the resend.dev test sender in production", () => {
+    setEnv({ ...REAL_PROD, EMAIL_FROM: "Aarvion <onboarding@resend.dev>" });
+    expect(() => getDeps()).toThrow(
+      "The Resend test sender is not allowed in production: verify a domain and set EMAIL_FROM",
+    );
+  });
+  it("reports a mock SMS in production first, before the test sender", () => {
+    setEnv({ ...REAL_PROD, SMS_PROVIDER: "mock", EMAIL_FROM: "Aarvion <onboarding@resend.dev>" });
+    expect(() => getDeps()).toThrow(/mock providers are not allowed in production/i);
   });
 });
 

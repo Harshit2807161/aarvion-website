@@ -223,3 +223,70 @@ describe("MSG91 config", () => {
     },
   );
 });
+
+describe("Resend config", () => {
+  // Fake values for tests only.
+  const KEY = "re_test_0123456789abcdef";
+  const FROM = "Aarvion <orders@aarvion.test>";
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    for (const k of ["RESEND_API_KEY", "EMAIL_FROM", "EMAIL_REPLY_TO"]) vi.stubEnv(k, "");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  async function load() {
+    const mod = await import("./env");
+    mod.resetEnvForTests();
+    return mod;
+  }
+
+  it("leaves all three unset by default", async () => {
+    const env = (await load()).getEnv();
+    expect([env.RESEND_API_KEY, env.EMAIL_FROM, env.EMAIL_REPLY_TO]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("returns the config, with a null reply-to when unset", async () => {
+    vi.stubEnv("RESEND_API_KEY", KEY);
+    vi.stubEnv("EMAIL_FROM", FROM);
+    const { getEnv, requireResendConfig } = await load();
+    expect(requireResendConfig(getEnv())).toEqual({ apiKey: KEY, from: FROM, replyTo: null });
+  });
+
+  it("passes EMAIL_REPLY_TO through", async () => {
+    vi.stubEnv("RESEND_API_KEY", KEY);
+    vi.stubEnv("EMAIL_FROM", FROM);
+    vi.stubEnv("EMAIL_REPLY_TO", "help@aarvion.test");
+    const { getEnv, requireResendConfig } = await load();
+    expect(requireResendConfig(getEnv()).replyTo).toBe("help@aarvion.test");
+  });
+
+  it.each([
+    ["RESEND_API_KEY", "sk_live_0123456789"],
+    ["RESEND_API_KEY", "re_short"],
+    ["EMAIL_FROM", "orders@aarvion.test"],
+    ["EMAIL_FROM", "Aarvion <orders@aarvion.test"],
+    ["EMAIL_FROM", `${"x".repeat(61)} <orders@aarvion.test>`],
+    ["EMAIL_REPLY_TO", "not-an-email"],
+  ])("rejects a malformed %s (%j)", async (k, v) => {
+    vi.stubEnv(k, v);
+    const { getEnv } = await load();
+    expect(() => getEnv()).toThrow(new RegExp(k));
+  });
+
+  it.each(["RESEND_API_KEY", "EMAIL_FROM"])(
+    "requireResendConfig names %s when it is the first one missing",
+    async (missing) => {
+      const all = { RESEND_API_KEY: KEY, EMAIL_FROM: FROM };
+      for (const [k, v] of Object.entries(all)) vi.stubEnv(k, k === missing ? "" : v);
+      const { getEnv, requireResendConfig, EnvError } = await load();
+      expect(() => requireResendConfig(getEnv())).toThrow(EnvError);
+      expect(() => requireResendConfig(getEnv())).toThrow(new RegExp(missing));
+    },
+  );
+});

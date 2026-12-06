@@ -17,6 +17,8 @@ export interface SmsProvider {
 /** Sends one email. `idempotencyKey` lets a retried send be deduped by the provider. */
 export interface EmailProvider {
   readonly kind: "mock" | "resend";
+  /** True for Resend sending from its `resend.dev` test sender, which production refuses. */
+  readonly testSender?: boolean;
   send(msg: {
     to: string;
     subject: string;

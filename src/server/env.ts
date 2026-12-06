@@ -80,6 +80,24 @@ const schema = z.object({
       .optional(),
   ),
   MSG91_TEMPLATES: msg91Templates,
+  /** Resend API key, for EMAIL_PROVIDER=resend. Vercel env and .env.local only; never commit it. */
+  RESEND_API_KEY: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^re_[A-Za-z0-9_]{8,}$/)
+      .optional(),
+  ),
+  /** The sender, `Name <local@domain>` on a Resend-verified domain (`resend.dev` is refused in production). */
+  EMAIL_FROM: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^.{1,60} <[^<>@\s]+@[^<>@\s]+>$/)
+      .optional(),
+  ),
+  /** Optional reply-to address for every email. */
+  EMAIL_REPLY_TO: z.preprocess(emptyToUndefined, z.email().optional()),
   FILE_STORE: z.preprocess(emptyToUndefined, z.enum(["memory", "local", "blob"]).default("memory")),
   /** Folder for FILE_STORE=local (pnpm dev); gitignored. */
   FILE_STORE_LOCAL_DIR: z.preprocess(emptyToUndefined, z.string().min(1).default(".data/files")),
@@ -173,6 +191,23 @@ export function requireMsg91Config(
     authKey: env.MSG91_AUTH_KEY as string,
     senderId: env.MSG91_SENDER_ID as string,
     templates: { ...env.MSG91_TEMPLATES },
+  };
+}
+
+/**
+ * The Resend adapter's config, for `EMAIL_PROVIDER=resend`. Throws an `EnvError` naming the first
+ * missing variable (API key, sender), never a value. `EMAIL_REPLY_TO` is optional (null when unset).
+ */
+export function requireResendConfig(
+  env: Pick<Env, "RESEND_API_KEY" | "EMAIL_FROM" | "EMAIL_REPLY_TO">,
+): { apiKey: string; from: string; replyTo: string | null } {
+  for (const key of ["RESEND_API_KEY", "EMAIL_FROM"] as const) {
+    if (env[key] === undefined) throw new EnvError(`Missing required environment variable ${key}`);
+  }
+  return {
+    apiKey: env.RESEND_API_KEY as string,
+    from: env.EMAIL_FROM as string,
+    replyTo: env.EMAIL_REPLY_TO ?? null,
   };
 }
 
