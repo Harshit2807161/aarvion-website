@@ -313,6 +313,27 @@ describe("ReviewStep", () => {
     });
   });
 
+  it("a throw while placing releases the lock and shows the generic note", async () => {
+    place.mockRejectedValueOnce(new Error("boom"));
+    review();
+    await userEvent.click(placeBtn());
+    expect(
+      await screen.findByText("We couldn’t place your order. Check your connection and try again."),
+    ).toBeInTheDocument();
+    expect(placeBtn().getAttribute("aria-busy")).toBeNull();
+    expect(screen.getByRole("button", { name: "Change payment" })).not.toBeDisabled();
+  });
+
+  it("a payOnline that throws synchronously still goes to the order page", async () => {
+    place.mockResolvedValue({ ok: true, order: PREPAID_ORDER, payment: HANDOFF, replay: false });
+    pay.mockImplementation(() => {
+      throw new Error("sync");
+    });
+    const { onPlaced } = review(ONLINE(), { ...STATE, method: "prepaid" });
+    await userEvent.click(placeBtn());
+    await waitFor(() => expect(onPlaced).toHaveBeenCalledWith({ order: PREPAID_ORDER }));
+  });
+
   describe("the placement lock lives in the flow, so it outlives the step", () => {
     const READ = { rxNeeded: true, addressIds: [ADDR.id], rxIds: [APPROVED.id] };
     const reportNow: { current: (prepaid: boolean) => void } = { current: () => {} };

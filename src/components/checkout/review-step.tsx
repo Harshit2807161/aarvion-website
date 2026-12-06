@@ -19,8 +19,9 @@
  * The hand-off: a prepaid order the customer is paying for now (chosen prepaid, order prepaid, a
  * handoff, and still on this step) goes to `payOnline`, which lands on the order page whatever
  * happens; nothing here reads its outcome, so checkout never says "payment failed" or shows
- * "Pay now" (for `"dismissed"` or `"unconfirmed"` the order page is the truth), and if it rejects
- * the order page opens anyway. Anything else goes to the page's `onPlaced`, which opens the order
+ * "Pay now" (for `"dismissed"` or `"unconfirmed"` the order page is the truth), and if it throws
+ * or rejects the order page opens anyway. Any throw before the hand-off releases the lock and shows
+ * the generic note. Anything else goes to the page's `onPlaced`, which opens the order
  * page: a COD order, a replay whose method differs, or a reply that arrives after a re-read moved
  * the flow off this step (a payment is never opened from another step).
  *
@@ -158,35 +159,50 @@ export function ReviewStep({
         rxId,
         method,
       });
-    let r = await send();
-    if (r.ok && r.replay && r.order.status === "cancelled") {
-      // The key's order was cancelled since (by the customer or the unpaid-order expiry): this
-      // cart is being ordered again, so once only, with a fresh key.
-      dropKey(view.cartRev, choice);
-      r = await send();
-    }
-    if (r.ok) {
-      placement.handOff();
-      const order = r.order;
-      if (
-        r.payment &&
-        method === "prepaid" &&
-        order.payment.method === "prepaid" &&
-        placement.stepNow() === 4
-      ) {
-        payOnline(r.payment, order).catch(() => onPlaced({ order }));
-        return;
+    // Everything from here to the hand-off runs under the lock: any throw releases it and shows
+    // the generic note, so the step can never be left busy with no way out.
+    let handed = false;
+    try {
+      let r = await send();
+      if (r.ok && r.replay && r.order.status === "cancelled") {
+        // The key's order was cancelled since (by the customer or the unpaid-order expiry): this
+        // cart is being ordered again, so once only, with a fresh key.
+        dropKey(view.cartRev, choice);
+        r = await send();
       }
-      return onPlaced({ order });
+      if (r.ok) {
+        const order = r.order;
+        const handoff =
+          r.payment &&
+          method === "prepaid" &&
+          order.payment.method === "prepaid" &&
+          placement.stepNow() === 4
+            ? r.payment
+            : null;
+        placement.handOff();
+        handed = true;
+        if (handoff) {
+          // A throw inside payOnline, synchronous or not, becomes a rejection: the order page.
+          void Promise.resolve()
+            .then(() => payOnline(handoff, order))
+            .catch(() => onPlaced({ order }));
+          return;
+        }
+        return onPlaced({ order });
+      }
+      placement.release();
+      if (r.error === "price_changed" && r.cart && r.cartRev !== undefined) {
+        setNote({ text: C.priceChanged(formatRupees(r.cart.totals.payablePaise)) });
+        return onRefused({ kind: "price_changed", cart: r.cart, cartRev: r.cartRev });
+      }
+      if (RELOAD.includes(r.error)) return onRefused({ kind: "reload" });
+      if (r.error.startsWith("rx_")) return onRefused({ kind: "rx" });
+      setNote({ text: NOTES[r.error] ?? C.failed, signIn: r.error === "unauthenticated" });
+    } catch {
+      if (handed) return;
+      placement.release();
+      setNote({ text: C.failed });
     }
-    placement.release();
-    if (r.error === "price_changed" && r.cart && r.cartRev !== undefined) {
-      setNote({ text: C.priceChanged(formatRupees(r.cart.totals.payablePaise)) });
-      return onRefused({ kind: "price_changed", cart: r.cart, cartRev: r.cartRev });
-    }
-    if (RELOAD.includes(r.error)) return onRefused({ kind: "reload" });
-    if (r.error.startsWith("rx_")) return onRefused({ kind: "rx" });
-    setNote({ text: NOTES[r.error] ?? C.failed, signIn: r.error === "unauthenticated" });
   }
 
   return (
