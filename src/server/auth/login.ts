@@ -12,10 +12,17 @@ import {
   resendCooldownSec,
   verifyOtpChallenge,
 } from "./otp.ts";
-import { createSession, revokeSession, sessionKindForRole, type SessionKind } from "./sessions.ts";
+import {
+  createSession,
+  revokeSession,
+  revokeUserSessions,
+  sessionKindForRole,
+  type SessionKind,
+} from "./sessions.ts";
 import {
   findOrCreateUserByIdentifier,
   findUserByIdentifier,
+  getUserById,
   toPublicUser,
   type PublicUser,
 } from "./users.ts";
@@ -119,13 +126,7 @@ const NO_HIDDEN_CHARS =
  * A person's name: the sign-up rule, shared with the prescription records (patient and doctor
  * names). At least one letter, trimmed, 2 to 80 characters, and no hidden character as above.
  */
-export const PersonName = z
-  .string()
-  .trim()
-  .min(2)
-  .max(80)
-  .regex(/\p{L}/u)
-  .regex(NO_HIDDEN_CHARS);
+export const PersonName = z.string().trim().min(2).max(80).regex(/\p{L}/u).regex(NO_HIDDEN_CHARS);
 
 export const SignupInput = z.strictObject({
   name: PersonName,
@@ -159,13 +160,16 @@ export type VerifyOtpResult =
   | { ok: true; user: PublicUser; isNewUser: boolean; token: string; kind: SessionKind }
   | { ok: false; error: "invalid_code" }
   | { ok: false; error: "signup_required" }
+  | { ok: false; error: "account_suspended" }
   | { ok: false; error: "too_many_attempts" | "rate_limited"; retryAfterSec: number };
 
 /**
  * Order is fixed: normalise, per-IP limit, failure cap (peek), check the
  * code, then (only once it matched) look up the user, find or create the user,
  * revoke any presented session (anti-fixation), create a fresh session, clear
- * the failure counter. Every failure reason collapses to invalid_code, but only
+ * the failure counter. A suspended user is refused (account_suspended) once the
+ * code is consumed and before the user is found or created: no session, no
+ * audit row, no login stamp. Every code-check failure collapses to invalid_code, but only
  * a mismatch counts toward the cap: a verify with no live challenge cannot
  * guess anything. The code and the token are never logged or returned. A new
  * user is created with the name and consents from `signup`; an existing user's
@@ -211,13 +215,21 @@ export async function verifyOtpAndLogin(i: {
     }
     return { ok: false, error: "invalid_code" };
   }
+  // Only the code's holder gets here, so looking the account up reveals nothing.
+  const existing = await findUserByIdentifier(id);
   if (!i.signup) {
-    // Only the code's holder gets here, so looking the account up reveals nothing.
-    if (!(await findUserByIdentifier(id))) return { ok: false, error: "signup_required" };
+    if (!existing) return { ok: false, error: "signup_required" };
     // A known user: now use the code up. It was just proven right, so a failure here is a
     // concurrent login, an expiry or a resend in between, and it does not count as a guess.
     const used = await verifyOtpChallenge(id, i.code, i.now);
     if (!used.ok) return { ok: false, error: "invalid_code" };
+  }
+  // The code is used up on both paths by now. A suspension that lands after this read is caught
+  // by `getAuth` on the session's first use.
+  if (existing?.status === "suspended") {
+    // Self-heal: a session that missed the suspension's revoke goes too.
+    await revokeUserSessions(existing._id);
+    return { ok: false, error: "account_suspended" };
   }
 
   // Written on insert only: an existing user's name and consents are never replaced.
@@ -233,6 +245,12 @@ export async function verifyOtpAndLogin(i: {
   const { user, created } = await findOrCreateUserByIdentifier(id, i.now, signup);
   if (i.existingToken) await revokeSession(i.existingToken);
   const { token } = await createSession(user, i.now);
+  // A suspension that landed after the check above: read the status again now the session
+  // exists, so the race leaves no live session (getAuth would refuse it anyway).
+  if ((await getUserById(user._id))?.status === "suspended") {
+    await revokeUserSessions(user._id);
+    return { ok: false, error: "account_suspended" };
+  }
   // C6: the user is logged in by now, so a failing counter reset is logged, never a 500.
   try {
     await resetRateLimit(failureKey);
