@@ -31,16 +31,28 @@ export const RX_DECLARATION_VERSION = "2026-11-27";
 export const RX_DECLARATION_TEXT =
   "This is a valid prescription from a registered doctor, written for the patient named above.";
 
+/**
+ * Who decided: the staff user id, the name staff screens showed for them and their pharmacist
+ * registration number, as they were at the decision (a later profile edit does not rewrite them).
+ */
+type RxReviewer = { by: string; byName: string; pharmacistRegNo: string };
+
 export type RxReview =
-  | { kind: "approved"; by: string; at: Date; doctorName: string; doctorRegNo: string }
-  | {
+  | (RxReviewer & {
+      kind: "approved";
+      /** The pharmacist confirmed the approval's attestation (always true on an approval). */
+      attested: true;
+      at: Date;
+      doctorName: string;
+      doctorRegNo: string;
+    })
+  | (RxReviewer & {
       kind: "rejected";
-      by: string;
       at: Date;
       reason: RxRejectReason;
       note: string | null;
       revoked: boolean;
-    };
+    });
 
 const YMD = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -91,7 +103,8 @@ export type RxReviewError =
   | "rx_date_in_future"
   | "rx_outdated"
   | "valid_until_out_of_range"
-  | "invalid_date";
+  | "invalid_date"
+  | "attestation_required";
 
 export type RxReviewAction =
   { type: "approve"; input: RxApproveInput } | { type: "reject"; input: RxRejectInput };
@@ -104,6 +117,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * `validUntil` for the record); `rejected` is final. The caller applies `set` with a
  * conditional update on `{ _id, status: from }`.
  *
+ * An approval needs `ctx.attested` (the pharmacist ticked the attestation), checked after the
+ * status: `attestation_required`. Both kinds record the reviewer (`by`, `byName`,
+ * `pharmacistRegNo`); an approval also records `attested: true`.
+ *
  * Approve rules, all on IST days: `rxDate` is not after today; `at` is before rxDate + 6
  * calendar months; the stored `validUntil` is the instant after the last valid day (so a day
  * entry is inclusive), must be after `rxDate` and not past the six month cap, and defaults to
@@ -112,8 +129,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function reviewRx(
   rx: { status: RxStatus },
   action: RxReviewAction,
-  ctx: { at: Date; by: string },
+  ctx: { at: Date; by: string; byName: string; pharmacistRegNo: string; attested?: true },
 ): { ok: true; from: RxStatus; set: RxReviewSet } | { ok: false; error: RxReviewError } {
+  const who: RxReviewer = { by: ctx.by, byName: ctx.byName, pharmacistRegNo: ctx.pharmacistRegNo };
   if (rx.status === "rejected") return { ok: false, error: "final" };
   // Fail closed on a status this module does not know (corrupt data): never a `from` to match.
   if (rx.status !== "pending" && rx.status !== "approved") {
@@ -129,7 +147,7 @@ export function reviewRx(
         status: "rejected",
         review: {
           kind: "rejected",
-          by: ctx.by,
+          ...who,
           at: ctx.at,
           reason,
           note: note ?? null,
@@ -140,6 +158,7 @@ export function reviewRx(
   }
 
   if (rx.status !== "pending") return { ok: false, error: "not_pending" };
+  if (ctx.attested !== true) return { ok: false, error: "attestation_required" };
   const { doctorName, doctorRegNo, rxDate: rxDay, validUntil: lastDay } = action.input;
 
   let rxDate: Date;
@@ -164,7 +183,14 @@ export function reviewRx(
     from: "pending",
     set: {
       status: "approved",
-      review: { kind: "approved", by: ctx.by, at: ctx.at, doctorName, doctorRegNo },
+      review: {
+        kind: "approved",
+        ...who,
+        attested: true,
+        at: ctx.at,
+        doctorName,
+        doctorRegNo,
+      },
       rxDate,
       validUntil: end ?? cap,
     },

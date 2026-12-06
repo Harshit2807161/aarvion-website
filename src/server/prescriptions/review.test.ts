@@ -17,7 +17,13 @@ import { istMidnight } from "./validity";
 
 const d = (s: string) => new Date(s);
 const NOW = d("2026-11-20T06:00:00Z"); // 2026-11-20 11:30 IST
-const ctx = { at: NOW, by: "staff-1" };
+const ctx = {
+  at: NOW,
+  by: "staff-1",
+  byName: "Staff One",
+  pharmacistRegNo: "PH/1",
+  attested: true as const,
+};
 const approve = (input: { rxDate: string; validUntil?: string }) => ({
   type: "approve" as const,
   input: { doctorName: "Dr A Sharma", doctorRegNo: "DMC/12345", ...input },
@@ -115,6 +121,9 @@ describe("reviewRx approve", () => {
         review: {
           kind: "approved",
           by: "staff-1",
+          byName: "Staff One",
+          pharmacistRegNo: "PH/1",
+          attested: true,
           at: NOW,
           doctorName: "Dr A Sharma",
           doctorRegNo: "DMC/12345",
@@ -174,7 +183,7 @@ describe("reviewRx approve", () => {
     });
     expect(reviewRx({ status: "pending" }, approve({ rxDate: "2026-11-20" }), ctx).ok).toBe(true);
     // 18:30Z on the 20th is already the 21st in IST: the 21st is today, the 22nd is the future.
-    const late = { at: d("2026-11-20T18:30:00Z"), by: "s" };
+    const late = { ...ctx, at: d("2026-11-20T18:30:00Z") };
     expect(reviewRx({ status: "pending" }, approve({ rxDate: "2026-11-21" }), late).ok).toBe(true);
     expect(reviewRx({ status: "pending" }, approve({ rxDate: "2026-11-22" }), late).ok).toBe(false);
   });
@@ -185,7 +194,7 @@ describe("reviewRx approve", () => {
       error: "rx_outdated",
     });
     const edge = (iso: string) =>
-      reviewRx({ status: "pending" }, approve({ rxDate: "2026-05-20" }), { at: d(iso), by: "s" });
+      reviewRx({ status: "pending" }, approve({ rxDate: "2026-05-20" }), { ...ctx, at: d(iso) });
     expect(edge("2026-11-19T18:29:59.999Z").ok).toBe(true);
     expect(edge("2026-11-19T18:30:00.000Z")).toEqual({ ok: false, error: "rx_outdated" });
   });
@@ -202,6 +211,20 @@ describe("reviewRx approve", () => {
         ctx,
       ),
     ).toEqual({ ok: false, error: "invalid_date" });
+  });
+
+  it("needs the pharmacist's attestation to approve, and checks it after the status", () => {
+    const unattested = { ...ctx, attested: undefined };
+    expect(reviewRx({ status: "pending" }, approve({ rxDate: "2026-11-12" }), unattested)).toEqual({
+      ok: false,
+      error: "attestation_required",
+    });
+    expect(reviewRx({ status: "approved" }, approve({ rxDate: "2026-11-12" }), unattested)).toEqual(
+      { ok: false, error: "not_pending" },
+    );
+    // A rejection needs none, and stores no attestation.
+    const r = reviewRx({ status: "pending" }, reject(), unattested);
+    expect(r.ok && r.set.review).not.toHaveProperty("attested");
   });
 
   it("approves only a pending Rx", () => {
@@ -222,6 +245,8 @@ describe("reviewRx reject", () => {
         review: {
           kind: "rejected",
           by: "staff-1",
+          byName: "Staff One",
+          pharmacistRegNo: "PH/1",
           at: NOW,
           reason: "unreadable",
           note: "too dark",
@@ -248,8 +273,16 @@ describe("reviewRx reject", () => {
   });
 
   it("is typed so a reject cannot carry dates and an approve must", () => {
-    const rej = { kind: "rejected", by: "s", at: NOW, reason: "other", note: null, revoked: false };
-    const app = { kind: "approved", by: "s", at: NOW, doctorName: "Dr A", doctorRegNo: "DMC/1" };
+    const who = { by: "s", byName: "S", pharmacistRegNo: "PH/1" };
+    const rej = { kind: "rejected", ...who, at: NOW, reason: "other", note: null, revoked: false };
+    const app = {
+      kind: "approved",
+      ...who,
+      attested: true,
+      at: NOW,
+      doctorName: "Dr A",
+      doctorRegNo: "DMC/1",
+    };
     const review = { rejected: rej, approved: app } as const;
     // @ts-expect-error a rejection or revoke sets no dates
     const withDates: RxReviewSet = { status: "rejected", review: review.rejected, rxDate: NOW };
@@ -286,6 +319,9 @@ describe("rxView", () => {
   const approvedReview: RxReview = {
     kind: "approved",
     by: "s",
+    byName: "S",
+    pharmacistRegNo: "PH/1",
+    attested: true,
     at: d("2026-11-13T00:00:00Z"),
     doctorName: "Dr A",
     doctorRegNo: "DMC/1",
@@ -343,6 +379,8 @@ describe("rxView", () => {
     const review: RxReview = {
       kind: "rejected",
       by: "s",
+      byName: "S",
+      pharmacistRegNo: "PH/1",
       at: NOW,
       reason: "incomplete",
       note: "no signature",
@@ -360,6 +398,8 @@ describe("rxView", () => {
     const review: RxReview = {
       kind: "rejected",
       by: "s",
+      byName: "S",
+      pharmacistRegNo: "PH/1",
       at: NOW,
       reason: "other",
       note: null,

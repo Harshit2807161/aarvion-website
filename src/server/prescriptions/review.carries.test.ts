@@ -11,7 +11,13 @@ afterEach(() => {
   else process.env.TZ = original;
 });
 
-const at = (iso: string) => ({ at: new Date(iso), by: "s" });
+const at = (iso: string) => ({
+  at: new Date(iso),
+  by: "s",
+  byName: "S",
+  pharmacistRegNo: "PH/1",
+  attested: true as const,
+});
 const approve = (rxDate: string) => ({
   type: "approve" as const,
   input: { doctorName: "Dr A", doctorRegNo: "DMC/1", rxDate },
