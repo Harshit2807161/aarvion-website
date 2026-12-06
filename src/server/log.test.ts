@@ -118,6 +118,9 @@ describe("log.info field values (Review Focus 3)", () => {
       { count: 3, amountPaise: 38700, ok: true, rx: null },
     ],
     ["a phone passed as a number", { phone: 9876543210 }, { phone: "[redacted]" }],
+    ["an OTP passed as a number", { otp: 482913 }, { otp: "[redacted]" }],
+    ["a pincode passed as a number", { pincode: 560001 }, { pincode: "[redacted]" }],
+    ["a medicine under a medicine key", { medicine: "atorvastatin" }, { medicine: "[redacted]" }],
   ])("%s", (_label, fields, expected) => {
     log.info("order placed", fields);
     expect(only("log").line).toEqual({ level: "info", event: "order placed", ...expected });
@@ -165,6 +168,17 @@ describe("log event text", () => {
   it("scrubs a phone pasted into the event", () => {
     log.info("user 9876543210 failed");
     expect(only("log").line.event).toBe("user [redacted] failed");
+  });
+
+  it("scrubs a phone split by spaces or dashes", () => {
+    log.info("user 98765 43210 failed");
+    log.info("user +91 98765-43210 failed");
+    log.info("user 9 8 7 6 5 4 3 2 1 0 failed");
+    expect(out.log.mock.calls.map((c) => JSON.parse(c[0] as string).event)).toEqual([
+      "user [redacted] failed",
+      "user [redacted] failed",
+      "user [redacted] failed",
+    ]);
   });
 
   it("scrubs an email and a token pasted into the event", () => {
@@ -217,10 +231,12 @@ describe("log.error", () => {
   });
 
   it("keeps a string code that fits the code shape and drops one that does not", () => {
-    log.error("x", Object.assign(new Error("m"), { code: "ECONNRESET" }));
+    log.error("x", Object.assign(new Error("m"), { code: "E482913" }));
     log.error("y", Object.assign(new Error("m"), { code: "gateway_unavailable" }));
-    const [a, b] = out.error.mock.calls.map((c) => JSON.parse(c[0] as string));
+    log.error("z", Object.assign(new Error("m"), { code: "ECONNRESET" }));
+    const [a, b, c] = out.error.mock.calls.map((c) => JSON.parse(c[0] as string));
     expect(a).toEqual({ level: "error", event: "x", err: "Error" });
+    expect(c).toEqual({ level: "error", event: "z", err: "Error", code: "ECONNRESET" });
     expect(b).toEqual({ level: "error", event: "y", err: "Error", code: "gateway_unavailable" });
   });
 
@@ -252,6 +268,56 @@ describe("log.error", () => {
     expect(errorInfo(Object.assign(new Error("m"), { name: "asha@example.com" }))).toEqual({
       err: "[redacted]",
     });
+  });
+});
+
+describe("bounded cost (review I1)", () => {
+  const MB = 1024 * 1024;
+  const timed = (fn: () => void) => {
+    const t = performance.now();
+    fn();
+    return performance.now() - t;
+  };
+
+  it.each([
+    ["an event of dots", () => log.info("a.".repeat(MB / 2))],
+    ["an event of digits", () => log.info("1".repeat(MB))],
+    ["an order-number-shaped value", () => log.info("x", { number: "AAR-2611-" + "1".repeat(MB) })],
+    ["a gateway-shaped value", () => log.info("x", { paymentId: "pay_" + "a".repeat(MB) })],
+    ["a long code-like value", () => log.info("x", { outcome: "a.".repeat(MB / 2) })],
+    ["an EnvError message", () => log.error("x", new EnvError("a.".repeat(MB / 2)))],
+    [
+      "an EnvError of short tokens",
+      () => log.error("x", new EnvError("a.a.a.a. 9-9-9-9- ".repeat(MB / 18))),
+    ],
+    ["scrub itself", () => void scrub("a.".repeat(MB / 2))],
+  ])("%s of 1 MB finishes under 50 ms", (_label, fn) => {
+    expect(timed(fn)).toBeLessThan(50);
+  });
+
+  it("refuses an over-long event and value", () => {
+    log.info("a".repeat(600), { number: "AAR-2611-" + "1".repeat(100) });
+    expect(only("log").line).toEqual({
+      level: "info",
+      event: "[redacted event]",
+      number: "[redacted]",
+    });
+  });
+
+  it("truncates a long EnvError detail with a marker, never leaving half an email", () => {
+    const head = "Invalid environment variables:\nAPP_URL: bad ";
+    // Short words (a long run would itself be scrubbed), sized so the email starts at 1020 and
+    // the 1024-character cut lands inside it: the partial token is dropped, not kept.
+    const words = "x ".repeat(Math.floor((1020 - head.length) / 2));
+    const filler = " ".repeat(1020 - head.length - words.length) + words;
+    log.error("x", new EnvError(head + filler + "asha.rao@example.com " + "y ".repeat(3000)));
+    const { raw, line } = only("error");
+    expect(line.detail).toBe(head + filler + "[truncated]");
+    expect(raw).not.toContain("asha");
+  });
+
+  it("scrub truncates with a marker", () => {
+    expect(scrub("word ".repeat(1000))).toMatch(/^(word )+\[truncated\]$/);
   });
 });
 

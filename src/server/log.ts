@@ -14,8 +14,10 @@ import { EnvError } from "./env.ts";
  *   key, token or URI, and the digit patterns would hit about 1 in 6 real ids. An order number
  *   or gateway id skips only the six-digit scrub, for the same reason, so a phone number
  *   dressed up as `pay_9876543210` is still redacted.
- * - A code or reference value under a key that names personal data (`name`, `phone`, `otp`,
- *   `secret`, ...) is redacted too: `"priyanka"` fits the code shape.
+ * - A code or reference value, or any number, under a key that names personal data (`name`,
+ *   `phone`, `otp`, `secret`, ...) is redacted too: `"priyanka"` fits the code shape and an OTP
+ *   is a plain number.
+ * - Inputs are length-capped before any regex runs, so the cost of a line is bounded.
  * - Errors are logged by class name (and a code-shaped or numeric `code`), never by message or
  *   stack. `EnvError` is the one exception: its message names env keys only and is scrubbed.
  *
@@ -41,7 +43,22 @@ const EVENT = /^[a-z][a-z0-9 _.:-]{0,79}$/;
 /** Keys the line itself owns; a field with one of these names is dropped. */
 const RESERVED_KEYS = new Set(["level", "event", "err", "detail"]);
 
+/**
+ * Length caps, applied before any regex runs so the scrub cost stays bounded (a 50 KB event
+ * used to block the event loop for seconds). No kept value is longer than 64 characters and no
+ * event longer than 80, so anything past these limits is refused outright; `scrub` truncates.
+ */
+const MAX_VALUE_LENGTH = 64;
+const MAX_EVENT_INPUT = 256;
+const MAX_SCRUB_INPUT = 1024;
+const TRUNCATED = "[truncated]";
+
+/** A Node system error code (`ECONNRESET`, `ETIMEDOUT`): capitals only, so it cannot hold digits or a name in its usual form. */
+const SYSTEM_CODE = /^E[A-Z]{2,31}$/;
+
 const MOBILE = /(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)/g;
+/** A mobile number written in groups (`98765 43210`, `98765-43210`), mostly seen in event text. */
+const SPACED_MOBILE = /(?<!\d)(?:\+?91[\s-]?)?[6-9](?:[\s-]?\d){9}(?!\d)/g;
 const SIX_DIGITS = /(?<!\d)\d{6}(?!\d)/g;
 
 /** Order matters: URIs and headers go first so the email and token patterns see no half-match. */
@@ -54,6 +71,7 @@ const SCRUBBED: readonly RegExp[] = [
   /[0-9a-fA-F]{32,}/g,
   /[A-Za-z0-9_-]{32,}/g,
   MOBILE,
+  SPACED_MOBILE,
   SIX_DIGITS,
 ];
 const SCRUBBED_EXCEPT_SIX_DIGITS = SCRUBBED.filter((p) => p !== SIX_DIGITS);
@@ -63,38 +81,14 @@ const SCRUBBED_EXCEPT_SIX_DIGITS = SCRUBBED.filter((p) => p !== SIX_DIGITS);
  * (`patientName` → `patient`, `name`); a match redacts a code- or reference-shaped value. An
  * id-shaped value (`otpChallengeId: <ObjectId>`) is still kept.
  */
-const SENSITIVE_KEY_WORDS = new Set([
-  "name",
-  "phone",
-  "mobile",
-  "email",
-  "otp",
-  "pin",
-  "pincode",
-  "address",
-  "line1",
-  "line2",
-  "street",
-  "city",
-  "landmark",
-  "token",
-  "secret",
-  "password",
-  "pass",
-  "key",
-  "signature",
-  "sig",
-  "note",
-  "notes",
-  "content",
-  "text",
-  "body",
-  "message",
-  "cookie",
-  "auth",
-  "patient",
-  "doctor",
-]);
+const SENSITIVE_KEY_WORDS = new Set(
+  (
+    "name phone mobile email otp pin pincode address line1 line2 street city landmark " +
+    "token secret password pass key signature sig note notes content text body " +
+    "message cookie auth patient doctor customer recipient medicine drug dose " +
+    "diagnosis"
+  ).split(" "),
+);
 
 function keyWords(key: string): string[] {
   return key
@@ -113,12 +107,19 @@ function hasPattern(text: string, patterns: readonly RegExp[]): boolean {
   });
 }
 
-/** Replaces each scrubbed pattern in `text` with `[redacted]`. */
+/**
+ * Replaces each scrubbed pattern in `text` with `[redacted]`. Text over 1024 characters is cut
+ * first, the partial last token dropped (half an email no longer matches the email pattern) and
+ * `[truncated]` appended.
+ */
 export function scrub(text: string): string {
-  return SCRUBBED.reduce((t, p) => t.replace(p, REDACTED), text);
+  let t = text;
+  if (t.length > MAX_SCRUB_INPUT) t = t.slice(0, MAX_SCRUB_INPUT).replace(/\S*$/, "") + TRUNCATED;
+  return SCRUBBED.reduce((acc, p) => acc.replace(p, REDACTED), t);
 }
 
 function redactString(v: string, sensitiveKey: boolean): string {
+  if (v.length > MAX_VALUE_LENGTH) return REDACTED;
   if (OBJECT_ID.test(v)) return v;
   if (ORDER_NUMBER.test(v) || GATEWAY_ID.test(v)) {
     return hasPattern(v, SCRUBBED_EXCEPT_SIX_DIGITS) ? REDACTED : v;
@@ -143,17 +144,15 @@ export function redactValue(v: LogValue): LogValue {
 
 function redactField(key: string, v: unknown): LogValue {
   if (v === null || typeof v === "boolean") return v;
-  if (typeof v === "number") return redactNumber(v);
-  if (typeof v === "string")
-    return redactString(
-      v,
-      keyWords(key).some((w) => SENSITIVE_KEY_WORDS.has(w)),
-    );
+  const sensitiveKey = keyWords(key).some((w) => SENSITIVE_KEY_WORDS.has(w));
+  // An OTP or a pincode is just as personal as a number: `{ otp: 482913 }` is redacted.
+  if (typeof v === "number") return sensitiveKey ? REDACTED : redactNumber(v);
+  if (typeof v === "string") return redactString(v, sensitiveKey);
   return REDACTED;
 }
 
 function redactEvent(event: unknown): string {
-  if (typeof event !== "string") return REDACTED_EVENT;
+  if (typeof event !== "string" || event.length > MAX_EVENT_INPUT) return REDACTED_EVENT;
   const scrubbed = scrub(event);
   return EVENT.test(scrubbed.replaceAll(REDACTED, "x")) ? scrubbed : REDACTED_EVENT;
 }
@@ -170,7 +169,15 @@ export function errorInfo(err: unknown): { err: string; code?: string; detail?: 
     err: ERROR_NAME.test(name) && !hasPattern(name, SCRUBBED) ? name : REDACTED,
   };
   const code = (err as { code?: unknown }).code;
-  if (typeof code === "string" && CODE.test(code) && !hasPattern(code, SCRUBBED)) out.code = code;
+  if (typeof code === "string" && code.length <= MAX_VALUE_LENGTH && SYSTEM_CODE.test(code))
+    out.code = code;
+  else if (
+    typeof code === "string" &&
+    code.length <= MAX_VALUE_LENGTH &&
+    CODE.test(code) &&
+    !hasPattern(code, SCRUBBED)
+  )
+    out.code = code;
   else if (typeof code === "number" && Number.isInteger(code) && redactNumber(code) === code)
     out.code = String(code);
   if (err instanceof EnvError) out.detail = scrub(err.message);
