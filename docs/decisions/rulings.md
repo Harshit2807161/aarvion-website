@@ -45,7 +45,7 @@ The owner was away ("go with the best design… don't stop… I will take a look
 - **OTP send order:** validate → cooldown → per-IP → per-identifier → issue → deliver. A failed delivery deletes the challenge. IP comes from `x-real-ip`; IPv6 is bucketed by /64.
 - **Origin check:** a missing or null Origin gets 403; JSON-only bodies (415 otherwise).
 - **Cookies:** `SameSite=Lax`. Customer cookie lasts 30 days and is re-issued on slide; staff cookie is session-only. Sessions are touched at most once a minute.
-- **requireRole needs a staff-type session:** a promoted user must log in again.
+- **requireRole needs a staff-type session:** a promoted user must log in again. (Phase D, R4: `requireStaff` in `src/server/admin/guard.ts` replaced `requireRole` as the one staff gate, with the same rule plus a capability check.)
 - **/dev/outbox is a JSON route** (UI-free phase).
 - **e2e Mongo:** uses `pnpm db:up` (docker replica set) in CI, `MONGODB_DB=aarvion_e2e`, a random `OTP_PEPPER` per run, and uploads the report on failure.
 - **OTP copy:** subject "Your Aarvion login code"; body "<code> is your Aarvion login code. It expires in 5 minutes. Aarvion staff will never ask you for this code."

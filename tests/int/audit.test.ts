@@ -81,7 +81,14 @@ describe("audit log", () => {
   it("registers its indexes", async () => {
     await ensureIndexes(await getDb());
     const names = (await (await getDb()).collection(AUDIT).indexes()).map((i) => i.name);
-    expect(names).toEqual(expect.arrayContaining(["at_desc", "actorUserId_at_desc"]));
+    expect(names).toEqual(
+      expect.arrayContaining(["at_desc", "actorUserId_at_desc", "action_at", "target_at"]),
+    );
+    const keys = Object.fromEntries(
+      (await (await getDb()).collection(AUDIT).indexes()).map((i) => [i.name, i.key]),
+    );
+    expect(keys.action_at).toEqual({ action: 1, at: -1 });
+    expect(keys.target_at).toEqual({ "target.type": 1, "target.id": 1, at: -1 });
   });
 
   it("login still succeeds when the audit write fails (F7)", async () => {

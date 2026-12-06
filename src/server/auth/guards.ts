@@ -1,7 +1,6 @@
 import { HttpError } from "../http.ts";
 import { getDeps } from "../deps.ts";
 import { readSessionToken, sessionCookieHeader } from "./cookie.ts";
-import type { StaffRole } from "./roles.ts";
 import { resolveSession, type SessionDoc } from "./sessions.ts";
 import { getUserById, type UserDoc } from "./users.ts";
 
@@ -26,18 +25,6 @@ export async function getAuth(req: Request, now: Date): Promise<AuthContext | nu
 export async function requireUser(req: Request): Promise<AuthContext> {
   const auth = await getAuth(req, getDeps().now());
   if (!auth) throw new HttpError(401, "unauthenticated");
-  return auth;
-}
-
-/**
- * Staff access needs BOTH a current staff role in the database and a staff-kind
- * session. A customer session of a user promoted since is refused until re-login.
- */
-export async function requireRole(req: Request, roles: readonly StaffRole[]): Promise<AuthContext> {
-  const auth = await requireUser(req);
-  if (auth.session.kind !== "staff" || !(roles as readonly string[]).includes(auth.user.role)) {
-    throw new HttpError(403, "forbidden");
-  }
   return auth;
 }
 

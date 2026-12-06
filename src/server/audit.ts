@@ -14,25 +14,52 @@ registerIndexes("audit_logs", [
     unique: true,
     partialFilterExpression: { dedupeKey: { $type: "string" } },
   },
+  // The staff queues and the audit page filter by action; an order's history panel by target.
+  { key: { action: 1, at: -1 }, name: "action_at" },
+  { key: { "target.type": 1, "target.id": 1, at: -1 }, name: "target_at" },
 ]);
 
-export type AuditAction =
-  | "auth.login"
-  | "auth.logout"
-  | "rx.upload"
-  | "rx.view"
-  | "order.place"
-  | "order.status"
-  | "payment.paid"
-  | "payment.mismatch"
-  | "payment.failed"
-  | "payment.check_blocked"
-  | "refund.requested"
-  | "refund.processed"
-  | "refund.failed"
-  | "refund.blocked"
-  | "refund.mismatch"
-  | "files.sweep";
+/**
+ * Every audit action, as a runtime list (the admin audit filter validates against it). The staff
+ * actions from `staff.role` on are Phase D's; a new action joins this list.
+ */
+export const AUDIT_ACTIONS = [
+  "auth.login",
+  "auth.logout",
+  "rx.upload",
+  "rx.view",
+  "order.place",
+  "order.status",
+  "payment.paid",
+  "payment.mismatch",
+  "payment.failed",
+  "payment.check_blocked",
+  "refund.requested",
+  "refund.processed",
+  "refund.failed",
+  "refund.blocked",
+  "refund.mismatch",
+  "files.sweep",
+  "staff.role",
+  "staff.status",
+  "staff.profile",
+  "rx.approve",
+  "rx.reject",
+  "order.view",
+  "order.cod_collected",
+  "return.open",
+  "return.decide",
+  "refund.retry",
+  "refund.resolved",
+  "payment.mismatch_resolved",
+  "payment.check_resolved",
+  "product.create",
+  "product.update",
+  "product.photos",
+  "category.update",
+  "notify.resend",
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /** Ids, hashes and flags only: never a phone, email, code or token. */
 export type AuditEntry = {
