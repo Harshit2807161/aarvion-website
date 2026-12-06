@@ -23,8 +23,11 @@ export type ResendConfig = {
  * not delivered twice). Every failure is a `ProviderError` with a fixed code, never the body or the
  * recipient:
  * - a connection failure: retryable `network`; a timeout or abort: retryable `timeout`;
- * - a non-2xx status: `classifyHttp` (a 409 idempotency conflict is permanent: the key was already
- *   used, and a 403 unverified domain or 422 bad field is ours to fix);
+ * - a 409: permanent `idempotency_conflict`. It is not a failure of this email but a sign it has
+ *   likely gone: the key is already in use by an earlier send (finished or in flight, or with a
+ *   different body), so the sender records it as outcome unknown and never resends it;
+ * - another non-2xx status: `classifyHttp` (a 403 unverified domain or a 422 bad field is
+ *   permanent and ours to fix); the body is cancelled, never read;
  * - a 2xx without an id: permanent (it may have been accepted, so it is not resent).
  */
 export function createResendEmail(
@@ -59,7 +62,13 @@ export function createResendEmail(
       } catch (e) {
         throw fetchFailure(e);
       }
-      if (!res.ok) throw new ProviderError(classifyHttp(res.status), res.status);
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {}); // never read, so the connection is released
+        // 409: this idempotency key is already in use (an earlier send of this message, finished
+        // or in flight), so the email has likely gone: the sender records it as outcome unknown.
+        if (res.status === 409) throw new ProviderError("permanent", 409, "idempotency_conflict");
+        throw new ProviderError(classifyHttp(res.status), res.status);
+      }
 
       let id: string | undefined;
       try {
