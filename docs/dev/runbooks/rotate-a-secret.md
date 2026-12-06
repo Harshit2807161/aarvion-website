@@ -10,7 +10,7 @@ provider's current docs when you first do it, then update this page.
 | --- | --- | --- |
 | `OTP_PEPPER` | Vercel env, per scope; `.env.local` locally | every live OTP (at most 5 minutes old) stops matching |
 | `MONGODB_URI` credentials | Vercel env, per scope | connections with the old password fail |
-| MSG91 (`MSG91_AUTH_KEY`), Resend, Razorpay and Vercel Blob keys | Vercel env (the Resend name is defined when N4 builds it) | depends on the provider |
+| MSG91 (`MSG91_AUTH_KEY`), Resend (`RESEND_API_KEY`), Razorpay and Vercel Blob keys | Vercel env | depends on the provider |
 
 Sessions have no secret: only the SHA-256 of each random token is stored, so no key rotation
 logs anyone out. To log everyone out of one scope, run `db.sessions.deleteMany({})` in mongosh

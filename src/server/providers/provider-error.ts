@@ -23,3 +23,14 @@ export class ProviderError extends Error {
 export function classifyHttp(status: number): "retryable" | "permanent" {
   return status === 408 || status === 429 || status >= 500 ? "retryable" : "permanent";
 }
+
+/**
+ * The error for a `fetch` that rejected. Both are retryable, but they differ for the sender (N6):
+ * `timeout` (the 10 s `AbortSignal.timeout`, or any abort) may have reached the provider, so its
+ * outcome is unknown, like a 502 or 504; `network` (DNS, a refused or reset connection) was very
+ * likely not sent. Only the error's name is read; nothing from it or its cause is kept.
+ */
+export function fetchFailure(e: unknown): ProviderError {
+  const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+  return new ProviderError("retryable", undefined, timedOut ? "timeout" : "network");
+}

@@ -63,7 +63,7 @@ src/server/         framework-free business logic (the only place rules live)
   account/          addresses (the address book), india (states)
   payments/         paid (the one "this payment pays the order" rule)
   prescriptions/    validity (IST, 6 months), review (transitions, list view), file-check, pdf-scan and pdf-worker.mjs (the PDF parse), prescriptions (records and staging slots), upload (start and finish)
-  providers/        mock SMS/email, fake payments, file-store (lazy: memory-files, local-files, blob-files) and file-keys, the production guard
+  providers/        mock SMS/email, the MSG91 and Resend adapters (provider-error), fake payments, Razorpay, file-store (lazy: memory-files, local-files, blob-files) and file-keys, the production guard
   db/               client, index registry, register-all
   env.ts deps.ts http.ts audit.ts dev-only.ts
 tests/int/          integration tests (in-memory Mongo replica set); tests/helpers/ shared helpers
@@ -294,6 +294,9 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   ([guard.ts](src/server/providers/guard.ts)) refuses them when `VERCEL_ENV=production`, when a
   production build lacks `ALLOW_MOCKS_IN_PROD_BUILD=1`, or when the database is `aarvion_prod`.
   Set `ALLOW_MOCKS_IN_PROD_BUILD=1` only for the e2e build and the Vercel Preview scope.
+  Resend's `resend.dev` test sender counts as a mock. New code that sends an SMS or email calls
+  `assertSendable(deps, channel)` ([sendable.ts](src/server/notifications/sendable.ts)) first (the
+  notify sender from N6), so a mock forced in with `setDepsForTests` is still refused at send time.
 - Production sets `MONGODB_DB=aarvion_prod`. Previews use a separate database.
 - Customer chrome (skip link, announcement, header, category bar, footer) is `withStoreChrome()` in
   `src/components/shell/store-chrome.tsx`, used by the `(store)` layout and by the root
