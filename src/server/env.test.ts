@@ -140,3 +140,86 @@ describe("getSiteEnv", () => {
     expect((await load())().vercelEnv).toBe("production");
   });
 });
+
+describe("MSG91 config", () => {
+  // Fake values for tests only.
+  const KEY = "test_auth_key_0123456789";
+  const TEMPLATES = JSON.stringify({ otp: "otpTemplate0001", shipped: "shippedTmpl01" });
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    for (const k of ["MSG91_AUTH_KEY", "MSG91_SENDER_ID", "MSG91_TEMPLATES"]) vi.stubEnv(k, "");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  async function load() {
+    const mod = await import("./env");
+    mod.resetEnvForTests();
+    return mod;
+  }
+
+  it("leaves all three unset by default", async () => {
+    const env = (await load()).getEnv();
+    expect(env.MSG91_AUTH_KEY).toBeUndefined();
+    expect(env.MSG91_SENDER_ID).toBeUndefined();
+    expect(env.MSG91_TEMPLATES).toBeUndefined();
+  });
+
+  it("parses MSG91_TEMPLATES into a map and requireMsg91Config returns the config", async () => {
+    vi.stubEnv("MSG91_AUTH_KEY", KEY);
+    vi.stubEnv("MSG91_SENDER_ID", "AARVON");
+    vi.stubEnv("MSG91_TEMPLATES", TEMPLATES);
+    const { getEnv, requireMsg91Config } = await load();
+    expect(requireMsg91Config(getEnv())).toEqual({
+      authKey: KEY,
+      senderId: "AARVON",
+      templates: { otp: "otpTemplate0001", shipped: "shippedTmpl01" },
+    });
+  });
+
+  it.each([
+    ["not JSON", "{otp:"],
+    ["a JSON array", '["otpTemplate0001"]'],
+    ["an unknown key", JSON.stringify({ otp: "otpTemplate0001", promo_blast: "promoTmpl0001" })],
+    ["no otp", JSON.stringify({ shipped: "shippedTmpl01" })],
+    ["a bad id", JSON.stringify({ otp: "short" })],
+  ])("rejects MSG91_TEMPLATES with %s, naming it and never echoing the value", async (_l, v) => {
+    vi.stubEnv("MSG91_TEMPLATES", v);
+    const { getEnv, EnvError } = await load();
+    const err = (() => {
+      try {
+        getEnv();
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(err).toBeInstanceOf(EnvError);
+    const msg = (err as Error).message;
+    expect(msg).toMatch(/MSG91_TEMPLATES/);
+    for (const part of ["otpTemplate0001", "promo_blast", "shippedTmpl01", "short", "{otp:"]) {
+      expect(msg).not.toContain(part);
+    }
+  });
+
+  it.each([
+    ["MSG91_AUTH_KEY", "short"],
+    ["MSG91_SENDER_ID", "AARVO1"],
+    ["MSG91_SENDER_ID", "aarvon"],
+  ])("rejects a malformed %s", async (k, v) => {
+    vi.stubEnv(k, v);
+    const { getEnv } = await load();
+    expect(() => getEnv()).toThrow(new RegExp(k));
+  });
+
+  it.each(["MSG91_AUTH_KEY", "MSG91_SENDER_ID", "MSG91_TEMPLATES"])(
+    "requireMsg91Config names %s when it is the first one missing",
+    async (missing) => {
+      const all = { MSG91_AUTH_KEY: KEY, MSG91_SENDER_ID: "AARVON", MSG91_TEMPLATES: TEMPLATES };
+      for (const [k, v] of Object.entries(all)) vi.stubEnv(k, k === missing ? "" : v);
+      const { getEnv, requireMsg91Config, EnvError } = await load();
+      expect(() => requireMsg91Config(getEnv())).toThrow(EnvError);
+      expect(() => requireMsg91Config(getEnv())).toThrow(new RegExp(missing));
+    },
+  );
+});
