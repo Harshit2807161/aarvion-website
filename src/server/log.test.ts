@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { EnvError } from "./env.ts";
-import { errorInfo, log, redactValue, scrub, type LogFields } from "./log.ts";
+import { SENSITIVE_KEY_WORDS, errorInfo, log, redactValue, scrub, type LogFields } from "./log.ts";
 
 /**
  * Review Focus 3: a customer's name, phone, email, address, OTP, session token, Razorpay key or a
@@ -121,9 +121,72 @@ describe("log.info field values (Review Focus 3)", () => {
     ["an OTP passed as a number", { otp: 482913 }, { otp: "[redacted]" }],
     ["a pincode passed as a number", { pincode: 560001 }, { pincode: "[redacted]" }],
     ["a medicine under a medicine key", { medicine: "atorvastatin" }, { medicine: "[redacted]" }],
+    // Round 2 (N1): counters under a personal word stay readable; the personal number itself does not.
+    [
+      "ops counters under personal words",
+      {
+        otpAttempts: 3,
+        contentLength: 512,
+        bodyBytes: 2048,
+        tokenTtlSeconds: 900,
+        noteCount: 2,
+        sendMs: 41,
+      },
+      {
+        otpAttempts: 3,
+        contentLength: 512,
+        bodyBytes: 2048,
+        tokenTtlSeconds: 900,
+        noteCount: 2,
+        sendMs: 41,
+      },
+    ],
+    ["a phone-shaped counter", { otpAttempts: 9876543210 }, { otpAttempts: "[redacted]" }],
+    // Amendment: a counter is kept only below 100,000, so an OTP or pincode cannot pass as one,
+    // and `id` is no counter suffix (`accountId: 123456789012` is an account number).
+    ["a five-digit counter", { contentLength: 48213 }, { contentLength: 48213 }],
+    ["an OTP under a counter key", { otpAttempts: 482913 }, { otpAttempts: "[redacted]" }],
+    ["a long number under a byte key", { bodyBytes: 9876543210 }, { bodyBytes: "[redacted]" }],
+    ["an account number under an id key", { accountId: 123456789012 }, { accountId: "[redacted]" }],
+    ["an Aadhaar under an id key", { aadhaarId: 234567890123 }, { aadhaarId: "[redacted]" }],
+    ["a small number under a phone id key", { phoneId: 7 }, { phoneId: "[redacted]" }],
+    // N3: identity, payment and network words, matched as whole words.
+    ["an Aadhaar number", { aadhaar: 123456789012 }, { aadhaar: "[redacted]" }],
+    ["a PAN", { pan: "ABCDE1234F" }, { pan: "[redacted]" }],
+    ["a gender", { gender: "female" }, { gender: "[redacted]" }],
+    ["a date of birth", { dob: "d1990x01" }, { dob: "[redacted]" }],
+    ["a UPI id", { upiId: "asha_rao1" }, { upiId: "[redacted]" }],
+    ["a VPA", { vpa: "asha_rao1" }, { vpa: "[redacted]" }],
+    ["a card network", { cardNetwork: "visa" }, { cardNetwork: "[redacted]" }],
+    ["an account reference", { accountRef: "ACC12345678" }, { accountRef: "[redacted]" }],
+    ["an ip under ip", { clientIp: "proxy_internal" }, { clientIp: "[redacted]" }],
+    ["an acronym key", { APIKey: "k_live_12345" }, { APIKey: "[redacted]" }],
+    // Round 3: the common misspelling, digit boundaries and plural acronyms split into words.
+    ["the aadhar spelling", { aadharRef: "x1234567" }, { aadharRef: "[redacted]" }],
+    ["a word before a digit", { otp2: "abc_def" }, { otp2: "[redacted]" }],
+    ["a digit inside a key", { address2Line: "mg_road" }, { address2Line: "[redacted]" }],
+    ["a plural acronym", { userIPs: "proxy_internal" }, { userIPs: "[redacted]" }],
+    ["a negative counter", { otpAttempts: -1 }, { otpAttempts: -1 }],
+    // The digit split turns line1 into line, 1: the registry must hold "line", not "line1".
+    ["an address line", { line1: "shahdara" }, { line1: "[redacted]" }],
+    ["a pincode under line2", { line2: 560001 }, { line2: "[redacted]" }],
+    ["an address line key", { addressLine2: "x" }, { addressLine2: "[redacted]" }],
+    [
+      "ip is a whole word only",
+      { shippingMethod: "standard", zipCount: 4 },
+      { shippingMethod: "standard", zipCount: 4 },
+    ],
   ])("%s", (_label, fields, expected) => {
     log.info("order placed", fields);
     expect(only("log").line).toEqual({ level: "info", event: "order placed", ...expected });
+  });
+
+  it("every registry word is one token of the key splitter, so it can match", () => {
+    for (const word of SENSITIVE_KEY_WORDS) {
+      out.log.mockClear();
+      log.info("x", { [word]: "abc_def" });
+      expect(only("log").line[word], word).toBe("[redacted]");
+    }
   });
 
   it("drops a key that fails the key shape", () => {
@@ -291,6 +354,13 @@ describe("bounded cost (review I1)", () => {
       () => log.error("x", new EnvError("a.a.a.a. 9-9-9-9- ".repeat(MB / 18))),
     ],
     ["scrub itself", () => void scrub("a.".repeat(MB / 2))],
+    // Round 3 (B1): shapes that made the truncation regex backtrack (638 ms before the fix).
+    ["digits then short words", () => void scrub("1".repeat(1018) + " y z".repeat(MB / 4))],
+    ["spaced digits then a word", () => void scrub("1 ".repeat(509) + "y z ".repeat(MB / 4))],
+    ["dashed digits", () => void scrub("1-".repeat(MB / 2))],
+    ["plus signs and digits", () => void scrub("+1 ".repeat(MB / 3) + "x")],
+    ["one long token", () => void scrub("a".repeat(MB))],
+    ["digits around a space", () => void scrub("9".repeat(600) + " " + "9".repeat(MB))],
   ])("%s of 1 MB finishes under 50 ms", (_label, fn) => {
     expect(timed(fn)).toBeLessThan(50);
   });
@@ -314,6 +384,15 @@ describe("bounded cost (review I1)", () => {
     const { raw, line } = only("error");
     expect(line.detail).toBe(head + filler + "[truncated]");
     expect(raw).not.toContain("asha");
+  });
+
+  it("drops a grouped phone cut at the boundary, not just its last group", () => {
+    const words = "x ".repeat(509);
+    // 1018 characters, then a grouped phone whose second group is cut at 1024.
+    expect(scrub(words + "98765 43210 tail")).toBe(words + "[truncated]");
+    expect(scrub(words + "+91 98765 43210".slice(0, 6) + "1 2 3 4 5 6 7 8 9")).toBe(
+      words + "[truncated]",
+    );
   });
 
   it("scrub truncates with a marker", () => {

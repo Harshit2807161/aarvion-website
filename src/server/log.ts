@@ -81,18 +81,31 @@ const SCRUBBED_EXCEPT_SIX_DIGITS = SCRUBBED.filter((p) => p !== SIX_DIGITS);
  * (`patientName` → `patient`, `name`); a match redacts a code- or reference-shaped value. An
  * id-shaped value (`otpChallengeId: <ObjectId>`) is still kept.
  */
-const SENSITIVE_KEY_WORDS = new Set(
+export const SENSITIVE_KEY_WORDS: ReadonlySet<string> = new Set(
   (
-    "name phone mobile email otp pin pincode address line1 line2 street city landmark " +
+    "name phone mobile email otp pin pincode address line street city landmark " +
     "token secret password pass key signature sig note notes content text body " +
     "message cookie auth patient doctor customer recipient medicine drug dose " +
-    "diagnosis"
+    "diagnosis aadhaar aadhar pan dob birth gender upi vpa card account ip"
   ).split(" "),
 );
 
+/**
+ * A number is kept under a personal word when the key's last word says it is a counter, a size,
+ * or a duration (`otpAttempts`, `contentLength`, `tokenTtlSeconds`) and the value is an integer
+ * below 100,000: those are what abuse monitoring needs, while `{ otp: 482913 }`,
+ * `{ otpAttempts: 482913 }` and `{ accountId: 123456789012 }` stay redacted (`id` is no suffix).
+ */
+const NUMERIC_KEY_SUFFIXES = new Set("count attempts length bytes ms seconds ttl".split(" "));
+/** A plausible counter has at most five digits: an OTP or pincode has six, an id or phone more. */
+const MAX_COUNTER = 100_000;
+
 function keyWords(key: string): string[] {
   return key
+    .replace(/([A-Z]{2,})s(?![a-z])/g, "$1_") // a plural acronym: userIPs → user, ip
+    .replace(/([a-zA-Z])([0-9])/g, "$1_$2") // otp2, address2Line
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z])([A-Z][a-z])/g, "$1_$2")
     .toLowerCase()
     .split("_")
     .filter(Boolean);
@@ -108,13 +121,28 @@ function hasPattern(text: string, patterns: readonly RegExp[]): boolean {
 }
 
 /**
+ * Drops the partial last token and any trailing digit groups from a cut text, scanning back from
+ * the end once (a regex here backtracked: 638 ms on 1 KB of digits followed by short words).
+ */
+function dropCutTail(t: string): string {
+  let end = t.length;
+  while (end > 0 && !/\s/.test(t[end - 1] ?? "")) end--;
+  let start = end;
+  while (start > 0 && /[\d\s+-]/.test(t[start - 1] ?? "")) start--;
+  while (start < end && !/[+\d]/.test(t[start] ?? "")) start++;
+  return t.slice(0, start < end ? start : end);
+}
+
+/**
  * Replaces each scrubbed pattern in `text` with `[redacted]`. Text over 1024 characters is cut
- * first, the partial last token dropped (half an email no longer matches the email pattern) and
+ * first, the partial last token and any trailing digit groups dropped (half an email or phone
+ * no longer matches its pattern) and
  * `[truncated]` appended.
  */
 export function scrub(text: string): string {
   let t = text;
-  if (t.length > MAX_SCRUB_INPUT) t = t.slice(0, MAX_SCRUB_INPUT).replace(/\S*$/, "") + TRUNCATED;
+  // The cut also drops trailing digit groups, so `98765 4|3210` leaves no `98765`.
+  if (t.length > MAX_SCRUB_INPUT) t = dropCutTail(t.slice(0, MAX_SCRUB_INPUT)) + TRUNCATED;
   return SCRUBBED.reduce((acc, p) => acc.replace(p, REDACTED), t);
 }
 
@@ -144,9 +172,16 @@ export function redactValue(v: LogValue): LogValue {
 
 function redactField(key: string, v: unknown): LogValue {
   if (v === null || typeof v === "boolean") return v;
-  const sensitiveKey = keyWords(key).some((w) => SENSITIVE_KEY_WORDS.has(w));
+  const words = keyWords(key);
+  const sensitiveKey = words.some((w) => SENSITIVE_KEY_WORDS.has(w));
   // An OTP or a pincode is just as personal as a number: `{ otp: 482913 }` is redacted.
-  if (typeof v === "number") return sensitiveKey ? REDACTED : redactNumber(v);
+  if (typeof v === "number") {
+    const counter =
+      NUMERIC_KEY_SUFFIXES.has(words.at(-1) ?? "") &&
+      Number.isInteger(v) &&
+      Math.abs(v) < MAX_COUNTER;
+    return sensitiveKey && !counter ? REDACTED : redactNumber(v);
+  }
   if (typeof v === "string") return redactString(v, sensitiveKey);
   return REDACTED;
 }
