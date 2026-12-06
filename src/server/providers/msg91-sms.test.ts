@@ -88,18 +88,38 @@ describe("createMsg91Sms", () => {
     expect((await failure(provider.send(ORDER_PLACED))).code).toBe("permanent");
   });
 
-  it("treats a rejected fetch as retryable, keeping nothing from the cause", async () => {
-    const { provider } = sms({ reject: new TypeError("fetch failed for +919876543210") });
+  // A connection failure never reached MSG91 (safe to resend); a timeout may have (outcome unknown).
+  // Both stay retryable, and the reason tells the sender (N6) which one it was.
+  it("treats a connection failure as retryable network, keeping nothing from the cause", async () => {
+    const cause = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+    const { provider } = sms({
+      reject: new TypeError("fetch failed for +919876543210", { cause }),
+    });
     const err = await failure(provider.send(ORDER_PLACED));
     expect(err.code).toBe("retryable");
+    expect(err.message).toBe("network");
     expect(err.status).toBeUndefined();
     expect(String(err)).not.toContain("9876543210");
     expect(err.cause).toBeUndefined();
   });
 
-  it("treats a timeout as retryable", async () => {
-    const { provider } = sms({ reject: new DOMException("timed out", "TimeoutError") });
-    expect((await failure(provider.send(ORDER_PLACED))).code).toBe("retryable");
+  it("treats a DNS failure as retryable network", async () => {
+    const cause = Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" });
+    const { provider } = sms({ reject: new TypeError("fetch failed", { cause }) });
+    const err = await failure(provider.send(ORDER_PLACED));
+    expect(err.code).toBe("retryable");
+    expect(err.message).toBe("network");
+  });
+
+  it.each([
+    ["the 10 s timeout", new DOMException("timed out", "TimeoutError")],
+    ["an abort", new DOMException("aborted", "AbortError")],
+  ])("treats %s as retryable timeout", async (_l, reject) => {
+    const { provider } = sms({ reject });
+    const err = await failure(provider.send(ORDER_PLACED));
+    expect(err.code).toBe("retryable");
+    expect(err.message).toBe("timeout");
+    expect(err.status).toBeUndefined();
   });
 
   it("sends each request with an abort signal", async () => {
