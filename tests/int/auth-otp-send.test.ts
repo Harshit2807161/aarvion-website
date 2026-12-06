@@ -227,6 +227,7 @@ describe("POST /api/auth/otp/send", () => {
   it("503 delivery_failed deletes the challenge so an immediate resend works (F12)", async () => {
     setDepsForTests({
       sms: {
+        kind: "mock",
         send: async () => {
           throw new Error("provider down");
         },
