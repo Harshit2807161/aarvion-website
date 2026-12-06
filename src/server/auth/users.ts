@@ -1,8 +1,8 @@
-import { ObjectId } from "mongodb";
+import type { ClientSession, ObjectId } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
 import type { Channel, Identifier } from "./identifier.ts";
-import type { Role } from "./roles.ts";
+import { STAFF_ROLES, type Role } from "./roles.ts";
 import type { AddressDoc } from "../account/addresses.ts";
 import { revokeUserSessions } from "./sessions.ts";
 
@@ -37,6 +37,14 @@ export type UserConsents = {
   marketing: { optedIn: boolean; at: Date };
 };
 
+export type UserStatus = "active" | "suspended";
+
+export type StaffProfile = {
+  displayName: string;
+  /** Needed for `rx.decide` (`admin/permissions.ts` `can`); null for staff who are not pharmacists. */
+  pharmacistRegNo: string | null;
+};
+
 export type UserDoc = {
   _id: ObjectId;
   phone?: string;
@@ -49,6 +57,13 @@ export type UserDoc = {
   /** The address book (at most 10, one default); personal data, see `account/addresses.ts`. */
   addresses?: AddressDoc[];
   role: Role;
+  /**
+   * Absent means active. A suspended user is signed out on every request (`getAuth`) and refused at
+   * sign-in after a correct code (`verifyOtpAndLogin`); set it only through `setUserStatus`.
+   */
+  status?: UserStatus;
+  /** Staff only: the name staff screens show and, for a pharmacist, the registration number. */
+  staff?: StaffProfile;
   createdAt: Date;
   updatedAt: Date;
   lastLoginAt: Date;
@@ -95,8 +110,11 @@ function identifierFilter(id: Identifier) {
 }
 
 /** The user with this id, or null. */
-export async function findUserById(id: ObjectId): Promise<UserDoc | null> {
-  return (await users()).findOne({ _id: id });
+export async function findUserById(
+  id: ObjectId,
+  opts: { session?: ClientSession } = {},
+): Promise<UserDoc | null> {
+  return (await users()).findOne({ _id: id }, { session: opts.session });
 }
 
 /** The user holding this verified identifier, or null. Index-backed (see identifierFilter). */
@@ -144,10 +162,95 @@ export async function getUserById(id: ObjectId): Promise<UserDoc | null> {
   return (await users()).findOne({ _id: id });
 }
 
-/** Changes a role and revokes every session of that user, so the new role needs a fresh login. */
-export async function setUserRole(userId: ObjectId, role: Role, now: Date): Promise<boolean> {
-  const res = await (await users()).updateOne({ _id: userId }, { $set: { role, updatedAt: now } });
+/**
+ * Changes a role and revokes every session of that user, so the new role needs a fresh login.
+ * With `session` the update joins the caller's transaction (ruling R6: with its audit row) and
+ * nothing is revoked: the caller must call `revokeUserSessions` after the commit. `requireStaff`
+ * reads the role fresh, so a session missed by the revoke still cannot use the old role.
+ */
+export async function setUserRole(
+  userId: ObjectId,
+  role: Role,
+  now: Date,
+  opts: { session?: ClientSession } = {},
+): Promise<boolean> {
+  const res = await (
+    await users()
+  ).updateOne({ _id: userId }, { $set: { role, updatedAt: now } }, { session: opts.session });
   if (res.matchedCount !== 1) return false;
-  await revokeUserSessions(userId);
+  if (!opts.session) await revokeUserSessions(userId);
   return true;
+}
+
+/**
+ * Suspends or reactivates a user. A suspension revokes every session of that user; with `session`
+ * the update joins the caller's transaction and the caller revokes after the commit (as in
+ * `setUserRole`). `getAuth` refuses a suspended user's session either way, so a session created
+ * between the update and the revoke is never usable. Reactivating revokes nothing.
+ */
+export async function setUserStatus(
+  userId: ObjectId,
+  status: UserStatus,
+  now: Date,
+  opts: { session?: ClientSession } = {},
+): Promise<boolean> {
+  const res = await (
+    await users()
+  ).updateOne({ _id: userId }, { $set: { status, updatedAt: now } }, { session: opts.session });
+  if (res.matchedCount !== 1) return false;
+  if (status === "suspended" && !opts.session) await revokeUserSessions(userId);
+  return true;
+}
+
+/**
+ * Find-or-create by identifier for the staff command (`admin/staff.ts`): a new user is a customer
+ * with no `*VerifiedAt` and no login stamp, so it proves nothing about the identifier until the
+ * person signs in with an OTP. An existing user is returned unchanged.
+ */
+export async function upsertUserByIdentifier(
+  id: Identifier,
+  now: Date,
+  opts: { session?: ClientSession } = {},
+): Promise<{ user: UserDoc; created: boolean }> {
+  const res = await (
+    await users()
+  ).findOneAndUpdate(
+    identifierFilter(id),
+    { $setOnInsert: { role: "customer", createdAt: now, updatedAt: now } },
+    { upsert: true, returnDocument: "after", includeResultMetadata: true, session: opts.session },
+  );
+  if (!res.value) throw new Error("upsertUserByIdentifier: upsert returned no document");
+  return { user: res.value, created: res.lastErrorObject?.updatedExisting === false };
+}
+
+/** Replaces the staff profile (`admin/staff.ts` only). Revokes nothing: `can` reads it fresh. */
+export async function setUserStaffProfile(
+  userId: ObjectId,
+  staff: StaffProfile,
+  now: Date,
+  opts: { session?: ClientSession } = {},
+): Promise<boolean> {
+  const res = await (
+    await users()
+  ).updateOne({ _id: userId }, { $set: { staff, updatedAt: now } }, { session: opts.session });
+  return res.matchedCount === 1;
+}
+
+/** Admins that are not suspended, other than `exceptId`. */
+export async function countActiveAdmins(
+  exceptId: ObjectId,
+  opts: { session?: ClientSession } = {},
+): Promise<number> {
+  return (await users()).countDocuments(
+    { _id: { $ne: exceptId }, role: "admin", status: { $ne: "suspended" } },
+    { session: opts.session },
+  );
+}
+
+/** Every user with a staff role (for `admin/staff.ts` `listStaff`), oldest first. */
+export async function findStaffUsers(): Promise<UserDoc[]> {
+  return (await users())
+    .find({ role: { $in: [...STAFF_ROLES] } })
+    .sort({ createdAt: 1, _id: 1 })
+    .toArray();
 }

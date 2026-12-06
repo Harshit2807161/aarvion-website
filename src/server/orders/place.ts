@@ -9,6 +9,7 @@ import { getCartWithRev, type CartView, type PricedLine } from "../cart/service.
 import { getPurchasableBySlugs } from "../catalogue/queries.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
+import { enqueueOrderNotifications } from "../notifications/enqueue.ts";
 import { getRxForUser } from "../prescriptions/prescriptions.ts";
 import { GatewayError } from "../providers/types.ts";
 import { nextOrderNumber } from "./order-number.ts";
@@ -308,6 +309,10 @@ export async function placeOrder(i: {
         },
         { session },
       );
+      // A COD order is placed now (a prepaid one is placed by its capture): `order_placed`.
+      if (input.method === "cod") {
+        await enqueueOrderNotifications({ order, from: null, now, session });
+      }
     });
   } catch (e) {
     if (e instanceof CartMoved) {

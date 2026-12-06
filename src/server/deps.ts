@@ -1,5 +1,12 @@
 import { SITE_CONFIG } from "../config/site.ts";
-import { EnvError, getEnv, requireMsg91Config, requireResendConfig, type Env } from "./env.ts";
+import {
+  EnvError,
+  getEnv,
+  getSiteEnv,
+  requireMsg91Config,
+  requireResendConfig,
+  type Env,
+} from "./env.ts";
 import { isMockForbidden } from "./providers/guard.ts";
 import { createFakePayments } from "./providers/fake-payments.ts";
 import { createFileStore } from "./providers/file-store.ts";
@@ -20,6 +27,9 @@ let overrides: Partial<Deps> = {};
 
 const MOCKS_REFUSED =
   "Mock providers are not allowed in production: set SMS_PROVIDER, EMAIL_PROVIDER and PAYMENTS_PROVIDER to real providers.";
+
+const APP_URL_REFUSED =
+  "APP_URL must be the site's https URL in production: order messages link to it";
 
 const TEST_SENDER_REFUSED =
   "The Resend test sender is not allowed in production: verify a domain and set EMAIL_FROM";
@@ -64,6 +74,17 @@ function build(): Deps {
     env.PAYMENTS_PROVIDER === "fake";
   if (usesMocks && isMockForbidden()) {
     throw new Error(MOCKS_REFUSED);
+  }
+
+  // Order messages link to `APP_URL` (`notifyVarsSchema`): where production rules apply it must be
+  // https, refused here, before any order, never at enqueue (ruling, N9 fix round 1). Outside them
+  // an http loopback URL (the dev and e2e servers) is fine. `getSiteEnv` throws its own error for
+  // a missing or non-https value on VERCEL_ENV=production.
+  if (isMockForbidden()) {
+    const { appUrl } = getSiteEnv();
+    if (appUrl === undefined || !URL.canParse(appUrl) || new URL(appUrl).protocol !== "https:") {
+      throw new EnvError(APP_URL_REFUSED);
+    }
   }
 
   const sms = env.SMS_PROVIDER === "msg91" ? createMsg91Sms(requireMsg91Config(env)) : mockSms;

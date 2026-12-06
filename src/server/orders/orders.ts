@@ -6,9 +6,11 @@ import type { CartTotals } from "../catalogue/cart-totals.ts";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
 import { withTransaction } from "../db/transaction.ts";
+import { enqueueOrderNotifications, enqueueRefunded } from "../notifications/enqueue.ts";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
 import type { RxSnapshot } from "../prescriptions/validity.ts";
 import { CANCEL_NOTE_MAX, CANCEL_REASONS, type OrderLine } from "./rules.ts";
+import { STAFF_CANCEL_CODES } from "../admin/rules.ts";
 import {
   transition,
   type Actor,
@@ -160,11 +162,15 @@ export async function getRxSnapshot(
   return rx ? { status: rx.status, rxDate: rx.rxDate, validUntil: rx.validUntil } : MISSING_RX;
 }
 
-/** Why an order was cancelled: the customer's reason codes and the two the system uses. */
+/**
+ * Why an order was cancelled: the customer's reason codes, the two the system uses and the staff
+ * codes (`admin/rules.ts` `STAFF_CANCEL_CODES`).
+ */
 export const CANCEL_CODES = [
   ...CANCEL_REASONS,
   "payment_not_completed",
   "prescription_not_approved",
+  ...STAFF_CANCEL_CODES,
 ] as const;
 
 /**
@@ -306,6 +312,8 @@ export type ApplyTransitionResult =
  *    entry and `$inc`s `rev`. Of two concurrent transitions of one order exactly one matches; the
  *    other is `conflict` (re-read and decide again).
  * 3. The `order.status` audit row, in the same session: a failed audit write aborts the change.
+ * 4. The change's customer message, if it makes one (`enqueueOrderNotifications`), enqueued in the
+ *    same session: a failed enqueue aborts the change too, so a message exists iff it committed.
  *
  * Without `session`, `effects` are those of the run that committed, returned once, after the
  * commit. With `session` the caller owns the commit: the result and its `effects` are provisional
@@ -372,6 +380,7 @@ export async function applyTransition(i: {
       },
       { session },
     );
+    await enqueueOrderNotifications({ order: updated, from: order.status, now, session });
     return { ok: true, order: updated, effects };
   };
 
@@ -474,9 +483,10 @@ export async function claimRefund(i: {
 /**
  * Records the gateway's answer to the claim holder's refund, in one transaction with its audit
  * rows: `refund.id`, `requestedAt`, the lease cleared and `refund.requested`; a `processed`
- * answer also marks the order `refunded` with `refund.processed`. Conditional on the
- * lease still being `claimUntil`, so a caller whose lease expired and was taken over writes
- * nothing (false); the taker gets the same refund back from the gateway (receipt) and records it.
+ * answer also marks the order `refunded` with `refund.processed` and enqueues the `refunded`
+ * message (`enqueueRefunded`). Conditional on the lease still being `claimUntil`, so a caller
+ * whose lease expired and was taken over writes nothing (false); the taker gets the same refund
+ * back from the gateway (receipt) and records it.
  */
 export async function recordRefundRequested(i: {
   orderId: ObjectId;
@@ -503,7 +513,7 @@ export async function recordRefundRequested(i: {
     ).findOneAndUpdate(
       { ...refundDue(i.orderId), "payment.refund.claimUntil": i.claimUntil },
       { $set: set, $inc: { rev: 1 } },
-      { session },
+      { session, returnDocument: "after" },
     );
     if (!updated) return false;
     const meta = { amountPaise: i.amountPaise };
@@ -516,6 +526,7 @@ export async function recordRefundRequested(i: {
         { at: i.now, action: "refund.processed", actor: SYSTEM_ACTOR, target, meta },
         { session },
       );
+      await enqueueRefunded({ order: updated, now: i.now, session });
     }
     return true;
   });
@@ -628,9 +639,10 @@ const requestedRefund = (paymentId: string, refundId: string) => ({
 });
 
 /**
- * Marks the requested refund `refundId` processed: the order `refunded`, `processedAt`, and the
- * `refund.processed` row in the same transaction. False when no order has that refund pending
- * (already refunded, released, or unknown), so a repeat writes nothing.
+ * Marks the requested refund `refundId` processed: the order `refunded`, `processedAt`, the
+ * `refund.processed` row and the `refunded` message, all in the same transaction. False when no
+ * order has that refund pending (already refunded, released, or unknown), so a repeat writes
+ * nothing.
  */
 export async function setRefundProcessed(i: {
   paymentId: string;
@@ -663,6 +675,7 @@ export async function setRefundProcessed(i: {
       },
       { session },
     );
+    await enqueueRefunded({ order: updated, now: i.now, session });
     return true;
   });
 }
