@@ -27,6 +27,8 @@ const C = CHECKOUT_COPY.rx;
 
 type Mode = "saved" | "upload" | "past";
 const SAVED_PREFIX = "rx";
+/** The segmented control's name; it also prefixes each mode radio's id (`rxmode-saved`). */
+const MODE_NAME = "rxmode";
 
 export function RxStep({
   rx,
@@ -47,6 +49,7 @@ export function RxStep({
   const [mode, setMode] = useState<Mode>(saved.length > 0 ? "saved" : "upload");
   const [picked, setPicked] = useState<string | null>(chosenId);
   const [cancels, setCancels] = useState(0);
+  /** The element id to focus after the next render (the control that had focus is gone). */
   const focusId = useRef<string | null>(null);
 
   const modes: Mode[] = [
@@ -56,14 +59,14 @@ export function RxStep({
   ];
   const active: Mode = modes.includes(mode) ? mode : "upload";
 
-  // After the render that follows an upload, focus the new prescription's radio: the form that
-  // had focus is gone. The page adds the item in that same render; if it did not, the target is
-  // dropped, so a much later render cannot take focus.
+  // After the render that follows an upload or a Cancel, focus the saved prescription (the form
+  // that had focus is gone). The page adds an uploaded item in that same render; if it did not,
+  // the target is dropped, so a much later render cannot take focus.
   useEffect(() => {
     const id = focusId.current;
     if (!id) return;
     focusId.current = null;
-    document.getElementById(rxOptionId(SAVED_PREFIX, id))?.focus();
+    document.getElementById(id)?.focus();
   });
 
   const savedPick = pickUsable(saved, (s) => s, picked, chosenId);
@@ -74,14 +77,17 @@ export function RxStep({
   function uploaded(item: RxListItem) {
     setPicked(item.id);
     setMode("saved");
-    focusId.current = item.id;
+    focusId.current = rxOptionId(SAVED_PREFIX, item.id);
     onUploaded(item);
     announce(C.sent(item.patientName));
   }
 
   function cancelled() {
-    if (saved.length > 0) setMode("saved");
-    else setCancels((n) => n + 1); // nothing to go back to: a fresh, empty form
+    if (saved.length > 0) {
+      setMode("saved");
+      // The chosen saved prescription, or the "Saved" mode itself when none is usable.
+      focusId.current = savedPick ? rxOptionId(SAVED_PREFIX, savedPick.id) : `${MODE_NAME}-saved`;
+    } else setCancels((n) => n + 1); // nothing to go back to: a fresh, empty form that takes focus
   }
 
   return (
@@ -93,7 +99,7 @@ export function RxStep({
       </p>
       {modes.length > 1 ? (
         <Segmented<Mode>
-          name="rxmode"
+          name={MODE_NAME}
           legend={C.modeLegend}
           options={modes.map((m) => ({
             value: m,
@@ -144,7 +150,12 @@ export function RxStep({
         </fieldset>
       ) : null}
       {active === "upload" ? (
-        <UploadPanel key={cancels} onUploaded={uploaded} onCancel={cancelled} />
+        <UploadPanel
+          key={cancels}
+          focusOnLoad={cancels > 0}
+          onUploaded={uploaded}
+          onCancel={cancelled}
+        />
       ) : chosen ? (
         <div className="cstep-actions">
           <Button variant="forest" size="lg" onClick={() => onChosen(chosen)}>

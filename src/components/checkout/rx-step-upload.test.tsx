@@ -2,8 +2,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { APPROVED } from "../../../tests/helpers/checkout-rx";
+import { APPROVED, EXPIRED } from "../../../tests/helpers/checkout-rx";
 import { rxListItem } from "../../../tests/helpers/rx-list-item";
+import { RX_PICK_ID } from "@/components/rx/rx-file-picker";
 import type { RxUploadFormProps } from "@/components/rx/rx-upload-form";
 import type { CheckoutRxOption } from "@/server/orders/checkout";
 import { RxStep } from "./rx-step";
@@ -16,6 +17,9 @@ const UPLOADED = rxListItem({ id: "ffffffffffffffffffffffff", patientName: "Meer
 function StubForm({ onUploaded, onCancel }: RxUploadFormProps) {
   return (
     <form id="rx-form">
+      <button type="button" id={RX_PICK_ID}>
+        stub pick
+      </button>
       <button type="button" onClick={() => onUploaded(UPLOADED)}>
         stub send
       </button>
@@ -96,6 +100,16 @@ describe("upload new in the prescription step", () => {
     await userEvent.click(screen.getByLabelText("Upload new"));
     await userEvent.click(await screen.findByRole("button", { name: "stub cancel" }));
     expect((screen.getByLabelText("Saved") as HTMLInputElement).checked).toBe(true);
+    // The pressed Cancel is gone: focus lands on the chosen saved prescription, not the body.
+    await waitFor(() => expect(document.activeElement).toBe(radios()[0]));
+    expect(radios()[0].checked).toBe(true);
+  });
+
+  it("Cancel with only unusable saved items focuses the Saved mode instead", async () => {
+    render(<Harness saved={[EXPIRED]} onChosen={vi.fn()} onUploaded={vi.fn()} />);
+    await userEvent.click(screen.getByLabelText("Upload new"));
+    await userEvent.click(await screen.findByRole("button", { name: "stub cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Saved")));
   });
 
   it("Cancel with nothing saved gives a fresh form (the key changes) and keeps the panel", async () => {
@@ -104,6 +118,10 @@ describe("upload new in the prescription step", () => {
     await userEvent.click(screen.getByRole("button", { name: "stub cancel" }));
     expect(await screen.findByRole("button", { name: "stub send" })).not.toBe(send);
     expect(document.querySelector("fieldset.seg")).toBeNull();
+    // The fresh form takes focus on its first control, since the pressed Cancel went with the old one.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "stub pick" })),
+    );
   });
 
   it("drops the pending focus if the page does not add the upload, so a later list cannot steal it", async () => {

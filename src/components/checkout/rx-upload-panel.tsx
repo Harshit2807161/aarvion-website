@@ -25,7 +25,14 @@ const C = CHECKOUT_COPY.rx;
 export const FORM_FIRST_ID = "rx-pick";
 
 /** The upload form, loaded on first use; a failed chunk load says so and can be retried. */
-export function UploadPanel({ onUploaded, onCancel }: RxUploadFormProps) {
+export function UploadPanel({
+  onUploaded,
+  onCancel,
+  focusOnLoad = false,
+}: RxUploadFormProps & {
+  /** Focus the form's first control when it loads (it replaces a form whose Cancel had focus). */
+  focusOnLoad?: boolean;
+}) {
   const [Form, setForm] = useState<ComponentType<RxUploadFormProps> | null>(null);
   const [failed, setFailed] = useState(false);
   const note = useRef<HTMLParagraphElement>(null);
@@ -43,9 +50,11 @@ export function UploadPanel({ onUploaded, onCancel }: RxUploadFormProps) {
     else if (retried.current) loadingLine.current?.focus();
   }, [failed]);
   useEffect(() => {
-    if (!Form || !retried.current) return;
+    if (!Form || !(retried.current || focusOnLoad)) return;
     retried.current = false;
     document.getElementById(FORM_FIRST_ID)?.focus();
+    // Only when the form arrives: a later change of `focusOnLoad` must not move focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [Form]);
 
   if (Form) {
