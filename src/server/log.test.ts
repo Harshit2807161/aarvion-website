@@ -161,6 +161,12 @@ describe("log.info field values (Review Focus 3)", () => {
     ["an account reference", { accountRef: "ACC12345678" }, { accountRef: "[redacted]" }],
     ["an ip under ip", { clientIp: "proxy_internal" }, { clientIp: "[redacted]" }],
     ["an acronym key", { APIKey: "k_live_12345" }, { APIKey: "[redacted]" }],
+    // Round 3: the common misspelling, digit boundaries and plural acronyms split into words.
+    ["the aadhar spelling", { aadharRef: "x1234567" }, { aadharRef: "[redacted]" }],
+    ["a word before a digit", { otp2: "abc_def" }, { otp2: "[redacted]" }],
+    ["a digit inside a key", { address2Line: "mg_road" }, { address2Line: "[redacted]" }],
+    ["a plural acronym", { userIPs: "proxy_internal" }, { userIPs: "[redacted]" }],
+    ["a negative counter", { otpAttempts: -1 }, { otpAttempts: -1 }],
     [
       "ip is a whole word only",
       { shippingMethod: "standard", zipCount: 4 },
@@ -336,6 +342,13 @@ describe("bounded cost (review I1)", () => {
       () => log.error("x", new EnvError("a.a.a.a. 9-9-9-9- ".repeat(MB / 18))),
     ],
     ["scrub itself", () => void scrub("a.".repeat(MB / 2))],
+    // Round 3 (B1): shapes that made the truncation regex backtrack (638 ms before the fix).
+    ["digits then short words", () => void scrub("1".repeat(1018) + " y z".repeat(MB / 4))],
+    ["spaced digits then a word", () => void scrub("1 ".repeat(509) + "y z ".repeat(MB / 4))],
+    ["dashed digits", () => void scrub("1-".repeat(MB / 2))],
+    ["plus signs and digits", () => void scrub("+1 ".repeat(MB / 3) + "x")],
+    ["one long token", () => void scrub("a".repeat(MB))],
+    ["digits around a space", () => void scrub("9".repeat(600) + " " + "9".repeat(MB))],
   ])("%s of 1 MB finishes under 50 ms", (_label, fn) => {
     expect(timed(fn)).toBeLessThan(50);
   });

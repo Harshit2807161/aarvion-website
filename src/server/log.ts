@@ -86,7 +86,7 @@ const SENSITIVE_KEY_WORDS = new Set(
     "name phone mobile email otp pin pincode address line1 line2 street city landmark " +
     "token secret password pass key signature sig note notes content text body " +
     "message cookie auth patient doctor customer recipient medicine drug dose " +
-    "diagnosis aadhaar pan dob birth gender upi vpa card account ip"
+    "diagnosis aadhaar aadhar pan dob birth gender upi vpa card account ip"
   ).split(" "),
 );
 
@@ -102,6 +102,8 @@ const MAX_COUNTER = 100_000;
 
 function keyWords(key: string): string[] {
   return key
+    .replace(/([A-Z]{2,})s(?![a-z])/g, "$1_") // a plural acronym: userIPs → user, ip
+    .replace(/([a-zA-Z])([0-9])/g, "$1_$2") // otp2, address2Line
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .replace(/([A-Z])([A-Z][a-z])/g, "$1_$2")
     .toLowerCase()
@@ -119,6 +121,19 @@ function hasPattern(text: string, patterns: readonly RegExp[]): boolean {
 }
 
 /**
+ * Drops the partial last token and any trailing digit groups from a cut text, scanning back from
+ * the end once (a regex here backtracked: 638 ms on 1 KB of digits followed by short words).
+ */
+function dropCutTail(t: string): string {
+  let end = t.length;
+  while (end > 0 && !/\s/.test(t[end - 1] ?? "")) end--;
+  let start = end;
+  while (start > 0 && /[\d\s+-]/.test(t[start - 1] ?? "")) start--;
+  while (start < end && !/[+\d]/.test(t[start] ?? "")) start++;
+  return t.slice(0, start < end ? start : end);
+}
+
+/**
  * Replaces each scrubbed pattern in `text` with `[redacted]`. Text over 1024 characters is cut
  * first, the partial last token and any trailing digit groups dropped (half an email or phone
  * no longer matches its pattern) and
@@ -127,8 +142,7 @@ function hasPattern(text: string, patterns: readonly RegExp[]): boolean {
 export function scrub(text: string): string {
   let t = text;
   // The cut also drops trailing digit groups, so `98765 4|3210` leaves no `98765`.
-  if (t.length > MAX_SCRUB_INPUT)
-    t = t.slice(0, MAX_SCRUB_INPUT).replace(/(?:[+\d][\d\s-]*)?\S*$/, "") + TRUNCATED;
+  if (t.length > MAX_SCRUB_INPUT) t = dropCutTail(t.slice(0, MAX_SCRUB_INPUT)) + TRUNCATED;
   return SCRUBBED.reduce((acc, p) => acc.replace(p, REDACTED), t);
 }
 
