@@ -139,19 +139,23 @@ function isPlainHttps(u: string): boolean {
   }
 }
 
+/**
+ * The shipping fields' rules, shared with the staff ship form (`admin/rules.ts` `ShipInput`, ruling
+ * R1) so the two can't drift: N9 drops a refused value silently, which would strip the AWB or the
+ * link from the customer's shipped message.
+ */
+export const COURIER_RE = /^[A-Za-z0-9 .&-]{1,30}$/;
+export const AWB_RE = /^[A-Za-z0-9-]{4,30}$/;
+/** The courier's tracking page: https (the literal scheme), no userinfo, at most 256 characters. */
+export const trackingUrlSchema = z.url().max(TRACKING_URL_MAX).refine(isPlainHttps);
+
 const NotifyVarsShape = z.strictObject({
   number: z.string().regex(/^AAR-\d{4}-\d{5,}$/),
   /** At most 60 characters: the longest the registered SMS link variable allows. */
   link: z.url().max(60),
-  courier: z
-    .string()
-    .regex(/^[A-Za-z0-9 .&-]{1,30}$/)
-    .nullable(),
-  awb: z
-    .string()
-    .regex(/^[A-Za-z0-9-]{4,30}$/)
-    .nullable(),
-  trackingUrl: z.url().max(TRACKING_URL_MAX).refine(isPlainHttps).nullable(),
+  courier: z.string().regex(COURIER_RE).nullable(),
+  awb: z.string().regex(AWB_RE).nullable(),
+  trackingUrl: trackingUrlSchema.nullable(),
 });
 export type NotifyVars = z.infer<typeof NotifyVarsShape>;
 
