@@ -2,26 +2,38 @@ import { connection } from "next/server";
 import pkg from "../../../../package.json";
 import { getDb } from "@/server/db/client";
 import { EnvError, getEnv } from "@/server/env";
+import { log } from "@/server/log";
 import { isMockForbidden } from "@/server/providers/guard";
 
 const PING_CAP_MS = 3500;
 
+/**
+ * True when the database answers a ping within `PING_CAP_MS`. A timeout is logged, and a ping
+ * that fails after it is logged by error name too (the driver's messages can embed connection
+ * details, so never a message).
+ */
 async function pingDb(): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
   try {
     const ping = (async () => {
       const db = await getDb();
       await db.command({ ping: 1 });
       return true;
     })();
-    ping.catch(() => {});
+    ping.catch((err: unknown) => {
+      if (timedOut) log.error("health: db ping failed", err, { afterTimeout: true });
+    });
     const timeout = new Promise<false>((resolve) => {
-      timer = setTimeout(() => resolve(false), PING_CAP_MS);
+      timer = setTimeout(() => {
+        timedOut = true;
+        log.warn("health: db ping timed out", { timeoutMs: PING_CAP_MS });
+        resolve(false);
+      }, PING_CAP_MS);
     });
     return await Promise.race([ping, timeout]);
   } catch (err) {
-    // Log the error name only: driver messages can embed connection details.
-    console.error("health: db ping failed", err instanceof Error ? err.name : "unknown");
+    log.error("health: db ping failed", err);
     return false;
   } finally {
     clearTimeout(timer);
@@ -40,9 +52,9 @@ export async function GET() {
     // non-production here and keeps the db-less smoke test green.
     productionLike = isMockForbidden();
   } catch (err) {
-    // EnvError messages hold key names only, never received values.
-    if (err instanceof EnvError) console.error("health: invalid environment", err.message);
-    else console.error("health: unexpected error", err instanceof Error ? err.name : "unknown");
+    // `log` keeps an EnvError's message (key names only, scrubbed) as `detail`; else the name.
+    if (err instanceof EnvError) log.error("health: invalid environment", err);
+    else log.error("health: unexpected error", err);
     return Response.json({ status: "error", version, db: "misconfigured" }, { status: 503 });
   }
   if (!uri) {

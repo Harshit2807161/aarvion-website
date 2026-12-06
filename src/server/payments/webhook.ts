@@ -3,6 +3,7 @@ import { appendAudit } from "../audit.ts";
 import { findOrderByGatewayOrderId } from "../orders/orders.ts";
 import { capturePayment } from "../orders/payment.ts";
 import { markRefundProcessed, releaseFailedRefund } from "../orders/refunds.ts";
+import { log } from "../log.ts";
 
 /**
  * The Razorpay webhook's event handler (O12), called by `POST /api/payments/webhook` only after
@@ -80,7 +81,7 @@ export async function handleRazorpayEvent(payload: unknown, now: Date): Promise<
       const { id, order_id } = ev.payload.payment.entity;
       const order = order_id === null ? null : await findOrderByGatewayOrderId(order_id);
       if (!order) {
-        console.info("webhook payment without our order", ev.event, id);
+        log.info("webhook payment without our order", { webhookEvent: ev.event, paymentId: id });
         return;
       }
       const orderId = order._id.toHexString();
@@ -96,7 +97,7 @@ export async function handleRazorpayEvent(payload: unknown, now: Date): Promise<
         return;
       }
       const outcome = await capturePayment({ order, paymentId: id, source: "webhook", now });
-      console.info("webhook capture", orderId, id, outcome);
+      log.info("webhook capture", { orderId, paymentId: id, outcome });
       return;
     }
     case "refund.processed":
@@ -107,7 +108,8 @@ export async function handleRazorpayEvent(payload: unknown, now: Date): Promise<
         ev.event === "refund.processed"
           ? await markRefundProcessed(refund)
           : await releaseFailedRefund(refund);
-      if (!recorded) console.info("webhook refund not recorded yet", ev.event, id);
+      if (!recorded)
+        log.info("webhook refund not recorded yet", { webhookEvent: ev.event, refundId: id });
       return;
     }
   }

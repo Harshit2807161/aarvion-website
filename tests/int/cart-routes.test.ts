@@ -284,7 +284,9 @@ describe("logging", () => {
     spy.mockRestore();
     expect(res.status).toBe(500);
     expect(await body(res)).toEqual({ error: "internal_error" });
-    expect(errors.mock.calls.at(-1)).toEqual(["route error", "TypeError"]);
+    expect(errors.mock.calls.at(-1)).toEqual([
+      '{"level":"error","event":"route error","err":"TypeError"}',
+    ]);
     expect(JSON.stringify(errors.mock.calls)).not.toMatch(/sacuwin|9876500002/);
   });
 

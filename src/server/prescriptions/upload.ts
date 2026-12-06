@@ -22,6 +22,7 @@ import {
   type RxDoc,
 } from "./prescriptions.ts";
 import { RX_DECLARATION_VERSION, rxView, type RxListItem } from "./review.ts";
+import { log } from "../log.ts";
 
 /**
  * The upload service: a slot is issued (`startRxUpload`), the bytes are put at its key by the
@@ -127,7 +128,7 @@ async function dropQuietly(path: string): Promise<void> {
   try {
     await getDeps().files.delete(path);
   } catch (e) {
-    console.error("rx file cleanup failed", e instanceof Error ? e.name : "error");
+    log.error("rx file cleanup failed", e);
   }
 }
 

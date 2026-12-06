@@ -393,7 +393,9 @@ describe("sendDueNotifications", () => {
     const lines = logged.slice(before);
     expect(lines).toHaveLength(2);
     for (const l of lines)
-      expect(l).toMatch(/^notify [0-9a-f]{24} order_placed (sms|email) sent -$/);
+      expect(l).toMatch(
+        /^\{"level":"info","event":"notify","notificationId":"[0-9a-f]{24}","type":"order_placed","channel":"(sms|email)","label":"sent"\}$/,
+      );
     // Over the whole file so far:
     const all = logged.join("\n");
     for (const s of [PHONE, "9876543210", EMAIL, "@example.com", NOTIFY_VARS.link]) {

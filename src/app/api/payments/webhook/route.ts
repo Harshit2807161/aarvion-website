@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { getDeps } from "@/server/deps";
 import { HttpError, jsonResponse, readCappedBytes, withErrors } from "@/server/http";
+import { log } from "@/server/log";
 import { handleRazorpayEvent, MalformedEventError } from "@/server/payments/webhook";
 import { claimEvent, finishEvent } from "@/server/payments/webhook-events";
 
@@ -27,7 +28,8 @@ const EVENT_NAME = /^[a-z_.]{1,64}$/;
  * - The event-id header is not signed, so a signed body replayed under a new id runs the handlers
  *   again: every handler must stay idempotent (ruling, O12 review m3).
  *
- * Logs carry the event id and error names only, never the body or a header value.
+ * Logs carry the event id (redacted when it is the body hash; `eventIdKind` says which) and error
+ * names only, never the body or another header value.
  */
 export const POST = withErrors(async (req) => {
   const now = getDeps().now();
@@ -52,7 +54,10 @@ export const POST = withErrors(async (req) => {
   }
 
   const header = req.headers.get("x-razorpay-event-id") ?? "";
-  const id = EVENT_ID.test(header) ? header : createHash("sha256").update(bytes).digest("hex");
+  const fromHeader = EVENT_ID.test(header);
+  const id = fromHeader ? header : createHash("sha256").update(bytes).digest("hex");
+  // The logger redacts the 64-hex body hash, so a line says which kind of id it was.
+  const logIds = { eventId: id, eventIdKind: fromHeader ? "header" : "hash" };
   const name = (payload as { event?: unknown } | null)?.event;
   const event = typeof name === "string" && EVENT_NAME.test(name) ? name : "unknown";
 
@@ -66,11 +71,11 @@ export const POST = withErrors(async (req) => {
     await handleRazorpayEvent(payload, now);
   } catch (e) {
     if (e instanceof MalformedEventError) {
-      console.error("webhook event rejected", id);
+      log.error("webhook event rejected", undefined, logIds);
       await finishEvent(id, claim.token, "rejected", now);
       return jsonResponse({ ok: true, rejected: true });
     }
-    console.error("webhook event failed", id, e instanceof Error ? e.name : "unknown");
+    log.error("webhook event failed", e, logIds);
     await finishEvent(id, claim.token, "failed", now);
     return jsonResponse({ error: "internal_error" }, { status: 500 });
   }
