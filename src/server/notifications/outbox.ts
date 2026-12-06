@@ -2,6 +2,7 @@ import type { ClientSession, ObjectId } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
 import { getSiteEnv } from "../env.ts";
+import { isMockForbidden } from "../providers/guard.ts";
 import {
   NOTIFY_CHANNELS,
   OUTBOX_TTL_MS,
@@ -98,7 +99,9 @@ export async function enqueueNotification(i: {
   now: Date;
   session?: ClientSession;
 }): Promise<void> {
-  const vars = notifyVarsSchema(getSiteEnv().appUrl).parse(i.vars);
+  const vars = notifyVarsSchema(getSiteEnv().appUrl, { production: isMockForbidden() }).parse(
+    i.vars,
+  );
   const col = await notifications();
   for (const channel of NOTIFY_CHANNELS) {
     const key = dedupeKey({ orderId: i.key.orderId.toHexString(), seq: i.key.seq, channel });

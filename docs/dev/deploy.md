@@ -41,7 +41,7 @@ refuses mocks whenever the database is `aarvion_prod`.
 | `MONGODB_DB` | `aarvion_prod` | e.g. `aarvion_preview` |
 | `OTP_PEPPER` | its own 64-hex secret | its own, different secret |
 | `CRON_SECRET` | its own 64-hex secret (`openssl rand -hex 32`) | its own, different secret (or unset: the cron then answers 500 and does nothing) |
-| `APP_URL` | the production URL (also the base for Open Graph and icon URLs; unset falls back to `http://localhost:3000`) | set it, or shared links point at localhost |
+| `APP_URL` | the production URL (also the base for Open Graph and icon URLs and the order link in every SMS and email; unset falls back to `http://localhost:3000`; must be https in production, where `getDeps()` refuses anything else) | set it, or shared links point at localhost |
 | `SMS_PROVIDER`, `EMAIL_PROVIDER`, `PAYMENTS_PROVIDER` | `msg91`, `resend`, `razorpay` (or `none` until online payments go live) | `mock`, `mock`, `fake` (or real providers with test keys) |
 | `FILE_STORE` | `blob` | `blob` too: `memory` and `local` are refused whenever `VERCEL_ENV` is set, because files must persist across functions |
 | `BLOB_READ_WRITE_TOKEN` | the production private Blob store's token | the preview store's token (a separate store, never production's) |

@@ -156,17 +156,27 @@ const NotifyVarsShape = z.strictObject({
 export type NotifyVars = z.infer<typeof NotifyVarsShape>;
 
 const DEV_APP_URL = "http://localhost:3000";
+/** Hosts an `http` `APP_URL` may name outside production (`URL.hostname` keeps IPv6 brackets). */
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /**
  * The whole message payload, strict: an extra key (say `items`) is a bug, not data to pass along.
  * Built per call with the configured `APP_URL` (never read at import), because `link` must be our
- * own order page: https, the same origin as `APP_URL`, and exactly `/order/<number>`. `http` is
- * accepted only for the `http://localhost:3000` development fallback (`APP_URL` unset). The
- * courier's `trackingUrl` is the one foreign URL, https only, and goes in email only.
+ * own order page: the same origin as `APP_URL` and exactly `/order/<number>`, and https. `http` is
+ * accepted only when `production` is false (callers pass `isMockForbidden()`) and the `APP_URL`
+ * host is loopback (`localhost`, `127.0.0.1`, `[::1]`), configured or the `http://localhost:3000`
+ * fallback (`APP_URL` unset): the dev server and the e2e server (ruling, N9 fix round 1, amending
+ * N1). Without `opts` the production rule applies. Production refuses a non-https `APP_URL` at
+ * startup (`getDeps()`), so this never decides there. The courier's `trackingUrl` is the one
+ * foreign URL, https only, and goes in email only.
  */
-export function notifyVarsSchema(appUrl: string | undefined) {
+export function notifyVarsSchema(
+  appUrl: string | undefined,
+  opts: { production: boolean } = { production: true },
+) {
   const base = new URL(appUrl ?? DEV_APP_URL);
-  const devFallback = appUrl === undefined && base.origin === DEV_APP_URL;
+  const localHttp =
+    !opts.production && base.protocol === "http:" && LOOPBACK_HOSTS.has(base.hostname);
   return NotifyVarsShape.superRefine((v, ctx) => {
     let link: URL;
     try {
@@ -174,7 +184,7 @@ export function notifyVarsSchema(appUrl: string | undefined) {
     } catch {
       return; // z.url() has already reported it
     }
-    const schemeOk = link.protocol === "https:" || (devFallback && link.protocol === "http:");
+    const schemeOk = link.protocol === "https:" || (localHttp && link.protocol === "http:");
     const ok =
       schemeOk &&
       link.origin === base.origin &&
