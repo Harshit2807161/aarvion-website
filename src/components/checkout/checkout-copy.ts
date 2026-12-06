@@ -2,7 +2,7 @@
  * Customer-facing strings of the checkout shell (O14). Verbatim from the design prototype
  * (checkout.html and flows.js) except the entries marked NEW, which the brief does not fix and
  * which wait for owner approval like every new customer string. The address step's section is
- * `address` (O15); the prescription and payment steps add theirs here (O16, O17).
+ * `address` (O15) and the prescription step's `rx` (O16); the payment step adds its own here (O17).
  */
 export const CHECKOUT_COPY = {
   title: "Checkout",
@@ -87,5 +87,34 @@ export const CHECKOUT_COPY = {
     rejected: "Some of what you entered wasn’t accepted. Check each field and try again.",
     forbidden: "We couldn’t save that from this page. Reload the page and try again.",
     failed: "We couldn’t save that address. Check your connection and try again.",
+  },
+  /**
+   * The prescription step (O16). The lede, the mode labels, the group legends, "From order", the
+   * "ordered" day, "Use this prescription", the expired reason and the pending reason are verbatim
+   * from the prototype (checkout.html); the status tags and the "uploaded" lines are R7's
+   * (`RX_PAGE_COPY`). The entries marked NEW wait for owner approval.
+   */
+  rx: {
+    modeLegend: "Where is your prescription?",
+    modeSaved: "Saved",
+    modeUpload: "Upload new",
+    modePast: "Past order",
+    savedLegend: "Your saved prescriptions",
+    pastLegend: "Prescriptions from past orders",
+    ledeStart: "Your order has ",
+    count: (n: number) => `${n} prescription ${n === 1 ? "medicine" : "medicines"}`,
+    ledeEnd: ". A pharmacist checks that the prescription covers each one before we pack.",
+    fromOrder: "From order",
+    ordered: (day: string) => `ordered ${day}`,
+    use: "Use this prescription",
+    expiredWhy: "Prescriptions stay valid for 6 months from their date.",
+    pendingWhy: "You can use it now. The pharmacist finishes the check with this order.",
+    changeFor: "prescription",
+    // NEW (awaiting owner approval): everything below.
+    // Same words as R6's `RX_COPY.sentFor`, which first-load code may not import.
+    sent: (name: string) => `Prescription for ${name} sent for review.`,
+    rejectedWhy: "The pharmacist couldn’t accept this prescription.",
+    formLoading: "Loading the upload form…",
+    formFailed: "We couldn’t load the upload form. Check your connection and try again.",
   },
 } as const;
