@@ -129,6 +129,15 @@ export async function simulateFakePayment(i: {
   return { paymentId, signature: signFakePayment(order._id, paymentId) };
 }
 
+/** Dev only (`/dev/pay`): a fake gateway order's amount, or null when there is no such order. */
+export async function readFakeOrderAmount(gatewayOrderId: string): Promise<number | null> {
+  assertAllowed();
+  if (!isId(gatewayOrderId)) return null;
+  const { orders } = await docs();
+  const order = await orders.findOne({ _id: gatewayOrderId, type: "order" });
+  return order ? order.amountPaise : null;
+}
+
 export function createFakePayments(): PaymentGateway {
   assertAllowed();
   return {

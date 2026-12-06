@@ -10,6 +10,8 @@ export const ROUTES = {
   cart: "/cart",
   /** Built in phase O; pending until then (the cart page's Checkout links here). */
   checkout: "/checkout",
+  /** An order's page (O18); pending until then, so a placed order lands on a 404. */
+  order: (number: string) => `/order/${number}`,
   account: "/account",
   uploadRx: "/account/prescriptions",
   contact: "/contact",
@@ -30,7 +32,7 @@ export const ROUTES = {
 } as const;
 
 /** Linked from the chrome but not built yet; each owning task deletes its entry. */
-export const PENDING_ROUTES = ["/checkout", "/account"] as const;
+export const PENDING_ROUTES = ["/checkout", "/account", "/order/AAR-0000-00000"] as const;
 
 /**
  * Ids of home-page sections that links already point at (`ROUTES.questions`, `ROUTES.faqWin2age`)
