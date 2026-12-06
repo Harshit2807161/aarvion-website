@@ -10,6 +10,7 @@ describe("ROUTES", () => {
     expect(ROUTES.faqWin2age).toBe("/#faq-win2age");
     expect(ROUTES.uploadRx).toBe("/account/prescriptions");
     expect(ROUTES.checkout).toBe("/checkout");
+    expect(ROUTES.order("AAR-2612-00042")).toBe("/order/AAR-2612-00042");
     expect(ROUTES.category("cardiology")).toBe("/category/cardiology");
     expect(ROUTES.product("sacuwin-50")).toBe("/product/sacuwin-50");
   });
@@ -24,8 +25,10 @@ describe("ROUTES", () => {
   });
 
   it("lists the routes that must still 404", () => {
-    expect(PENDING_ROUTES).toEqual(["/checkout", "/account"]);
+    expect(PENDING_ROUTES).toEqual(["/checkout", "/account", "/order/AAR-0000-00000"]);
     expect(PENDING_ROUTES).toContain(ROUTES.checkout);
+    // O18 builds the order page.
+    expect(PENDING_ROUTES).toContain(ROUTES.order("AAR-0000-00000"));
     // P1 builds /account; R7 built its prescriptions page.
     expect(PENDING_ROUTES).toContain(ROUTES.account);
     expect(PENDING_ROUTES).not.toContain(ROUTES.uploadRx);
