@@ -1,5 +1,5 @@
-import { ObjectId } from "mongodb";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { type ClientSession, ObjectId } from "mongodb";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuditEntry } from "@/server/audit";
 import { getDb, getMongoClient } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
@@ -41,6 +41,31 @@ const reread = async (o: OrderDoc) =>
 const rxDoc = async (o: OrderDoc) =>
   (await (await getDb()).collection<RxDoc>(PRESCRIPTIONS_COLLECTION).findOne({ _id: o.rxId! }))!;
 const auditCount = async () => (await getDb()).collection(AUDIT).countDocuments();
+
+/**
+ * Updates of the Rx in progress on the server that have hit a write conflict: a write outside a
+ * transaction retries while an open transaction holds the document, and shows here until it applies.
+ */
+async function rxWritesInConflict(rxId: ObjectId): Promise<number> {
+  const db = await getDb();
+  const ops = await (
+    await getMongoClient()
+  )
+    .db("admin")
+    .aggregate([
+      { $currentOp: { allUsers: true } },
+      {
+        $match: {
+          ns: `${db.databaseName}.${PRESCRIPTIONS_COLLECTION}`,
+          op: "update",
+          "command.q._id": rxId,
+          writeConflicts: { $gt: 0 },
+        },
+      },
+    ])
+    .toArray();
+  return ops.length;
+}
 
 function apply(order: OrderDoc, event: OrderStoreEvent, by: "staff" | "system" | "customer") {
   const actor =
@@ -98,41 +123,70 @@ describe("the Rx lock", () => {
   });
 
   it("a revocation that arrives after the lock waits, and applies after the confirm commits", async () => {
-    // The order Phase D must handle: the order is confirmed, then its Rx is revoked.
+    // The order Phase D must handle: the order is confirmed, then its Rx is revoked. Each step is
+    // read from the database, not from timing: the commit's and the revocation's replies can be
+    // released together, so the order their promises resolve in is not the order they committed.
     const order = await seedOrder();
-    const events: string[] = [];
-    let revocation: Promise<unknown> | undefined;
-    let attempts = 0;
-    const res = await withTransaction(async (session) => {
-      attempts += 1;
-      const r = await applyTransition({
-        order,
-        event: { type: "confirm" },
-        by: "staff",
-        actor: STAFF,
-        now: clock.now(),
-        session,
-      });
-      // The Rx is locked by this open transaction: the revocation, outside it, must wait.
-      revocation ??= (async () => {
-        await (
-          await getDb()
-        )
-          .collection(PRESCRIPTIONS_COLLECTION)
+    const db = await getDb();
+    // The Rx's changes in commit order; tryNext() opens the stream before any write.
+    const rxChanges = db
+      .collection<RxDoc>(PRESCRIPTIONS_COLLECTION)
+      .watch([{ $match: { "documentKey._id": order.rxId } }]);
+    try {
+      await rxChanges.tryNext();
+      let revocation: Promise<unknown> | undefined;
+      let confirmSession: ClientSession["id"];
+      let attempts = 0;
+      const res = await withTransaction(async (session) => {
+        attempts += 1;
+        // A retry would mean the revocation won the conflict: fail here, not on a wait below.
+        expect(attempts).toBe(1);
+        confirmSession = session.id;
+        const r = await applyTransition({
+          order,
+          event: { type: "confirm" },
+          by: "staff",
+          actor: STAFF,
+          now: clock.now(),
+          session,
+        });
+        // The Rx is locked by this open transaction: the revocation, outside it, must wait.
+        revocation ??= db
+          .collection<RxDoc>(PRESCRIPTIONS_COLLECTION)
           .updateOne({ _id: order.rxId! }, { $set: { status: "rejected" } });
-        events.push("revoked");
-      })();
-      await new Promise((r) => setTimeout(r, 300));
-      events.push("before commit");
-      return r;
-    });
-    events.push("committed");
-    await revocation;
-    expect(attempts).toBe(1);
-    expect(res.ok).toBe(true);
-    expect(events).toEqual(["before commit", "committed", "revoked"]);
-    expect((await reread(order)).status).toBe("confirmed");
-    expect(await rxDoc(order)).toMatchObject({ status: "rejected", lockRev: 1 });
+        // It has reached the server and is retrying against the lock...
+        await vi.waitFor(
+          async () => expect(await rxWritesInConflict(order.rxId!)).toBeGreaterThan(0),
+          { timeout: 10_000, interval: 10 },
+        );
+        // ...and has not applied: outside the transaction the Rx still reads approved.
+        expect((await rxDoc(order)).status).toBe("approved");
+        return r;
+      });
+      await revocation;
+      // The confirm ran once: the revocation never won the conflict.
+      expect(attempts).toBe(1);
+      expect(res.ok).toBe(true);
+      // In commit order: the confirm's lock, in its transaction, then the revocation, outside any.
+      const committed = [];
+      for (let n = 0; n < 2; n++) {
+        const c = await rxChanges.next();
+        if (c.operationType !== "update")
+          throw new Error(`unexpected ${c.operationType} of the Rx`);
+        committed.push({
+          lsid: c.lsid?.id,
+          fields: Object.keys(c.updateDescription.updatedFields ?? {}),
+        });
+      }
+      expect(committed).toEqual([
+        { lsid: confirmSession!.id, fields: ["lockRev"] },
+        { lsid: undefined, fields: ["status"] },
+      ]);
+      expect((await reread(order)).status).toBe("confirmed");
+      expect(await rxDoc(order)).toMatchObject({ status: "rejected", lockRev: 1 });
+    } finally {
+      await rxChanges.close();
+    }
   });
 });
 
