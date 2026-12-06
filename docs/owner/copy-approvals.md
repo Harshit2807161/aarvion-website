@@ -112,3 +112,21 @@ Added late (the O16 review noticed the address step's new strings were never lis
 - [ ] `rejected`: "Some of what you entered wasn’t accepted. Check each field and try again."
 - [ ] `forbidden`: "We couldn’t save that from this page. Reload the page and try again."
 - [ ] `failed`: "We couldn’t save that address. Check your connection and try again."
+
+## Phase O: checkout, payment and review steps (O17)
+
+**`src/components/checkout/checkout-copy.ts` (`CHECKOUT_COPY.pay`)**
+- [ ] `codOnlyOver(limit, total)`: "Cash on delivery is available for orders up to <₹5,000>. This order is <₹X>; remove some packs to place it." (online payments off, order over the COD limit; no Continue)
+
+**`src/components/checkout/checkout-copy.ts` (`CHECKOUT_COPY.review`)** (shown once the review step is on the page, O17 part 4)
+- [ ] `priceChanged(total)`: "The total changed to <₹X> because a price was updated. Check it and place the order again."
+- [ ] `rxProblem`: "The prescription you chose can’t be used for this order. Choose another or upload a new one."
+- [ ] `gateway`: "We couldn’t start the payment just now. Try again in a minute."
+- [ ] `tooOften`: "You’ve tried to place an order too many times. Try again in an hour."
+- [ ] `signedOut`: "You’re signed out. Sign in again, then place the order."
+- [ ] `failed`: "We couldn’t place your order. Check your connection and try again."
+- [ ] `removed`: "A medicine in your cart is no longer available, so it was removed." (same words as the cart's notice above; approve both together)
+
+**Owner decisions pending (not new strings; the code keeps the brief's wording until you decide)**
+- [ ] The place button says "Place order" (the brief). The prototype's script says "Pay ₹X and place order" (online) or "Place order, pay on delivery" (COD). Which one?
+- [ ] The pharmacist note ("We confirm your order once a pharmacist has checked your prescription against this order." and, with online payments on, " If it can’t be approved, we cancel the order and refund anything you paid.") is shown only when the order needs a prescription. Keep it that way?

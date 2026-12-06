@@ -28,7 +28,7 @@ import { AddressStep, addressSummary } from "./address-step";
 import type { Added } from "./address-form";
 import { getCheckout } from "./checkout-api";
 import { CHECKOUT_COPY as C } from "./checkout-copy";
-import { useCheckoutFlow } from "./checkout-flow";
+import { type CheckoutRead, useCheckoutFlow } from "./checkout-flow";
 import { LOGIN_HREF } from "./login-href";
 import { OrderSummary } from "./order-summary";
 import { RxTag } from "./rx-option";
@@ -42,6 +42,17 @@ type Load =
   | { kind: "ready"; view: CheckoutView };
 
 const STEPS = [1, 2, 3, 4] as const;
+
+/** What a read of the checkout offers, for the flow to drop any choice that is gone. */
+const readOf = (view: CheckoutView): CheckoutRead => ({
+  rxNeeded: view.rx.needed,
+  addressIds: view.addresses.map((a) => a.id),
+  // Only usable ones: a prescription that expired or was rejected since cannot be sent either.
+  rxIds: [...view.rx.saved, ...view.rx.past.map((p) => p.rx)]
+    .filter((r) => r.usable)
+    .map((r) => r.id),
+  methods: { cod: view.payment.cod.allowed, prepaid: view.payment.onlineEnabled },
+});
 
 /** What a done step 2 says: the patient's name and the prescription's status tag. */
 function RxSummary({ rx }: { rx: CheckoutRxOption }) {
@@ -158,11 +169,7 @@ export function CheckoutPage() {
       void getCheckout().then((r) => {
         if (ctrl.signal.aborted) return;
         if (silent && !r.ok) return;
-        report(
-          r.ok
-            ? { rxNeeded: r.view.rx.needed, addressIds: r.view.addresses.map((a) => a.id) }
-            : null,
-        );
+        report(r.ok ? readOf(r.view) : null);
         if (r.ok) setLoad({ kind: "ready", view: r.view });
         else setLoad({ kind: r.error === "unauthenticated" ? "out" : "failed" });
       });
