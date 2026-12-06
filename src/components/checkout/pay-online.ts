@@ -5,7 +5,8 @@
  * it is never in a first-load chunk) and opened for the order. Its success callback is reported to
  * `POST /api/payments/verify`, which re-checks the payment with the gateway; either way the
  * customer then lands on the order page, which shows the result. Closing the window lands there too,
- * where "Pay now" tries again. Nothing is logged: payment ids are the customer's.
+ * where "Pay now" tries again if it is still unpaid. Nothing is logged: payment ids are the
+ * customer's.
  *
  * Callers allow one payment at a time per order (one submit in flight): two concurrent calls open two
  * Checkout.js windows. The order page is the source of truth for paid or unpaid; the outcome only
@@ -20,8 +21,9 @@ export const CHECKOUT_JS = "https://checkout.razorpay.com/v1/checkout.js";
  * What `payOnline` saw before it sent the browser to the order page:
  *
  * - `"paid"`: the server verified the payment and applied it.
- * - `"dismissed"`: the customer closed the Checkout.js window; nothing was paid. The order page
- *   offers "Pay now".
+ * - `"dismissed"`: the customer closed the Checkout.js window. Not confirmed paid (a UPI payment
+ *   can still complete after the window closes); the order page shows the real state, and offers
+ *   "Pay now" only while the order is still unpaid.
  * - `"failed"`: no success callback came, so nothing was taken: Checkout.js did not load (a
  *   payment Razorpay declines stays inside its window, which the customer then closes).
  * - `"unconfirmed"`: Razorpay reported success, so money may have been taken, but the server did
