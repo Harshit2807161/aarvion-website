@@ -1,4 +1,5 @@
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import type { ObjectId } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
 import { requireEnv } from "../env.ts";
@@ -12,6 +13,25 @@ export const OTP_RESEND_COOLDOWN_MS = 30_000;
 registerIndexes(OTP_COLLECTION, [
   { key: { expiresAt: 1 }, name: "expiresAt_ttl", expireAfterSeconds: 0 },
 ]);
+
+/**
+ * What a challenge is for. A login challenge lives under the identifier's own key (unchanged);
+ * a link challenge (a signed-in user proving a phone or email before it joins their account) is
+ * keyed by that user as well. Each scope is a separate document with its own code, attempts and
+ * cooldown, so a code issued for one purpose, or for another user, finds no live challenge in
+ * any other scope. `hashOtp` needs no scope: the per-scope `_id` and the random `challengeId`
+ * already bind a code to one challenge.
+ */
+export type ChallengeScope = { kind: "login" } | { kind: "link"; userId: ObjectId };
+
+export const LOGIN_SCOPE: ChallengeScope = { kind: "login" };
+
+/** The challenge document's `_id`: `<channel>:<value>`, or `link:<userIdHex>:<channel>:<value>`. */
+export function challengeKey(id: Identifier, scope: ChallengeScope): string {
+  return scope.kind === "login"
+    ? identifierKey(id)
+    : `link:${scope.userId.toHexString()}:${identifierKey(id)}`;
+}
 
 type OtpDoc = {
   _id: string;
@@ -50,13 +70,21 @@ export function hashOtp(i: { challengeId: string; identifier: Identifier; code: 
 }
 
 /** Seconds until a resend is allowed; 0 when allowed (or no challenge exists). */
-export async function resendCooldownSec(id: Identifier, now: Date): Promise<number> {
-  const doc = await (await collection()).findOne({ _id: identifierKey(id) });
+export async function resendCooldownSec(
+  id: Identifier,
+  now: Date,
+  scope: ChallengeScope = LOGIN_SCOPE,
+): Promise<number> {
+  const doc = await (await collection()).findOne({ _id: challengeKey(id, scope) });
   if (!doc) return 0;
   return Math.max(0, Math.ceil((doc.resendAvailableAt.getTime() - now.getTime()) / 1000));
 }
 
-export async function issueOtpChallenge(id: Identifier, now: Date): Promise<IssueResult> {
+export async function issueOtpChallenge(
+  id: Identifier,
+  now: Date,
+  scope: ChallengeScope = LOGIN_SCOPE,
+): Promise<IssueResult> {
   const col = await collection();
   const code = generateOtpCode();
   const challengeId = randomUUID();
@@ -65,7 +93,7 @@ export async function issueOtpChallenge(id: Identifier, now: Date): Promise<Issu
     // Matches only when the cooldown is over; a live challenge makes the upsert's insert
     // collide on _id, so concurrent issues produce exactly one winner.
     await col.updateOne(
-      { _id: identifierKey(id), resendAvailableAt: { $lte: now } },
+      { _id: challengeKey(id, scope), resendAvailableAt: { $lte: now } },
       {
         $set: {
           challengeId,
@@ -84,15 +112,19 @@ export async function issueOtpChallenge(id: Identifier, now: Date): Promise<Issu
     return {
       ok: false,
       reason: "cooldown",
-      retryAfterSec: Math.max(1, await resendCooldownSec(id, now)),
+      retryAfterSec: Math.max(1, await resendCooldownSec(id, now, scope)),
     };
   }
   return { ok: true, code, challengeId, expiresAt };
 }
 
 /** Removes a challenge whose delivery failed, so the user is not stuck in cooldown. */
-export async function cancelOtpChallenge(id: Identifier, challengeId: string): Promise<void> {
-  await (await collection()).deleteOne({ _id: identifierKey(id), challengeId });
+export async function cancelOtpChallenge(
+  id: Identifier,
+  challengeId: string,
+  scope: ChallengeScope = LOGIN_SCOPE,
+): Promise<void> {
+  await (await collection()).deleteOne({ _id: challengeKey(id, scope), challengeId });
 }
 
 type SpendResult =
@@ -102,12 +134,17 @@ type SpendResult =
  * The one code check every caller shares: spend an attempt atomically, then compare the hashes
  * in constant time. It never consumes the challenge; the caller decides what a match means.
  */
-async function spendAndCompare(id: Identifier, code: string, now: Date): Promise<SpendResult> {
+async function spendAndCompare(
+  id: Identifier,
+  code: string,
+  now: Date,
+  scope: ChallengeScope,
+): Promise<SpendResult> {
   const col = await collection();
   // Spend an attempt atomically; null means missing, expired, used or locked.
   const doc = await col.findOneAndUpdate(
     {
-      _id: identifierKey(id),
+      _id: challengeKey(id, scope),
       consumedAt: null,
       expiresAt: { $gt: now },
       attempts: { $lt: OTP_MAX_ATTEMPTS },
@@ -132,8 +169,9 @@ export async function verifyOtpChallenge(
   id: Identifier,
   code: string,
   now: Date,
+  scope: ChallengeScope = LOGIN_SCOPE,
 ): Promise<VerifyResult> {
-  const spent = await spendAndCompare(id, code, now);
+  const spent = await spendAndCompare(id, code, now, scope);
   if (!spent.ok) return spent;
   const { doc } = spent;
   const col = await collection();
@@ -156,8 +194,9 @@ export async function checkOtpChallenge(
   id: Identifier,
   code: string,
   now: Date,
+  scope: ChallengeScope = LOGIN_SCOPE,
 ): Promise<VerifyResult> {
-  const spent = await spendAndCompare(id, code, now);
+  const spent = await spendAndCompare(id, code, now, scope);
   if (!spent.ok) return spent;
   const { doc } = spent;
   const col = await collection();

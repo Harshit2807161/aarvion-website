@@ -1,11 +1,10 @@
 import { z } from "zod";
 import { POLICY_VERSION } from "../../config/site.ts";
 import { appendAudit } from "../audit.ts";
-import { getDeps } from "../deps.ts";
 import { hitRateLimit, peekRateLimit, resetRateLimit } from "../security/rate-limit.ts";
+import { deliverOtp } from "./deliver.ts";
 import { normalizeIdentifier, identifierKey, type Channel } from "./identifier.ts";
 import {
-  OTP_TTL_MS,
   cancelOtpChallenge,
   checkOtpChallenge,
   issueOtpChallenge,
@@ -45,8 +44,6 @@ export type SendOtpResult =
   | { ok: false; error: "resend_cooldown" | "rate_limited"; retryAfterSec: number }
   | { ok: false; error: "delivery_failed" };
 
-const MINUTES = String(OTP_TTL_MS / 60_000);
-
 /**
  * Order is fixed: normalise, resend cooldown (spends no budget), per-IP limit,
  * per-identifier limit, issue, deliver. The result never depends on whether an
@@ -83,20 +80,11 @@ export async function sendOtp(i: {
     return { ok: false, error: "resend_cooldown", retryAfterSec: issued.retryAfterSec };
   }
 
-  const { code } = issued;
-  const { sms, email } = getDeps();
+  // A provider misconfiguration throws here, outside the try, so it stays a 500; only a failed
+  // send (the promise rejecting) is delivery_failed.
+  const delivery = deliverOtp(id, issued.code, "login");
   try {
-    if (id.channel === "phone") {
-      await sms.send({ to: id.value, templateId: "otp", vars: { code, minutes: MINUTES } });
-    } else {
-      const text = `${code} is your Aarvion login code. It expires in ${MINUTES} minutes. Aarvion staff will never ask you for this code.`;
-      await email.send({
-        to: id.value,
-        subject: "Your Aarvion login code",
-        text,
-        html: `<p><strong>${code}</strong> is your Aarvion login code. It expires in ${MINUTES} minutes. Aarvion staff will never ask you for this code.</p>`,
-      });
-    }
+    await delivery;
   } catch (err) {
     console.error("otp delivery failed", err instanceof Error ? err.name : "unknown");
     await cancelOtpChallenge(id, issued.challengeId);
