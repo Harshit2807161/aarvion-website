@@ -55,7 +55,7 @@ refuses mocks whenever the database is `aarvion_prod`.
 **Build-time database (ruling C11):** pages prerender from the DB, so
 every Vercel scope needs `MONGODB_URI` and `MONGODB_DB` at build time, a seeded database, and
 Atlas network access for Vercel builds. An empty catalogue throws `CatalogueEmptyError` and fails
-the build instead of deploying an empty store. The `(store)` layout (`src/app/(store)/layout.tsx`) renders the footer from the live categories, so every customer page build reads the DB (`/api/*` and `/dev/*` sit outside `(store)` and do not; the 404 page reads the same cached categories for its chrome). **Seed the Preview database before the repo is connected to Vercel** (no Vercel project exists yet, so CI, which seeds its own Mongo, is the only build today); otherwise Preview deploys fail closed. Seed `aarvion_prod` before the first production deploy: `pnpm db:indexes && pnpm seed` with that scope's `MONGODB_URI` and `MONGODB_DB` exported. Redeploy after a direct database edit.
+the build instead of deploying an empty store. The `(store)` layout (`src/app/(store)/layout.tsx`) renders the footer from the live categories, so every customer page build reads the DB (`/api/*` and `/dev/*` sit outside `(store)` and do not; the 404 page reads the same cached categories for its chrome). **Seed the Preview database before the repo is connected to Vercel** (no Vercel project exists yet, so CI, which seeds its own Mongo, is the only build today); otherwise Preview deploys fail closed. Seed `aarvion_prod` before the first production deploy: `pnpm db:indexes && pnpm seed` with that scope's `MONGODB_URI` and `MONGODB_DB` exported. Then create the first admin in each database with `pnpm -s staff` ([runbook](runbooks/manage-staff.md)). Redeploy after a direct database edit.
 
 ## SMS and email providers (owner actions)
 
@@ -172,8 +172,11 @@ step per run; see `src/server/orders/reconcile.ts`).
 3. From a checkout with dev dependencies (`tsx` is a devDependency), point the shell at the
    target database and prepare it:
    `MONGODB_URI=… MONGODB_DB=aarvion_prod pnpm db:indexes && MONGODB_URI=… MONGODB_DB=aarvion_prod pnpm seed`.
-4. Deploy `main`. Check `GET /api/health` returns 200 with `"status":"ok"` and `"db":"ok"`.
-5. Run the production smoke from the project plan: pages load; a real OTP reaches a team number;
+4. Grant the first admin (and a second) in that database with `pnpm -s staff grant … --role admin
+   --confirm-production`, as in [runbooks/manage-staff.md](runbooks/manage-staff.md#create-the-first-admin-once-per-database).
+   Staff can only be created this way, and the smoke below needs a staff member.
+5. Deploy `main`. Check `GET /api/health` returns 200 with `"status":"ok"` and `"db":"ok"`.
+6. Run the production smoke from the project plan: pages load; a real OTP reaches a team number;
    a staff COD test order is placed, then cancelled; security headers present; Rich Results test
    and a WhatsApp link preview pass; Lighthouse.
 

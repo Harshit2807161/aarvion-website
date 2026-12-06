@@ -3,9 +3,9 @@ import { unstable_rethrow } from "next/navigation";
 import { requireUser, sessionRefreshHeaders, type AuthContext } from "../auth/guards.ts";
 import { getDeps } from "../deps.ts";
 import { HttpError, jsonResponse } from "../http.ts";
-import { log } from "../log.ts";
 import { assertSameOrigin } from "../security/origin.ts";
 import { hitRateLimit } from "../security/rate-limit.ts";
+import { log } from "../log.ts";
 
 /** One budget for every account mutation (`account:user:<userIdHex>`), O3's address POST included. */
 export const ACCOUNT_LIMIT = { limit: 60, windowMs: 3_600_000 } as const;
@@ -50,7 +50,7 @@ export async function withAccountUser(
           : { error: err.code };
       return jsonResponse(body, { status: err.status, headers });
     }
-    // `log.error` records the error's class name only: messages can carry personal data.
+    // The error name only: messages can carry a name, a phone, an email or address text.
     log.error("account route error", err);
     return jsonResponse({ error: "internal_error" }, { status: 500, headers });
   }
