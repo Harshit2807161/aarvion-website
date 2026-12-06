@@ -15,7 +15,6 @@ import { describe, expect, it } from "vitest";
  * `aarvion/no-console-ratchet` block in `eslint.config.mjs` (ruling R8: the two lists are equal).
  */
 export const RAW_CONSOLE_RATCHET: readonly string[] = [
-  "src/app/api/account/addresses/route.ts",
   "src/app/api/auth/logout/route.ts",
   "src/app/api/cron/sweep/route.ts",
   "src/app/api/health/route.ts",
@@ -36,8 +35,8 @@ export const RAW_CONSOLE_RATCHET: readonly string[] = [
   "src/server/prescriptions/upload.ts",
 ];
 
-/** The size of the ratchet when it was built (19 files on main, preflight R9). Only goes down. */
-const RATCHET_CEILING = 19;
+/** The ratchet size: 19 when built (preflight R9), 18 once the account routes moved onto `log`. Only goes down. */
+const RATCHET_CEILING = 18;
 
 const root = path.resolve(import.meta.dirname, "../..");
 const RAW_CONSOLE = /\bconsole\s*\.\s*(log|info|warn|error|debug|trace)\b/;

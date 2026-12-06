@@ -3,6 +3,7 @@ import { unstable_rethrow } from "next/navigation";
 import { requireUser, sessionRefreshHeaders, type AuthContext } from "../auth/guards.ts";
 import { getDeps } from "../deps.ts";
 import { HttpError, jsonResponse } from "../http.ts";
+import { log } from "../log.ts";
 import { assertSameOrigin } from "../security/origin.ts";
 import { hitRateLimit } from "../security/rate-limit.ts";
 
@@ -49,8 +50,8 @@ export async function withAccountUser(
           : { error: err.code };
       return jsonResponse(body, { status: err.status, headers });
     }
-    // The error name only: messages can carry a name, a phone, an email or address text.
-    console.error("account route error", err instanceof Error ? err.name : "unknown");
+    // `log` keeps the error name only: messages can carry a name, a phone, an email or address text.
+    log.error("account route error", err);
     return jsonResponse({ error: "internal_error" }, { status: 500, headers });
   }
 }
