@@ -218,6 +218,10 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   time and only if verified; the outbox keeps a masked form (`toMasked`) only.
 - Dedupe key `order:<orderIdHex>:<seq>:<channel>` (`seq` = the pushed `statusHistory` index, `placed`
   for a COD order's placement, which has no history entry yet, or `refund`); enqueue as an upsert inside the order's transaction, never `insertOne`.
+- **Every order change that notifies enqueues in its own transaction** (`notifications/enqueue.ts`,
+  called by `applyTransition`, COD `placeOrder` and the two refund writes that set `refunded`, with
+  their `session`): a message exists if and only if the change committed. Never enqueue after a
+  commit or outside the transaction.
 - Retries: the first send, then at most 5 retries after 1, 5, 15, 60 and 240 minutes (6 sends in all);
   `retryAt(retriesMade, now)` takes the retries made before the send that failed (`attempts - 1`
   when `attempts` is counted at claim). Masks (`maskPhone`, `maskEmail` in
