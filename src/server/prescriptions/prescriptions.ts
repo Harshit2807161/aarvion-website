@@ -207,17 +207,27 @@ export async function getRxForUser(id: ObjectId, userId: ObjectId): Promise<RxDo
 }
 
 /**
+ * One prescription by id, whoever owns it: staff only (the pharmacist's decision, `admin/rx-review`).
+ * With `session` the read is part of that transaction.
+ */
+export async function getRxById(id: ObjectId, session?: ClientSession): Promise<RxDoc | null> {
+  return (await prescriptions()).findOne({ _id: id }, { session });
+}
+
+/**
  * Writes a review (from `reviewRx`) only if the record is still in the status it was read in,
- * so two pharmacists cannot both decide it. True when this call applied it.
+ * so two pharmacists cannot both decide it. True when this call applied it. With `session` the
+ * write joins that transaction (the decision's order cascade and audit row commit with it).
  */
 export async function applyRxReview(
   id: ObjectId,
   from: RxStatus,
   set: RxReviewSet,
   now: Date,
+  session?: ClientSession,
 ): Promise<boolean> {
   const res = await (
     await prescriptions()
-  ).updateOne({ _id: id, status: from }, { $set: { ...set, updatedAt: now } });
+  ).updateOne({ _id: id, status: from }, { $set: { ...set, updatedAt: now } }, { session });
   return res.modifiedCount === 1;
 }
