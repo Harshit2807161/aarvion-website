@@ -119,6 +119,19 @@ Helpers in `tests/helpers/`:
   also stops Vitest's 30 s test timeout from firing. Reproduced locally: six back-to-back
   `spawnSync` runs gave one hang and five selection timeouts; the same runs through `runPnpm`
   all passed. The job's `timeout-minutes: 15` is the backstop for any future hang.
+- **Concurrency tests wait on the database, not on time.** To prove that a write outside a
+  transaction waits for it, poll `$currentOp` until the write shows as in progress with
+  `writeConflicts > 0` (`vi.waitFor`), and read the commit order back from a change stream opened
+  (with `tryNext()`) before the writes: a transaction's changes carry its `lsid`. Never infer the
+  order from a sleep or from which promise resolved first: the server can release two replies
+  together, and which one the driver resolves first is a race. Example:
+  `tests/int/order-transition-tx.test.ts`, "a revocation that arrives after the lock waits…".
+- **Former flake, fixed:** that test slept 300 ms and pushed "committed" when `withTransaction`
+  returned and "revoked" when the revocation's `updateOne` returned. Under CPU load (about 1 run in
+  50 locally beside `pnpm test:int`, intermittently in CI) it saw `[before commit, revoked,
+  committed]`: in a local trace the revocation's reply arrived 0.1 to 23 ms after the commit's, and a stalled event
+  loop can resolve it first, while the server's order (change stream) was always lock, then
+  revocation, with `attempts` 1.
 
 ## End-to-end tests
 

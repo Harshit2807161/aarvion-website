@@ -92,7 +92,9 @@ gitignored).
 
 ## Dev pages (`/dev/*`)
 
-`/dev/outbox` and `/dev/styleguide` (every base component on one screen; open it after changing
+`/dev/outbox`, `/dev/pay/<gatewayOrderId>?number=` (the fake gateway's test payment page: the
+checkout sends a prepaid order there when the gateway key id is `"fake"`, and Pay or Fail stands in
+for Razorpay) and `/dev/styleguide` (every base component on one screen; open it after changing
 a component or `src/styles/*.css`) exist only where mocks are allowed. The styleguide's foil
 pockets read the catalogue, so run `pnpm db:up && pnpm db:indexes && pnpm seed` first; without a
 database that section shows a hint (and the server log the error name) and the rest still renders. Where `isMockForbidden()`
