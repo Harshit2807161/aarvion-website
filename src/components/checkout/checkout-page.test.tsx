@@ -8,10 +8,25 @@ import { cartTotals } from "@/server/catalogue/cart-totals";
 import { findClaims } from "../../../tests/helpers/claims";
 import { pricedLine } from "../../../tests/helpers/cart";
 import { addressView } from "../../../tests/helpers/address";
+import { rxListItem } from "../../../tests/helpers/rx-list-item";
+import type { RxUploadFormProps } from "@/components/rx/rx-upload-form";
 import { addAddress, getCheckout } from "./checkout-api";
 
 vi.mock("./checkout-api", () => ({ getCheckout: vi.fn(), addAddress: vi.fn() }));
 const get = vi.mocked(getCheckout);
+
+// R6's form has its own tests; here a stand-in that reports one upload.
+const UPLOADED = rxListItem({ id: "ffffffffffffffffffffffff", patientName: "Meera Iyer" });
+function StubForm({ onUploaded }: RxUploadFormProps) {
+  return (
+    <button type="button" onClick={() => onUploaded(UPLOADED)}>
+      stub send
+    </button>
+  );
+}
+vi.mock("@/components/rx/load-rx-upload-form", () => ({
+  loadRxUploadForm: () => Promise.resolve(StubForm),
+}));
 const add = vi.mocked(addAddress);
 
 const LINES = [pricedLine(2), pricedLine(1, { slug: "win2age", name: "Win2Age", mrpPaise: 30000 })];
@@ -247,5 +262,128 @@ describe("the address step in the page", () => {
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     expect(screen.getByRole("radio")).toBeInTheDocument();
     expect(screen.queryByText(/couldn’t load your checkout/)).toBeNull();
+  });
+});
+
+describe("the prescription step in the page", () => {
+  const PRIYA = addressView({ id: "a1" });
+  const APPROVED = {
+    ...rxListItem({
+      id: "000000000000000000000001",
+      patientName: "Priya Sharma",
+      uploadedAt: "2026-11-12T08:00:00.000Z",
+      status: "approved",
+      validUntilDay: "2027-05-10",
+    }),
+    usable: true,
+  };
+  const PENDING = {
+    ...rxListItem({ id: "000000000000000000000002", patientName: "Rakesh Sharma" }),
+    usable: true,
+  };
+  const PAST = {
+    orderNumber: "AAR-2610-00017",
+    orderedAt: "2026-10-22T08:00:00.000Z",
+    itemsLabel: "Sacuwin 100",
+    rx: { ...APPROVED, id: "000000000000000000000009", patientName: "Rakesh Sharma" },
+  };
+  // Only Sacuwin 100 needs a prescription; Win2Age does not.
+  const MIXED = [pricedLine(2), pricedLine(1, { slug: "win2age", name: "Win2Age", rxRequired: false })];
+  const withRx = (saved = [APPROVED, PENDING], past: (typeof PAST)[] = []) =>
+    viewOf({
+      addresses: [PRIYA],
+      cart: { lines: MIXED, totals: cartTotals(MIXED), removed: [] },
+      rx: { needed: true, saved, past },
+    });
+  const toStep2 = async (v = withRx()) => {
+    loaded(v);
+    page();
+    await screen.findByText("Total payable");
+    await userEvent.click(screen.getByRole("button", { name: "Deliver to this address" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("s2-h"));
+  };
+  const step = (n: number) => document.querySelector<HTMLElement>(`.cstep[data-cstep="${n}"]`)!;
+  const use = () => userEvent.click(screen.getByRole("button", { name: "Use this prescription" }));
+
+  it("step 2 names only the medicines that need a prescription and lists the saved ones", async () => {
+    await toStep2();
+    expect(step(2).querySelector(".cstep-lede")?.textContent).toBe(
+      "Your order has 1 prescription medicine: Sacuwin 100. A pharmacist checks that the prescription covers each one before we pack.",
+    );
+    expect(within(step(2)).getAllByRole("radio").filter((r) => (r as HTMLInputElement).name === "rx")).toHaveLength(2);
+    expect(step(3).querySelector(".cstep-body")).toBeNull();
+    expect(step(1).querySelector(".cstep-body")).toBeNull();
+  });
+
+  it("Use this prescription completes step 2: it is summarised, can be changed, and step 3 takes focus", async () => {
+    await toStep2();
+    await use();
+    await waitFor(() => expect(document.activeElement?.id).toBe("s3-h"));
+    expect(step(2).className).toContain("is-done");
+    expect(step(2).querySelector(".cstep-summary")?.textContent).toBe(
+      "Priya SharmaApproved · valid until 10 May 2027",
+    );
+    expect(step(2).querySelector(".cstep-body")).toBeNull();
+    await userEvent.click(within(step(2)).getByRole("button", { name: "Change prescription" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("s2-h"));
+    expect(screen.getByRole("radio", { name: /Priya Sharma/ })).toBeChecked();
+  });
+
+  it("a past order's prescription is chosen by its own id and summarised by its patient", async () => {
+    await toStep2(withRx([PENDING], [PAST]));
+    await userEvent.click(screen.getByLabelText("Past order"));
+    await use();
+    await waitFor(() => expect(document.activeElement?.id).toBe("s3-h"));
+    expect(step(2).querySelector(".cstep-summary")?.textContent).toContain("Rakesh Sharma");
+    await userEvent.click(within(step(2)).getByRole("button", { name: "Change prescription" }));
+    await userEvent.click(await screen.findByLabelText("Past order"));
+    expect(screen.getByRole("radio", { name: /From order AAR-2610-00017/ })).toBeChecked();
+  });
+
+  it("an uploaded prescription joins Saved, is checked, and is the one used", async () => {
+    await toStep2(withRx([APPROVED]));
+    await userEvent.click(screen.getByLabelText("Upload new"));
+    await userEvent.click(await screen.findByRole("button", { name: "stub send" }));
+    const radios = within(step(2)).getAllByRole("radio").filter((r) => (r as HTMLInputElement).name === "rx");
+    expect(radios.map((r) => (r as HTMLInputElement).checked)).toEqual([true, false]);
+    await use();
+    await waitFor(() => expect(document.activeElement?.id).toBe("s3-h"));
+    expect(step(2).querySelector(".cstep-summary")?.textContent).toContain("Meera Iyer");
+  });
+
+  it("with nothing saved or past only the upload panel shows", async () => {
+    await toStep2(withRx([], []));
+    expect(await screen.findByRole("button", { name: "stub send" })).toBeInTheDocument();
+    expect(step(2).querySelector("fieldset")).toBeNull();
+  });
+
+  it("a cart with no prescription medicine never shows the step", async () => {
+    loaded(viewOf({ addresses: [PRIYA], rx: { needed: false, saved: [APPROVED], past: [] } }));
+    page();
+    await screen.findByText("Total payable");
+    await userEvent.click(screen.getByRole("button", { name: "Deliver to this address" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("s3-h"));
+    expect(step(2).querySelector(".cstep-body")).toBeNull();
+    expect(step(2).textContent).toContain("No prescription needed");
+    expect(screen.queryByLabelText("Saved")).toBeNull();
+  });
+
+  it("delivering to a different address after choosing a prescription asks for the prescription again", async () => {
+    const other = addressView({ id: "a2", name: "Rakesh Sharma", isDefault: false });
+    await toStep2({ ...withRx(), addresses: [PRIYA, other] });
+    await use();
+    await waitFor(() => expect(document.activeElement?.id).toBe("s3-h"));
+    await userEvent.click(within(step(1)).getByRole("button", { name: "Change delivery address" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Rakesh Sharma/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Deliver to this address" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("s2-h"));
+    expect(step(2).querySelector(".cstep-summary")).toBeNull();
+    expect(step(2).querySelector(".cstep-lede")).not.toBeNull();
+  });
+
+  it("adds no live region and makes no claim", async () => {
+    await toStep2(withRx([APPROVED, PENDING], [PAST]));
+    expect(document.querySelectorAll("output, [aria-live], [role=status], [role=alert]")).toHaveLength(0);
+    expect(findClaims(text())).toEqual([]);
   });
 });

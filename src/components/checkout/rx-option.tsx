@@ -67,6 +67,9 @@ export function pickUsable<T>(
   );
 }
 
+/** The radio's id: the step focuses an uploaded prescription's radio by it. */
+export const rxOptionId = (idPrefix: string, rxId: string) => `${idPrefix}-opt-${rxId}`;
+
 export function RxOption({
   name,
   idPrefix,
@@ -94,7 +97,7 @@ export function RxOption({
         className="opt-input"
         type="radio"
         name={name}
-        id={`${idPrefix}-opt-${rxId}`}
+        id={rxOptionId(idPrefix, rxId)}
         value={rxId}
         checked={checked}
         disabled={!rx.usable}

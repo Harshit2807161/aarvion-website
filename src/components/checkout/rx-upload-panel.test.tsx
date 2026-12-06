@@ -3,14 +3,18 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rxListItem } from "../../../tests/helpers/rx-list-item";
 import { LOGIN_EVENT } from "@/components/auth/account-pill";
+import { RX_PICK_ID } from "@/components/rx/rx-file-picker";
 import type { RxUploadFormProps } from "@/components/rx/rx-upload-form";
-import { UploadPanel } from "./rx-upload-panel";
+import { FORM_FIRST_ID, UploadPanel } from "./rx-upload-panel";
 
 const UPLOADED = rxListItem({ id: "ffffffffffffffffffffffff", patientName: "Meera Iyer" });
 // R6's form has its own tests; here a stand-in with the same props.
 function StubForm({ onUploaded, onCancel }: RxUploadFormProps) {
   return (
     <form id="rx-form">
+      <button type="button" id={RX_PICK_ID}>
+        stub pick
+      </button>
       <button type="button" onClick={() => onUploaded(UPLOADED)}>
         stub send
       </button>
@@ -40,6 +44,16 @@ beforeEach(() => {
 });
 
 describe("UploadPanel", () => {
+  it("names R6's first control by its real id (the panel cannot import the lazy picker)", () => {
+    expect(FORM_FIRST_ID).toBe(RX_PICK_ID);
+  });
+
+  it("does not take focus when the form loads the first time", async () => {
+    render(<UploadPanel onUploaded={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByRole("button", { name: "stub pick" });
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("loads R6's form and passes its two callbacks straight through", async () => {
     const onUploaded = vi.fn();
     const onCancel = vi.fn();
@@ -64,7 +78,9 @@ describe("UploadPanel", () => {
     const loadingLine = screen.getByText("Loading the upload form…");
     await waitFor(() => expect(document.activeElement).toBe(loadingLine));
     act(() => settle(StubForm));
-    expect(await screen.findByRole("button", { name: "stub send" })).toBeInTheDocument();
+    // When the form arrives the loading line goes too: focus moves on to the form's first control.
+    const pick = await screen.findByRole("button", { name: "stub pick" });
+    await waitFor(() => expect(document.activeElement).toBe(pick));
     expect(screen.queryByText(/We couldn’t load the upload form/)).toBeNull();
   });
 
