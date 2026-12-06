@@ -35,9 +35,10 @@ export async function requireUser(req: Request): Promise<AuthContext> {
 }
 
 /**
- * Response headers that re-issue the sliding customer cookie. `resolveSession` slides the
- * server-side window on use, but the browser cookie only gets a fresh 30 days when the route
- * sends it again; every customer route that calls `requireUser` merges these into its response.
+ * Response headers that re-issue the sliding customer cookie. `touchSession` (from `getAuth`)
+ * slides the server-side window on use, but the browser cookie only gets a fresh 30 days when the
+ * route sends it again; every customer route that calls `requireUser` merges these into its
+ * response.
  * Staff sessions use a browser-session cookie, so they get nothing.
  */
 export function sessionRefreshHeaders(auth: AuthContext): Headers {
