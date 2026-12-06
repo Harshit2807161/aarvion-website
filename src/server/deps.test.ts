@@ -316,6 +316,56 @@ describe("file store wiring", () => {
   });
 });
 
+// The mock audit (Phase H, H4): every dev provider is refused where production rules apply, both
+// on a production deploy and on any env aimed at the production database. Providers fail when
+// getDeps() builds; the file store fails on first use (review R3, I1: a mis-set FILE_STORE must
+// not take OTP login down), which the production gate now also catches at build and boot.
+describe("mock audit: every dev provider is refused where production rules apply", () => {
+  const PROD_BLOB = {
+    FILE_STORE: "blob",
+    BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_test_not_a_secret",
+  };
+  const onVercel = { ...REAL_PROD, ...PROD_BLOB };
+  const onProdDb = { ...REAL_PROD, ...PROD_BLOB, VERCEL_ENV: "", MONGODB_DB: "aarvion_prod" };
+  const contexts = [
+    ["VERCEL_ENV=production", onVercel],
+    ["MONGODB_DB=aarvion_prod without VERCEL_ENV", onProdDb],
+  ] as const;
+
+  it.each(contexts)("builds real providers on %s (the baseline)", (_, base) => {
+    setEnv(base);
+    expect(() => getDeps()).not.toThrow();
+  });
+  it.each(
+    contexts.flatMap(([ctx, base]) =>
+      [
+        ["SMS_PROVIDER", "mock"],
+        ["EMAIL_PROVIDER", "mock"],
+        ["PAYMENTS_PROVIDER", "fake"],
+      ].map(
+        ([key, value]) => [ctx, `${key}=${value}`, { ...base, [key as string]: value }] as const,
+      ),
+    ),
+  )("on %s refuses %s when getDeps() builds", (_, __, env) => {
+    setEnv(env);
+    expect(() => getDeps()).toThrow(/not allowed in production/i);
+  });
+  it.each(
+    contexts.flatMap(([ctx, base]) =>
+      ["memory", "local"].map(
+        (store) => [ctx, `FILE_STORE=${store}`, { ...base, FILE_STORE: store }] as const,
+      ),
+    ),
+  )("on %s refuses %s on first file use", async (_, __, env) => {
+    setEnv(env);
+    const err = await getDeps()
+      .files.put("rx/u/a.webp", new Uint8Array(1), "image/webp")
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(EnvError);
+    expect((err as Error).message).toMatch(/not allowed in production/);
+  });
+});
+
 describe("fake payment gateway", () => {
   it("verifies only its own HMAC", () => {
     const gw = createFakePayments();
