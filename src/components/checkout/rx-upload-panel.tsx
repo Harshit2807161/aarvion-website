@@ -4,7 +4,8 @@
  * The checkout's "Upload new" panel: R6's `RxUploadForm`, loaded on first use through
  * `loadRxUploadForm` (never in a first-load chunk) and used as it is, so its resume, countdown and
  * focus return to Send stay. A failed chunk load says so, moves focus to the note and can be
- * retried; Try again moves focus to the loading line, since the pressed button goes away.
+ * retried; Try again moves focus to the loading line, since the pressed button goes away, and
+ * on to the form's first control when it arrives (the line goes too).
  * `RxSignIn` answers the form's sign-in request, which this layout would otherwise drop.
  */
 import { type ComponentType, useCallback, useEffect, useRef, useState } from "react";
@@ -16,6 +17,12 @@ import { CHECKOUT_COPY } from "./checkout-copy";
 import { RxSignIn } from "./rx-sign-in";
 
 const C = CHECKOUT_COPY.rx;
+
+/**
+ * The id of R6's first control (its "Choose a file" button, `RX_PICK_ID` in rx-file-picker.tsx).
+ * Written out because importing it would pull the lazy picker into this chunk; a test pins it.
+ */
+export const FORM_FIRST_ID = "rx-pick";
 
 /** The upload form, loaded on first use; a failed chunk load says so and can be retried. */
 export function UploadPanel({ onUploaded, onCancel }: RxUploadFormProps) {
@@ -35,6 +42,11 @@ export function UploadPanel({ onUploaded, onCancel }: RxUploadFormProps) {
     if (failed) note.current?.focus();
     else if (retried.current) loadingLine.current?.focus();
   }, [failed]);
+  useEffect(() => {
+    if (!Form || !retried.current) return;
+    retried.current = false;
+    document.getElementById(FORM_FIRST_ID)?.focus();
+  }, [Form]);
 
   if (Form) {
     return (
