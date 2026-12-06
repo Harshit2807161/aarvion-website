@@ -37,6 +37,12 @@ function setEnv(vars: Record<string, string>) {
     "RAZORPAY_KEY_ID",
     "RAZORPAY_KEY_SECRET",
     "RAZORPAY_WEBHOOK_SECRET",
+    "MSG91_AUTH_KEY",
+    "MSG91_SENDER_ID",
+    "MSG91_TEMPLATES",
+    "RESEND_API_KEY",
+    "EMAIL_FROM",
+    "EMAIL_REPLY_TO",
   ]) {
     delete process.env[k];
   }
@@ -84,12 +90,80 @@ describe("getDeps guard", () => {
     setDepsForTests({ now: () => new Date(0) });
     expect(getDeps().now().getTime()).toBe(0);
   });
-  it.each([
-    ["SMS_PROVIDER", "msg91"],
-    ["EMAIL_PROVIDER", "resend"],
-  ])("throws not implemented for %s=%s", (k, v) => {
-    setEnv({ [k]: v });
-    expect(() => getDeps()).toThrow(/not implemented yet/);
+  it("labels the mock SMS and email providers with their kind", () => {
+    expect(getDeps().sms.kind).toBe("mock");
+    expect(getDeps().email.kind).toBe("mock");
+  });
+});
+
+// Fake MSG91 values for tests only; no real key exists in the repo.
+const MSG91 = {
+  MSG91_AUTH_KEY: "test_auth_key_0123456789",
+  MSG91_SENDER_ID: "AARVON",
+  MSG91_TEMPLATES: JSON.stringify({ otp: "otpTemplate0001" }),
+};
+
+describe("SMS provider wiring", () => {
+  it("builds the MSG91 adapter for SMS_PROVIDER=msg91 with full config", () => {
+    setEnv({ SMS_PROVIDER: "msg91", ...MSG91 });
+    expect(getDeps().sms.kind).toBe("msg91");
+  });
+  it("throws an EnvError naming MSG91_AUTH_KEY when it is missing", () => {
+    setEnv({ SMS_PROVIDER: "msg91", ...MSG91, MSG91_AUTH_KEY: "" });
+    expect(() => getDeps()).toThrow(EnvError);
+    expect(() => getDeps()).toThrow(/MSG91_AUTH_KEY/);
+  });
+  it("reads no MSG91 variable when SMS_PROVIDER is mock", () => {
+    setEnv({});
+    expect(getDeps().sms.kind).toBe("mock");
+  });
+});
+
+// Fake Resend values for tests only.
+const RESEND = {
+  RESEND_API_KEY: "re_test_0123456789abcdef",
+  EMAIL_FROM: "Aarvion <orders@aarvion.test>",
+};
+const REAL_PROD = {
+  VERCEL_ENV: "production",
+  SMS_PROVIDER: "msg91",
+  EMAIL_PROVIDER: "resend",
+  PAYMENTS_PROVIDER: "none",
+  ...MSG91,
+  ...RESEND,
+};
+
+describe("email provider wiring", () => {
+  it("builds the Resend adapter for EMAIL_PROVIDER=resend outside production", () => {
+    setEnv({ EMAIL_PROVIDER: "resend", ...RESEND });
+    expect(getDeps().email.kind).toBe("resend");
+  });
+  it("still allows the resend.dev test sender outside production", () => {
+    setEnv({ EMAIL_PROVIDER: "resend", ...RESEND, EMAIL_FROM: "Aarvion <onboarding@resend.dev>" });
+    expect(getDeps().email.testSender).toBe(true);
+  });
+  it.each(["RESEND_API_KEY", "EMAIL_FROM"])(
+    "throws an EnvError naming %s when it is missing",
+    (k) => {
+      setEnv({ EMAIL_PROVIDER: "resend", ...RESEND, [k]: "" });
+      expect(() => getDeps()).toThrow(EnvError);
+      expect(() => getDeps()).toThrow(new RegExp(k));
+    },
+  );
+  it("builds real SMS and email in production", () => {
+    setEnv(REAL_PROD);
+    const deps = getDeps();
+    expect([deps.sms.kind, deps.email.kind]).toEqual(["msg91", "resend"]);
+  });
+  it("refuses the resend.dev test sender in production", () => {
+    setEnv({ ...REAL_PROD, EMAIL_FROM: "Aarvion <onboarding@resend.dev>" });
+    expect(() => getDeps()).toThrow(
+      "The Resend test sender is not allowed in production: verify a domain and set EMAIL_FROM",
+    );
+  });
+  it("reports a mock SMS in production first, before the test sender", () => {
+    setEnv({ ...REAL_PROD, SMS_PROVIDER: "mock", EMAIL_FROM: "Aarvion <onboarding@resend.dev>" });
+    expect(() => getDeps()).toThrow(/mock providers are not allowed in production/i);
   });
 });
 

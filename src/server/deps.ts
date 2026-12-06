@@ -1,10 +1,13 @@
 import { SITE_CONFIG } from "../config/site.ts";
-import { EnvError, getEnv, type Env } from "./env.ts";
+import { EnvError, getEnv, requireMsg91Config, requireResendConfig, type Env } from "./env.ts";
 import { isMockForbidden } from "./providers/guard.ts";
 import { createFakePayments } from "./providers/fake-payments.ts";
 import { createFileStore } from "./providers/file-store.ts";
 import { mockEmail } from "./providers/mock-email.ts";
 import { mockSms } from "./providers/mock-sms.ts";
+import { createMsg91Sms } from "./providers/msg91-sms.ts";
+import { createResendEmail } from "./providers/resend-email.ts";
+import { isTestSender } from "./notifications/sendable.ts";
 import { nonePayments } from "./providers/none-payments.ts";
 import { createRazorpay } from "./providers/razorpay.ts";
 import type { Deps, PaymentGateway } from "./providers/types.ts";
@@ -17,6 +20,9 @@ let overrides: Partial<Deps> = {};
 
 const MOCKS_REFUSED =
   "Mock providers are not allowed in production: set SMS_PROVIDER, EMAIL_PROVIDER and PAYMENTS_PROVIDER to real providers.";
+
+const TEST_SENDER_REFUSED =
+  "The Resend test sender is not allowed in production: verify a domain and set EMAIL_FROM";
 
 /**
  * The gateway for PAYMENTS_PROVIDER. `fake` is a mock (refused where mocks are forbidden); `none`
@@ -60,13 +66,17 @@ function build(): Deps {
     throw new Error(MOCKS_REFUSED);
   }
 
-  if (env.SMS_PROVIDER !== "mock")
-    throw new Error(`SMS_PROVIDER=${env.SMS_PROVIDER}: not implemented yet`);
-  if (env.EMAIL_PROVIDER !== "mock")
-    throw new Error(`EMAIL_PROVIDER=${env.EMAIL_PROVIDER}: not implemented yet`);
+  const sms = env.SMS_PROVIDER === "msg91" ? createMsg91Sms(requireMsg91Config(env)) : mockSms;
+  let email = mockEmail;
+  if (env.EMAIL_PROVIDER === "resend") {
+    const cfg = requireResendConfig(env);
+    // resend.dev delivers only to the Resend account owner: as unusable in production as a mock.
+    if (isMockForbidden() && isTestSender(cfg.from)) throw new Error(TEST_SENDER_REFUSED);
+    email = createResendEmail(cfg);
+  }
   return {
-    sms: mockSms,
-    email: mockEmail,
+    sms,
+    email,
     payments: createPaymentGateway(env),
     files: createFileStore(env),
     now: () => new Date(),

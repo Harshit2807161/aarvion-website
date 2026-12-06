@@ -43,6 +43,14 @@ describe("checkout.css", () => {
     expect(css).toContain("var(--color-line-strong)");
   });
 
+  it("ports the prescription option card (flows.css 649 to 650): the Rx mark between the radio and the text", () => {
+    expect(selectors).toContain(".opt-rx");
+    expect(selectors).toContain(".opt .rx-doc");
+    root.walkRules(".opt-rx", (r) =>
+      r.walkDecls("grid-template-columns", (d) => expect(d.value).toBe("24px 46px minmax(0, 1fr)")),
+    );
+  });
+
   it("restates nothing that shell.css, forms.css or cart.css already own", () => {
     for (const s of [".band", ".band-title", ".work", ".seg", ".seg-thumb", ".form-grid", ".receipt", ".lines"]) {
       expect(selectors, s).not.toContain(s);

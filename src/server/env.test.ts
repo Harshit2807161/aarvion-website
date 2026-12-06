@@ -140,3 +140,153 @@ describe("getSiteEnv", () => {
     expect((await load())().vercelEnv).toBe("production");
   });
 });
+
+describe("MSG91 config", () => {
+  // Fake values for tests only.
+  const KEY = "test_auth_key_0123456789";
+  const TEMPLATES = JSON.stringify({ otp: "otpTemplate0001", shipped: "shippedTmpl01" });
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    for (const k of ["MSG91_AUTH_KEY", "MSG91_SENDER_ID", "MSG91_TEMPLATES"]) vi.stubEnv(k, "");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  async function load() {
+    const mod = await import("./env");
+    mod.resetEnvForTests();
+    return mod;
+  }
+
+  it("leaves all three unset by default", async () => {
+    const env = (await load()).getEnv();
+    expect(env.MSG91_AUTH_KEY).toBeUndefined();
+    expect(env.MSG91_SENDER_ID).toBeUndefined();
+    expect(env.MSG91_TEMPLATES).toBeUndefined();
+  });
+
+  it("parses MSG91_TEMPLATES into a map and requireMsg91Config returns the config", async () => {
+    vi.stubEnv("MSG91_AUTH_KEY", KEY);
+    vi.stubEnv("MSG91_SENDER_ID", "AARVON");
+    vi.stubEnv("MSG91_TEMPLATES", TEMPLATES);
+    const { getEnv, requireMsg91Config } = await load();
+    expect(requireMsg91Config(getEnv())).toEqual({
+      authKey: KEY,
+      senderId: "AARVON",
+      templates: { otp: "otpTemplate0001", shipped: "shippedTmpl01" },
+    });
+  });
+
+  it.each([
+    ["not JSON", "{otp:"],
+    ["a JSON array", '["otpTemplate0001"]'],
+    ["an unknown key", JSON.stringify({ otp: "otpTemplate0001", promo_blast: "promoTmpl0001" })],
+    ["no otp", JSON.stringify({ shipped: "shippedTmpl01" })],
+    ["a bad id", JSON.stringify({ otp: "short" })],
+  ])("rejects MSG91_TEMPLATES with %s, naming it and never echoing the value", async (_l, v) => {
+    vi.stubEnv("MSG91_TEMPLATES", v);
+    const { getEnv, EnvError } = await load();
+    const err = (() => {
+      try {
+        getEnv();
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(err).toBeInstanceOf(EnvError);
+    const msg = (err as Error).message;
+    expect(msg).toMatch(/MSG91_TEMPLATES/);
+    for (const part of ["otpTemplate0001", "promo_blast", "shippedTmpl01", "short", "{otp:"]) {
+      expect(msg).not.toContain(part);
+    }
+  });
+
+  it.each([
+    ["MSG91_AUTH_KEY", "short"],
+    ["MSG91_SENDER_ID", "AARVO1"],
+    ["MSG91_SENDER_ID", "aarvon"],
+  ])("rejects a malformed %s", async (k, v) => {
+    vi.stubEnv(k, v);
+    const { getEnv } = await load();
+    expect(() => getEnv()).toThrow(new RegExp(k));
+  });
+
+  it.each(["MSG91_AUTH_KEY", "MSG91_SENDER_ID", "MSG91_TEMPLATES"])(
+    "requireMsg91Config names %s when it is the first one missing",
+    async (missing) => {
+      const all = { MSG91_AUTH_KEY: KEY, MSG91_SENDER_ID: "AARVON", MSG91_TEMPLATES: TEMPLATES };
+      for (const [k, v] of Object.entries(all)) vi.stubEnv(k, k === missing ? "" : v);
+      const { getEnv, requireMsg91Config, EnvError } = await load();
+      expect(() => requireMsg91Config(getEnv())).toThrow(EnvError);
+      expect(() => requireMsg91Config(getEnv())).toThrow(new RegExp(missing));
+    },
+  );
+});
+
+describe("Resend config", () => {
+  // Fake values for tests only.
+  const KEY = "re_test_0123456789abcdef";
+  const FROM = "Aarvion <orders@aarvion.test>";
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    for (const k of ["RESEND_API_KEY", "EMAIL_FROM", "EMAIL_REPLY_TO"]) vi.stubEnv(k, "");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  async function load() {
+    const mod = await import("./env");
+    mod.resetEnvForTests();
+    return mod;
+  }
+
+  it("leaves all three unset by default", async () => {
+    const env = (await load()).getEnv();
+    expect([env.RESEND_API_KEY, env.EMAIL_FROM, env.EMAIL_REPLY_TO]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("returns the config, with a null reply-to when unset", async () => {
+    vi.stubEnv("RESEND_API_KEY", KEY);
+    vi.stubEnv("EMAIL_FROM", FROM);
+    const { getEnv, requireResendConfig } = await load();
+    expect(requireResendConfig(getEnv())).toEqual({ apiKey: KEY, from: FROM, replyTo: null });
+  });
+
+  it("passes EMAIL_REPLY_TO through", async () => {
+    vi.stubEnv("RESEND_API_KEY", KEY);
+    vi.stubEnv("EMAIL_FROM", FROM);
+    vi.stubEnv("EMAIL_REPLY_TO", "help@aarvion.test");
+    const { getEnv, requireResendConfig } = await load();
+    expect(requireResendConfig(getEnv()).replyTo).toBe("help@aarvion.test");
+  });
+
+  it.each([
+    ["RESEND_API_KEY", "sk_live_0123456789"],
+    ["RESEND_API_KEY", "re_short"],
+    ["EMAIL_FROM", "orders@aarvion.test"],
+    ["EMAIL_FROM", "Aarvion <orders@aarvion.test"],
+    ["EMAIL_FROM", `${"x".repeat(61)} <orders@aarvion.test>`],
+    ["EMAIL_REPLY_TO", "not-an-email"],
+  ])("rejects a malformed %s (%j)", async (k, v) => {
+    vi.stubEnv(k, v);
+    const { getEnv } = await load();
+    expect(() => getEnv()).toThrow(new RegExp(k));
+  });
+
+  it.each(["RESEND_API_KEY", "EMAIL_FROM"])(
+    "requireResendConfig names %s when it is the first one missing",
+    async (missing) => {
+      const all = { RESEND_API_KEY: KEY, EMAIL_FROM: FROM };
+      for (const [k, v] of Object.entries(all)) vi.stubEnv(k, k === missing ? "" : v);
+      const { getEnv, requireResendConfig, EnvError } = await load();
+      expect(() => requireResendConfig(getEnv())).toThrow(EnvError);
+      expect(() => requireResendConfig(getEnv())).toThrow(new RegExp(missing));
+    },
+  );
+});

@@ -103,6 +103,8 @@ button.prog-step:active:not(:disabled) .prog-dot { transform: scale(0.94); }
 .opt-why { margin-top: 6px; display: flex; gap: 8px; font-size: var(--text-sm); line-height: 1.45; color: var(--color-neutral-700); }
 .opt-why .i { width: 18px; height: 18px; color: var(--color-neutral-600); margin-top: 1px; }
 .opt .tag { margin-top: 6px; }
+.opt .rx-doc { width: 46px; height: 56px; font-size: 1.0625rem; }
+.opt-rx { grid-template-columns: 24px 46px minmax(0, 1fr); }
 .opt-add {
   display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 16px; border-radius: var(--radius-lg);
   border: 1.5px dashed var(--color-line-strong); color: var(--color-forest-700); font-weight: 600; width: 100%;
