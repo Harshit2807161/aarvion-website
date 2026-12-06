@@ -10,6 +10,7 @@ import { enqueueOrderNotifications, enqueueRefunded } from "../notifications/enq
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
 import type { RxSnapshot } from "../prescriptions/validity.ts";
 import { CANCEL_NOTE_MAX, CANCEL_REASONS, type OrderLine } from "./rules.ts";
+import { STAFF_CANCEL_CODES } from "../admin/rules.ts";
 import {
   transition,
   type Actor,
@@ -161,11 +162,15 @@ export async function getRxSnapshot(
   return rx ? { status: rx.status, rxDate: rx.rxDate, validUntil: rx.validUntil } : MISSING_RX;
 }
 
-/** Why an order was cancelled: the customer's reason codes and the two the system uses. */
+/**
+ * Why an order was cancelled: the customer's reason codes, the two the system uses and the staff
+ * codes (`admin/rules.ts` `STAFF_CANCEL_CODES`).
+ */
 export const CANCEL_CODES = [
   ...CANCEL_REASONS,
   "payment_not_completed",
   "prescription_not_approved",
+  ...STAFF_CANCEL_CODES,
 ] as const;
 
 /**
