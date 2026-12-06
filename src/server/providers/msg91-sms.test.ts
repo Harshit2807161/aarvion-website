@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakeFetch, type FakeReply } from "../../../tests/helpers/notify";
 import { createMsg91Sms } from "./msg91-sms";
 import { ProviderError } from "./provider-error";
@@ -69,6 +69,17 @@ describe("createMsg91Sms", () => {
     expect(err.code).toBe(code);
     expect(err.status).toBe(status);
     expect(String(err)).not.toContain("9876543210");
+  });
+
+  it("cancels the body of a non-2xx response instead of leaving it unread", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({ cancel });
+    const provider = createMsg91Sms({
+      ...CFG,
+      fetchImpl: (async () => new Response(body, { status: 502 })) as typeof fetch,
+    });
+    await failure(provider.send(ORDER_PLACED));
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it("treats a 200 with type error as permanent and never carries the body", async () => {

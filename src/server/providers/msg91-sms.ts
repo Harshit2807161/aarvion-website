@@ -40,7 +40,8 @@ function varsMatch(template: SmsTemplate, vars: Record<string, string>): boolean
  *   never reached MSG91, though a reset can follow an accepted request);
  * - a timeout or abort: retryable `timeout` (MSG91 may have sent it: the sender treats it, and a
  *   502 or 504, as outcome unknown);
- * - a non-2xx status: `classifyHttp`;
+ * - a non-2xx status: `classifyHttp` (the body is cancelled, never read; the sender treats a 502
+ *   or 504 as outcome unknown);
  * - a 2xx with `type: "error"` or an unreadable body: permanent (the SMS may have gone, so it is
  *   never resent).
  */
@@ -76,7 +77,10 @@ export function createMsg91Sms(cfg: Msg91Config): SmsProvider {
       } catch (e) {
         throw fetchFailure(e); // retryable `timeout` (outcome unknown) or `network`
       }
-      if (!res.ok) throw new ProviderError(classifyHttp(res.status), res.status);
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {}); // never read, so the connection is released
+        throw new ProviderError(classifyHttp(res.status), res.status);
+      }
 
       let reply: z.infer<typeof replySchema> | undefined;
       try {

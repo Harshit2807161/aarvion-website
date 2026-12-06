@@ -75,7 +75,17 @@ stays blocked until both of these are done. There is no "off" value for SMS or e
 
 ## Cron jobs
 
-`vercel.json` schedules `GET /api/cron/reconcile` every 10 minutes (`*/10 * * * *`). It settles
+`vercel.json` schedules two crons, both behind the same `CRON_SECRET`:
+
+- `GET /api/cron/notify` **every minute** (`* * * * *`) sends due order SMS and emails from the
+  `notifications` outbox (at most 50 a run, claiming stops after 45 s, `maxDuration = 60`; see
+  `src/server/notifications/send.ts`). It answers counts only. A run cut off mid-send is safe: an
+  expired SMS lease is never resent, an expired email lease is resent under the same idempotency
+  key. **A one-minute cron needs Vercel Pro**; on Hobby it would run once a day and every order
+  message would wait up to a day. By hand: `curl -H "Authorization: Bearer $CRON_SECRET"
+  https://<host>/api/cron/notify`.
+
+`GET /api/cron/reconcile` runs every 10 minutes (`*/10 * * * *`). It settles
 what a lost checkout callback or webhook leaves: it captures payments of prepaid orders still
 awaiting payment after 15 minutes, cancels ones unpaid after 60 minutes, runs due refunds, polls
 refunds requested over an hour ago, and cancels orders on hold for 7 days (at most 50 orders per

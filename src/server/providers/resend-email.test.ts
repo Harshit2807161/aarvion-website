@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakeFetch, type FakeReply } from "../../../tests/helpers/notify";
 import { ProviderError } from "./provider-error";
 import { createResendEmail } from "./resend-email";
@@ -94,6 +94,26 @@ describe("createResendEmail", () => {
     expect(err.status).toBe(status);
     expect(String(err)).not.toContain("asha");
     expect(err.message).not.toContain("example.com");
+  });
+
+  it("names a 409 idempotency conflict: the key was used, so the email has likely gone", async () => {
+    const { provider } = email(null, { status: 409, json: { name: "invalid_idempotent_request" } });
+    const err = await failure(provider.send(MSG));
+    expect(err.code).toBe("permanent");
+    expect(err.status).toBe(409);
+    expect(err.message).toBe("idempotency_conflict");
+  });
+
+  it("cancels the body of a non-2xx response instead of leaving it unread", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({ cancel });
+    const provider = createResendEmail({
+      ...CFG,
+      replyTo: null,
+      fetchImpl: (async () => new Response(body, { status: 503 })) as typeof fetch,
+    });
+    await failure(provider.send(MSG));
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it("treats a 200 without an id as permanent (it may have been accepted)", async () => {

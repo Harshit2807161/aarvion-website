@@ -113,8 +113,14 @@ describe("checkoutReducer", () => {
     expect(changed.step).toBe(3);
   });
   describe("reconcile (a re-read of the checkout changed what the state refers to)", () => {
-    const reconcile = (s: CheckoutState, addressIds: string[], rxNeeded = true) =>
-      checkoutReducer(s, { type: "reconcile", addressIds, rxNeeded });
+    const BOTH = { cod: true, prepaid: true };
+    const reconcile = (
+      s: CheckoutState,
+      addressIds: string[],
+      rxNeeded = true,
+      rxIds: string[] = ["r1", "r2"],
+      methods = BOTH,
+    ) => checkoutReducer(s, { type: "reconcile", addressIds, rxNeeded, rxIds, methods });
 
     it("keeps everything when the chosen address is still there and rx need is unchanged", () => {
       const s = to4();
@@ -160,6 +166,44 @@ describe("checkoutReducer", () => {
       expect(s.done).toEqual(new Set([1]));
       expect(s.method).toBeNull();
       expect(s.addressId).toBe("a1");
+    });
+
+    it("drops a chosen prescription the re-read no longer lists, back to step 2, so a stale id is never sent", () => {
+      const s = reconcile(to4(), ["a1"], true, ["r2"]);
+      expect(s.step).toBe(2);
+      expect(s.rxId).toBeNull();
+      expect(s.method).toBeNull();
+      expect(s.done).toEqual(new Set([1]));
+      expect(s.addressId).toBe("a1");
+    });
+
+    it("drops a payment method that is no longer offered, back to step 3", () => {
+      const s = reconcile(to4(), ["a1"], true, ["r1"], { cod: false, prepaid: true });
+      expect(s.step).toBe(3);
+      expect(s.method).toBeNull();
+      expect(s.rxId).toBe("r1");
+      expect(s.done).toEqual(new Set([1, 2]));
+    });
+
+    it("drops a method no longer offered even when the same re-read stops needing a prescription", () => {
+      const s = reconcile(to4(), ["a1"], false, [], { cod: false, prepaid: true });
+      expect(s.step).toBe(3);
+      expect(s.method).toBeNull();
+      expect(s.rxId).toBeNull();
+      expect(s.done).toEqual(new Set([1, 2]));
+      expect(s.addressId).toBe("a1");
+    });
+
+    it("drops the prescription but keeps a method still offered when it stops being needed", () => {
+      const s = reconcile(to4(), ["a1"], false, [], { cod: true, prepaid: false });
+      expect(s.step).toBe(4);
+      expect(s.method).toBe("cod");
+      expect(s.rxId).toBeNull();
+    });
+
+    it("keeps a method that is still offered", () => {
+      const s = to4();
+      expect(reconcile(s, ["a1"], true, ["r1"], { cod: true, prepaid: false })).toBe(s);
     });
   });
 });
