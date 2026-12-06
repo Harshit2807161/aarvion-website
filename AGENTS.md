@@ -45,7 +45,7 @@ Why each was chosen: [docs/decisions/stack.md](docs/decisions/stack.md).
 ## Repo map
 
 ```
-src/app/            Next.js routes: api/{health,products,auth/**,cart/**,prescriptions/**,account/addresses}, dev/{outbox,styleguide,catalogue/revalidate}, layout, error and global-error, not-found, sitemap.ts and robots.ts, (store)/ route group (customer pages and the footer: the home, category/[slug], product/[slug], login, contact, legal/*, cart, account/prescriptions; admin goes in another group); the home (`page.tsx`) is complete: banner, quick actions, trust strip, shop by category, rails, ordering steps, FAQ and the close;
+src/app/            Next.js routes: api/{health,products,auth/**,cart/**,prescriptions/**,account/{addresses,profile,consents/marketing}}, dev/{outbox,styleguide,catalogue/revalidate}, layout, error and global-error, not-found, sitemap.ts and robots.ts, (store)/ route group (customer pages and the footer: the home, category/[slug], product/[slug], login, contact, legal/*, cart, account/prescriptions; admin goes in another group); the home (`page.tsx`) is complete: banner, quick actions, trust strip, shop by category, rails, ordering steps, FAQ and the close;
                     globals.css (Tailwind 4 @theme tokens)
 src/styles/         ported prototype CSS, one file per area (30 stylesheets: base.css is one @layer base, the rest are imported by globals.css into layer(components); see docs/dev/architecture.md) and the token and CSS tests; no selector repeats across files (css-hygiene.test.ts)
 src/lib/            helpers: cn, format/, cart/ (the cart store: guest lines in sessionStorage, the server cart when signed in, the API client and the quote), catalogue/ (display.ts wording helpers and home-model.ts for the home bento and rails, client-safe; cached.ts reads, server only), next-url.ts, site-url.ts (server only), claims and price-source tests
@@ -60,7 +60,7 @@ src/server/         framework-free business logic (the only place rules live)
   auth/             identifier, otp, users, sessions, cookie, login, guards, roles
   security/         rate-limit, client-ip, origin
   orders/           status (state machine), rules (client-safe), order-number
-  account/          addresses (the address book), india (states)
+  account/          addresses (the address book), india (states), profile (name and marketing consent), respond (withAccountUser, the account route frame)
   payments/         paid (the one "this payment pays the order" rule)
   prescriptions/    validity (IST, 6 months), review (transitions, list view), file-check, pdf-scan and pdf-worker.mjs (the PDF parse), prescriptions (records and staging slots), upload (start and finish)
   providers/        mock SMS/email, the MSG91 and Resend adapters (provider-error), fake payments, Razorpay, file-store (lazy: memory-files, local-files, blob-files) and file-keys, the production guard
