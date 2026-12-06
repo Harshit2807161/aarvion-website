@@ -406,7 +406,7 @@ describe("signIn", () => {
     m.mergeCart.mockImplementation(() => fail("unauthenticated"));
     expect((await cartStore.signIn()).retry).toBeUndefined(); // signed out: asking again cannot help
     expect(cartStore.getMode()).not.toBe("user");
-    expect(issues).toHaveLength(1);
+    expect(issues).toHaveLength(1); // a guest was never signed in: no signed_out
   });
 
   it("toGuest(true) keeps the guest cart for a signed-out load", () => {
@@ -561,6 +561,55 @@ describe("user mode", () => {
     cartStore.dispatch(inc("b"));
     expect(m.addItem).toHaveBeenCalledTimes(1);
     expect(stored()).toEqual({ lines: [{ slug: "b", qty: 1 }] });
+  });
+
+  it("a 401 on a change says once that the shopper was signed out", async () => {
+    const issues: CartIssue[] = [];
+    cartStore.onIssue((i) => issues.push(i));
+    m.addItem.mockImplementation(() => fail("unauthenticated"));
+    cartStore.dispatch(inc("a"));
+    await tick(0);
+    expect(issues).toEqual([{ kind: "signed_out" }]);
+    expect(cartStore.getMode()).toBe("guest");
+    expect(cartStore.getSnapshot()).toEqual({});
+  });
+
+  it("two queued changes that would both answer 401 say it once", async () => {
+    const issues: CartIssue[] = [];
+    cartStore.onIssue((i) => issues.push(i));
+    m.addItem.mockImplementation(() => fail("unauthenticated"));
+    cartStore.dispatch(inc("a"));
+    cartStore.dispatch(inc("b"));
+    await tick(0);
+    expect(issues).toEqual([{ kind: "signed_out" }]);
+    expect(m.addItem).toHaveBeenCalledTimes(1); // the second was abandoned with the queue
+  });
+
+  it("a signed-in reload that answers 401 says the shopper was signed out", async () => {
+    const issues: CartIssue[] = [];
+    cartStore.onIssue((i) => issues.push(i));
+    m.getCart.mockImplementation(() => fail("unauthenticated"));
+    await cartStore.signIn(); // a sign-in event in a tab that is already signed in
+    expect(cartStore.getMode()).toBe("guest");
+    expect(issues).toEqual([{ kind: "signed_out" }]);
+  });
+
+  it("a change and a reload that both find the 401 say it once", async () => {
+    const issues: CartIssue[] = [];
+    cartStore.onIssue((i) => issues.push(i));
+    let release: () => void = () => {};
+    m.getCart.mockImplementation(
+      () => new Promise((r) => (release = () => r({ ok: false, error: "unauthenticated" } as never))),
+    );
+    const signing = cartStore.signIn(); // its reload is in flight
+    await vi.dynamicImportSettled();
+    m.addItem.mockImplementation(() => fail("unauthenticated"));
+    cartStore.dispatch(inc("a"));
+    await tick(0); // the change finds the 401 first
+    release();
+    await signing;
+    expect(cartStore.getMode()).toBe("guest");
+    expect(issues).toEqual([{ kind: "signed_out" }]);
   });
 
   it("after a 401 with requests queued, the next sign-in still adopts the server's lines", async () => {

@@ -24,6 +24,7 @@ import { createMemoryFiles } from "./providers/memory-files.ts";
 
 function setEnv(vars: Record<string, string>) {
   for (const k of [
+    "APP_URL",
     "VERCEL_ENV",
     "NODE_ENV",
     "ALLOW_MOCKS_IN_PROD_BUILD",
@@ -126,6 +127,7 @@ const RESEND = {
 };
 const REAL_PROD = {
   VERCEL_ENV: "production",
+  APP_URL: "https://aarvion.example",
   SMS_PROVIDER: "msg91",
   EMAIL_PROVIDER: "resend",
   PAYMENTS_PROVIDER: "none",
@@ -160,6 +162,20 @@ describe("email provider wiring", () => {
     expect(() => getDeps()).toThrow(
       "The Resend test sender is not allowed in production: verify a domain and set EMAIL_FROM",
     );
+  });
+  it("refuses an APP_URL that is not https where production rules apply (N9 ruling)", () => {
+    const refused = /APP_URL/;
+    for (const APP_URL of ["http://localhost:3000", "http://aarvion.example", "", "not a url"]) {
+      setEnv({ ...REAL_PROD, APP_URL });
+      expect(() => getDeps()).toThrow(refused);
+    }
+    // A local production build with mocks allowed (the e2e server) keeps its http localhost URL.
+    setEnv({
+      NODE_ENV: "production",
+      ALLOW_MOCKS_IN_PROD_BUILD: "1",
+      APP_URL: "http://localhost:3100",
+    });
+    expect(() => getDeps()).not.toThrow();
   });
   it("reports a mock SMS in production first, before the test sender", () => {
     setEnv({ ...REAL_PROD, SMS_PROVIDER: "mock", EMAIL_FROM: "Aarvion <onboarding@resend.dev>" });

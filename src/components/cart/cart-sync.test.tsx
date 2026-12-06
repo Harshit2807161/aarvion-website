@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { announceSignedIn } from "@/components/auth/events";
 import { LiveRegion } from "@/components/feedback/live-region";
-import { getCart, mergeCart } from "@/lib/cart/api";
+import { addItem, getCart, mergeCart } from "@/lib/cart/api";
 import { cartStore, resetCartStore } from "@/lib/cart/store";
 import { seedGuest } from "../../../tests/helpers/cart";
 import { CartSync } from "./cart-sync";
@@ -51,6 +51,7 @@ beforeEach(() => {
   session.mockReset();
   vi.mocked(getCart).mockReset();
   vi.mocked(mergeCart).mockReset();
+  vi.mocked(addItem).mockReset();
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -255,6 +256,18 @@ describe("CartSync on a sign-in event", () => {
     await act(async () => void (await cartStore.signIn()));
     await settle();
     expect(live()).toBe("We couldn’t update your cart. Check your connection and try again.");
+  });
+
+  it("says why the cart emptied when a signed-in change finds the shopper signed out", async () => {
+    session.mockResolvedValue({ state: "in", name: null });
+    vi.mocked(getCart).mockResolvedValue(view({ a: 1 }));
+    vi.mocked(addItem).mockResolvedValue({ ok: false, error: "unauthenticated" } as never);
+    setup();
+    await settle();
+    act(() => void cartStore.dispatch({ type: "inc", slug: "a" }));
+    await settle();
+    expect(cartStore.getSnapshot()).toEqual({});
+    expect(live()).toBe("You’ve been signed out. Sign in again to see your cart.");
   });
 
   it("stops listening when it unmounts", async () => {

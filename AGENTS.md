@@ -45,7 +45,7 @@ Why each was chosen: [docs/decisions/stack.md](docs/decisions/stack.md).
 ## Repo map
 
 ```
-src/app/            Next.js routes: api/{health,products,auth/**,cart/**,prescriptions/**,account/addresses}, dev/{outbox,styleguide,catalogue/revalidate}, layout, error and global-error, not-found, sitemap.ts and robots.ts, (store)/ route group (customer pages and the footer: the home, category/[slug], product/[slug], login, contact, legal/*, cart, account/prescriptions; admin goes in another group); the home (`page.tsx`) is complete: banner, quick actions, trust strip, shop by category, rails, ordering steps, FAQ and the close;
+src/app/            Next.js routes: api/{health,products,auth/**,cart/**,prescriptions/**,account/{addresses,profile,consents/marketing}}, dev/{outbox,styleguide,catalogue/revalidate}, layout, error and global-error, not-found, sitemap.ts and robots.ts, (store)/ route group (customer pages and the footer: the home, category/[slug], product/[slug], login, contact, legal/*, cart, account/prescriptions; admin goes in another group); the home (`page.tsx`) is complete: banner, quick actions, trust strip, shop by category, rails, ordering steps, FAQ and the close;
                     globals.css (Tailwind 4 @theme tokens)
 src/styles/         ported prototype CSS, one file per area (30 stylesheets: base.css is one @layer base, the rest are imported by globals.css into layer(components); see docs/dev/architecture.md) and the token and CSS tests; no selector repeats across files (css-hygiene.test.ts)
 src/lib/            helpers: cn, format/, cart/ (the cart store: guest lines in sessionStorage, the server cart when signed in, the API client and the quote), catalogue/ (display.ts wording helpers and home-model.ts for the home bento and rails, client-safe; cached.ts reads, server only), next-url.ts, site-url.ts (server only), claims and price-source tests
@@ -60,7 +60,7 @@ src/server/         framework-free business logic (the only place rules live)
   auth/             identifier, otp, users, sessions, cookie, login, guards, roles
   security/         rate-limit, client-ip, origin
   orders/           status (state machine), rules (client-safe), order-number
-  account/          addresses (the address book), india (states)
+  account/          addresses (the address book), india (states), profile (name and marketing consent), respond (withAccountUser, the account route frame)
   payments/         paid (the one "this payment pays the order" rule)
   prescriptions/    validity (IST, 6 months), review (transitions, list view), file-check, pdf-scan and pdf-worker.mjs (the PDF parse), prescriptions (records and staging slots), upload (start and finish)
   providers/        mock SMS/email, the MSG91 and Resend adapters (provider-error), fake payments, Razorpay, file-store (lazy: memory-files, local-files, blob-files) and file-keys, the production guard
@@ -218,6 +218,10 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   time and only if verified; the outbox keeps a masked form (`toMasked`) only.
 - Dedupe key `order:<orderIdHex>:<seq>:<channel>` (`seq` = the pushed `statusHistory` index, `placed`
   for a COD order's placement, which has no history entry yet, or `refund`); enqueue as an upsert inside the order's transaction, never `insertOne`.
+- **Every order change that notifies enqueues in its own transaction** (`notifications/enqueue.ts`,
+  called by `applyTransition`, COD `placeOrder` and the two refund writes that set `refunded`, with
+  their `session`): a message exists if and only if the change committed. Never enqueue after a
+  commit or outside the transaction.
 - Retries: the first send, then at most 5 retries after 1, 5, 15, 60 and 240 minutes (6 sends in all);
   `retryAt(retriesMade, now)` takes the retries made before the send that failed (`attempts - 1`
   when `attempts` is counted at claim). Masks (`maskPhone`, `maskEmail` in
@@ -234,8 +238,9 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - Verify order is fixed: normalise → 60/h per IP (before any challenge or user read) → peek the
   10-per-24 h failure cap → check the code → only a mismatch on a live challenge counts → only then,
   without `signup`, look up the user (unknown: 409; known: consume the code, where a failure is an
-  uncounted 400 `invalid_code`) → find or create the user → revoke any presented session → new
-  session → clear the failure counter (a failing reset or audit write is logged by error name, never
+  uncounted 400 `invalid_code`) → a suspended user is 403 `account_suspended` (code used up, no
+  session, no audit row) → find or create the user → revoke any presented session → new
+  session, then the status read again (suspended since: revoke, 403) → clear the failure counter (a failing reset or audit write is logged by error name, never
   fails the login). Every code-check failure (unknown, expired, consumed, exhausted or mismatched
   code, or a bad identifier) is 400 `invalid_code`. The per-IP limit is 429 `rate_limited` and the
   lockout is 429 `too_many_attempts`, both with `Retry-After`; clients treat 429 as its own state.
@@ -254,8 +259,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - Sessions: a 32-byte random token; only its SHA-256 is stored. Cookie
   `__Host-aarv_sid; Path=/; Secure; HttpOnly; SameSite=Lax`. Customer: 30-day sliding, cookie
   re-issued when the session slides. Staff: no `Max-Age`, 30-minute idle, 12-hour absolute.
-- `requireRole` needs a staff-kind session and the role fresh from the DB; a role change revokes
-  every session of that user.
+- Staff routes call `requireStaff(req, cap)` (`src/server/admin/guard.ts`, the only staff gate):
+  a staff-kind session, the role fresh from the DB and the capability (`can`, with the stored staff
+  profile). A role change or a suspension revokes every session of that user, and `getAuth`
+  treats a suspended user as signed out and deletes their sessions before any slide, so
+  reactivation never revives one.
 - Every mutation calls `assertSameOrigin(req)` inside `withErrors`; auth responses use
   `jsonResponse` (`no-store`); cookies are read from `req.headers`, never `cookies()`.
 - Cache Components is on (#60): every GET handler starts with `await connection()` (then
@@ -303,6 +311,10 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   `not-found.tsx`, which sits outside the group. A new page that renders outside `(store)` and
   wants the chrome calls it; never copy the chrome. Keep exactly one `<LiveRegion/>` (root layout).
   Error boundaries use `retry()` (Next 16.3+), and log only `error.name` and `error.digest`.
+- Security headers come only from `src/config/security-headers.ts` (served by `next.config.ts`
+  `headers()`); never set a CSP or framing header elsewhere, except the prescription file routes'
+  own. A new third-party host in a CSP, or a new `dangerouslySetInnerHTML`, needs a ruling first
+  (`inline-scripts.test.ts` allows three).
 - `/dev/*` answers a real 404 where mocks are forbidden, decided by `src/proxy.ts` before anything
   renders. Every dev-only route under `src/app/dev/` also calls `requireDevRoute()` before any
   work (right after `await connection()` in a GET), outside `withErrors`.
@@ -310,8 +322,8 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 **Code rules that protect the invariants**
 
 - Components (`src/components/**`) and client-safe `src/lib/**` import at runtime from
-  `src/server/**` only the pure `catalogue/pricing`, `catalogue/search`, `catalogue/order` and
-  `cart/rules`;
+  `src/server/**` only the pure `catalogue/pricing`, `catalogue/search`, `catalogue/order`,
+  `cart/rules`, `orders/rules` and (for admin code) `admin/permissions` and `admin/rules`;
   anything else from there is a statement-level `import type` (`src/components/server-imports.test.ts`).
   `src/lib/catalogue/{cached,errors}.ts` and `src/lib/site-url.ts` are server-only (listed in that test): never import them
   from a `"use client"` module.
@@ -321,6 +333,10 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   read `getDeps().now()` once per request.
 - Writes that can race are single-document atomic operations (`$inc`, conditional updates,
   upserts with one E11000 retry). Never read-then-write.
+- Server code logs only through `log` (`src/server/log.ts`): an event is a string literal and
+  fields are ids, codes, numbers, booleans or error names. `src/server/log-guard.test.ts` fails on
+  `console.` anywhere else under `src/` (client modules aside); the files still on the
+  `RAW_CONSOLE_RATCHET` move to `log` in H7, and the list only shrinks.
 - Never throw on missing env at import time; `getEnv()` is the only env authority (`getSiteEnv()` in `src/server/env.ts` is its narrow sibling for `APP_URL` and `VERCEL_ENV`, used by the SEO routes; the root layout's raw `APP_URL` read is the one documented exception).
 - Every index has an explicit `name`; to change one, rename it, never change it in place
   ([docs/decisions/db.md](docs/decisions/db.md)); every module that calls `registerIndexes` is
@@ -390,7 +406,9 @@ A change is done only when all of these hold:
 - Do not store, hard-code or recompute a price outside `sellingPricePaise()`; never write
   `- 2000` in UI code.
 - Do not let mocks, `/dev/*` routes or `ALLOW_MOCKS_IN_PROD_BUILD` reach production.
-- Do not log codes, tokens, phone numbers, emails or prescription content.
+- Do not log codes, tokens, phone numbers, emails or prescription content, and do not call
+  `console` in server code: use `log`, which redacts by shape. Never add a file to
+  `RAW_CONSOLE_RATCHET` or an `eslint-disable no-console`.
 - Do not invent ratings, reviews, counts, badges, certifications or medical claims.
 - Do not hand-edit `public/products/` or `data/product-images.json`; run `pnpm images:sync`.
   Files in `public/foil/` and `public/banners/` are copied unchanged from

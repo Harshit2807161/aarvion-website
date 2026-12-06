@@ -203,16 +203,44 @@ describe("notifyVarsSchema", () => {
       other.safeParse({ ...ok, link: "https://other.example.test/order/AAR-2611-00042" }).success,
     ).toBe(true);
   });
-  it("allows http only for the localhost development fallback", () => {
-    const dev = notifyVarsSchema(undefined);
+  // Ruling (N9 fix round 1, amends N1): http only on a loopback host and only outside production.
+  const linkOn = (origin: string) => ({ ...ok, link: `${origin}/order/AAR-2611-00042` });
+  it("accepts an http APP_URL on localhost, 127.0.0.1 or [::1] outside production", () => {
+    for (const origin of ["http://localhost:3100", "http://127.0.0.1:3000", "http://[::1]:3000"]) {
+      const s = notifyVarsSchema(origin, { production: false });
+      expect(s.safeParse(linkOn(origin)).success).toBe(true);
+      expect(s.safeParse(linkOn(origin.replace("http:", "https:"))).success).toBe(false);
+    }
+    const fallback = notifyVarsSchema(undefined, { production: false });
+    expect(fallback.safeParse(linkOn("http://localhost:3000")).success).toBe(true);
+    expect(fallback.safeParse(ok).success).toBe(false);
+  });
+  it("refuses an http APP_URL whose host is not loopback, even outside production", () => {
+    for (const origin of [
+      "http://shop.example.test",
+      "http://localhost.evil.test",
+      "http://10.0.0.1",
+    ]) {
+      expect(
+        notifyVarsSchema(origin, { production: false }).safeParse(linkOn(origin)).success,
+      ).toBe(false);
+    }
+  });
+  it("refuses every http APP_URL in production, the localhost fallback included", () => {
     expect(
-      dev.safeParse({ ...ok, link: "http://localhost:3000/order/AAR-2611-00042" }).success,
-    ).toBe(true);
-    expect(dev.safeParse(ok).success).toBe(false);
-    const http = notifyVarsSchema("http://shop.example.test");
-    expect(
-      http.safeParse({ ...ok, link: "http://shop.example.test/order/AAR-2611-00042" }).success,
+      notifyVarsSchema("http://localhost:3100", { production: true }).safeParse(
+        linkOn("http://localhost:3100"),
+      ).success,
     ).toBe(false);
+    expect(
+      notifyVarsSchema(undefined, { production: true }).safeParse(linkOn("http://localhost:3000"))
+        .success,
+    ).toBe(false);
+    // Without the option the schema applies the production rule.
+    expect(
+      notifyVarsSchema("http://localhost:3100").safeParse(linkOn("http://localhost:3100")).success,
+    ).toBe(false);
+    expect(notifyVarsSchema(APP, { production: true }).safeParse(ok).success).toBe(true);
   });
   it("refuses an extra key such as items", () => {
     expect(NotifyVars.safeParse({ ...ok, items: ["x"] }).success).toBe(false);
@@ -286,6 +314,7 @@ describe("orderLink", () => {
       "https://shop.example.test/",
       "https://shop.example.test/store",
       "https://Shop.Example.test:8443/x/y/",
+      "http://localhost:3100",
       undefined,
     ]) {
       const vars = {
@@ -295,7 +324,8 @@ describe("orderLink", () => {
         awb: null,
         trackingUrl: null,
       };
-      expect(notifyVarsSchema(app).safeParse(vars).success, String(app)).toBe(true);
+      const schema = notifyVarsSchema(app, { production: false });
+      expect(schema.safeParse(vars).success, String(app)).toBe(true);
     }
   });
 });
