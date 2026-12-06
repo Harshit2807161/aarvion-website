@@ -261,6 +261,7 @@ React components, added task by task. The folders below exist today:
 
 - `routes.ts` (`ROUTES`, the one map of store links, including `checkout` (`/checkout`, built in phase O; the cart's Checkout links there) and `order(number)` (`/order/<number>`, O18), and `PENDING_ROUTES`, the linked pages that must still 404 until built; each page's task deletes its entry)
 - `site.ts` (`SITE_CONFIG`: legal name, address, and the pending legal facts, all `null` until the owner supplies them; `legalValue()`, `pendingLegalFields()`, and `assertLegalConfigComplete()`, the H4 production gate; `resolveSiteMetadataBase()`)
+- `security-headers.ts` (the security header table, served statically by `next.config.ts` `headers()`: `securityHeaderRules({ dev, onVercel })`, `buildCsp(class, …)`, `classify(path)` (`store`, `admin`, `adminViewer`, `rxFile`, `api`) and `INLINE_MODE` (`unsafe-inline`, H1 spike); D14 and D16 add their entries here; guarded by `security-headers.test.ts`, `route-classes.test.ts` (every page and route maps to a class) and `inline-scripts.test.ts` (the three allowed `dangerouslySetInnerHTML` sites))
 
 ### src/fonts/
 
@@ -343,7 +344,7 @@ ported prototype CSS imported by `globals.css`.
 
 ### tests/
 
-- `tests/int/`, `tests/helpers/`: integration tests and their helpers
+- `tests/int/`, `tests/helpers/`: integration tests and their helpers (`next-header-match.ts` applies `next.config.ts` header rules with Next's own matcher, for the header tests)
 
 ### e2e/
 
