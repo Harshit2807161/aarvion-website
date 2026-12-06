@@ -99,7 +99,9 @@ step per run; see `src/server/orders/reconcile.ts`).
   over an hour old whose slot is gone, and `rx/` files over an hour old with no `prescriptions`
   record of their id (at most 5 list pages of 500 keys per prefix and 200 deletions per run; it
   starts no new page after 50 s). Its place in each listing is kept in `sweep_state`, so a
-  backlog clears over several runs. A Mongo error stops it before any deletion of that page;
+  backlog clears over several runs (a cursor the store refuses is reset, so the next run starts
+  over). A Mongo error stops it before any deletion of that page, and the files it had already
+  deleted are still recorded in a `files.sweep` audit row with `failed: true`;
   `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/sweep` runs it by hand.
   Deletions cannot be undone: see `src/server/files/sweep.ts` before changing what it keeps.
 - With `PAYMENTS_PROVIDER=none`, every gateway check fails (`payments_disabled`): a prepaid order

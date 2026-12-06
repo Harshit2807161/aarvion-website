@@ -128,14 +128,21 @@ async function condemn(
   return doomed;
 }
 
-/** Deletes `keys` in batches; false when the time budget ran out before all were deleted. */
+/**
+ * Deletes `keys` in batches; false when the time budget ran out before all were deleted. Every
+ * delete of a batch is settled before counting, so `deleted` counts exactly the confirmed ones;
+ * then the first failure, if any, is rethrown.
+ */
 async function deleteAll(run: Run, keys: string[], counts: SweepCounts): Promise<boolean> {
   for (let i = 0; i < keys.length; i += DELETE_BATCH) {
     if (overBudget(run)) return false;
     const batch = keys.slice(i, i + DELETE_BATCH);
-    await Promise.all(batch.map((k) => run.files.delete(k)));
-    counts.deleted += batch.length;
-    run.deletesLeft -= batch.length;
+    const settled = await Promise.allSettled(batch.map((k) => run.files.delete(k)));
+    const done = settled.filter((r) => r.status === "fulfilled").length;
+    counts.deleted += done;
+    run.deletesLeft -= done;
+    const failed = settled.find((r) => r.status === "rejected");
+    if (failed) throw failed.reason;
   }
   return true;
 }
@@ -145,7 +152,15 @@ async function sweepPrefix(run: Run, prefix: SweepPrefix, counts: SweepCounts): 
   let cursor = (await (await stateCollection()).findOne({ _id: prefix }))?.cursor ?? null;
   for (let p = 0; p < run.limits.pages; p++) {
     if (overBudget(run)) return false;
-    const page = await run.files.list(prefix, { cursor, limit: run.limits.pageSize });
+    let page;
+    try {
+      page = await run.files.list(prefix, { cursor, limit: run.limits.pageSize });
+    } catch (e) {
+      // A saved cursor the store now refuses (expired, another store) would fail every run at
+      // the same place: start this prefix over next run. Only costs work; nothing is skipped.
+      if (cursor !== null) await saveCursor(prefix, null, run.now).catch(() => {});
+      throw e;
+    }
     counts.scanned += page.items.length;
     // An invalid date compares false, so its file counts as young and is kept.
     const old = page.items.filter((i) => i.uploadedAt.getTime() <= run.cutoff).map((i) => i.key);
@@ -162,10 +177,21 @@ async function sweepPrefix(run: Run, prefix: SweepPrefix, counts: SweepCounts): 
 
 const errorName = (e: unknown): string => (e instanceof Error ? e.name : "unknown");
 
+/** The counts of a run that failed, by the error it threw (files may already be deleted). */
+const partials = new WeakMap<object, SweepResult>();
+
 /**
- * One sweep at `now`: staging first, then final, sharing one delete budget. Counts only; any
- * error is logged by name and rethrown (the route answers 500, and the next run resumes from the
- * saved cursors).
+ * The partial counts of the run that threw `e`, or undefined for any other error. A failed run
+ * may have deleted files before the error, and those deletions must still be audited.
+ */
+export function partialSweep(e: unknown): SweepResult | undefined {
+  return typeof e === "object" && e !== null ? partials.get(e) : undefined;
+}
+
+/**
+ * One sweep at `now`: staging first, then final, sharing one delete budget. Counts only. Any
+ * error is logged by name and rethrown unchanged, with the run's counts so far readable through
+ * `partialSweep(error)`; the next run resumes from the saved cursors.
  */
 export async function sweepRxFiles(
   now: Date,
@@ -192,6 +218,7 @@ export async function sweepRxFiles(
     result.done.final = await sweepPrefix(run, prefix, result.final);
   } catch (e) {
     console.error("rx sweep failed", prefix, errorName(e));
+    if (typeof e === "object" && e !== null) partials.set(e, result);
     throw e;
   }
   return result;

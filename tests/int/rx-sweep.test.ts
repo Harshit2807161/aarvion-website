@@ -7,6 +7,7 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import {
+  partialSweep,
   sweepRxFiles,
   SWEEP_AGE_MS,
   SWEEP_LIMITS,
@@ -89,6 +90,18 @@ async function cursorOf(prefix: string): Promise<string | null | undefined> {
     .collection<{ _id: string; cursor: string | null }>(SWEEP_STATE_COLLECTION)
     .findOne({ _id: prefix });
   return doc?.cursor;
+}
+
+/** Makes every `find` on `collection` throw, as a Mongo outage would. */
+function failFind(collection: string): void {
+  const find = Collection.prototype.find;
+  vi.spyOn(Collection.prototype, "find").mockImplementation(function (
+    this: Collection,
+    ...args: Parameters<Collection["find"]>
+  ) {
+    if (this.collectionName === collection) throw new Error("mongo down");
+    return find.apply(this, args);
+  } as Collection["find"]);
 }
 
 describe("sweepRxFiles: what is deleted", () => {
@@ -299,6 +312,68 @@ describe("sweepRxFiles: failures fail closed", () => {
   });
 });
 
+describe("sweepRxFiles: a failure after deletions (fix round 1)", () => {
+  it("reports the partial counts of a run that deleted staging files, then failed the rx/ lookup", async () => {
+    const staged = [stagingKey(), stagingKey()];
+    for (const k of staged) await putAged(k, 2 * 60 * MIN);
+    await putAged(finalKey(), 2 * 60 * MIN);
+    failFind(PRESCRIPTIONS_COLLECTION);
+    const err = await sweepRxFiles(now()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(partialSweep(err)).toMatchObject({
+      staging: { deleted: 2 },
+      final: { deleted: 0 },
+      done: { staging: true, final: false },
+    });
+    expect(partialSweep(new Error("other"))).toBeUndefined();
+  });
+
+  it("counts only confirmed deletes when one delete in a batch throws", async () => {
+    const orphans = Array.from({ length: 5 }, () => finalKey());
+    for (const k of orphans) await putAged(k, 2 * 60 * MIN);
+    const bad = [...orphans].sort()[2]!;
+    setDepsForTests({
+      files: {
+        ...files,
+        delete: async (key) => {
+          if (key === bad) throw new Error("blob down");
+          return files.delete(key);
+        },
+      },
+    });
+    const err = await sweepRxFiles(now()).catch((e: unknown) => e);
+    expect((err as Error).message).toBe("blob down");
+    expect(await allKeys("rx/")).toEqual([bad]);
+    expect(partialSweep(err)!.final.deleted).toBe(4);
+    expect(await cursorOf("rx/")).toBeUndefined(); // the page is listed again next run
+  });
+
+  it("resets a saved cursor whose listing fails, so the next run starts over", async () => {
+    await (
+      await getDb()
+    )
+      .collection<{ _id: string; cursor: string | null; updatedAt: Date }>(SWEEP_STATE_COLLECTION)
+      .insertOne({ _id: "rx-staging/", cursor: "rx-staging/stale-cursor", updatedAt: now() });
+    const old = stagingKey();
+    await putAged(old, 2 * 60 * MIN);
+    const list = files.list.bind(files);
+    setDepsForTests({
+      files: {
+        ...files,
+        list: async (prefix, opts) => {
+          if (opts.cursor !== null) throw new Error("bad cursor");
+          return list(prefix, opts);
+        },
+      },
+    });
+    await expect(sweepRxFiles(now())).rejects.toThrow("bad cursor");
+    expect(await cursorOf("rx-staging/")).toBeNull();
+    const next = await sweepRxFiles(now());
+    expect(next.staging.deleted).toBe(1);
+    expect(await exists(old)).toBe(false);
+  });
+});
+
 describe("GET /api/cron/sweep", () => {
   const call = (authorization?: string) =>
     GET(
@@ -336,9 +411,51 @@ describe("GET /api/cron/sweep", () => {
     expect(rows[0]).toMatchObject({
       action: "files.sweep",
       actor: { type: "system" },
-      meta: { stagingDeleted: 1, finalDeleted: 1, malformed: 1 },
+      meta: { stagingDeleted: 1, finalDeleted: 1, malformed: 1, failed: false },
     });
     expect(rows[0]!.at).toEqual(new Date(START));
+  });
+
+  it("still audits deletions when the run then fails, and answers 500", async () => {
+    await putAged(stagingKey(), 2 * 60 * MIN);
+    await putAged(finalKey(), 2 * 60 * MIN);
+    failFind(PRESCRIPTIONS_COLLECTION);
+    expect((await call(`Bearer ${secret}`)).status).toBe(500);
+    vi.restoreAllMocks();
+    const rows = await auditRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.meta).toEqual({
+      stagingDeleted: 1,
+      finalDeleted: 0,
+      malformed: 0,
+      failed: true,
+    });
+  });
+
+  it("still audits deletions when a later listing fails", async () => {
+    await putAged(stagingKey(), 2 * 60 * MIN);
+    const list = files.list.bind(files);
+    setDepsForTests({
+      files: {
+        ...files,
+        list: async (prefix, opts) => {
+          if (prefix === "rx/") throw new Error("blob down");
+          return list(prefix, opts);
+        },
+      },
+    });
+    expect((await call(`Bearer ${secret}`)).status).toBe(500);
+    const rows = await auditRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.meta).toMatchObject({ stagingDeleted: 1, failed: true });
+  });
+
+  it("writes no audit row for a failed run that deleted nothing", async () => {
+    await putAged(finalKey(), 2 * 60 * MIN);
+    failFind(PRESCRIPTIONS_COLLECTION);
+    expect((await call(`Bearer ${secret}`)).status).toBe(500);
+    vi.restoreAllMocks();
+    expect(await auditRows()).toHaveLength(0);
   });
 
   it("writes no audit row when nothing was deleted", async () => {
