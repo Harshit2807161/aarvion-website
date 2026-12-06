@@ -86,3 +86,19 @@ Sentences marked "built" were written by the build; the rest are from the brief.
 - [ ] `rejectedWhy`: "The pharmacist couldn’t accept this prescription." (why a rejected saved prescription can't be chosen)
 - [ ] `formLoading`: "Loading the upload form…"
 - [ ] `formFailed`: "We couldn’t load the upload form. Check your connection and try again."
+
+## Phase O: checkout, address step (O15)
+
+Added late (the O16 review noticed the address step's new strings were never listed).
+
+**`src/components/checkout/checkout-copy.ts` (`CHECKOUT_COPY.address`)**
+- [ ] `saving`: "Saving…"
+- [ ] `tooLong(max)`: "Use <max> characters or fewer."
+- [ ] `badChars`: "Remove any characters that can’t be printed, such as invisible ones."
+- [ ] `limit`: "You have 10 saved addresses, the most we keep. Choose one of them."
+- [ ] `rateLimited(sec)`: "You’ve saved addresses too often. Try again in <n> minutes." ("1 minute", or "a few minutes" when the server gives no wait)
+- [ ] `signedOut`: "You’re signed out. Sign in again, then save the address."
+- [ ] `signIn`: "Sign in"
+- [ ] `rejected`: "Some of what you entered wasn’t accepted. Check each field and try again."
+- [ ] `forbidden`: "We couldn’t save that from this page. Reload the page and try again."
+- [ ] `failed`: "We couldn’t save that address. Check your connection and try again."
