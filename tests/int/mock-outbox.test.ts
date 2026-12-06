@@ -14,11 +14,16 @@ afterAll(stopMemoryReplSet);
 describe("mock outbox", () => {
   it("captures SMS vars and email content", async () => {
     const { sms, email } = getDeps();
-    await sms.send({ to: "+919876543210", templateId: "otp", vars: { code: "123456" } });
+    const vars = { code: "123456", minutes: "10" };
+    await sms.send({ to: "+919876543210", templateId: "otp", vars });
     await email.send({ to: "a@b.test", subject: "Hi", html: "<p>x</p>", text: "x" });
     const msgs = await readOutbox("+919876543210");
     expect(msgs).toHaveLength(1);
-    expect(msgs[0]?.payload).toEqual({ templateId: "otp", vars: { code: "123456" } });
+    expect(msgs[0]?.payload).toEqual({
+      templateId: "otp",
+      vars,
+      text: "123456 is your Aarvion login code. It expires in 10 minutes. Do not share it with anyone. - Aarvion",
+    });
     expect((await readOutbox("a@b.test"))[0]?.payload).toMatchObject({ subject: "Hi" });
   });
 
