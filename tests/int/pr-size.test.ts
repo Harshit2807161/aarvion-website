@@ -38,17 +38,17 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("pr-size CLI", () => {
-  it("exits 1 for a 401-line change", () => {
-    writeFileSync(join(dir, "big.ts"), lines(401));
+  it("exits 1 for an 801-line change", () => {
+    writeFileSync(join(dir, "big.ts"), lines(801));
     git("add", ".");
     git("commit", "-q", "-m", "big");
     const r = runCli();
     expect(r.status).toBe(1);
-    expect(r.stdout).toContain("401");
+    expect(r.stdout).toContain("801");
   });
 
-  it("exits 0 at 400 lines", () => {
-    writeFileSync(join(dir, "ok.ts"), lines(400));
+  it("exits 0 at 800 lines", () => {
+    writeFileSync(join(dir, "ok.ts"), lines(800));
     git("add", ".");
     git("commit", "-q", "-m", "ok");
     expect(runCli().status).toBe(0);
@@ -59,11 +59,11 @@ describe("pr-size CLI", () => {
     mkdirSync(join(dir, "ui"));
     mkdirSync(join(dir, "docs/superpowers"), { recursive: true });
     mkdirSync(join(dir, "docs/decisions"), { recursive: true });
-    writeFileSync(join(dir, "pnpm-lock.yaml"), lines(900));
-    writeFileSync(join(dir, "data/p.json"), lines(900));
-    writeFileSync(join(dir, "ui/button.tsx"), "// @generated shadcn\n" + lines(900));
-    writeFileSync(join(dir, "docs/superpowers/plan.md"), lines(900));
-    writeFileSync(join(dir, "docs/decisions/0001.md"), lines(900));
+    writeFileSync(join(dir, "pnpm-lock.yaml"), lines(1900));
+    writeFileSync(join(dir, "data/p.json"), lines(1900));
+    writeFileSync(join(dir, "ui/button.tsx"), "// @generated shadcn\n" + lines(1900));
+    writeFileSync(join(dir, "docs/superpowers/plan.md"), lines(1900));
+    writeFileSync(join(dir, "docs/decisions/0001.md"), lines(1900));
     writeFileSync(join(dir, "small.ts"), lines(3));
     git("add", ".");
     git("commit", "-q", "-m", "mixed");

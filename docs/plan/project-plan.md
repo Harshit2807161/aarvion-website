@@ -173,7 +173,7 @@ I present a comparison table and the user decides. My current recommendation is 
 **Rules for every PR:**
 - branch `type/short-desc`;
 - Conventional Commits, squash merge;
-- under ~400 changed lines;
+- under ~800 changed lines (400 until 2026-12-05);
 - tests in the same PR;
 - Vercel preview;
 - no Co-Authored-By trailer.

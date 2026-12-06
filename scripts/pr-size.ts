@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { closeSync, openSync, readSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export const MAX_CHANGED_LINES = 400;
+export const MAX_CHANGED_LINES = 800;
 
 export const DEFAULT_EXCLUDES = [
   "pnpm-lock.yaml",
