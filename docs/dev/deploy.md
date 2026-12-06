@@ -94,6 +94,14 @@ step per run; see `src/server/orders/reconcile.ts`).
   (`STEP_BUDGET_MS`), leaving the rest for the next run, so a slow gateway in one step never stops
   the later steps from running. After 50 s (`RUN_BUDGET_MS`) the run starts no new step or order. An order already started finishes, so a step can overrun by one
   gateway timeout; a run cut off at the limit is safe, and the next run takes over.
+- `GET /api/cron/sweep` runs hourly at minute 23 (`23 * * * *`) with the same `CRON_SECRET` and
+  `maxDuration = 60`. It deletes prescription files no live record can reach: staging uploads
+  over an hour old whose slot is gone, and `rx/` files over an hour old with no `prescriptions`
+  record of their id (at most 5 list pages of 500 keys per prefix and 200 deletions per run; it
+  starts no new page after 50 s). Its place in each listing is kept in `sweep_state`, so a
+  backlog clears over several runs. A Mongo error stops it before any deletion of that page;
+  `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/sweep` runs it by hand.
+  Deletions cannot be undone: see `src/server/files/sweep.ts` before changing what it keeps.
 - With `PAYMENTS_PROVIDER=none`, every gateway check fails (`payments_disabled`): a prepaid order
   still awaiting payment is checked six times, then left for staff with a
   `payment.check_blocked` audit row. Switching a store with prepaid orders to `none` therefore
