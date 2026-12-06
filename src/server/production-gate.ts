@@ -16,6 +16,7 @@
  */
 import { PENDING_ROUTES } from "../config/routes.ts";
 import { pendingLegalFields, SITE_CONFIG } from "../config/site.ts";
+import { envValueValid, type Env as ParsedEnv } from "./env.ts";
 import { isTestSender } from "./notifications/sendable.ts";
 import { PRODUCTION_DB_NAME, uriDatabase } from "./providers/guard.ts";
 
@@ -41,8 +42,11 @@ function isLocalHost(hostname: string): boolean {
     host === "localhost" ||
     host.endsWith(".localhost") ||
     host === "[::1]" ||
+    host === "[::]" ||
     host === "0.0.0.0" ||
-    /^127\.\d+\.\d+\.\d+$/.test(host)
+    /^127\.\d+\.\d+\.\d+$/.test(host) ||
+    // IPv4-mapped loopback or 0.0.0.0: URL normalises [::ffff:127.0.0.1] to [::ffff:7f00:1].
+    /^\[::ffff:(7f[0-9a-f]{2}:[0-9a-f]{1,4}|0:0)\]$/.test(host)
   );
 }
 
@@ -52,15 +56,8 @@ function appUrlOk(raw: string | undefined): boolean {
   return url.protocol === "https:" && !isLocalHost(url.hostname);
 }
 
-function hasOtpTemplate(raw: string | undefined): boolean {
-  if (!set(raw)) return false;
-  try {
-    const json: unknown = JSON.parse(raw);
-    return typeof json === "object" && json !== null && set((json as { otp?: string }).otp);
-  } catch {
-    return false;
-  }
-}
+/** Set, and valid under `getEnv()`'s own schema rule for the key (the MSG91 template map included). */
+const validSet = (env: Env, key: keyof ParsedEnv) => set(env[key]) && envValueValid(key, env[key]);
 
 /**
  * Every problem with a production configuration, in the plan's Business-values order (then the
@@ -89,7 +86,7 @@ export function productionGateProblems(env: Env, ctx: GateContext = {}): GatePro
     refuse("MONGODB_DB", `must be ${PRODUCTION_DB_NAME}, and so must a MONGODB_URI path database.`);
   }
   for (const key of ["CRON_SECRET", "OTP_PEPPER"]) {
-    const short = (env[key]?.length ?? 0) < MIN_SECRET_LENGTH;
+    const short = (env[key]?.trim().length ?? 0) < MIN_SECRET_LENGTH;
     if (short) refuse(key, `must be set to at least ${MIN_SECRET_LENGTH} characters.`);
   }
   if (env.SMS_PROVIDER !== "msg91") refuse("SMS_PROVIDER", "must be msg91 in production.");
@@ -111,11 +108,21 @@ export function productionGateProblems(env: Env, ctx: GateContext = {}): GatePro
       if (!set(env[key])) refuse(key, "must be set with razorpay.");
     }
   }
-  if (env.SMS_PROVIDER === "msg91" && !hasOtpTemplate(env.MSG91_TEMPLATES)) {
-    refuse("MSG91_TEMPLATES", "must be a JSON object with an otp template id.");
+  // Fix round 1 (M2 ruling): each provider's credentials, validated as `getEnv()` would.
+  if (env.SMS_PROVIDER === "msg91") {
+    if (!validSet(env, "MSG91_AUTH_KEY")) refuse("MSG91_AUTH_KEY", "must be set (16+ characters).");
+    if (!validSet(env, "MSG91_SENDER_ID")) {
+      refuse("MSG91_SENDER_ID", "must be the six capital letters of the DLT header.");
+    }
+    if (!validSet(env, "MSG91_TEMPLATES")) {
+      refuse("MSG91_TEMPLATES", "must be a valid JSON map of template ids, with otp.");
+    }
   }
-  if (env.EMAIL_PROVIDER === "resend" && (!set(env.EMAIL_FROM) || isTestSender(env.EMAIL_FROM))) {
-    refuse("EMAIL_FROM", "must be a sender on a verified domain, not Resend's test domain.");
+  if (env.EMAIL_PROVIDER === "resend") {
+    if (!validSet(env, "RESEND_API_KEY")) refuse("RESEND_API_KEY", "must be a Resend API key.");
+    if (!validSet(env, "EMAIL_FROM") || isTestSender(env.EMAIL_FROM as string)) {
+      refuse("EMAIL_FROM", "must be Name <address> on a verified domain, not Resend's test one.");
+    }
   }
   if (env.FILE_STORE !== "blob") refuse("FILE_STORE", "must be blob (dev stores do not persist).");
   if (!set(env.BLOB_READ_WRITE_TOKEN)) {
@@ -145,7 +152,7 @@ export class ProductionGateError extends Error {
   constructor(problems: readonly GateProblem[]) {
     super(
       `Production configuration refused (${problems.length} problems):\n${problems
-        .map((p) => `- ${p.key}: ${p.message}`)
+        .map((p) => `- ${p.message}`)
         .join("\n")}`,
     );
     this.name = "ProductionGateError";

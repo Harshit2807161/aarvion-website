@@ -112,6 +112,19 @@ describe("productionGateProblems", () => {
     ["RAZORPAY_KEY_ID", { RAZORPAY_KEY_ID: unset }],
     ["RAZORPAY_KEY_SECRET", { RAZORPAY_KEY_SECRET: unset }],
     ["RAZORPAY_WEBHOOK_SECRET", { RAZORPAY_WEBHOOK_SECRET: unset }],
+    ["CRON_SECRET", { CRON_SECRET: " ".repeat(40) }],
+    ["OTP_PEPPER", { OTP_PEPPER: ` ${"x".repeat(20)} `.padEnd(40, " ") }],
+    ["APP_URL", { APP_URL: "https://[::ffff:127.0.0.1]" }],
+    // Fix round 1 (M2 ruling): the provider credentials, validated like the env schema.
+    ["MSG91_AUTH_KEY", { MSG91_AUTH_KEY: unset }],
+    ["MSG91_AUTH_KEY", { MSG91_AUTH_KEY: "short-key" }],
+    ["MSG91_SENDER_ID", { MSG91_SENDER_ID: unset }],
+    ["MSG91_SENDER_ID", { MSG91_SENDER_ID: "aarvon" }],
+    ["MSG91_TEMPLATES", { MSG91_TEMPLATES: JSON.stringify({ otp: "abc" }) }],
+    ["MSG91_TEMPLATES", { MSG91_TEMPLATES: JSON.stringify({ otp: "otpTemplate0001", x: "y" }) }],
+    ["RESEND_API_KEY", { RESEND_API_KEY: unset }],
+    ["RESEND_API_KEY", { RESEND_API_KEY: "not-a-resend-key" }],
+    ["EMAIL_FROM", { EMAIL_FROM: "orders@aarvion.in" }],
     ["MSG91_TEMPLATES", { MSG91_TEMPLATES: unset }],
     ["MSG91_TEMPLATES", { MSG91_TEMPLATES: "otp=otpTemplate0001" }],
     ["MSG91_TEMPLATES", { MSG91_TEMPLATES: JSON.stringify({ shipped: "shipTemplate0001" }) }],
@@ -259,6 +272,10 @@ describe("assertProductionReady", () => {
     expect(err.name).toBe("ProductionGateError");
     expect(err.keys).toEqual(expect.arrayContaining(["CRON_SECRET", "SMS_PROVIDER"]));
     expect(err.message).toContain("CRON_SECRET");
+    // M4: each key is printed once per line, never "KEY: KEY rule".
+    for (const key of ["CRON_SECRET", "SMS_PROVIDER", "PENDING_ROUTES"]) {
+      expect(err.message.split(key).length - 1).toBe(1);
+    }
     for (const key of ["CRON_SECRET", "OTP_PEPPER", "MONGODB_URI", "APP_URL"]) {
       expect(err.message).not.toContain(env[key] as string);
     }

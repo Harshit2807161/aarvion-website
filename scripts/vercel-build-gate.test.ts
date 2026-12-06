@@ -21,8 +21,11 @@ const GOOD_PROD: Record<string, string> = {
   CRON_SECRET: SECRET,
   OTP_PEPPER: SECRET,
   SMS_PROVIDER: "msg91",
+  MSG91_AUTH_KEY: SECRET,
+  MSG91_SENDER_ID: "AARVON",
   MSG91_TEMPLATES: JSON.stringify({ otp: "otpTemplate0001" }),
   EMAIL_PROVIDER: "resend",
+  RESEND_API_KEY: "re_not_a_secret_0123",
   EMAIL_FROM: "Aarvion <orders@aarvion.in>",
   PAYMENTS_PROVIDER: "none",
   FILE_STORE: "blob",
@@ -130,6 +133,10 @@ describe("vercelBuildProblems (review R3, I1b)", () => {
       expect(res.stderr).not.toContain(value);
     }
     expect(res.stdout).toBe("");
+    // Each key is printed once (fix round 1, M4).
+    for (const key of ["SMS_PROVIDER", "FILE_STORE", "CRON_SECRET"]) {
+      expect(res.stderr.split(key).length - 1).toBe(1);
+    }
   });
   it("exits 0 when the store is set", () => {
     const res = runGate({ VERCEL: "1", FILE_STORE: "blob", BLOB_READ_WRITE_TOKEN: TOKEN });
