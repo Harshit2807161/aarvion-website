@@ -23,6 +23,8 @@ const COPY = {
   notFound: "That medicine isn’t available right now.",
   productLimit: `You can order up to ${CART_LIMITS.perProduct} packs of one medicine.`,
   orderLimit: CART_SENTENCES.orderLimit,
+  // NEW: awaiting owner approval. The server cart is kept, so "cleared" would be untrue (Phase P ruling).
+  signedOut: "You’ve been signed out. Sign in again to see your cart.",
 } as const;
 
 function sentence(issue: CartIssue): string {
@@ -33,6 +35,8 @@ function sentence(issue: CartIssue): string {
       return COPY.trimmed;
     case "sync_failed":
       return COPY.syncFailed;
+    case "signed_out":
+      return COPY.signedOut;
     case "refused":
       if (issue.error === "product_limit") return COPY.productLimit;
       return issue.error === "order_limit" ? COPY.orderLimit : COPY.notFound;

@@ -32,7 +32,7 @@ prescription strings below.
 - [ ] "That medicine isn’t available right now."
 - [ ] "You can order up to 10 packs of one medicine."
   - This is a second wording of `productLimit` above. **Pick one**; it then becomes the only sentence (KR8 M12).
-- [ ] Still to write, in P1 with the sign-out action: a sentence for when the shopper is signed out and the cart empties, for example "You were signed out, so your cart was cleared".
+- [ ] `signedOut`: "You’ve been signed out. Sign in again to see your cart." (spoken when a signed-in cart call answers 401; the server keeps the cart for the next sign-in, so it does not say "cleared")
 
 ## Phase K+R: prescriptions
 
