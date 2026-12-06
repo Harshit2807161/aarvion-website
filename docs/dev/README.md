@@ -23,6 +23,7 @@ Each runbook gives exact steps, commands, files touched, tests to run and the CH
 - [Rotate a secret](runbooks/rotate-a-secret.md)
 - [Register the SMS templates (DLT)](runbooks/register-sms-templates.md)
 - [Handle a failed deploy](runbooks/handle-a-failed-deploy.md)
+- [Manage staff (first admin, grant, suspend): `pnpm staff`](runbooks/manage-staff.md)
 
 ## Keeping these pages true
 

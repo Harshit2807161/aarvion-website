@@ -19,6 +19,7 @@ import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { lastOtpCode } from "../helpers/otp";
+import { runPnpm } from "../helpers/run-script";
 import { seedStaff } from "../helpers/staff";
 
 const AUDIT = "audit_logs";
@@ -290,4 +291,77 @@ describe("listStaff", () => {
     });
     expect(rows.find((r) => r.role === "admin")?.status).toBe("suspended");
   });
+});
+
+describe("pnpm staff", () => {
+  const env = () => ({ ...process.env });
+
+  it("grants then lists the role, and never prints the email", async () => {
+    const grant = await runPnpm(
+      [
+        "--silent",
+        "staff",
+        "grant",
+        "--id",
+        EMAIL,
+        "--role",
+        "pharmacist",
+        "--name",
+        "Asha Rao",
+        "--reg-no",
+        "DL/12345",
+      ],
+      env(),
+    );
+    expect(grant.status, grant.stderr).toBe(0);
+    const user = await findUserByIdentifier({ channel: "email", value: EMAIL });
+    expect(user?.role).toBe("pharmacist");
+    expect(grant.stdout).toContain(user!._id.toHexString());
+
+    const list = await runPnpm(["--silent", "staff", "list"], env());
+    expect(list.status, list.stderr).toBe(0);
+    expect(list.stdout).toContain(user!._id.toHexString());
+    expect(list.stdout).toContain("pharmacist");
+    for (const out of [grant.stdout, grant.stderr, list.stdout, list.stderr]) {
+      expect(out).not.toContain(EMAIL);
+      expect(out).not.toContain("DL/12345");
+      expect(out).not.toContain("Asha Rao");
+    }
+  }, 60_000);
+
+  it("keeps a stored registration number unless --reg-no or --no-reg-no says otherwise", async () => {
+    const { user } = await seedStaff("pharmacist", { regNo: "DL/777" });
+    const id = phoneOf(user);
+    const promote = await runPnpm(
+      ["--silent", "staff", "grant", "--id", id, "--role", "admin"],
+      env(),
+    );
+    expect(promote.status, promote.stderr).toBe(0);
+    expect((await userById(user._id))?.staff).toEqual(user.staff);
+
+    const clear = await runPnpm(
+      ["--silent", "staff", "profile", "--id", id, "--name", "Ravi Kumar", "--no-reg-no"],
+      env(),
+    );
+    expect(clear.status, clear.stderr).toBe(0);
+    expect((await userById(user._id))?.staff).toEqual({
+      displayName: "Ravi Kumar",
+      pharmacistRegNo: null,
+    });
+
+    const bad = await runPnpm(["--silent", "staff", "grant", "--id", id, "--role", "owner"], env());
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain("bad_role");
+    const unknown = await runPnpm(["--silent", "staff", "frobnicate"], env());
+    expect(unknown.status).toBe(1);
+    expect(unknown.stderr).toContain("bad_usage");
+  }, 60_000);
+
+  it("exits 1 with the error code for the last admin", async () => {
+    const { user } = await seedStaff("admin");
+    const res = await runPnpm(["--silent", "staff", "suspend", "--id", phoneOf(user)], env());
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("last_admin");
+    expect(res.stdout + res.stderr).not.toContain(phoneOf(user));
+  }, 60_000);
 });
