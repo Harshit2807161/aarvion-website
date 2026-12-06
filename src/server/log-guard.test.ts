@@ -35,7 +35,7 @@ export const RAW_CONSOLE_RATCHET: readonly string[] = [
   "src/server/prescriptions/upload.ts",
 ];
 
-/** The ratchet size: 19 when built (preflight R9), 18 once the account routes moved onto `log`. Only goes down. */
+/** The size of the ratchet when it was built (19 files on main, preflight R9; 18 after the account routes moved to `log`). Only goes down. */
 const RATCHET_CEILING = 18;
 
 const root = path.resolve(import.meta.dirname, "../..");
