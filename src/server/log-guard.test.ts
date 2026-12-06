@@ -15,7 +15,6 @@ import { describe, expect, it } from "vitest";
  * `aarvion/no-console-ratchet` block in `eslint.config.mjs` (ruling R8: the two lists are equal).
  */
 export const RAW_CONSOLE_RATCHET: readonly string[] = [
-  "src/app/api/account/addresses/route.ts",
   "src/app/api/auth/logout/route.ts",
   "src/app/api/cron/sweep/route.ts",
   "src/app/api/health/route.ts",
