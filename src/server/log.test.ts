@@ -121,6 +121,45 @@ describe("log.info field values (Review Focus 3)", () => {
     ["an OTP passed as a number", { otp: 482913 }, { otp: "[redacted]" }],
     ["a pincode passed as a number", { pincode: 560001 }, { pincode: "[redacted]" }],
     ["a medicine under a medicine key", { medicine: "atorvastatin" }, { medicine: "[redacted]" }],
+    // Round 2 (N1): counters under a personal word stay readable; the personal number itself does not.
+    [
+      "ops counters under personal words",
+      {
+        otpAttempts: 3,
+        contentLength: 512,
+        bodyBytes: 2048,
+        tokenTtlSeconds: 900,
+        noteCount: 2,
+        phoneId: 7,
+        sendMs: 41,
+      },
+      {
+        otpAttempts: 3,
+        contentLength: 512,
+        bodyBytes: 2048,
+        tokenTtlSeconds: 900,
+        noteCount: 2,
+        phoneId: 7,
+        sendMs: 41,
+      },
+    ],
+    ["a phone-shaped counter", { otpAttempts: 9876543210 }, { otpAttempts: "[redacted]" }],
+    // N3: identity, payment and network words, matched as whole words.
+    ["an Aadhaar number", { aadhaar: 123456789012 }, { aadhaar: "[redacted]" }],
+    ["a PAN", { pan: "ABCDE1234F" }, { pan: "[redacted]" }],
+    ["a gender", { gender: "female" }, { gender: "[redacted]" }],
+    ["a date of birth", { dob: "d1990x01" }, { dob: "[redacted]" }],
+    ["a UPI id", { upiId: "asha_rao1" }, { upiId: "[redacted]" }],
+    ["a VPA", { vpa: "asha_rao1" }, { vpa: "[redacted]" }],
+    ["a card network", { cardNetwork: "visa" }, { cardNetwork: "[redacted]" }],
+    ["an account reference", { accountRef: "ACC12345678" }, { accountRef: "[redacted]" }],
+    ["an ip under ip", { clientIp: "proxy_internal" }, { clientIp: "[redacted]" }],
+    ["an acronym key", { APIKey: "k_live_12345" }, { APIKey: "[redacted]" }],
+    [
+      "ip is a whole word only",
+      { shippingMethod: "standard", zipCount: 4 },
+      { shippingMethod: "standard", zipCount: 4 },
+    ],
   ])("%s", (_label, fields, expected) => {
     log.info("order placed", fields);
     expect(only("log").line).toEqual({ level: "info", event: "order placed", ...expected });
@@ -314,6 +353,15 @@ describe("bounded cost (review I1)", () => {
     const { raw, line } = only("error");
     expect(line.detail).toBe(head + filler + "[truncated]");
     expect(raw).not.toContain("asha");
+  });
+
+  it("drops a grouped phone cut at the boundary, not just its last group", () => {
+    const words = "x ".repeat(509);
+    // 1018 characters, then a grouped phone whose second group is cut at 1024.
+    expect(scrub(words + "98765 43210 tail")).toBe(words + "[truncated]");
+    expect(scrub(words + "+91 98765 43210".slice(0, 6) + "1 2 3 4 5 6 7 8 9")).toBe(
+      words + "[truncated]",
+    );
   });
 
   it("scrub truncates with a marker", () => {

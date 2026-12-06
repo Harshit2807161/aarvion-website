@@ -86,13 +86,21 @@ const SENSITIVE_KEY_WORDS = new Set(
     "name phone mobile email otp pin pincode address line1 line2 street city landmark " +
     "token secret password pass key signature sig note notes content text body " +
     "message cookie auth patient doctor customer recipient medicine drug dose " +
-    "diagnosis"
+    "diagnosis aadhaar pan dob birth gender upi vpa card account ip"
   ).split(" "),
 );
+
+/**
+ * A number is kept under a personal word when the key's last word says it is a counter, a size,
+ * a duration or an id (`otpAttempts`, `contentLength`, `tokenTtlSeconds`, `phoneId`): those are
+ * what abuse monitoring needs, while `{ otp: 482913 }` stays redacted.
+ */
+const NUMERIC_KEY_SUFFIXES = new Set("count attempts length bytes ms seconds ttl id".split(" "));
 
 function keyWords(key: string): string[] {
   return key
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z])([A-Z][a-z])/g, "$1_$2")
     .toLowerCase()
     .split("_")
     .filter(Boolean);
@@ -109,12 +117,15 @@ function hasPattern(text: string, patterns: readonly RegExp[]): boolean {
 
 /**
  * Replaces each scrubbed pattern in `text` with `[redacted]`. Text over 1024 characters is cut
- * first, the partial last token dropped (half an email no longer matches the email pattern) and
+ * first, the partial last token and any trailing digit groups dropped (half an email or phone
+ * no longer matches its pattern) and
  * `[truncated]` appended.
  */
 export function scrub(text: string): string {
   let t = text;
-  if (t.length > MAX_SCRUB_INPUT) t = t.slice(0, MAX_SCRUB_INPUT).replace(/\S*$/, "") + TRUNCATED;
+  // The cut also drops trailing digit groups, so `98765 4|3210` leaves no `98765`.
+  if (t.length > MAX_SCRUB_INPUT)
+    t = t.slice(0, MAX_SCRUB_INPUT).replace(/(?:[+\d][\d\s-]*)?\S*$/, "") + TRUNCATED;
   return SCRUBBED.reduce((acc, p) => acc.replace(p, REDACTED), t);
 }
 
@@ -144,9 +155,13 @@ export function redactValue(v: LogValue): LogValue {
 
 function redactField(key: string, v: unknown): LogValue {
   if (v === null || typeof v === "boolean") return v;
-  const sensitiveKey = keyWords(key).some((w) => SENSITIVE_KEY_WORDS.has(w));
+  const words = keyWords(key);
+  const sensitiveKey = words.some((w) => SENSITIVE_KEY_WORDS.has(w));
   // An OTP or a pincode is just as personal as a number: `{ otp: 482913 }` is redacted.
-  if (typeof v === "number") return sensitiveKey ? REDACTED : redactNumber(v);
+  if (typeof v === "number") {
+    const counter = NUMERIC_KEY_SUFFIXES.has(words.at(-1) ?? "");
+    return sensitiveKey && !counter ? REDACTED : redactNumber(v);
+  }
   if (typeof v === "string") return redactString(v, sensitiveKey);
   return REDACTED;
 }
