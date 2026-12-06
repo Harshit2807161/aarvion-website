@@ -76,6 +76,12 @@ async function users() {
   return (await getDb()).collection<UserDoc>(USERS_COLLECTION);
 }
 
+/** Only the user's own document, and only while it still holds `id`: a miss is `not_found`. */
+const ownAddress = (userId: ObjectId, id: string) => ({
+  _id: userId,
+  "addresses.id": { $eq: id },
+});
+
 /** The user's addresses, default first, then newest first (ids are time-ordered, so they break a tie). */
 export async function listAddresses(userId: ObjectId): Promise<AddressView[]> {
   const doc = await (await users()).findOne({ _id: userId }, { projection: { addresses: 1 } });
@@ -104,7 +110,9 @@ export async function getAddress(userId: ObjectId, id: string): Promise<AddressD
  * the default flag and the date), nothing is appended and that address is returned with
  * `existing: true`, so a retry after a lost reply cannot store a duplicate or spend the cap. The
  * duplicate check is part of the same conditional update, so two parallel identical posts store
- * one. `makeDefault` still applies to the existing address.
+ * one. `makeDefault` still applies to the existing address, through a write conditional on that
+ * address still being stored; if a parallel delete removed it, the add starts again (at most 3
+ * tries, then `AddressRaceError`).
  */
 export async function addAddress(
   userId: ObjectId,
@@ -112,6 +120,32 @@ export async function addAddress(
   now: Date,
 ): Promise<
   { ok: true; address: AddressView; existing: boolean } | { ok: false; error: "address_limit" }
+> {
+  // A retry only repeats when a parallel delete removed the duplicate between the read and the
+  // default write; three tries is plenty, and running out is an internal error, not a 409.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const result = await tryAddAddress(userId, input, now);
+    if (result !== "retry") return result;
+  }
+  throw new AddressRaceError();
+}
+
+/** A duplicate kept disappearing under `addAddress`; answered as a 500 and logged by name. */
+export class AddressRaceError extends Error {
+  constructor() {
+    super("address changed during the write");
+    this.name = "AddressRaceError";
+  }
+}
+
+async function tryAddAddress(
+  userId: ObjectId,
+  input: AddressInput,
+  now: Date,
+): Promise<
+  | { ok: true; address: AddressView; existing: boolean }
+  | { ok: false; error: "address_limit" }
+  | "retry"
 > {
   const { makeDefault, ...fields } = input;
   const size = { $size: { $ifNull: ["$addresses", []] } };
@@ -166,27 +200,40 @@ export async function addAddress(
   const dup = doc?.addresses?.find((a) =>
     SAME_FIELDS.every((f) => (a[f] ?? null) === (fields[f] ?? null)),
   );
-  if (!dup) return { ok: false, error: "address_limit" };
+  if (!dup) {
+    // Neither stored nor full: a parallel delete removed the duplicate after the append missed.
+    if ((doc?.addresses?.length ?? 0) < ADDRESS_LIMIT) return "retry";
+    return { ok: false, error: "address_limit" };
+  }
   if (makeDefault && !dup.isDefault) {
-    await (
+    // Conditional on the duplicate still being stored: a parallel delete of it may already have
+    // handed the default to another address, which an unconditional write would clear.
+    const moved = await (
       await users()
-    ).updateOne({ _id: userId }, [
-      {
-        $set: {
-          addresses: {
-            $map: {
-              input: "$addresses",
-              as: "a",
-              in: {
-                $mergeObjects: ["$$a", { isDefault: { $eq: ["$$a.id", { $literal: dup.id }] } }],
+    ).findOneAndUpdate(
+      ownAddress(userId, dup.id),
+      [
+        {
+          $set: {
+            addresses: {
+              $map: {
+                input: "$addresses",
+                as: "a",
+                in: {
+                  $mergeObjects: ["$$a", { isDefault: { $eq: ["$$a.id", { $literal: dup.id }] } }],
+                },
               },
             },
+            updatedAt: { $literal: now },
           },
-          updatedAt: { $literal: now },
         },
-      },
-    ]);
-    dup.isDefault = true;
+      ],
+      { returnDocument: "after", projection: { addresses: 1 } },
+    );
+    const current = moved?.addresses?.find((a) => a.id === dup.id);
+    // Deleted meanwhile: add it afresh rather than answer with an address that is gone.
+    if (!current) return "retry";
+    return { ok: true, address: toView(current), existing: true };
   }
   return { ok: true, address: toView(dup), existing: true };
 }
@@ -204,12 +251,6 @@ const SAME_FIELDS = [
 
 type NotFound = { ok: false; error: "not_found" };
 const NOT_FOUND: NotFound = { ok: false, error: "not_found" };
-
-/** Only the user's own document, and only while it still holds `id`: a miss is `not_found`. */
-const ownAddress = (userId: ObjectId, id: string) => ({
-  _id: userId,
-  "addresses.id": { $eq: id },
-});
 
 /**
  * Replaces the fields of one of the user's addresses in one pipeline update; `id`, `createdAt`

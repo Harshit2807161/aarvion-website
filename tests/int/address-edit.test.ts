@@ -1,4 +1,4 @@
-import { ObjectId } from "mongodb";
+import { Collection, ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as SET_DEFAULT } from "@/app/api/account/addresses/[id]/default/route";
 import { DELETE, PUT } from "@/app/api/account/addresses/[id]/route";
@@ -349,6 +349,76 @@ describe("Review Focus 3: parallel writes", () => {
         updateAddress(user._id, b, addr(50 + round, false), now),
       ]);
       expect(defaultIds(await stored(user._id))).toEqual([c]);
+    }
+  });
+  it("20 rounds of a retried POST(X, makeDefault) and a delete of X keep exactly one default", async () => {
+    // Review I1: the retry finds X already stored and moves the default to it; a parallel delete
+    // of X must not leave the remaining addresses without a default.
+    const { user } = await signedIn();
+    for (let round = 0; round < 20; round++) {
+      await (
+        await getDb()
+      )
+        .collection(USERS_COLLECTION)
+        .updateOne({ _id: user._id }, { $set: { addresses: [] } });
+      const { b } = await bookOfThree(user._id);
+      const now = clock.now();
+      const [retry] = await Promise.all([
+        addAddress(user._id, addr(2, true), now),
+        deleteAddress(user._id, b, now),
+      ]);
+      const book = await stored(user._id);
+      expect(defaults(book)).toHaveLength(1);
+      // What the retry reports is in the book, and it is the default.
+      expect(retry.ok).toBe(true);
+      if (retry.ok) {
+        expect(book.find((x) => x.id === retry.address.id)?.isDefault).toBe(true);
+      }
+    }
+  });
+
+  it("a delete of X between a retried POST's read and its default write leaves one default", async () => {
+    // Deterministic form of the race above: the delete lands exactly after the retry has read X.
+    const { user } = await signedIn();
+    const { b } = await bookOfThree(user._id);
+    const findOne = Collection.prototype.findOne;
+    const spy = vi.spyOn(Collection.prototype, "findOne").mockImplementationOnce(async function (
+      this: Collection,
+      ...args: unknown[]
+    ) {
+      const doc = await (findOne as (...a: unknown[]) => Promise<unknown>).apply(this, args);
+      await deleteAddress(user._id, b, clock.now());
+      return doc;
+    } as never);
+    const retry = await addAddress(user._id, addr(2, true), clock.now());
+    spy.mockRestore();
+    const book = await stored(user._id);
+    expect(book).toHaveLength(3);
+    expect(defaults(book)).toHaveLength(1);
+    expect(retry.ok).toBe(true);
+    if (retry.ok) {
+      expect(retry.address.id).not.toBe(b);
+      expect(book.find((x) => x.id === retry.address.id)?.isDefault).toBe(true);
+    }
+  });
+
+  it("20 rounds of an add and a delete of the default keep exactly one default", async () => {
+    const { user } = await signedIn();
+    for (let round = 0; round < 20; round++) {
+      await (
+        await getDb()
+      )
+        .collection(USERS_COLLECTION)
+        .updateOne({ _id: user._id }, { $set: { addresses: [] } });
+      const { a } = await bookOfThree(user._id);
+      const now = clock.now();
+      await Promise.all([
+        addAddress(user._id, addr(60 + round, false), now),
+        deleteAddress(user._id, a, now),
+      ]);
+      const book = await stored(user._id);
+      expect(book).toHaveLength(3);
+      expect(defaults(book)).toHaveLength(1);
     }
   });
 });
