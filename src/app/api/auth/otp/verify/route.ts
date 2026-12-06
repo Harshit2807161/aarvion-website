@@ -32,5 +32,8 @@ export const POST = withErrors(async (req) => {
     // The code was right but the identifier is new: the client asks for the sign-up details.
     case "signup_required":
       throw new HttpError(409, "signup_required");
+    // Only after a correct code, so it reveals nothing to someone without the code.
+    case "account_suspended":
+      throw new HttpError(403, "account_suspended");
   }
 });
