@@ -31,7 +31,8 @@ export type AuditAction =
   | "refund.processed"
   | "refund.failed"
   | "refund.blocked"
-  | "refund.mismatch";
+  | "refund.mismatch"
+  | "files.sweep";
 
 /** Ids, hashes and flags only: never a phone, email, code or token. */
 export type AuditEntry = {

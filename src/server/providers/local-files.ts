@@ -78,13 +78,19 @@ export function createLocalFiles(dir: string): FileStore {
         .map((e) => path.relative(root, path.join(e.parentPath, e.name)).split(path.sep).join("/"))
         .sort();
       const page = pageOfSortedKeys(sorted, cursor, limit);
-      const items = await Promise.all(
-        page.keys.map(async (key) => ({
-          key,
-          uploadedAt: (await stat(path.join(root, key))).mtime,
-        })),
+      // A file deleted after the walk (a finish's cleanup, an overlapping sweep) drops out of the
+      // page; the cursor still comes from the walk, so the next page starts after it.
+      const stamped = await Promise.all(
+        page.keys.map(async (key) => {
+          try {
+            return { key, uploadedAt: (await stat(path.join(root, key))).mtime };
+          } catch (err) {
+            if (isMissing(err)) return null;
+            throw err;
+          }
+        }),
       );
-      return { items, cursor: page.cursor };
+      return { items: stamped.filter((i) => i !== null), cursor: page.cursor };
     },
   };
 }

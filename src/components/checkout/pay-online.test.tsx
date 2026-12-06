@@ -26,6 +26,7 @@ type Opts = {
 };
 let opened: Opts[] = [];
 const go = vi.fn();
+const wait = vi.fn<(ms: number) => Promise<void>>(() => Promise.resolve());
 
 /** happy-dom never fetches scripts; this says whether an injected one "loads" or fails. */
 const scriptsLoad = (ok: boolean) => {
@@ -36,7 +37,7 @@ const scriptsLoad = (ok: boolean) => {
 
 beforeEach(() => {
   scriptsLoad(true);
-  resetPayOnlineForTests(go);
+  resetPayOnlineForTests(go, wait);
   opened = [];
   vi.stubGlobal(
     "Razorpay",
@@ -53,6 +54,18 @@ afterEach(() => {
   vi.clearAllMocks();
   document.head.innerHTML = "";
 });
+
+/** Opens Checkout.js for the order and reports Razorpay's success callback. */
+async function paidByRazorpay() {
+  const done = payOnline(handoff("rzp_test_x"), ORDER);
+  await vi.waitFor(() => expect(opened).toHaveLength(1));
+  opened[0]!.handler({
+    razorpay_order_id: "order_abc",
+    razorpay_payment_id: "pay_1",
+    razorpay_signature: "a".repeat(64),
+  });
+  return done;
+}
 
 describe("payOnline", () => {
   it('with the "fake" key sends the browser to the dev pay page, and loads no script', () => {
@@ -95,17 +108,73 @@ describe("payOnline", () => {
     expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
   });
 
-  it("a payment the server does not accept is failed, and still lands on the order page", async () => {
-    verify.mockResolvedValue({ ok: false, error: "payment_not_captured" });
-    const done = payOnline(handoff("rzp_test_x"), ORDER);
-    await vi.waitFor(() => expect(opened).toHaveLength(1));
-    opened[0]!.handler({
-      razorpay_order_id: "order_abc",
-      razorpay_payment_id: "pay_1",
-      razorpay_signature: "a".repeat(64),
+  it.each([
+    "payment_not_captured",
+    "payment_mismatch",
+    "bad_signature",
+    "online_payments_disabled",
+    "not_found",
+  ])(
+    "after Razorpay's success, a %s refusal is unconfirmed (never failed), is not retried, and lands on the order page",
+    async (error) => {
+      verify.mockResolvedValue({ ok: false, error });
+      await expect(paidByRazorpay()).resolves.toBe("unconfirmed");
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(wait).not.toHaveBeenCalled();
+      expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
+    },
+  );
+
+  describe("a verify that cannot confirm after Razorpay's success (money probably taken)", () => {
+    it("503 gateway_unavailable waits its retryAfterSec, retries once, and is paid if that works", async () => {
+      verify
+        .mockResolvedValueOnce({ ok: false, error: "gateway_unavailable", retryAfterSec: 5 })
+        .mockResolvedValueOnce({ ok: true, order: {} as never });
+      await expect(paidByRazorpay()).resolves.toBe("paid");
+      expect(wait).toHaveBeenCalledWith(5000);
+      expect(verify).toHaveBeenCalledTimes(2);
+      expect(verify.mock.calls[1]).toEqual(verify.mock.calls[0]);
+      expect(go).toHaveBeenCalledTimes(1);
+      expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
     });
-    await expect(done).resolves.toBe("failed");
-    expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
+
+    it("503 twice is unconfirmed, not failed, and lands on the order page", async () => {
+      verify.mockResolvedValue({ ok: false, error: "gateway_unavailable", retryAfterSec: 5 });
+      await expect(paidByRazorpay()).resolves.toBe("unconfirmed");
+      expect(verify).toHaveBeenCalledTimes(2);
+      expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
+    });
+
+    it("429 rate_limited caps a long Retry-After at 5 s, then is unconfirmed", async () => {
+      verify.mockResolvedValue({ ok: false, error: "rate_limited", retryAfterSec: 3600 });
+      await expect(paidByRazorpay()).resolves.toBe("unconfirmed");
+      expect(wait).toHaveBeenCalledWith(5000);
+      expect(verify).toHaveBeenCalledTimes(2);
+    });
+
+    it("a network error waits 2 s, retries once, then is unconfirmed", async () => {
+      verify.mockResolvedValue({ ok: false, error: "network" });
+      await expect(paidByRazorpay()).resolves.toBe("unconfirmed");
+      expect(wait).toHaveBeenCalledWith(2000);
+      expect(verify).toHaveBeenCalledTimes(2);
+      expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
+    });
+
+    it("a network error then a refusal is unconfirmed, with no second retry", async () => {
+      verify
+        .mockResolvedValueOnce({ ok: false, error: "network" })
+        .mockResolvedValueOnce({ ok: false, error: "payment_mismatch" });
+      await expect(paidByRazorpay()).resolves.toBe("unconfirmed");
+      expect(verify).toHaveBeenCalledTimes(2);
+    });
+
+    it("a signed-out verify is unconfirmed without a retry (a retry cannot sign in)", async () => {
+      verify.mockResolvedValue({ ok: false, error: "unauthenticated" });
+      await expect(paidByRazorpay()).resolves.toBe("unconfirmed");
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(wait).not.toHaveBeenCalled();
+      expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
+    });
   });
 
   it("closing the window is dismissed and goes to the order page, where Pay now retries", async () => {
