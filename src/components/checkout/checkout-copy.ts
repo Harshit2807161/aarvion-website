@@ -2,7 +2,8 @@
  * Customer-facing strings of the checkout shell (O14). Verbatim from the design prototype
  * (checkout.html and flows.js) except the entries marked NEW, which the brief does not fix and
  * which wait for owner approval like every new customer string. The address step's section is
- * `address` (O15) and the prescription step's `rx` (O16); the payment step adds its own here (O17).
+ * `address` (O15), the prescription step's `rx` (O16), and the payment and review steps' `pay` and
+ * `review` (O17).
  */
 export const CHECKOUT_COPY = {
   title: "Checkout",
@@ -116,5 +117,56 @@ export const CHECKOUT_COPY = {
     rejectedWhy: "The pharmacist couldn’t accept this prescription.",
     formLoading: "Loading the upload form…",
     formFailed: "We couldn’t load the upload form. Check your connection and try again.",
+  },
+  /**
+   * The payment step (O17). Verbatim from the prototype (checkout.html, flows.js `payText`) except
+   * the entry marked NEW. `limit` and `total` are formatted rupees ("₹5,000").
+   */
+  pay: {
+    legend: "How do you want to pay?",
+    online: "Pay online",
+    onlineText: "UPI, debit or credit card, or netbanking, through Razorpay.",
+    onlineWhy:
+      "If the pharmacist can’t approve your prescription, the full amount goes back to the account you paid from.",
+    cod: "Cash on delivery",
+    codText: (limit: string) =>
+      `Pay in cash when the order reaches you. Available for orders up to ${limit}.`,
+    codOverStart: "Not available for this order: its total is ",
+    codOverEnd: (limit: string) => `, above the ${limit} limit. Pay online, or remove some packs.`,
+    continue: "Continue to review",
+    changeFor: "payment",
+    /** The done step's summary and the review row: the method in bold, then for online its means. */
+    onlineMeans: ": UPI, card or netbanking through Razorpay",
+    // NEW (awaiting owner approval).
+    codOnlyOver: (limit: string, total: string) =>
+      `Cash on delivery is available for orders up to ${limit}. This order is ${total}; remove some packs to place it.`,
+  },
+  /**
+   * The review step (O17). Verbatim from the prototype (checkout.html, flows.js) except the
+   * entries marked NEW.
+   */
+  review: {
+    deliverTo: "Deliver to",
+    prescription: "Prescription",
+    payment: "Payment",
+    changeFor: ["delivery address", "prescription", "payment"],
+    total: "Total payable",
+    totalNote: "Inclusive of all taxes · free delivery",
+    place: "Place order",
+    placing: "Placing your order…",
+    opening: "Opening Razorpay…",
+    note: "We confirm your order once a pharmacist has checked your prescription against this order.",
+    noteRefund: " If it can’t be approved, we cancel the order and refund anything you paid.",
+    // NEW (awaiting owner approval): everything below.
+    priceChanged: (total: string) =>
+      `The total changed to ${total} because a price was updated. Check it and place the order again.`,
+    rxProblem:
+      "The prescription you chose can’t be used for this order. Choose another or upload a new one.",
+    gateway: "We couldn’t start the payment just now. Try again in a minute.",
+    tooOften: "You’ve tried to place an order too many times. Try again in an hour.",
+    signedOut: "You’re signed out. Sign in again, then place the order.",
+    failed: "We couldn’t place your order. Check your connection and try again.",
+    /** Same words as the cart's notice (cart-sync.tsx), already listed for approval. */
+    removed: "A medicine in your cart is no longer available, so it was removed.",
   },
 } as const;
