@@ -130,9 +130,9 @@ into `docs/decisions/rulings.md`.
 
 ### Deploy blockers
 
-Everything here must be true before the first production deploy. The H4 gate (see
-[deploy.md](dev/deploy.md#production-gates-phase-h-planned)) is meant to check as many as can
-be checked in code.
+Everything here must be true before the first production deploy. The H4 production gate (see
+[deploy.md](dev/deploy.md#production-gates)) checks as many as can be checked in code, failing
+`pnpm vercel-build` and refusing to boot with `VERCEL_ENV=production`.
 
 1. **No real providers.** `msg91`, `resend` and `razorpay` are accepted by the env schema but
    throw "not implemented yet", and mocks are refused in production, so nobody can sign in. Built
@@ -141,9 +141,9 @@ be checked in code.
    officer, GSTIN, customer care, data storage and retention, liability and governing law).
    `assertLegalConfigComplete()` (H4) covers `SITE_CONFIG` only, not page copy (owner actions 7,
    23, 24).
-3. **Startup assertions are not written:** `VERCEL_ENV=production` must imply
-   `MONGODB_DB=aarvion_prod`; `APP_URL` must be set to an `https` URL that is not localhost
-   (H4).
+3. **Startup assertions (enforced by the H4 gate):** with `VERCEL_ENV=production` the gate refuses
+   a `MONGODB_DB` other than `aarvion_prod` (or a URI path naming another database), and an
+   `APP_URL` that is unset, not `https` or a loopback or `.localhost` host, at build and at boot.
 4. **No security headers** (`next.config.ts`): no CSP, `frame-ancestors 'none'` (so `/login`
    cannot be framed), `nosniff` or HSTS. Phase H.
 5. **The database must be seeded** (`pnpm db:indexes && pnpm seed`) in every Vercel scope before
@@ -156,7 +156,8 @@ be checked in code.
    30-day sliding session, no way to end it and an Account button that 404s. Built in O (checkout)
    and P (put a Sign out action in the account pill menu or `/account`; `RxPage` must then clear
    its list on sign-out, so patient names do not stay on a shared screen: R7 review M6, a P1
-   carry); the H4 gate must refuse a production build while `PENDING_ROUTES` is non-empty.
+   carry). The H4 gate enforces this: a production build and boot are refused while
+   `PENDING_ROUTES` is non-empty. The Sign out action is P5's (preflight R2 struck H6).
 7. **Online payments stay hidden** while `SITE_CONFIG.onlinePayments` is false (no UPI or card
    claims; the ordering steps, FAQ, footer, trust strip and Terms already branch on it). Flip it
    only with live Razorpay keys.

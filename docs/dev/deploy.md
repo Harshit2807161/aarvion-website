@@ -130,7 +130,8 @@ step per run; see `src/server/orders/reconcile.ts`).
   call; S3 Mumbai is the project plan's fallback (provisional ruling, Phase K+R plan).
 - **Build gate:** Vercel runs `pnpm vercel-build` (`scripts/vercel-build-gate-run.ts`, then `next
   build`), which fails the build when `FILE_STORE` is not `blob` or `BLOB_READ_WRITE_TOKEN` is
-  missing, naming the keys only. At runtime the same mistake fails only file access with an
+  missing, naming the keys only (and, in production, on any [production gate](#production-gates)
+  problem). At runtime the same mistake fails only file access with an
   `EnvError` (the store resolves lazily), never login.
 - Blobs are written `access: "private"` with exact keys (`rx/<userId>/<rxId>.<ext>`,
   `rx-staging/…`) and no overwrite; they are read only through the app's ownership-checked
@@ -216,31 +217,56 @@ adds `'unsafe-eval'` and `ws:`; a Vercel build adds `upgrade-insecure-requests`.
   `checkout.razorpay.com` and `api.razorpay.com`, and whether the Vercel Toolbar on Previews
   (`vercel.live`) is blocked. H16 step 3 runs the real Checkout.js in test mode on a Preview first.
 
-## Production gates (phase H, planned)
+## Production gates
 
-Nothing below exists yet; each lands before or with the production deploy.
+With `VERCEL_ENV=production` the production gate (`src/server/production-gate.ts`,
+`productionGateProblems()`) refuses an unsafe or incomplete configuration twice:
 
-- **H4 production gates:**
-  - refuse a production build while `PENDING_ROUTES` (`src/config/routes.ts`) is non-empty: `/checkout`
-    (linked from the cart) and `/account` 404 until O and P build them (`/account/prescriptions` shipped with R7, #268) (a unit test keyed on `VERCEL_ENV=production`, or an `instrumentation.ts` check);
-  - a Sign out action must exist (account pill menu or `/account`) before deploy: nothing calls
-    `POST /api/auth/logout` yet, so a signed-in shopper cannot end the 30-day sliding session;
-  - a startup assertion that `VERCEL_ENV=production` implies `MONGODB_DB=aarvion_prod`;
-  - `APP_URL` must be set, and must not be localhost, in production. `getSiteEnv()`
-    (`src/server/env.ts`, used by the SEO routes) already throws in production when it is unset,
-    not a URL or not `https:`; the startup check that it is not localhost remains. An unset or
-    invalid value would otherwise give a localhost `metadataBase`, so shared links and Open
-    Graph images would point at localhost;
-  - `assertLegalConfigComplete()` (in `src/config/site.ts`, UI plan Task 9; the function exists,
-    the call does not yet) called from `instrumentation.ts`. Gate it on
-    `VERCEL_ENV === "production"`, not `NODE_ENV` (Preview builds also run with
-    `NODE_ENV=production`). `SITE_CONFIG` must be filled with the drug licence numbers,
-    registered pharmacist, grievance officer, GSTIN, and both a customer care phone and email
-    (a partial pair counts as pending).
-  - The gate does not see policy facts that live only in page copy. Before launch, replace each
-    `<Pending />` in `src/app/(store)/legal/` with the owner's text: the privacy policy's data
-    storage location and retention periods (handoff owner action 23), and the terms of use's
-    liability limits and governing law (owner action 24).
+- **At build:** `pnpm vercel-build` runs `scripts/vercel-build-gate-run.ts` before `next build`. It
+  prints one `vercel-build gate: KEY: rule` line per problem (key names only, never a value) and
+  exits 1, so the deploy fails.
+- **At boot:** `src/instrumentation.ts` `register()` runs the same check on the Node runtime and
+  throws a `ProductionGateError` listing the keys, so a function whose env was edited after the
+  build refuses to serve.
+
+Previews, CI, the e2e build (`ALLOW_MOCKS_IN_PROD_BUILD=1`, no `VERCEL_ENV`) and `pnpm dev` are not
+checked. Run `VERCEL_ENV=production pnpm vercel-build` locally to see the list. Each key below is a
+problem when it fails, in this order:
+
+| Key | Refused when |
+| --- | --- |
+| `PENDING_ROUTES` | `src/config/routes.ts` still lists a route (`/checkout` until O17, `/account` and `/order/…` until P) |
+| `APP_URL` | unset, not a URL, not `https:`, or host `localhost`, `*.localhost`, `127.x.x.x`, `[::1]` or `0.0.0.0` (`getDeps()` also refuses non-https at run time, N9) |
+| `MONGODB_URI` | unset |
+| `MONGODB_DB` | not exactly `aarvion_prod`, or the URI path names another database |
+| `CRON_SECRET`, `OTP_PEPPER` | unset or shorter than 32 characters |
+| `SMS_PROVIDER` | not `msg91` (unset means the `mock` default) |
+| `EMAIL_PROVIDER` | not `resend` |
+| `PAYMENTS_PROVIDER` | not `razorpay` or `none` |
+| `ALLOW_MOCKS_IN_PROD_BUILD`, `ONLINE_PAYMENTS_PREVIEW` | set |
+| `RAZORPAY_KEY_ID` | with `razorpay`: unset or malformed, or `rzp_test_` while `SITE_CONFIG.onlinePayments` |
+| `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | with `razorpay`: unset |
+| `MSG91_TEMPLATES` | with `msg91`: not JSON, or no `otp` |
+| `EMAIL_FROM` | with `resend`: unset, or at `resend.dev` |
+| `FILE_STORE` | not `blob` (the build gate refuses this on every Vercel scope) |
+| `BLOB_READ_WRITE_TOKEN` | unset (every Vercel scope too) |
+| `DEBUG`, `NEXT_PUBLIC_DEBUG` | contains `blob` (the Blob SDK then logs its requests) |
+| `SITE_CONFIG` | any `pendingLegalFields()` (drug licence numbers, pharmacist, grievance officer, GSTIN, customer care phone and email) |
+| `NODE_ENV` | `development` (`next.config.ts` would add `'unsafe-eval'` and `ws:` to the CSP) |
+
+Today a production build fails on `PENDING_ROUTES` and `SITE_CONFIG` whatever the env, by design.
+
+The gate does not see:
+
+- policy facts that live only in page copy. Before launch, replace each `<Pending />` in
+  `src/app/(store)/legal/` with the owner's text: the privacy policy's data storage location and
+  retention periods (handoff owner action 23), and the terms of use's liability limits and
+  governing law (owner action 24);
+- the Sign out action (P5 builds it under the account rail; H16 and H17 check it is present);
+- whether the production database has an active admin (H5's smoke and runbook).
+
+## Other launch steps (phase H)
+
 - **Go-live: online payments.** `SITE_CONFIG.onlinePayments` (`src/config/site.ts`) is `false`, so
   the footer's payment line says only "Cash on delivery", and the terms of use offer only cash on
   delivery and name no online method. Once live Razorpay keys exist and prepaid checkout works

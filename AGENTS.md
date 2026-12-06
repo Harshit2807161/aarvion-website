@@ -306,6 +306,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   `assertSendable(deps, channel)` ([sendable.ts](src/server/notifications/sendable.ts)) first (the
   notify sender from N6), so a mock forced in with `setDepsForTests` is still refused at send time.
 - Production sets `MONGODB_DB=aarvion_prod`. Previews use a separate database.
+- The production gate ([production-gate.ts](src/server/production-gate.ts)) refuses a
+  `VERCEL_ENV=production` build (`pnpm vercel-build`) and boot (`src/instrumentation.ts`) with an
+  unsafe or incomplete config; its key table is in [deploy.md](docs/dev/deploy.md#production-gates).
+  A new production-only env rule adds a key there (messages name keys, never values). The gate only
+  adds refusals: keep the runtime guards too.
 - Customer chrome (skip link, announcement, header, category bar, footer) is `withStoreChrome()` in
   `src/components/shell/store-chrome.tsx`, used by the `(store)` layout and by the root
   `not-found.tsx`, which sits outside the group. A new page that renders outside `(store)` and
