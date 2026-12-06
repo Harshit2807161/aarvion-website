@@ -6,7 +6,17 @@
  * payable shown (the server compares it and never takes an amount from the browser), with an
  * idempotency key kept in `sessionStorage` per cart rev (the ruling), so a double press, a retry or
  * a reload of this step replays the same order instead of placing a second. One placement is in
- * flight at a time.
+ * flight at a time, and once an order comes back the step stays locked (busy) until the browser
+ * leaves: a second press or a re-render never places again or opens a second payment.
+ *
+ * The hand-off: a prepaid order the customer is paying for now, with the server's handoff, goes to
+ * `payOnline`, which lands on the order page whatever happens; nothing here reads its outcome, so
+ * checkout never says "payment failed" or shows "Pay now" (for `"dismissed"` or `"unconfirmed"`
+ * the order page is the truth). Anything else goes to the page's `onPlaced`, which opens the order
+ * page: a COD order, and a replay whose method is not the one chosen now. That covers "dismiss,
+ * then cash on delivery": a prepaid order keeps its cart (and `rev`) until paid, so the same key is
+ * sent and the server replays the first order; the customer lands on its page, and no second order
+ * or payment is made.
  *
  * What the server refuses goes back to the page (`onRefused`): a changed price hands over the
  * fresh cart (the page updates the summary) and says the new total here; a changed cart, address,
@@ -22,13 +32,13 @@ import { Icon } from "@/components/base/icon";
 import { formatRupees } from "@/lib/format/rupees";
 import type { CartView } from "@/server/cart/service";
 import type { CheckoutView } from "@/server/orders/checkout";
-import type { GatewayHandoff } from "@/server/orders/place";
 import type { OrderView } from "@/server/orders/view";
 import { addressSummary } from "./address-step";
 import { placeOrder } from "./checkout-api";
 import { CHECKOUT_COPY } from "./checkout-copy";
 import { PinIcon, CardIcon } from "./checkout-glyphs";
 import { LOGIN_HREF } from "./login-href";
+import { payOnline } from "./pay-online";
 import { MethodSummary } from "./payment-step";
 import { RxTag } from "./rx-option";
 import type { CheckoutState, Step } from "./stepper";
@@ -58,7 +68,8 @@ function checkoutKey(cartRev: number): string {
   return memoryKey.key;
 }
 
-export type Placed = { order: OrderView; payment: GatewayHandoff | null };
+/** An order to show on its page (`ROUTES.order`); a prepaid one being paid goes to `payOnline`. */
+export type Placed = { order: OrderView };
 export type Refused =
   { kind: "price_changed"; cart: CartView; cartRev: number } | { kind: "reload" } | { kind: "rx" };
 
@@ -154,9 +165,16 @@ export function ReviewStep({
       rxId: rxNeeded && rx ? rx.id : null,
       method: state.method,
     });
+    if (r.ok) {
+      // Stays in flight and busy: the browser is leaving for the payment or the order page.
+      if (r.payment && state.method === "prepaid" && r.order.payment.method === "prepaid") {
+        void payOnline(r.payment, r.order);
+        return;
+      }
+      return onPlaced({ order: r.order });
+    }
     inFlight.current = false;
     setBusy(false);
-    if (r.ok) return onPlaced({ order: r.order, payment: r.payment });
     if (r.error === "price_changed" && r.cart && r.cartRev !== undefined) {
       setNote({ text: C.priceChanged(formatRupees(r.cart.totals.payablePaise)) });
       return onRefused({ kind: "price_changed", cart: r.cart, cartRev: r.cartRev });

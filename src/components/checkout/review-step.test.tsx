@@ -8,11 +8,14 @@ import { pricedLine } from "../../../tests/helpers/cart";
 import { APPROVED } from "../../../tests/helpers/checkout-rx";
 import { findClaims } from "../../../tests/helpers/claims";
 import { placeOrder } from "./checkout-api";
+import { payOnline } from "./pay-online";
 import { CHECKOUT_KEY, ReviewStep } from "./review-step";
 import type { CheckoutState } from "./stepper";
 
 vi.mock("./checkout-api", () => ({ placeOrder: vi.fn() }));
 const place = vi.mocked(placeOrder);
+vi.mock("./pay-online", () => ({ payOnline: vi.fn() }));
+const pay = vi.mocked(payOnline);
 
 const LINES = [pricedLine(2)];
 const ADDR = addressView({ id: "a".repeat(24) });
@@ -32,7 +35,15 @@ const STATE: CheckoutState = {
   rxId: APPROVED.id,
   method: "cod",
 };
-const ORDER = { number: "AAR-2612-00042" } as never;
+const ORDER = { number: "AAR-2612-00042", payment: { method: "cod" } } as never;
+const PREPAID_ORDER = { number: "AAR-2612-00042", payment: { method: "prepaid" } } as never;
+const HANDOFF = {
+  gatewayOrderId: "order_abc",
+  amountPaise: 77_400,
+  keyId: "rzp_test_x",
+  number: "AAR-2612-00042",
+};
+const ONLINE = () => viewOf({ payment: { ...viewOf().payment, onlineEnabled: true } });
 
 function review(view = viewOf(), state = STATE, rxNeeded = true) {
   const props = { onPlaced: vi.fn(), onRefused: vi.fn(), onChange: vi.fn() };
@@ -40,7 +51,8 @@ function review(view = viewOf(), state = STATE, rxNeeded = true) {
   const text = () => r.container.textContent!.replace(/\s+/g, " ");
   return { ...props, ...r, text };
 }
-const placeBtn = () => screen.getByRole("button", { name: /Place order|Placing your order/ });
+const placeBtn = () =>
+  screen.getByRole("button", { name: /Place order|Placing your order|Opening Razorpay/ });
 const sentKey = (call = 0) => place.mock.calls[call]![0].idempotencyKey;
 
 beforeEach(() => {
@@ -106,7 +118,7 @@ describe("ReviewStep", () => {
       cartRev: 3,
       key: sentKey(),
     });
-    expect(onPlaced).toHaveBeenCalledWith({ order: ORDER, payment: null });
+    expect(onPlaced).toHaveBeenCalledWith({ order: ORDER });
   });
 
   it("sends no prescription when none is needed", async () => {
@@ -215,11 +227,85 @@ describe("ReviewStep", () => {
 
   it("says Opening Razorpay while a prepaid order is placed", async () => {
     place.mockReturnValue(new Promise(() => {}));
-    review(viewOf({ payment: { ...viewOf().payment, onlineEnabled: true } }), {
+    review(ONLINE(), {
       ...STATE,
       method: "prepaid",
     });
     await userEvent.click(placeBtn());
     expect(screen.getByRole("button", { name: /Opening Razorpay…/ })).toBeInTheDocument();
+  });
+
+  describe("after the order is placed (one hand-off, never twice)", () => {
+    it("COD: hands the order to the page once and stays locked, so another press places nothing", async () => {
+      place.mockResolvedValue({ ok: true, order: ORDER, payment: null, replay: false });
+      const { onPlaced, rerender } = review();
+      await userEvent.click(placeBtn());
+      expect(onPlaced).toHaveBeenCalledTimes(1);
+      rerender(
+        <ReviewStep
+          view={viewOf()}
+          state={STATE}
+          rxNeeded
+          onPlaced={onPlaced}
+          onRefused={vi.fn()}
+          onChange={vi.fn()}
+        />,
+      );
+      await userEvent.click(placeBtn());
+      expect(place).toHaveBeenCalledTimes(1);
+      expect(onPlaced).toHaveBeenCalledTimes(1);
+      expect(placeBtn().getAttribute("aria-busy")).toBe("true");
+    });
+
+    it("prepaid: opens the payment once with the server's handoff, even on double presses and a re-render", async () => {
+      place.mockResolvedValue({ ok: true, order: PREPAID_ORDER, payment: HANDOFF, replay: false });
+      pay.mockReturnValue(new Promise(() => {}));
+      const props = { onPlaced: vi.fn(), onRefused: vi.fn(), onChange: vi.fn() };
+      const state = { ...STATE, method: "prepaid" as const };
+      const r = render(<ReviewStep view={ONLINE()} state={state} rxNeeded {...props} />);
+      const b = screen.getByRole("button", { name: /Place order|Opening Razorpay/ });
+      await userEvent.click(b);
+      await userEvent.click(b);
+      r.rerender(<ReviewStep view={ONLINE()} state={state} rxNeeded {...props} />);
+      await userEvent.click(b);
+      expect(place).toHaveBeenCalledTimes(1);
+      expect(pay).toHaveBeenCalledTimes(1);
+      expect(pay).toHaveBeenCalledWith(HANDOFF, PREPAID_ORDER);
+      expect(props.onPlaced).not.toHaveBeenCalled();
+      expect(b.getAttribute("aria-busy")).toBe("true");
+    });
+
+    it.each(["dismissed", "unconfirmed", "failed"] as const)(
+      "prepaid, %s: says nothing here (no payment failed, no Pay now); payOnline lands on the order page",
+      async (outcome) => {
+        place.mockResolvedValue({ ok: true, order: PREPAID_ORDER, payment: HANDOFF, replay: false });
+        pay.mockResolvedValue(outcome);
+        const { text, onRefused } = review(ONLINE(), { ...STATE, method: "prepaid" });
+        await userEvent.click(placeBtn());
+        await waitFor(() => expect(pay).toHaveBeenCalledTimes(1));
+        expect(text()).not.toMatch(/fail|pay now|couldn’t/i);
+        expect(document.querySelector(".note")).toBeNull();
+        expect(onRefused).not.toHaveBeenCalled();
+        expect(placeBtn().getAttribute("aria-busy")).toBe("true");
+      },
+    );
+
+    it("dismiss, then COD for the same cart: replays the first order and goes to its page, never a second order or payment", async () => {
+      // First visit: a prepaid order, its Razorpay window closed (payOnline then left for the order page).
+      place.mockResolvedValueOnce({ ok: true, order: PREPAID_ORDER, payment: HANDOFF, replay: false });
+      pay.mockResolvedValue("dismissed");
+      const first = review(ONLINE(), { ...STATE, method: "prepaid" });
+      await userEvent.click(placeBtn());
+      await waitFor(() => expect(pay).toHaveBeenCalledTimes(1));
+      first.unmount();
+      // Back on /checkout in the same tab; the cart (kept until payment) has the same rev. The
+      // server replays the stored key's prepaid order with its handoff.
+      place.mockResolvedValueOnce({ ok: true, order: PREPAID_ORDER, payment: HANDOFF, replay: true });
+      const again = review(ONLINE(), { ...STATE, method: "cod" });
+      await userEvent.click(placeBtn());
+      expect(sentKey(1)).toBe(sentKey(0));
+      expect(pay).toHaveBeenCalledTimes(1);
+      expect(again.onPlaced).toHaveBeenCalledWith({ order: PREPAID_ORDER });
+    });
   });
 });
