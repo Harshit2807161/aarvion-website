@@ -98,7 +98,7 @@ Details: [docs/dev/architecture.md](docs/dev/architecture.md).
 | `pnpm images:sync`                            | rebuild `public/products/` and `data/product-images.json`    |                          |
 | `pnpm fonts:subset`                           | rebuild the `src/fonts/*.woff2` subsets from `assets/fonts/` |                          |
 | `node scripts/shoot.mjs <url> <out> [widths] [--viewport-only] [--motion] [--click <selector>] [--wait <ms>]` | screenshots for the UI plan's visual checks (`--click` clicks the first match then waits 400 ms, e.g. a banner dot; `--wait` waits after load) | Playwright Chromium      |
-| `pnpm pr-size origin/main`                    | count changed lines against the 400 cap                      |                          |
+| `pnpm pr-size origin/main`                    | count changed lines against the 800 cap                      |                          |
 | `pnpm check:rx-trace`                         | after `pnpm build`: all five rx routes' traces ship pdf-lib, sharp and the PDF worker (CI `build` job) |                          |
 
 The full local check before every push:
@@ -126,8 +126,8 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   `branch-name`, `pr-size`.
 - **Merge gate:** all nine checks, `lint`, `typecheck`, `unit`, `int`, `build`, `e2e`,
   `pr-title`, `branch-name` and `pr-size`, must each show `pass` by name in `gh pr checks <n>`.
-  A missing or pending check blocks. Every PR, docs included, stays at or under 400 changed lines
-  (owner, 2026-11-18). `scripts/merge-gate.sh <n>` checks all nine and squash-merges;
+  A missing or pending check blocks. Every PR, docs included, stays at or under 800 changed lines
+  (owner, 2026-12-05; was 400). `scripts/merge-gate.sh <n>` checks all nine and squash-merges;
   `ALLOW_OVERSIZE=1` is allowed only with a ruling recorded in `docs/decisions/rulings.md`.
   GitHub branch protection on `main` requires the same nine checks and linear history, and
   blocks force pushes and deletion (repo public since 2026-11-19). Details: [docs/dev/ci.md](docs/dev/ci.md).
@@ -140,7 +140,7 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   body that explains why. Small atomic commits; keep refactors, formatting and behaviour changes
   apart.
 - **No `Co-Authored-By` trailer and no "Generated with" line**, in commits or PR bodies.
-- Keep each PR at or under 400 changed lines (`pnpm pr-size origin/main`), docs included. Over
+- Keep each PR at or under 800 changed lines (`pnpm pr-size origin/main`), docs included. Over
   the cap, split along commit or file seams into PRs on fresh branches cut from `origin/main`.
   Never drop tests to fit, and never change the guard to pass.
 - PR title = a Conventional Commit; body sections What / Why / How tested (with command output)
@@ -379,7 +379,7 @@ A change is done only when all of these hold:
    In docs/dev/architecture.md, add or edit only the bullet for the file you touched — one file
    per line — so parallel PRs don't conflict.
 4. The PR body has What / Why / How tested (command output) / Risks and rollback.
-5. `pnpm pr-size origin/main` is at or under 400, or the PR is split.
+5. `pnpm pr-size origin/main` is at or under 800, or the PR is split.
 6. CI is green by name (the merge gate above), with no secrets in the diff.
 
 ## Do not
