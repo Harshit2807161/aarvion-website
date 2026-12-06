@@ -81,6 +81,7 @@ Helpers in `tests/helpers/`:
 | `rx-routes.ts` | `setupRxRouteHarness()` (the `rx-upload.ts` harness plus a clock at 10:00 UTC, clean users and sessions, and a console spy that fails a test whose routes logged the patient name), `json(res)`, `ctx(id)`, `stageReq(cookie)`, `putReq(id, bytes, opts)`, `stagedViaRoutes(cookie, bytes)` |
 | `rx-list-item.ts` | `rxListItem(extra?)`: one customer prescription row (`RxListItem`) as `GET /api/prescriptions` returns it, for the upload client and form tests |
 | `session.ts` | `signedIn({ role?, phone? })` → `{ user, cookie }`: a real user (through `findOrCreateUserByIdentifier`) and session, with a staff role set before the session when asked; install the clock first |
+| `staff.ts` | `seedStaff(role, { regNo?, status? })` → `{ user, cookie }`: inserts a staff user with a staff profile (`regNo` defaults to one for a pharmacist, null otherwise; `status: "suspended"` stores the user suspended) and opens a real staff-kind session; install the clock first |
 | `orders.ts` | `seedOrder(overrides?)`: inserts a valid COD `placed` order of the seeded `sacuwin-100` × 2 at the clock, with an approved Rx seeded for its user unless `rxId` is overridden; `seedRx(userId, overrides?)`: an approved Rx dated 30 days before the clock. Install the clock first |
 | `cart.ts` | `seedGuest({ slug: qty })`: seeds the guest cart key (`aarv-cart-guest-v1`) in sessionStorage in its stored shape, before the cart store first reads it |
 | `otp.ts` | `lastOtpCode(to)`, reading the mock outbox |

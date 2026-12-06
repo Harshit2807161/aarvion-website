@@ -238,8 +238,9 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - Verify order is fixed: normalise → 60/h per IP (before any challenge or user read) → peek the
   10-per-24 h failure cap → check the code → only a mismatch on a live challenge counts → only then,
   without `signup`, look up the user (unknown: 409; known: consume the code, where a failure is an
-  uncounted 400 `invalid_code`) → find or create the user → revoke any presented session → new
-  session → clear the failure counter (a failing reset or audit write is logged by error name, never
+  uncounted 400 `invalid_code`) → a suspended user is 403 `account_suspended` (code used up, no
+  session, no audit row) → find or create the user → revoke any presented session → new
+  session, then the status read again (suspended since: revoke, 403) → clear the failure counter (a failing reset or audit write is logged by error name, never
   fails the login). Every code-check failure (unknown, expired, consumed, exhausted or mismatched
   code, or a bad identifier) is 400 `invalid_code`. The per-IP limit is 429 `rate_limited` and the
   lockout is 429 `too_many_attempts`, both with `Retry-After`; clients treat 429 as its own state.
@@ -258,8 +259,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - Sessions: a 32-byte random token; only its SHA-256 is stored. Cookie
   `__Host-aarv_sid; Path=/; Secure; HttpOnly; SameSite=Lax`. Customer: 30-day sliding, cookie
   re-issued when the session slides. Staff: no `Max-Age`, 30-minute idle, 12-hour absolute.
-- `requireRole` needs a staff-kind session and the role fresh from the DB; a role change revokes
-  every session of that user.
+- Staff routes call `requireStaff(req, cap)` (`src/server/admin/guard.ts`, the only staff gate):
+  a staff-kind session, the role fresh from the DB and the capability (`can`, with the stored staff
+  profile). A role change or a suspension revokes every session of that user, and `getAuth`
+  treats a suspended user as signed out and deletes their sessions before any slide, so
+  reactivation never revives one.
 - Every mutation calls `assertSameOrigin(req)` inside `withErrors`; auth responses use
   `jsonResponse` (`no-store`); cookies are read from `req.headers`, never `cookies()`.
 - Cache Components is on (#60): every GET handler starts with `await connection()` (then

@@ -528,3 +528,106 @@ describe("POST /api/auth/otp/verify", () => {
     }
   });
 });
+
+describe("a suspended account", () => {
+  /** Inserts a suspended user on PHONE and opens a session for them on another device. */
+  async function suspended(): Promise<UserDoc> {
+    const doc = {
+      phone: PHONE,
+      role: "pharmacist" as const,
+      status: "suspended" as const,
+      createdAt: clock.now(),
+      updatedAt: clock.now(),
+      lastLoginAt: clock.now(),
+    };
+    const { insertedId } = await (await getDb()).collection(USERS_COLLECTION).insertOne(doc);
+    return { _id: insertedId, ...doc };
+  }
+  const verifyNoSignup = (code: string) =>
+    VERIFY(jsonPost(PATH, { channel: "phone", identifier: PHONE, code }));
+
+  it.each([
+    ["with sign-up details", (code: string) => verify(code)],
+    ["without sign-up details", verifyNoSignup],
+  ])("a correct code %s is 403 account_suspended: code used up, no session", async (_, go) => {
+    const user = await suspended();
+    const code = await sendAndRead();
+    const audits = await count("audit_logs");
+    const res = await go(code);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "account_suspended" });
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(await count(SESSIONS_COLLECTION)).toBe(0);
+    expect(await count("audit_logs")).toBe(audits);
+    // The code was consumed: the same code again is the usual 400.
+    expect((await go(code)).status).toBe(400);
+    // Nothing about the user changed (no lastLoginAt bump, still suspended).
+    const after = await (await getDb()).collection<UserDoc>(USERS_COLLECTION).findOne({});
+    expect(after).toMatchObject({ status: "suspended", lastLoginAt: user.lastLoginAt });
+  });
+
+  it("a suspension landing between the status check and the new session still refuses", async () => {
+    const user = await suspended();
+    await (
+      await getDb()
+    )
+      .collection(USERS_COLLECTION)
+      .updateOne({ _id: user._id }, { $set: { status: "active" } });
+    const code = await sendAndRead();
+    const { Collection } = await import("mongodb");
+    const real = Collection.prototype.insertOne;
+    const spy = vi.spyOn(Collection.prototype, "insertOne").mockImplementation(async function (
+      this: InstanceType<typeof Collection>,
+      ...args: Parameters<typeof real>
+    ) {
+      if (this.collectionName === SESSIONS_COLLECTION) {
+        // An admin suspends the user while the login is between its check and the session.
+        await (
+          await getDb()
+        )
+          .collection(USERS_COLLECTION)
+          .updateOne({ _id: user._id }, { $set: { status: "suspended" } });
+      }
+      return real.apply(this, args);
+    } as typeof real);
+    let res: Response;
+    try {
+      res = await verifyNoSignup(code);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "account_suspended" });
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(await count(SESSIONS_COLLECTION)).toBe(0);
+  });
+
+  it("a refused suspended login also clears any session the user still holds", async () => {
+    const user = await suspended();
+    await createSession(user, clock.now());
+    expect(await count(SESSIONS_COLLECTION)).toBe(1);
+    expect((await verifyNoSignup(await sendAndRead())).status).toBe(403);
+    expect(await count(SESSIONS_COLLECTION)).toBe(0);
+  });
+
+  it("a wrong code is the usual 400 invalid_code (no oracle)", async () => {
+    await suspended();
+    const code = await sendAndRead();
+    const res = await verify(WRONG(code));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_code" });
+    expect(await failCount()).toBe(1);
+  });
+
+  it("an active status logs in as before", async () => {
+    await (await getDb()).collection(USERS_COLLECTION).insertOne({
+      phone: PHONE,
+      role: "customer",
+      status: "active",
+      createdAt: clock.now(),
+      updatedAt: clock.now(),
+      lastLoginAt: clock.now(),
+    });
+    expect((await verifyNoSignup(await sendAndRead())).status).toBe(200);
+  });
+});
