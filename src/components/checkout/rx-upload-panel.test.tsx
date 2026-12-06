@@ -63,15 +63,19 @@ describe("UploadPanel", () => {
   });
 
   it("opens the sign-in dialog when the form asks for it (this layout has no account pill)", async () => {
+    // RxSignIn listens from a passive effect, which can run after the form is in the DOM. Wait for
+    // the listener itself, so the event is never sent before anyone hears it (the old flake).
+    const listen = vi.spyOn(window, "addEventListener");
     render(<UploadPanel onUploaded={vi.fn()} onCancel={vi.fn()} />);
     await screen.findByRole("button", { name: "stub send" });
+    await waitFor(() => expect(listen).toHaveBeenCalledWith(LOGIN_EVENT, expect.any(Function)));
+    listen.mockRestore();
     expect(screen.queryByRole("dialog")).toBeNull();
-    act(() => {
+    // The mocked dialog module resolves at once; an async act flushes that promise and the render.
+    await act(async () => {
       window.dispatchEvent(new CustomEvent(LOGIN_EVENT, { detail: { returnFocusId: "rx-send" } }));
     });
-    expect(
-      await screen.findByRole("dialog", { name: "Sign in" }, { timeout: 4000 }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Sign in" })).toBeInTheDocument();
     // Stays on the page after signing in (no `next`), and focus returns to Send on close.
     const props = dialogProps.mock.calls.at(-1)![0] as {
       next?: string;
