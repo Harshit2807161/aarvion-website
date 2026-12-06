@@ -9,7 +9,9 @@ export type AuthContext = { user: UserDoc; session: SessionDoc; token: string; r
 
 /**
  * The authenticated user for this request, or null. A session whose user no longer
- * exists is unauthenticated. The user is always loaded fresh from the database.
+ * exists, or whose user is suspended, is unauthenticated. The user is always loaded fresh
+ * from the database, so a suspension takes effect on the next request even before its sessions
+ * are revoked.
  */
 export async function getAuth(req: Request, now: Date): Promise<AuthContext | null> {
   const token = readSessionToken(req);
@@ -17,7 +19,7 @@ export async function getAuth(req: Request, now: Date): Promise<AuthContext | nu
   const resolved = await resolveSession(token, now);
   if (!resolved) return null;
   const user = await getUserById(resolved.session.userId);
-  if (!user) return null;
+  if (!user || user.status === "suspended") return null;
   return { user, session: resolved.session, token, refreshed: resolved.refreshed };
 }
 
