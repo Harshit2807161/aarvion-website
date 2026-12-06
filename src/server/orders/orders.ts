@@ -508,7 +508,7 @@ export async function recordRefundRequested(i: {
     ).findOneAndUpdate(
       { ...refundDue(i.orderId), "payment.refund.claimUntil": i.claimUntil },
       { $set: set, $inc: { rev: 1 } },
-      { session },
+      { session, returnDocument: "after" },
     );
     if (!updated) return false;
     const meta = { amountPaise: i.amountPaise };
