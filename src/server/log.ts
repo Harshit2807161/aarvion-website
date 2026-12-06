@@ -81,9 +81,9 @@ const SCRUBBED_EXCEPT_SIX_DIGITS = SCRUBBED.filter((p) => p !== SIX_DIGITS);
  * (`patientName` → `patient`, `name`); a match redacts a code- or reference-shaped value. An
  * id-shaped value (`otpChallengeId: <ObjectId>`) is still kept.
  */
-const SENSITIVE_KEY_WORDS = new Set(
+export const SENSITIVE_KEY_WORDS: ReadonlySet<string> = new Set(
   (
-    "name phone mobile email otp pin pincode address line1 line2 street city landmark " +
+    "name phone mobile email otp pin pincode address line street city landmark " +
     "token secret password pass key signature sig note notes content text body " +
     "message cookie auth patient doctor customer recipient medicine drug dose " +
     "diagnosis aadhaar aadhar pan dob birth gender upi vpa card account ip"
