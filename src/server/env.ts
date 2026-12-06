@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SMS_TEMPLATES, type SmsTemplate } from "./notifications/rules.ts";
 
 const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
 
@@ -6,6 +7,38 @@ const appUrl = z.preprocess(emptyToUndefined, z.url().optional());
 const vercelEnv = z.preprocess(
   emptyToUndefined,
   z.enum(["production", "preview", "development"]).optional(),
+);
+
+const MSG91_TEMPLATE_ID = z.string().regex(/^[A-Za-z0-9]{8,40}$/);
+const msg91TemplateMap = z.strictObject({
+  ...Object.fromEntries(SMS_TEMPLATES.map((t) => [t, MSG91_TEMPLATE_ID.optional()])),
+  otp: MSG91_TEMPLATE_ID,
+}) as unknown as z.ZodType<Partial<Record<SmsTemplate, string>> & { otp: string }>;
+
+/**
+ * `MSG91_TEMPLATES`: a JSON object from logical template (`SMS_TEMPLATES`) to MSG91 template id,
+ * `otp` required. Any failure is one fixed message, so neither the value nor a key from it is echoed.
+ */
+const msg91Templates = z.preprocess(
+  emptyToUndefined,
+  z
+    .string()
+    .transform((raw, ctx) => {
+      let json: unknown;
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        json = undefined;
+      }
+      const parsed = msg91TemplateMap.safeParse(json);
+      if (parsed.success) return parsed.data;
+      ctx.addIssue({
+        code: "custom",
+        message: `must be a JSON object mapping ${SMS_TEMPLATES.join(", ")} to MSG91 template ids (8-40 letters or digits), with otp required`,
+      });
+      return z.NEVER;
+    })
+    .optional(),
 );
 
 const schema = z.object({
@@ -36,6 +69,17 @@ const schema = z.object({
   FAKE_PAYMENTS_SECRET: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
   /** `1` lets a dev or preview run take online payments before the store is live; ignored in production. */
   ONLINE_PAYMENTS_PREVIEW: z.preprocess(emptyToUndefined, z.literal("1").optional()),
+  /** MSG91 auth key, for SMS_PROVIDER=msg91. Vercel env and .env.local only; never commit it. */
+  MSG91_AUTH_KEY: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
+  /** The DLT sender id (header), six capital letters. Not secret, but set in env, not code. */
+  MSG91_SENDER_ID: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^[A-Z]{6}$/)
+      .optional(),
+  ),
+  MSG91_TEMPLATES: msg91Templates,
   FILE_STORE: z.preprocess(emptyToUndefined, z.enum(["memory", "local", "blob"]).default("memory")),
   /** Folder for FILE_STORE=local (pnpm dev); gitignored. */
   FILE_STORE_LOCAL_DIR: z.preprocess(emptyToUndefined, z.string().min(1).default(".data/files")),
@@ -113,6 +157,23 @@ export function getCronSecret(): string {
 
 export function resetEnvForTests(): void {
   cached = undefined;
+}
+
+/**
+ * The MSG91 adapter's config, for `SMS_PROVIDER=msg91`. Throws an `EnvError` naming the first
+ * missing variable (auth key, sender id, templates), never a value.
+ */
+export function requireMsg91Config(
+  env: Pick<Env, "MSG91_AUTH_KEY" | "MSG91_SENDER_ID" | "MSG91_TEMPLATES">,
+): { authKey: string; senderId: string; templates: Partial<Record<SmsTemplate, string>> } {
+  for (const key of ["MSG91_AUTH_KEY", "MSG91_SENDER_ID", "MSG91_TEMPLATES"] as const) {
+    if (env[key] === undefined) throw new EnvError(`Missing required environment variable ${key}`);
+  }
+  return {
+    authKey: env.MSG91_AUTH_KEY as string,
+    senderId: env.MSG91_SENDER_ID as string,
+    templates: { ...env.MSG91_TEMPLATES },
+  };
 }
 
 /** Returns a required variable or throws an EnvError naming it. */

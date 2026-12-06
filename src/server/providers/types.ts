@@ -1,17 +1,28 @@
+import type { SmsTemplate } from "../notifications/rules.ts";
+
+/**
+ * Sends one DLT SMS. `to` is `+91XXXXXXXXXX`; `templateId` is the logical template (the adapter
+ * maps it to the provider's id) and `vars` are its named variables. Failures throw a
+ * `ProviderError` (provider-error.ts) carrying a code, never the body.
+ */
 export interface SmsProvider {
+  readonly kind: "mock" | "msg91";
   send(msg: {
     to: string;
-    templateId: string;
+    templateId: SmsTemplate;
     vars: Record<string, string>;
   }): Promise<{ providerMessageId: string }>;
 }
 
+/** Sends one email. `idempotencyKey` lets a retried send be deduped by the provider. */
 export interface EmailProvider {
+  readonly kind: "mock" | "resend";
   send(msg: {
     to: string;
     subject: string;
     html: string;
     text: string;
+    idempotencyKey?: string;
   }): Promise<{ providerMessageId: string }>;
 }
 

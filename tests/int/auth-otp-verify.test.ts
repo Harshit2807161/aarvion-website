@@ -243,6 +243,7 @@ describe("POST /api/auth/otp/verify", () => {
     clock.advance(31_000);
     setDepsForTests({
       sms: {
+        kind: "mock",
         send: async () => {
           throw new Error("provider down");
         },
