@@ -57,7 +57,13 @@ describe("UploadPanel", () => {
     render(<UploadPanel onUploaded={vi.fn()} onCancel={vi.fn()} />);
     const note = await screen.findByText(/We couldn’t load the upload form/);
     await waitFor(() => expect(document.activeElement).toBe(note.closest("p")));
+    let settle: (F: typeof StubForm) => void = () => {};
+    loadForm.mockImplementationOnce(() => new Promise((r) => (settle = r)));
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    // The pressed button is gone; focus goes to the loading line, not to the body.
+    const loadingLine = screen.getByText("Loading the upload form…");
+    await waitFor(() => expect(document.activeElement).toBe(loadingLine));
+    act(() => settle(StubForm));
     expect(await screen.findByRole("button", { name: "stub send" })).toBeInTheDocument();
     expect(screen.queryByText(/We couldn’t load the upload form/)).toBeNull();
   });
@@ -66,10 +72,13 @@ describe("UploadPanel", () => {
     // RxSignIn listens from a passive effect, which can run after the form is in the DOM. Wait for
     // the listener itself, so the event is never sent before anyone hears it (the old flake).
     const listen = vi.spyOn(window, "addEventListener");
-    render(<UploadPanel onUploaded={vi.fn()} onCancel={vi.fn()} />);
-    await screen.findByRole("button", { name: "stub send" });
-    await waitFor(() => expect(listen).toHaveBeenCalledWith(LOGIN_EVENT, expect.any(Function)));
-    listen.mockRestore();
+    try {
+      render(<UploadPanel onUploaded={vi.fn()} onCancel={vi.fn()} />);
+      await screen.findByRole("button", { name: "stub send" });
+      await waitFor(() => expect(listen).toHaveBeenCalledWith(LOGIN_EVENT, expect.any(Function)));
+    } finally {
+      listen.mockRestore();
+    }
     expect(screen.queryByRole("dialog")).toBeNull();
     // The mocked dialog module resolves at once; an async act flushes that promise and the render.
     await act(async () => {
