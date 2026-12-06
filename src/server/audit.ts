@@ -21,7 +21,8 @@ registerIndexes("audit_logs", [
 
 /**
  * Every audit action, as a runtime list (the admin audit filter validates against it). The staff
- * actions from `staff.role` on are Phase D's; a new action joins this list.
+ * actions from `staff.role` to `notify.resend` are Phase D's, the `account.*` ones Phase P's; a new
+ * action joins this list.
  */
 export const AUDIT_ACTIONS = [
   "auth.login",
@@ -58,6 +59,10 @@ export const AUDIT_ACTIONS = [
   "product.photos",
   "category.update",
   "notify.resend",
+  "account.profile",
+  "account.marketing",
+  "account.channel_add",
+  "account.channel_change",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
