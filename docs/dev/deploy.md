@@ -226,31 +226,33 @@ With `VERCEL_ENV=production` the production gate (`src/server/production-gate.ts
 `productionGateProblems()`) refuses an unsafe or incomplete configuration twice:
 
 - **At build:** `pnpm vercel-build` runs `scripts/vercel-build-gate-run.ts` before `next build`. It
-  prints one `vercel-build gate: KEY: rule` line per problem (key names only, never a value) and
+  prints one `vercel-build gate: KEY rule` line per problem (key names only, never a value) and
   exits 1, so the deploy fails.
 - **At boot:** `src/instrumentation.ts` `register()` runs the same check on the Node runtime and
   throws a `ProductionGateError` listing the keys, so a function whose env was edited after the
   build refuses to serve.
 
 Previews, CI, the e2e build (`ALLOW_MOCKS_IN_PROD_BUILD=1`, no `VERCEL_ENV`) and `pnpm dev` are not
-checked. Run `VERCEL_ENV=production pnpm vercel-build` locally to see the list. Each key below is a
+checked. Run `VERCEL_ENV=production pnpm vercel-build` locally to see the list (it reads only the
+exported shell env, never `.env*` files, so unexported keys all fail). Each key below is a
 problem when it fails, in this order:
 
 | Key | Refused when |
 | --- | --- |
 | `PENDING_ROUTES` | `src/config/routes.ts` still lists a route (`/checkout` until O17, `/account` and `/order/…` until P) |
-| `APP_URL` | unset, not a URL, not `https:`, or host `localhost`, `*.localhost`, `127.x.x.x`, `[::1]` or `0.0.0.0` (`getDeps()` also refuses non-https at run time, N9) |
+| `APP_URL` | unset, not a URL, not `https:`, or host `localhost`, `*.localhost`, `127.x.x.x`, `[::1]`, `[::]`, `0.0.0.0` or an IPv4-mapped loopback (`[::ffff:127.0.0.1]`) (`getDeps()` also refuses non-https at run time, N9) |
 | `MONGODB_URI` | unset |
 | `MONGODB_DB` | not exactly `aarvion_prod`, or the URI path names another database |
-| `CRON_SECRET`, `OTP_PEPPER` | unset or shorter than 32 characters |
+| `CRON_SECRET`, `OTP_PEPPER` | unset or shorter than 32 characters once trimmed |
 | `SMS_PROVIDER` | not `msg91` (unset means the `mock` default) |
 | `EMAIL_PROVIDER` | not `resend` |
 | `PAYMENTS_PROVIDER` | not `razorpay` or `none` |
 | `ALLOW_MOCKS_IN_PROD_BUILD`, `ONLINE_PAYMENTS_PREVIEW` | set |
 | `RAZORPAY_KEY_ID` | with `razorpay`: unset or malformed, or `rzp_test_` while `SITE_CONFIG.onlinePayments` |
 | `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | with `razorpay`: unset |
-| `MSG91_TEMPLATES` | with `msg91`: not JSON, or no `otp` |
-| `EMAIL_FROM` | with `resend`: unset, or at `resend.dev` |
+| `MSG91_AUTH_KEY`, `MSG91_SENDER_ID`, `MSG91_TEMPLATES` | with `msg91`: unset, or refused by the env schema (the template map needs `otp` and 8–40 character ids) |
+| `RESEND_API_KEY` | with `resend`: unset or not `re_…` |
+| `EMAIL_FROM` | with `resend`: unset, not `Name <address>`, or at `resend.dev` |
 | `FILE_STORE` | not `blob` (the build gate refuses this on every Vercel scope) |
 | `BLOB_READ_WRITE_TOKEN` | unset (every Vercel scope too) |
 | `DEBUG`, `NEXT_PUBLIC_DEBUG` | contains `blob` (the Blob SDK then logs its requests) |
