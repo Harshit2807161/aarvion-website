@@ -303,6 +303,23 @@ describe("staff and customer transitions", () => {
   });
 });
 
+describe("APP_URL", () => {
+  it("an http localhost APP_URL outside production (the e2e server) still enqueues", async () => {
+    vi.stubEnv("APP_URL", "http://localhost:3100");
+    resetEnvForTests();
+    const order = await codOrder();
+    expect((await staff(order, { type: "confirm" })).ok).toBe(true);
+    const docs = await messages();
+    expect(docs.map((d) => d.type).sort()).toEqual([
+      "order_placed",
+      "order_placed",
+      "rx_approved",
+      "rx_approved",
+    ]);
+    expect(docs[0]!.vars.link).toBe(`http://localhost:3100/order/${order.number}`);
+  });
+});
+
 describe("refunds", () => {
   it("a cancelled paid order refunded at once (processed) sends cancelled, then refunded once", async () => {
     const order = await paidOrder();

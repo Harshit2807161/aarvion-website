@@ -2,6 +2,7 @@ import type { ClientSession } from "mongodb";
 import { getSiteEnv } from "../env.ts";
 import type { OrderDoc } from "../orders/orders.ts";
 import type { OrderStatus } from "../orders/status.ts";
+import { isMockForbidden } from "../providers/guard.ts";
 import { enqueueNotification } from "./outbox.ts";
 import {
   notifyTypeFor,
@@ -36,7 +37,7 @@ function orderVars(order: OrderDoc): NotifyVars {
   };
   const ship = order.shipment;
   if (!ship) return base;
-  const schema = notifyVarsSchema(appUrl);
+  const schema = notifyVarsSchema(appUrl, { production: isMockForbidden() });
   const keep = (key: "courier" | "awb" | "trackingUrl", value: string | null) =>
     value !== null && schema.safeParse({ ...base, [key]: value }).success ? value : null;
   return {
