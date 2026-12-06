@@ -259,9 +259,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - Sessions: a 32-byte random token; only its SHA-256 is stored. Cookie
   `__Host-aarv_sid; Path=/; Secure; HttpOnly; SameSite=Lax`. Customer: 30-day sliding, cookie
   re-issued when the session slides. Staff: no `Max-Age`, 30-minute idle, 12-hour absolute.
-- `requireRole` needs a staff-kind session and the role fresh from the DB; a role change or a
-  suspension revokes every session of that user, and `getAuth` treats a suspended user as signed
-  out and deletes their sessions before any slide, so reactivation never revives one.
+- Staff routes call `requireStaff(req, cap)` (`src/server/admin/guard.ts`, the only staff gate):
+  a staff-kind session, the role fresh from the DB and the capability (`can`, with the stored staff
+  profile). A role change or a suspension revokes every session of that user, and `getAuth`
+  treats a suspended user as signed out and deletes their sessions before any slide, so
+  reactivation never revives one.
 - Every mutation calls `assertSameOrigin(req)` inside `withErrors`; auth responses use
   `jsonResponse` (`no-store`); cookies are read from `req.headers`, never `cookies()`.
 - Cache Components is on (#60): every GET handler starts with `await connection()` (then

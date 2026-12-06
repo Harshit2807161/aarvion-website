@@ -4,7 +4,7 @@ import { GET as ME } from "@/app/api/auth/me/route";
 import { POST as LOGOUT } from "@/app/api/auth/logout/route";
 import { POST as SEND } from "@/app/api/auth/otp/send/route";
 import { POST as VERIFY } from "@/app/api/auth/otp/verify/route";
-import { getAuth, requireRole, requireUser } from "@/server/auth/guards";
+import { getAuth, requireUser } from "@/server/auth/guards";
 import { OTP_COLLECTION } from "@/server/auth/otp";
 import { SESSIONS_COLLECTION, createSession, resolveSession } from "@/server/auth/sessions";
 import { USERS_COLLECTION, type UserDoc } from "@/server/auth/users";
@@ -200,52 +200,11 @@ describe("POST /api/auth/logout", () => {
 });
 
 describe("guards", () => {
-  const req = (token: string) => getReq("/x", { cookie: cookie(token) });
-
   it("requireUser throws 401 without a session", async () => {
     await expect(requireUser(getReq("/x"))).rejects.toMatchObject({
       status: 401,
       code: "unauthenticated",
     });
-  });
-
-  it("requireRole passes a pharmacist staff session and 403s operations", async () => {
-    const pharm = await insertUser("pharmacist", "+919800000001");
-    const ops = await insertUser("operations", "+919800000002");
-    const a = await createSession(pharm, clock.now());
-    const b = await createSession(ops, clock.now());
-    const ctx = await requireRole(req(a.token), ["pharmacist", "admin"]);
-    expect(ctx.user.role).toBe("pharmacist");
-    await expect(requireRole(req(b.token), ["pharmacist", "admin"])).rejects.toMatchObject({
-      status: 403,
-      code: "forbidden",
-    });
-    await expect(requireRole(getReq("/x"), ["admin"])).rejects.toMatchObject({ status: 401 });
-  });
-
-  it("stale privilege: a customer session of a user promoted to admin is 403 until re-login", async () => {
-    const user = await insertUser("customer");
-    const old = await createSession(user, clock.now());
-    // Raw update: setUserRole would revoke the session and give 401, not the 403 under test.
-    await (
-      await getDb()
-    )
-      .collection<UserDoc>(USERS_COLLECTION)
-      .updateOne({ _id: user._id }, { $set: { role: "admin" } });
-    await expect(requireRole(req(old.token), ["admin"])).rejects.toMatchObject({ status: 403 });
-    const fresh = await createSession({ _id: user._id, role: "admin" }, clock.now());
-    expect((await requireRole(req(fresh.token), ["admin"])).user.role).toBe("admin");
-  });
-
-  it("a staff session whose user was demoted is 403 (role read fresh)", async () => {
-    const user = await insertUser("admin");
-    const s = await createSession(user, clock.now());
-    await (
-      await getDb()
-    )
-      .collection<UserDoc>(USERS_COLLECTION)
-      .updateOne({ _id: user._id }, { $set: { role: "customer" } });
-    await expect(requireRole(req(s.token), ["admin"])).rejects.toMatchObject({ status: 403 });
   });
 
   it("concurrent resolveSession calls both succeed and exactly one slides the session", async () => {
