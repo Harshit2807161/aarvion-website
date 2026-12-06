@@ -5,8 +5,40 @@ import { expect, it } from "vitest";
 
 const srcDir = resolve(fileURLToPath(import.meta.url), "../..");
 
-it("exposes only appendAudit at runtime (append-only: no update or delete API)", async () => {
-  expect(Object.keys(await import("./audit"))).toEqual(["appendAudit"]);
+it("exposes only appendAudit and the action list at runtime (append-only: no update or delete API)", async () => {
+  expect(Object.keys(await import("./audit")).sort()).toEqual(["AUDIT_ACTIONS", "appendAudit"]);
+});
+
+it("lists every action once: the 16 before Phase D and the 18 staff actions", async () => {
+  const { AUDIT_ACTIONS } = await import("./audit");
+  expect(new Set(AUDIT_ACTIONS).size).toBe(AUDIT_ACTIONS.length);
+  expect(AUDIT_ACTIONS).toHaveLength(34);
+  expect(AUDIT_ACTIONS).toEqual(
+    expect.arrayContaining([
+      "auth.login",
+      "files.sweep",
+      "refund.mismatch",
+      "payment.check_blocked",
+      "staff.role",
+      "staff.status",
+      "staff.profile",
+      "rx.approve",
+      "rx.reject",
+      "order.view",
+      "order.cod_collected",
+      "return.open",
+      "return.decide",
+      "refund.retry",
+      "refund.resolved",
+      "payment.mismatch_resolved",
+      "payment.check_resolved",
+      "product.create",
+      "product.update",
+      "product.photos",
+      "category.update",
+      "notify.resend",
+    ]),
+  );
 });
 
 it("no other non-test source file touches the audit_logs collection", () => {

@@ -1,7 +1,6 @@
 import { HttpError } from "../http.ts";
 import { getDeps } from "../deps.ts";
 import { readSessionToken, sessionCookieHeader } from "./cookie.ts";
-import type { StaffRole } from "./roles.ts";
 import { findLiveSession, revokeUserSessions, touchSession, type SessionDoc } from "./sessions.ts";
 import { getUserById, type UserDoc } from "./users.ts";
 
@@ -36,21 +35,10 @@ export async function requireUser(req: Request): Promise<AuthContext> {
 }
 
 /**
- * Staff access needs BOTH a current staff role in the database and a staff-kind
- * session. A customer session of a user promoted since is refused until re-login.
- */
-export async function requireRole(req: Request, roles: readonly StaffRole[]): Promise<AuthContext> {
-  const auth = await requireUser(req);
-  if (auth.session.kind !== "staff" || !(roles as readonly string[]).includes(auth.user.role)) {
-    throw new HttpError(403, "forbidden");
-  }
-  return auth;
-}
-
-/**
- * Response headers that re-issue the sliding customer cookie. `resolveSession` slides the
- * server-side window on use, but the browser cookie only gets a fresh 30 days when the route
- * sends it again; every customer route that calls `requireUser` merges these into its response.
+ * Response headers that re-issue the sliding customer cookie. `touchSession` (from `getAuth`)
+ * slides the server-side window on use, but the browser cookie only gets a fresh 30 days when the
+ * route sends it again; every customer route that calls `requireUser` merges these into its
+ * response.
  * Staff sessions use a browser-session cookie, so they get nothing.
  */
 export function sessionRefreshHeaders(auth: AuthContext): Headers {
