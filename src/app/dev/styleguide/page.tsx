@@ -14,6 +14,7 @@ import { OverlayDemo } from "./overlay-demo";
 import { ToastDemo } from "./toast-demo";
 import type { PublicProduct } from "@/server/catalogue/queries";
 import { requireDevRoute } from "@/server/dev-only";
+import { log } from "@/server/log";
 
 export const metadata: Metadata = { title: "Styleguide (dev)", robots: { index: false } };
 
@@ -67,7 +68,7 @@ async function catalogueOrNull(): Promise<PublicProduct[] | null> {
     return await getCachedProducts();
   } catch (error) {
     // The error name only (AGENTS.md: logs record error names), so a real bug is not hidden.
-    console.error("styleguide: catalogue read failed:", (error as Error)?.name ?? "unknown");
+    log.error("styleguide: catalogue read failed:", error);
     return null;
   }
 }

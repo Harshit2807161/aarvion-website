@@ -5,47 +5,29 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Server code logs only through `log` (`src/server/log.ts`), which redacts by shape. This test
- * fails on a raw `console.*` call in any non-test `src/**` file except the logger itself and
- * browser modules (`"use client"`: the error boundaries log `name` and `digest` to the visitor's
- * own console). ESLint's `no-console` mirrors it for editor feedback, but an `eslint-disable`
- * comment silences a lint rule and not this test.
+ * fails on any use of `console` (a call, `console["log"]`, `console.dir`, an alias such as
+ * `const c = console`) in a non-test `src/**` file except the logger itself and browser modules
+ * (`"use client"`: the error boundaries log `name` and `digest` to the visitor's own console).
+ * Comments are ignored. ESLint's `no-console` mirrors it for editor feedback, but an
+ * `eslint-disable` comment silences a lint rule and not this test.
  *
- * RAW_CONSOLE_RATCHET: the files that still used `console` on main when the logger landed. It
- * may only shrink: H7 moves each file onto `log` and removes it here and from the matching
- * `aarvion/no-console-ratchet` block in `eslint.config.mjs` (ruling R8: the two lists are equal).
+ * The raw-console ratchet that listed the files still on `console` when the logger landed is
+ * empty and gone (H7): no exemption list remains, and none may be added.
  */
-export const RAW_CONSOLE_RATCHET: readonly string[] = [
-  "src/app/api/auth/logout/route.ts",
-  "src/app/api/cron/sweep/route.ts",
-  "src/app/api/health/route.ts",
-  "src/app/api/payments/webhook/route.ts",
-  "src/app/api/prescriptions/route.ts",
-  "src/app/dev/styleguide/page.tsx",
-  "src/server/auth/login.ts",
-  "src/server/files/sweep.ts",
-  "src/server/http.ts",
-  "src/server/notifications/send.ts",
-  "src/server/orders/customer.ts",
-  "src/server/orders/http.ts",
-  "src/server/orders/payment.ts",
-  "src/server/orders/reconcile.ts",
-  "src/server/orders/refunds.ts",
-  "src/server/payments/webhook-events.ts",
-  "src/server/payments/webhook.ts",
-  "src/server/prescriptions/upload.ts",
-];
-
-/** The size of the ratchet when it was built (19 files on main, preflight R9; 18 after the account routes moved to `log`). Only goes down. */
-const RATCHET_CEILING = 18;
 
 const root = path.resolve(import.meta.dirname, "../..");
-const RAW_CONSOLE = /\bconsole\s*\.\s*(log|info|warn|error|debug|trace)\b/;
+/** Any reference to the global `console`, not just `console.log(`: indexing and aliasing too. */
+const RAW_CONSOLE = /(?:(?<![\w$.])|\b(?:globalThis|global|window|self)\s*\.\s*)console(?![\w$])/;
 const USE_CLIENT = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*["']use client["']/;
+/** Block comments, and line comments not preceded by `:` (so a URL in a string survives). */
+const COMMENTS = /\/\*[\s\S]*?\*\/|(?<![:\\])\/\/[^\n]*/g;
+
+const usesConsole = (source: string) => RAW_CONSOLE.test(source.replace(COMMENTS, ""));
 
 function sourceFiles(): string[] {
-  return globSync("src/**/*.{ts,tsx}", { cwd: root })
+  return globSync("src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}", { cwd: root })
     .map((f) => f.split(path.sep).join("/"))
-    .filter((f) => !/\.test\.tsx?$/.test(f) && !f.endsWith(".d.ts"))
+    .filter((f) => !/\.test\.[cm]?[jt]sx?$/.test(f) && !f.endsWith(".d.ts"))
     .sort();
 }
 
@@ -56,33 +38,30 @@ describe("raw console guard", () => {
     expect(sourceFiles()).toContain("src/server/log.ts");
   });
 
-  it("no file outside the ratchet, the logger and client modules calls console", () => {
-    const ratchet = new Set(RAW_CONSOLE_RATCHET);
+  it("no file outside the logger and client modules uses console", () => {
     const offenders = sourceFiles().filter(
-      (f) =>
-        f !== "src/server/log.ts" &&
-        !ratchet.has(f) &&
-        RAW_CONSOLE.test(read(f)) &&
-        !USE_CLIENT.test(read(f)),
+      (f) => f !== "src/server/log.ts" && usesConsole(read(f)) && !USE_CLIENT.test(read(f)),
     );
     expect(offenders, "log through `log` from src/server/log.ts instead of console").toEqual([]);
   });
 
-  it.each(RAW_CONSOLE_RATCHET)("%s still calls console (else remove it from the ratchet)", (f) => {
-    expect(
-      RAW_CONSOLE.test(read(f)),
-      `${f} no longer calls console: remove it from the ratchet`,
-    ).toBe(true);
+  it.each([
+    ["a call", "console.error(x)", true],
+    ["a call with spacing", "console . error(x)", true],
+    ["an indexed call", 'console["log"](x)', true],
+    ["console.dir", "console.dir(x)", true],
+    ["an alias", "const c = console;\nc.log(x)", true],
+    ["a destructured method", "const { log } = console;", true],
+    ["globalThis.console", "globalThis.console.log(x)", true],
+    ["another identifier", "myconsole.log(x); console_x(); obj.console", false],
+    ["a line comment", "// logs to the console\nconst a = 1;", false],
+    ["a block comment", "/* console.log(x) */ const a = 1;", false],
+    ["code after a URL", 'const u = "https://x.test"; console.log(u);', true],
+  ])("detects %s", (_label, source, expected) => {
+    expect(usesConsole(source)).toBe(expected);
   });
 
-  it("the ratchet only shrinks", () => {
-    expect(RAW_CONSOLE_RATCHET.length).toBeLessThanOrEqual(RATCHET_CEILING);
-    expect(new Set(RAW_CONSOLE_RATCHET).size).toBe(RAW_CONSOLE_RATCHET.length);
-  });
-
-  it("matches a call even with spacing", () => {
-    expect(RAW_CONSOLE.test("console . error(x)")).toBe(true);
-    expect(RAW_CONSOLE.test("myconsole.log(x)")).toBe(false);
+  it("recognises a client module", () => {
     expect(USE_CLIENT.test('// note\n"use client";\nconsole.error(e)')).toBe(true);
     expect(USE_CLIENT.test('import x from "y";\n"use client";')).toBe(false);
   });
@@ -115,10 +94,8 @@ describe("eslint no-console mirrors the guard (R8)", () => {
     });
   });
 
-  it("exempts exactly the ratchet paths", () => {
-    const block = byName("aarvion/no-console-ratchet");
-    expect(block?.rules).toEqual({ "no-console": "off" });
-    expect([...(block?.files ?? [])].sort()).toEqual([...RAW_CONSOLE_RATCHET].sort());
+  it("has no ratchet block left (H7 emptied it)", () => {
+    expect(byName("aarvion/no-console-ratchet")).toBeUndefined();
   });
 
   it("names no other no-console override", () => {

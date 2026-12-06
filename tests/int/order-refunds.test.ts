@@ -339,8 +339,16 @@ describe("executeRefund when the refund cannot be requested", () => {
       });
       expect(after.payment.refund?.blocked ?? null).toBeNull();
       expect(await (await getDb()).collection(AUDIT).countDocuments()).toBe(0);
-      // The error name only: a key fault says nothing about the payment.
-      expect(log.mock.calls).toEqual([["refund failed", order._id.toHexString(), "GatewayError"]]);
+      // The error name and its code only: a key fault says nothing about the payment.
+      expect(log.mock.calls.map((c) => JSON.parse(c[0] as string))).toEqual([
+        {
+          level: "error",
+          event: "refund failed",
+          orderId: order._id.toHexString(),
+          err: "GatewayError",
+          code: "auth",
+        },
+      ]);
       expect(await executeRefund(order._id, clock.now())).toBe("busy");
 
       // Once the keys are fixed and the lease has expired, the refund goes through.

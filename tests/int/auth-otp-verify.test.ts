@@ -501,7 +501,9 @@ describe("POST /api/auth/otp/verify", () => {
       expect(res.status).toBe(200);
       expect(sessionTokenFrom(res)).not.toBeNull();
       expect(reset).toHaveBeenCalledOnce();
-      expect(err.mock.calls).toEqual([["rate limit reset failed", "MongoNetworkError"]]);
+      expect(err.mock.calls).toEqual([
+        ['{"level":"error","event":"rate limit reset failed","err":"MongoNetworkError"}'],
+      ]);
     } finally {
       reset.mockRestore();
       err.mockRestore();

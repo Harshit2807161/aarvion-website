@@ -336,8 +336,9 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   upserts with one E11000 retry). Never read-then-write.
 - Server code logs only through `log` (`src/server/log.ts`): an event is a string literal and
   fields are ids, codes, numbers, booleans or error names. `src/server/log-guard.test.ts` fails on
-  `console.` anywhere else under `src/` (client modules aside); the files still on the
-  `RAW_CONSOLE_RATCHET` move to `log` in H7, and the list only shrinks.
+  any use of `console` anywhere else under `src/` (client modules aside), with no exemption list.
+  Ops strings go under neutral keys: a key with a personal word (`fileName`, `jobName`,
+  `storageKey`, `messageId`) redacts a code-shaped value, so prefer `step`, `label`, `prefix`.
 - Never throw on missing env at import time; `getEnv()` is the only env authority (`getSiteEnv()` in `src/server/env.ts` is its narrow sibling for `APP_URL` and `VERCEL_ENV`, used by the SEO routes; the root layout's raw `APP_URL` read is the one documented exception).
 - Every index has an explicit `name`; to change one, rename it, never change it in place
   ([docs/decisions/db.md](docs/decisions/db.md)); every module that calls `registerIndexes` is
@@ -408,8 +409,8 @@ A change is done only when all of these hold:
   `- 2000` in UI code.
 - Do not let mocks, `/dev/*` routes or `ALLOW_MOCKS_IN_PROD_BUILD` reach production.
 - Do not log codes, tokens, phone numbers, emails or prescription content, and do not call
-  `console` in server code: use `log`, which redacts by shape. Never add a file to
-  `RAW_CONSOLE_RATCHET` or an `eslint-disable no-console`.
+  `console` in server code: use `log`, which redacts by shape. Never add a `no-console`
+  exemption to `eslint.config.mjs` or an `eslint-disable no-console`.
 - Do not invent ratings, reviews, counts, badges, certifications or medical claims.
 - Do not hand-edit `public/products/` or `data/product-images.json`; run `pnpm images:sync`.
   Files in `public/foil/` and `public/banners/` are copied unchanged from

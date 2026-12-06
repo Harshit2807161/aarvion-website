@@ -132,7 +132,7 @@ describe("claimEvent and finishEvent", () => {
   });
 
   it("fences a stalled delivery: its late finish leaves the takeover's result in place", async () => {
-    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const info = vi.spyOn(console, "log").mockImplementation(() => {});
     // Delivery 1 claims, then stalls past the claim window.
     const stalled = await token("evt_1", T0);
     // Delivery 2 takes over and finishes.
@@ -155,8 +155,8 @@ describe("claimEvent and finishEvent", () => {
     });
     // Logged by id only.
     expect(info.mock.calls).toEqual([
-      ["webhook event superseded", "evt_1"],
-      ["webhook event superseded", "evt_2"],
+      ['{"level":"info","event":"webhook event superseded","eventId":"evt_1"}'],
+      ['{"level":"info","event":"webhook event superseded","eventId":"evt_2"}'],
     ]);
   });
 

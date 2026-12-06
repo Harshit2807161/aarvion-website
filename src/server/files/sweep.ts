@@ -4,6 +4,7 @@ import { registerIndexes } from "../db/indexes.ts";
 import { getDeps } from "../deps.ts";
 import { PRESCRIPTIONS_COLLECTION, RX_STAGING_COLLECTION } from "../prescriptions/prescriptions.ts";
 import type { FileStore } from "../providers/types.ts";
+import { log } from "../log.ts";
 
 /**
  * The prescription file sweep (N8), run hourly by `GET /api/cron/sweep`. It deletes stored files
@@ -175,8 +176,6 @@ async function sweepPrefix(run: Run, prefix: SweepPrefix, counts: SweepCounts): 
   return false;
 }
 
-const errorName = (e: unknown): string => (e instanceof Error ? e.name : "unknown");
-
 /** The counts of a run that failed, by the error it threw (files may already be deleted). */
 const partials = new WeakMap<object, SweepResult>();
 
@@ -217,7 +216,8 @@ export async function sweepRxFiles(
     prefix = "rx/";
     result.done.final = await sweepPrefix(run, prefix, result.final);
   } catch (e) {
-    console.error("rx sweep failed", prefix, errorName(e));
+    // The prefix without its slash: `rx/` fails the logged code shape.
+    log.error("rx sweep failed", e, { prefix: prefix.slice(0, -1) });
     if (typeof e === "object" && e !== null) partials.set(e, result);
     throw e;
   }

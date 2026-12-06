@@ -4,6 +4,7 @@ import { getDeps } from "@/server/deps";
 import { partialSweep, sweepRxFiles, type SweepResult } from "@/server/files/sweep";
 import { jsonResponse, withErrors } from "@/server/http";
 import { assertCronAuth } from "@/server/security/cron-auth";
+import { log } from "@/server/log";
 
 /** The run starts no new page or delete batch after `SWEEP_RUN_BUDGET_MS` (50 s). */
 export const maxDuration = 60;
@@ -28,10 +29,7 @@ export const GET = withErrors(async (req) => {
     const partial = partialSweep(e);
     if (partial) {
       await auditDeletes(partial, now, true).catch((auditErr: unknown) => {
-        console.error(
-          "rx sweep audit failed",
-          auditErr instanceof Error ? auditErr.name : "unknown",
-        );
+        log.error("rx sweep audit failed", auditErr);
       });
     }
     throw e;
