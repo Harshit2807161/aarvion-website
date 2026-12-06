@@ -6,7 +6,8 @@
  * read of the checkout arrives: `rxNeeded` is `null` until then (and after a failed read), which
  * keeps every rail button locked and makes `send` do nothing, so a step can never be crossed on a
  * guess. `report` also reconciles the state with the fresh read (`reconcile` in the reducer: an
- * address that is gone is cleared, a changed prescription need moves step 2 on or reopens it).
+ * address, prescription or payment method that is gone is cleared, a changed prescription need
+ * moves step 2 on or reopens it).
  * `send` always carries the current `rxNeeded`, so no caller can forget it.
  */
 import {
@@ -35,7 +36,12 @@ type Flow = {
   /** Dispatches an action; the flow adds `rxNeeded`. Does nothing until the checkout has loaded. */
   send: Dispatch<DistributiveOmit<CheckoutAction, "rxNeeded">>;
 };
-export type CheckoutRead = { rxNeeded: boolean; addressIds: readonly string[] };
+export type CheckoutRead = {
+  rxNeeded: boolean;
+  addressIds: readonly string[];
+  rxIds: readonly string[];
+  methods: { cod: boolean; prepaid: boolean };
+};
 type DistributiveOmit<T, K extends string> = T extends unknown ? Omit<T, K> : never;
 
 const FlowContext = createContext<Flow | null>(null);

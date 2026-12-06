@@ -6,7 +6,9 @@
  * every action that can move across it carries `rxNeeded` (`rx.needed` of `GET /api/checkout`),
  * required by the type so a forgotten flag cannot strand a cart with no prescription on step 2.
  * `reconcile` runs when a re-read of the checkout arrives: a chosen address that is no longer saved
- * is cleared (the steps fall back to step 1), and a changed `rxNeeded` moves step 2 on or reopens it.
+ * is cleared (the steps fall back to step 1), a changed `rxNeeded` moves step 2 on or reopens it,
+ * a chosen prescription the read no longer lists is cleared (back to step 2), and a method the read
+ * no longer offers is cleared (back to step 3), so a stale choice is never sent.
  */
 export type Step = 1 | 2 | 3 | 4;
 export type CheckoutState = {
@@ -25,7 +27,14 @@ export type CheckoutAction =
   | ({ type: "next" } & Needs)
   | ({ type: "goto"; step: Step } & Needs)
   | ({ type: "reset_after"; step: Step } & Needs)
-  | ({ type: "reconcile"; addressIds: readonly string[] } & Needs);
+  | ({
+      type: "reconcile";
+      addressIds: readonly string[];
+      /** Every prescription id the read offers (saved, and past orders' `rx.id`). */
+      rxIds: readonly string[];
+      /** Which methods the read allows (COD within its limit, prepaid while online payments are on). */
+      methods: { cod: boolean; prepaid: boolean };
+    } & Needs);
 
 export const initialCheckout = (): CheckoutState => ({
   step: 1,
@@ -100,6 +109,12 @@ export function checkoutReducer(s: CheckoutState, a: CheckoutAction): CheckoutSt
         return { ...s, rxId: null, step, done: withSkip(done, false, step) };
       }
       if (rxNeeded && s.done.has(2) && s.rxId === null) return resetAfter(s, 1, true);
+      if (rxNeeded && s.rxId !== null && !a.rxIds.includes(s.rxId)) {
+        return resetAfter({ ...s, rxId: null }, 1, true);
+      }
+      if (s.method !== null && !a.methods[s.method]) {
+        return resetAfter({ ...s, method: null }, 2, rxNeeded);
+      }
       return s;
     }
   }

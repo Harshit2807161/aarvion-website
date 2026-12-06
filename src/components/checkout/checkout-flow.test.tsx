@@ -11,6 +11,7 @@ import { CheckoutFlow, useCheckoutFlow } from "./checkout-flow";
 import { CheckoutPage } from "./checkout-page";
 import { Rail } from "./rail";
 import { initialCheckout, type CheckoutState } from "./stepper";
+import { opt } from "../../../tests/helpers/checkout-rx";
 
 vi.mock("./checkout-api", () => ({ getCheckout: vi.fn() }));
 const get = vi.mocked(getCheckout);
@@ -20,7 +21,7 @@ const viewOf = (rxNeeded = true, ids: string[] = ["a"]): CheckoutView => ({
   cart: { lines: LINES, totals: cartTotals(LINES), removed: [] },
   cartRev: 3,
   addresses: ids.map((id) => addressView({ id })),
-  rx: { needed: rxNeeded, saved: [], past: [] },
+  rx: { needed: rxNeeded, saved: [opt({ id: "r" })], past: [] },
   payment: { onlineEnabled: false, codLimitPaise: 500_000, cod: { allowed: true, reason: null } },
   keyId: null,
 });
@@ -43,8 +44,7 @@ const open = (state?: CheckoutState, rxNeeded = true, ids?: string[]) => {
   get.mockResolvedValue({ ok: true, view: viewOf(rxNeeded, ids) });
   return render(<Shell state={state} />);
 };
-const goto = (n: number) =>
-  document.querySelector<HTMLButtonElement>(`.prog [data-goto="${n}"]`)!;
+const goto = (n: number) => document.querySelector<HTMLButtonElement>(`.prog [data-goto="${n}"]`)!;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -119,7 +119,18 @@ describe("the flow before and after the checkout loads", () => {
       <div>
         <output data-testid="addr">{state.addressId ?? "none"}</output>
         <button onClick={() => send({ type: "choose_address", id: "a" })}>choose</button>
-        <button onClick={() => report({ rxNeeded: false, addressIds: ["a"] })}>load</button>
+        <button
+          onClick={() =>
+            report({
+              rxNeeded: false,
+              addressIds: ["a"],
+              rxIds: [],
+              methods: { cod: true, prepaid: false },
+            })
+          }
+        >
+          load
+        </button>
       </div>
     );
   }
@@ -149,12 +160,30 @@ describe("a re-read of the checkout reconciles the state (M9)", () => {
   });
 
   it("a cart that stops needing a prescription moves the open step 2 on to payment", async () => {
-    const at2: CheckoutState = { ...initialCheckout(), step: 2, done: new Set([1]), addressId: "a" };
+    const at2: CheckoutState = {
+      ...initialCheckout(),
+      step: 2,
+      done: new Set([1]),
+      addressId: "a",
+    };
     open(at2, false);
     await screen.findByText("Total payable");
     await waitFor(() =>
       expect(document.querySelector(".cstep.is-current")?.getAttribute("data-cstep")).toBe("3"),
     );
     expect(document.querySelector('.cstep[data-cstep="2"]')?.className).toContain("is-done");
+  });
+
+  it("a chosen prescription the re-read no longer lists is dropped, back to step 2 (O16)", async () => {
+    get.mockResolvedValue({
+      ok: true,
+      view: { ...viewOf(), rx: { needed: true, saved: [], past: [] } },
+    });
+    render(<Shell state={at3} />);
+    await screen.findByText("Total payable");
+    await waitFor(() =>
+      expect(document.querySelector(".cstep.is-current")?.getAttribute("data-cstep")).toBe("2"),
+    );
+    expect(document.querySelector('.cstep[data-cstep="2"]')?.className).not.toContain("is-done");
   });
 });
