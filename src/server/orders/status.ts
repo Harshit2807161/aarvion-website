@@ -82,8 +82,9 @@ export function initialStatus(method: PaymentMethod): OrderStatus {
  * `hold` the order (from placed, confirmed or packed), ask the customer for a new
  * Rx, and `confirm` again from on_hold once a replacement is approved.
  *
- * Actors: `payment_captured` is `system` only; `confirm`, `hold`, `pack`, `ship` and `deliver`
- * are `staff` only; `cancel` is open to any actor (the customer-facing "cancel until packed"
+ * Actors: `payment_captured` is `system` only; `confirm`, `pack`, `ship` and `deliver` are
+ * `staff` only; `hold` is `staff` or `system` (the store holds an order that goes live on a
+ * rejected Rx: a capture or a COD placement, `orders.ts` `RX_NOT_APPROVED_HOLD_REASON`); `cancel` is open to any actor (the customer-facing "cancel until packed"
  * window is the cancel edges themselves). The actor is checked after the edge and before the
  * guards.
  *
@@ -117,7 +118,7 @@ const TARGET: Record<OrderEvent["type"], OrderStatus> = {
 const ACTORS: Record<OrderEvent["type"], readonly Actor[]> = {
   payment_captured: ["system"],
   confirm: ["staff"],
-  hold: ["staff"],
+  hold: ["staff", "system"],
   pack: ["staff"],
   ship: ["staff"],
   deliver: ["staff"],
