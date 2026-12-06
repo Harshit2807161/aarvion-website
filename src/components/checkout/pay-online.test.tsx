@@ -108,13 +108,22 @@ describe("payOnline", () => {
     expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
   });
 
-  it("a payment the server does not accept is failed, is not retried, and lands on the order page", async () => {
-    verify.mockResolvedValue({ ok: false, error: "payment_not_captured" });
-    await expect(paidByRazorpay()).resolves.toBe("failed");
-    expect(verify).toHaveBeenCalledTimes(1);
-    expect(wait).not.toHaveBeenCalled();
-    expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
-  });
+  it.each([
+    "payment_not_captured",
+    "payment_mismatch",
+    "bad_signature",
+    "online_payments_disabled",
+    "not_found",
+  ])(
+    "after Razorpay's success, a %s refusal is unconfirmed (never failed), is not retried, and lands on the order page",
+    async (error) => {
+      verify.mockResolvedValue({ ok: false, error });
+      await expect(paidByRazorpay()).resolves.toBe("unconfirmed");
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(wait).not.toHaveBeenCalled();
+      expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
+    },
+  );
 
   describe("a verify that cannot confirm after Razorpay's success (money probably taken)", () => {
     it("503 gateway_unavailable waits its retryAfterSec, retries once, and is paid if that works", async () => {
@@ -151,11 +160,12 @@ describe("payOnline", () => {
       expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
     });
 
-    it("a network error then a refusal is failed", async () => {
+    it("a network error then a refusal is unconfirmed, with no second retry", async () => {
       verify
         .mockResolvedValueOnce({ ok: false, error: "network" })
         .mockResolvedValueOnce({ ok: false, error: "payment_mismatch" });
-      await expect(paidByRazorpay()).resolves.toBe("failed");
+      await expect(paidByRazorpay()).resolves.toBe("unconfirmed");
+      expect(verify).toHaveBeenCalledTimes(2);
     });
 
     it("a signed-out verify is unconfirmed without a retry (a retry cannot sign in)", async () => {

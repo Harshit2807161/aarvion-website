@@ -22,18 +22,19 @@ export const CHECKOUT_JS = "https://checkout.razorpay.com/v1/checkout.js";
  * - `"paid"`: the server verified the payment and applied it.
  * - `"dismissed"`: the customer closed the Checkout.js window; nothing was paid. The order page
  *   offers "Pay now".
- * - `"failed"`: nothing was taken that the server accepts: Checkout.js did not load, or the
- *   server refused the payment (`bad_signature`, `payment_not_captured`, `payment_mismatch`,
- *   `online_payments_disabled`, `not_found`).
- * - `"unconfirmed"`: Razorpay reported success, so the money was probably taken, but the server
- *   could not confirm it (503 `gateway_unavailable`, 429 `rate_limited` or a network error, each
- *   retried once after a short wait; or the session expired). The webhook or the reconcile job
- *   applies it later. Callers must never say "payment failed" or offer "Pay now" for it: they go
- *   to the order page, which shows the real state.
+ * - `"failed"`: no success callback came, so nothing was taken: Checkout.js did not load (a
+ *   payment Razorpay declines stays inside its window, which the customer then closes).
+ * - `"unconfirmed"`: Razorpay reported success, so money may have been taken, but the server did
+ *   not answer paid. That is every non-success verify: 503 `gateway_unavailable`, 429
+ *   `rate_limited` or a network error (each retried once after a short wait), 401, and every
+ *   refusal (`bad_signature`, `payment_not_captured`, `payment_mismatch`,
+ *   `online_payments_disabled`, `not_found`; not retried). The order page, the webhook and the
+ *   reconcile job settle it or refund it. Callers must never say "payment failed" or offer
+ *   "Pay now" for it: they go to the order page, which shows the real state.
  */
 export type PayOutcome = "paid" | "dismissed" | "failed" | "unconfirmed";
 
-/** Verify refusals that mean "not confirmed yet", retried once after `retryDelayMs`. */
+/** Transient verify refusals, retried once after `retryDelayMs`; the others are not retried. */
 const RETRYABLE = new Set(["gateway_unavailable", "rate_limited", "network"]);
 /** The wait before that one retry: the reply's `retryAfterSec`, at most 5 s; 2 s without one. */
 const RETRY_CAP_MS = 5_000;
@@ -72,15 +73,17 @@ export function resetPayOnlineForTests(
   loading = null;
 }
 
-/** Verifies a Checkout.js success, retrying once when the server could not confirm it yet. */
+/**
+ * Verifies a Checkout.js success, retrying once when the refusal is transient. Never `"failed"`:
+ * after Razorpay's success anything but paid is `"unconfirmed"` (money may have been taken).
+ */
 async function confirm(body: VerifyBody): Promise<PayOutcome> {
   let v = await verifyPayment(body);
   if (!v.ok && RETRYABLE.has(v.error)) {
     await sleep(retryDelayMs(v.retryAfterSec));
     v = await verifyPayment(body);
   }
-  if (v.ok) return "paid";
-  return RETRYABLE.has(v.error) || v.error === "unauthenticated" ? "unconfirmed" : "failed";
+  return v.ok ? "paid" : "unconfirmed";
 }
 
 /** Injects Checkout.js once; a failed load is removed and forgotten, so the next press tries again. */
