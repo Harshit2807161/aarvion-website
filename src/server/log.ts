@@ -92,10 +92,13 @@ const SENSITIVE_KEY_WORDS = new Set(
 
 /**
  * A number is kept under a personal word when the key's last word says it is a counter, a size,
- * a duration or an id (`otpAttempts`, `contentLength`, `tokenTtlSeconds`, `phoneId`): those are
- * what abuse monitoring needs, while `{ otp: 482913 }` stays redacted.
+ * or a duration (`otpAttempts`, `contentLength`, `tokenTtlSeconds`) and the value is an integer
+ * below 100,000: those are what abuse monitoring needs, while `{ otp: 482913 }`,
+ * `{ otpAttempts: 482913 }` and `{ accountId: 123456789012 }` stay redacted (`id` is no suffix).
  */
-const NUMERIC_KEY_SUFFIXES = new Set("count attempts length bytes ms seconds ttl id".split(" "));
+const NUMERIC_KEY_SUFFIXES = new Set("count attempts length bytes ms seconds ttl".split(" "));
+/** A plausible counter has at most five digits: an OTP or pincode has six, an id or phone more. */
+const MAX_COUNTER = 100_000;
 
 function keyWords(key: string): string[] {
   return key
@@ -159,7 +162,10 @@ function redactField(key: string, v: unknown): LogValue {
   const sensitiveKey = words.some((w) => SENSITIVE_KEY_WORDS.has(w));
   // An OTP or a pincode is just as personal as a number: `{ otp: 482913 }` is redacted.
   if (typeof v === "number") {
-    const counter = NUMERIC_KEY_SUFFIXES.has(words.at(-1) ?? "");
+    const counter =
+      NUMERIC_KEY_SUFFIXES.has(words.at(-1) ?? "") &&
+      Number.isInteger(v) &&
+      Math.abs(v) < MAX_COUNTER;
     return sensitiveKey && !counter ? REDACTED : redactNumber(v);
   }
   if (typeof v === "string") return redactString(v, sensitiveKey);

@@ -130,7 +130,6 @@ describe("log.info field values (Review Focus 3)", () => {
         bodyBytes: 2048,
         tokenTtlSeconds: 900,
         noteCount: 2,
-        phoneId: 7,
         sendMs: 41,
       },
       {
@@ -139,11 +138,18 @@ describe("log.info field values (Review Focus 3)", () => {
         bodyBytes: 2048,
         tokenTtlSeconds: 900,
         noteCount: 2,
-        phoneId: 7,
         sendMs: 41,
       },
     ],
     ["a phone-shaped counter", { otpAttempts: 9876543210 }, { otpAttempts: "[redacted]" }],
+    // Amendment: a counter is kept only below 100,000, so an OTP or pincode cannot pass as one,
+    // and `id` is no counter suffix (`accountId: 123456789012` is an account number).
+    ["a five-digit counter", { contentLength: 48213 }, { contentLength: 48213 }],
+    ["an OTP under a counter key", { otpAttempts: 482913 }, { otpAttempts: "[redacted]" }],
+    ["a long number under a byte key", { bodyBytes: 9876543210 }, { bodyBytes: "[redacted]" }],
+    ["an account number under an id key", { accountId: 123456789012 }, { accountId: "[redacted]" }],
+    ["an Aadhaar under an id key", { aadhaarId: 234567890123 }, { aadhaarId: "[redacted]" }],
+    ["a small number under a phone id key", { phoneId: 7 }, { phoneId: "[redacted]" }],
     // N3: identity, payment and network words, matched as whole words.
     ["an Aadhaar number", { aadhaar: 123456789012 }, { aadhaar: "[redacted]" }],
     ["a PAN", { pan: "ABCDE1234F" }, { pan: "[redacted]" }],
