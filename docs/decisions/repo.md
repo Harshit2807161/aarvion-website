@@ -55,7 +55,7 @@ Action versions currently in use: `actions/checkout@v7`, `actions/setup-node@v7`
 
 - Title: Conventional Commits (`amannn/action-semantic-pull-request@v6`).
 - Branch: `^(feat|fix|chore|ci|test|docs|refactor|perf|build)/[a-z0-9-]+$`; `dependabot/**` allowed.
-- Size: over 400 changed lines fails, and every PR must pass it, docs included.
+- Size: over 800 changed lines fails (400 until 2026-12-05), and every PR must pass it, docs included.
   Excludes `pnpm-lock.yaml`, `data/**`, `docs/superpowers/**`, `docs/decisions/**`,
   `public/**`, images (`webp|png|svg`), binary files and files whose first line
   contains `@generated shadcn`. Run locally with `pnpm pr-size origin/main`.
