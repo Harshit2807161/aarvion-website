@@ -102,7 +102,7 @@ describe("upload new in the prescription step", () => {
     expect((screen.getByLabelText("Saved") as HTMLInputElement).checked).toBe(true);
     // The pressed Cancel is gone: focus lands on the chosen saved prescription, not the body.
     await waitFor(() => expect(document.activeElement).toBe(radios()[0]));
-    expect(radios()[0].checked).toBe(true);
+    expect(radios()[0]!.checked).toBe(true);
   });
 
   it("Cancel with only unusable saved items focuses the Saved mode instead", async () => {
