@@ -185,6 +185,22 @@ describe("checkoutReducer", () => {
       expect(s.done).toEqual(new Set([1, 2]));
     });
 
+    it("drops a method no longer offered even when the same re-read stops needing a prescription", () => {
+      const s = reconcile(to4(), ["a1"], false, [], { cod: false, prepaid: true });
+      expect(s.step).toBe(3);
+      expect(s.method).toBeNull();
+      expect(s.rxId).toBeNull();
+      expect(s.done).toEqual(new Set([1, 2]));
+      expect(s.addressId).toBe("a1");
+    });
+
+    it("drops the prescription but keeps a method still offered when it stops being needed", () => {
+      const s = reconcile(to4(), ["a1"], false, [], { cod: true, prepaid: false });
+      expect(s.step).toBe(4);
+      expect(s.method).toBe("cod");
+      expect(s.rxId).toBeNull();
+    });
+
     it("keeps a method that is still offered", () => {
       const s = to4();
       expect(reconcile(s, ["a1"], true, ["r1"], { cod: true, prepaid: false })).toBe(s);

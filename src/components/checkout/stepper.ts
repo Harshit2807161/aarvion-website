@@ -103,19 +103,22 @@ export function checkoutReducer(s: CheckoutState, a: CheckoutAction): CheckoutSt
       if (s.addressId !== null && !a.addressIds.includes(s.addressId)) {
         return resetAfter({ ...s, addressId: null }, 0, rxNeeded);
       }
+      let next = s;
       if (!rxNeeded && (s.step === 2 || s.rxId !== null || (s.step > 2 && !s.done.has(2)))) {
         const done = new Set(s.done);
         const step = s.step === 2 ? firstOpen(done, false) : s.step;
-        return { ...s, rxId: null, step, done: withSkip(done, false, step) };
+        next = { ...s, rxId: null, step, done: withSkip(done, false, step) };
       }
       if (rxNeeded && s.done.has(2) && s.rxId === null) return resetAfter(s, 1, true);
       if (rxNeeded && s.rxId !== null && !a.rxIds.includes(s.rxId)) {
         return resetAfter({ ...s, rxId: null }, 1, true);
       }
-      if (s.method !== null && !a.methods[s.method]) {
-        return resetAfter({ ...s, method: null }, 2, rxNeeded);
+      // Checked on every path, also after the prescription step was just skipped, so a method the
+      // read no longer offers is never sent.
+      if (next.method !== null && !a.methods[next.method]) {
+        return resetAfter({ ...next, method: null }, 2, rxNeeded);
       }
-      return s;
+      return next;
     }
   }
 }
