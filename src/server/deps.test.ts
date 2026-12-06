@@ -84,6 +84,10 @@ describe("getDeps guard", () => {
     setDepsForTests({ now: () => new Date(0) });
     expect(getDeps().now().getTime()).toBe(0);
   });
+  it("labels the mock SMS and email providers with their kind", () => {
+    expect(getDeps().sms.kind).toBe("mock");
+    expect(getDeps().email.kind).toBe("mock");
+  });
   it.each([
     ["SMS_PROVIDER", "msg91"],
     ["EMAIL_PROVIDER", "resend"],
