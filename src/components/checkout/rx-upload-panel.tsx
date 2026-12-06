@@ -4,7 +4,8 @@
  * The checkout's "Upload new" panel: R6's `RxUploadForm`, loaded on first use through
  * `loadRxUploadForm` (never in a first-load chunk) and used as it is, so its resume, countdown and
  * focus return to Send stay. A failed chunk load says so, moves focus to the note and can be
- * retried. `RxSignIn` answers the form's sign-in request, which this layout would otherwise drop.
+ * retried; Try again moves focus to the loading line, since the pressed button goes away.
+ * `RxSignIn` answers the form's sign-in request, which this layout would otherwise drop.
  */
 import { type ComponentType, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/base/button.client";
@@ -21,6 +22,8 @@ export function UploadPanel({ onUploaded, onCancel }: RxUploadFormProps) {
   const [Form, setForm] = useState<ComponentType<RxUploadFormProps> | null>(null);
   const [failed, setFailed] = useState(false);
   const note = useRef<HTMLParagraphElement>(null);
+  const loadingLine = useRef<HTMLParagraphElement>(null);
+  const retried = useRef(false);
   const load = useCallback(() => {
     void loadRxUploadForm().then(
       (F) => setForm(() => F),
@@ -30,6 +33,7 @@ export function UploadPanel({ onUploaded, onCancel }: RxUploadFormProps) {
   useEffect(load, [load]);
   useEffect(() => {
     if (failed) note.current?.focus();
+    else if (retried.current) loadingLine.current?.focus();
   }, [failed]);
 
   if (Form) {
@@ -49,6 +53,7 @@ export function UploadPanel({ onUploaded, onCancel }: RxUploadFormProps) {
       <Button
         variant="quiet"
         onClick={() => {
+          retried.current = true;
           setFailed(false);
           load();
         }}
@@ -57,7 +62,7 @@ export function UploadPanel({ onUploaded, onCancel }: RxUploadFormProps) {
       </Button>
     </div>
   ) : (
-    <p className="cstep-lede" aria-busy="true">
+    <p className="cstep-lede" aria-busy="true" ref={loadingLine} tabIndex={-1}>
       {C.formLoading}
     </p>
   );
