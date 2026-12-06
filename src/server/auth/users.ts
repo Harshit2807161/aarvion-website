@@ -94,6 +94,11 @@ function identifierFilter(id: Identifier) {
   return { [identifierField(id)]: { $eq: id.value, $type: "string" } };
 }
 
+/** The user with this id, or null. */
+export async function findUserById(id: ObjectId): Promise<UserDoc | null> {
+  return (await users()).findOne({ _id: id });
+}
+
 /** The user holding this verified identifier, or null. Index-backed (see identifierFilter). */
 export async function findUserByIdentifier(id: Identifier): Promise<UserDoc | null> {
   return (await users()).findOne(identifierFilter(id));

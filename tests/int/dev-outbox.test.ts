@@ -28,7 +28,11 @@ afterEach(() => {
 
 describe("GET /dev/outbox", () => {
   it("returns the captured messages oldest first, uncached", async () => {
-    await getDeps().sms.send({ to: PHONE, templateId: "otp", vars: { code: "123456" } });
+    await getDeps().sms.send({
+      to: PHONE,
+      templateId: "otp",
+      vars: { code: "123456", minutes: "10" },
+    });
     const res = await GET(getReq(`/dev/outbox?to=${encodeURIComponent(PHONE)}`));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
