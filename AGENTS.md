@@ -193,8 +193,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   `awb_required → rx_not_valid → payment_required`). `confirm` and `ship` need COD or a paid
   order (one exception: `confirm` from `on_hold` also accepts `refund_pending`, below); `pack` checks the Rx only. `hold` and `cancel` need a 1–500 character reason.
 - Actors, checked after the edge and before the guards (else `forbidden_actor`):
-  `payment_captured` is `system` only; `confirm`, `hold`, `pack`, `ship` and `deliver` are `staff`
-  only; `cancel` is open to any actor. The customer may cancel only until packed: that is the
+  `payment_captured` is `system` only; `confirm`, `pack`, `ship` and `deliver` are `staff` only;
+  `hold` is `staff` or `system`; `cancel` is open to any actor. The store's `system` hold is
+  `prescription_not_approved`: a payment captured, or a COD placement committed, on an Rx that
+  reads rejected under its lock is held in the same transaction, so no order goes live on a
+  rejected Rx. The customer may cancel only until packed: that is the
   cancel edges (`CUSTOMER_CANCELLABLE` in [rules.ts](src/server/orders/rules.ts)).
 - `OrderForTransition.rx` is `null` when no line needs a prescription; the Rx guard is then
   skipped. `transition` returns `effects`, which the caller applies in the same write as the

@@ -230,7 +230,7 @@ describe("refund effects", () => {
 });
 
 describe("actors", () => {
-  it("hold is staff only", () => {
+  it("hold is staff or system (an Rx found rejected as an order goes live), never the customer", () => {
     const o = { ...happy("placed"), paymentMethod: "cod" as const };
     const hold: OrderEvent = { type: "hold", reason: "x" };
     expect(transition(o, hold, { at, by: "customer" })).toEqual({
@@ -238,6 +238,7 @@ describe("actors", () => {
       error: "forbidden_actor",
     });
     expect(transition(o, hold, ctx).ok).toBe(true);
+    expect(transition(o, hold, sys).ok).toBe(true);
   });
   it.each(["confirm", "pack", "deliver"] as const)("%s by system is forbidden", (type) => {
     const from = { confirm: "placed", pack: "confirmed", deliver: "shipped" } as const;
@@ -284,7 +285,7 @@ describe("every event x actor cell, from every status", () => {
   const ALLOWED: Record<OrderEvent["type"], readonly (typeof ACTOR_LIST)[number][]> = {
     payment_captured: ["system"],
     confirm: ["staff"],
-    hold: ["staff"],
+    hold: ["staff", "system"],
     pack: ["staff"],
     ship: ["staff"],
     deliver: ["staff"],
