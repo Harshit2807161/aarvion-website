@@ -147,6 +147,59 @@ describe("the flow before and after the checkout loads", () => {
     await userEvent.click(screen.getByText("choose"));
     expect(screen.getByTestId("addr").textContent).toBe("a");
   });
+  it("while an order is being placed, send does nothing and the rail is locked; a release frees both", async () => {
+    function Lock() {
+      const { placement, send } = useCheckoutFlow();
+      return (
+        <>
+          <button onClick={() => placement.begin()}>begin</button>
+          <button onClick={() => send({ type: "goto", step: 1 })}>back</button>
+          <button onClick={() => placement.release()}>release</button>
+          <output data-testid="second">{String(placement.locked)}</output>
+        </>
+      );
+    }
+    render(
+      <CheckoutFlow initialState={at3}>
+        <Rail />
+        <Probe />
+        <Lock />
+      </CheckoutFlow>,
+    );
+    await userEvent.click(screen.getByText("load"));
+    expect(goto(1).disabled).toBe(false);
+    await userEvent.click(screen.getByText("begin"));
+    expect(goto(1).disabled).toBe(true);
+    await userEvent.click(screen.getByText("back"));
+    const current = () => document.querySelector(".prog [aria-current]")?.closest("li")?.dataset.prog;
+    expect(current()).toBe("3");
+    expect(screen.getByTestId("second").textContent).toBe("true");
+    await userEvent.click(screen.getByText("release"));
+    expect(goto(1).disabled).toBe(false);
+    await userEvent.click(screen.getByText("back"));
+    expect(current()).toBe("1");
+  });
+
+  /** A `pageshow` event (happy-dom drops `persisted` from `PageTransitionEvent`'s init). */
+  const pageshow = (persisted: boolean) => Object.assign(new Event("pageshow"), { persisted });
+
+  it("a page restored from the back-forward cache reloads, once; a normal show does nothing", () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    render(
+      <CheckoutFlow initialState={at3}>
+        <Rail />
+      </CheckoutFlow>,
+    );
+    act(() => {
+      window.dispatchEvent(pageshow(false));
+    });
+    expect(reload).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(pageshow(true));
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+    reload.mockRestore();
+  });
 });
 
 describe("a re-read of the checkout reconciles the state (M9)", () => {
