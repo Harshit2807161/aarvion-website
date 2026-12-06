@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as ME } from "@/app/api/admin/me/route";
 import { limitStaff, requireStaff } from "@/server/admin/guard";
 import { STAFF_CAPS } from "@/server/admin/permissions";
@@ -178,14 +178,39 @@ describe("Review Focus 5: no data for a stale, suspended or demoted staff sessio
     expect(await auditRows()).toBe(0);
   });
 
-  it("a suspended user's surviving session is refused anyway (getAuth checks the status)", async () => {
+  it("a suspended user's surviving session is refused, deleted, and stays dead after reactivation", async () => {
     const { user, cookie } = await seedStaff("admin", { status: "suspended" });
-    expect(await sessionsOf(user)).toBe(1);
+    await createSession(user, clock.now()); // another device that also missed the revoke
+    expect(await sessionsOf(user)).toBe(2);
     expect(await getAuth(req(cookie), clock.now())).toBeNull();
+    // Every session of the suspended user is gone, not just the one presented.
+    expect(await sessionsOf(user)).toBe(0);
     expect((await me(cookie)).status).toBe(401);
-    // Reactivated: the same session works again (a suspension that did revoke needs a sign-in).
+    // Reactivation does not revive it: a fresh sign-in is needed.
     expect(await setUserStatus(user._id, "active", clock.now())).toBe(true);
-    expect((await me(cookie)).status).toBe(200);
+    expect((await me(cookie)).status).toBe(401);
+  });
+
+  it("a suspended user's session is not slid before it is refused", async () => {
+    const { user, cookie } = await seedStaff("pharmacist");
+    clock.advance(5 * MIN); // due for a touch
+    await rawSet(user, { status: "suspended" });
+    const { Collection } = await import("mongodb");
+    const touches: unknown[] = [];
+    const real = Collection.prototype.updateOne;
+    const spy = vi.spyOn(Collection.prototype, "updateOne").mockImplementation(function (
+      this: InstanceType<typeof Collection>,
+      ...args: Parameters<typeof real>
+    ) {
+      if (this.collectionName === SESSIONS_COLLECTION) touches.push(args[0]);
+      return real.apply(this, args);
+    } as typeof real);
+    try {
+      expect(await getAuth(req(cookie), clock.now())).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(touches).toEqual([]);
   });
 
   it("a suspended customer is signed out too", async () => {

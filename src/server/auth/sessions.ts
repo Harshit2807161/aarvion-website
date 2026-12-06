@@ -74,29 +74,38 @@ export async function createSession(
   return { token, session };
 }
 
-/** Valid sessions are touched at most once per minute (sliding idle window). */
-export async function resolveSession(
-  token: string,
-  now: Date,
-): Promise<{ session: SessionDoc; refreshed: boolean } | null> {
+/**
+ * The live session for `token`, without touching it, or null. An idle or absolutely expired
+ * session is deleted here (the TTL monitor is lazy), and only if still unchanged.
+ */
+export async function findLiveSession(token: string, now: Date): Promise<SessionDoc | null> {
   const col = await sessions();
   const _id = hashSessionToken(token);
   const session = await col.findOne({ _id });
   if (!session) return null;
-
   const valid =
     now < session.idleExpiresAt &&
     (session.absoluteExpiresAt === null || now < session.absoluteExpiresAt);
   if (!valid) {
-    // The TTL monitor is lazy, so expiry is enforced here. Delete only if still unchanged.
     await col.deleteOne({ _id, idleExpiresAt: session.idleExpiresAt });
     return null;
   }
+  return session;
+}
 
+/**
+ * Slides a live session's idle window, at most once per minute. Null when it was revoked in the
+ * meantime (a revoked session is never reported valid).
+ */
+export async function touchSession(
+  session: SessionDoc,
+  now: Date,
+): Promise<{ session: SessionDoc; refreshed: boolean } | null> {
   if (now.getTime() - session.lastSeenAt.getTime() < SESSION_TOUCH_INTERVAL_MS) {
     return { session, refreshed: false };
   }
-
+  const col = await sessions();
+  const { _id } = session;
   const idleExpiresAt = plus(now, SESSION_POLICY[session.kind].idleMs);
   const next: SessionDoc = {
     ...session,
@@ -117,6 +126,15 @@ export async function resolveSession(
     now < current.idleExpiresAt &&
     (current.absoluteExpiresAt === null || now < current.absoluteExpiresAt);
   return stillValid ? { session: current, refreshed: false } : null;
+}
+
+/** Valid sessions are touched at most once per minute (sliding idle window). */
+export async function resolveSession(
+  token: string,
+  now: Date,
+): Promise<{ session: SessionDoc; refreshed: boolean } | null> {
+  const session = await findLiveSession(token, now);
+  return session ? touchSession(session, now) : null;
 }
 
 export async function revokeSession(token: string): Promise<void> {

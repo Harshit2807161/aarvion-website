@@ -12,10 +12,17 @@ import {
   resendCooldownSec,
   verifyOtpChallenge,
 } from "./otp.ts";
-import { createSession, revokeSession, sessionKindForRole, type SessionKind } from "./sessions.ts";
+import {
+  createSession,
+  revokeSession,
+  revokeUserSessions,
+  sessionKindForRole,
+  type SessionKind,
+} from "./sessions.ts";
 import {
   findOrCreateUserByIdentifier,
   findUserByIdentifier,
+  getUserById,
   toPublicUser,
   type PublicUser,
 } from "./users.ts";
@@ -219,7 +226,11 @@ export async function verifyOtpAndLogin(i: {
   }
   // The code is used up on both paths by now. A suspension that lands after this read is caught
   // by `getAuth` on the session's first use.
-  if (existing?.status === "suspended") return { ok: false, error: "account_suspended" };
+  if (existing?.status === "suspended") {
+    // Self-heal: a session that missed the suspension's revoke goes too.
+    await revokeUserSessions(existing._id);
+    return { ok: false, error: "account_suspended" };
+  }
 
   // Written on insert only: an existing user's name and consents are never replaced.
   const signup = i.signup && {
@@ -234,6 +245,12 @@ export async function verifyOtpAndLogin(i: {
   const { user, created } = await findOrCreateUserByIdentifier(id, i.now, signup);
   if (i.existingToken) await revokeSession(i.existingToken);
   const { token } = await createSession(user, i.now);
+  // A suspension that landed after the check above: read the status again now the session
+  // exists, so the race leaves no live session (getAuth would refuse it anyway).
+  if ((await getUserById(user._id))?.status === "suspended") {
+    await revokeUserSessions(user._id);
+    return { ok: false, error: "account_suspended" };
+  }
   // C6: the user is logged in by now, so a failing counter reset is logged, never a 500.
   try {
     await resetRateLimit(failureKey);

@@ -416,7 +416,7 @@ ported prototype CSS imported by `globals.css`.
 | `cart/http.ts` | what the cart routes share: the zod input schemas (`AddBody`, `SetBody`, `LinesBody`), `limitCartUser`, `slugParam` and `cartResponse` (the 200, 404 and 409 mapping, with the refresh header) |
 | `account/india.ts` | re-exports `INDIAN_STATES` from the client-safe `src/lib/india-states.ts` |
 | `account/addresses.ts` | the address book on `users.addresses` (personal data under the DPDP Act): `plainText(min, max)` (trimmed, no `\p{Cc}` or `\p{Cf}`), `AddressInput` (strict, every field capped), `AddressDoc`, `AddressSnapshot` (what an order copies), `AddressView`, `ADDRESS_LIMIT = 10`; `listAddresses` (default first, then newest), `getAddress` (reads the caller's own document, so ownership is by construction), `addAddress` (one conditional pipeline update: the 10 cap is in the filter, so parallel adds cannot exceed it; the first or a `makeDefault` address clears the other defaults in the same write; an address whose fields match a stored one is not appended (the check is in the same filter) and comes back as `existing`, so a retry is safe; user text goes in through `$literal`) |
-| `auth/` | `identifier.ts`, `otp.ts`, `users.ts` (`findUserById` for the notify sender; `UserDoc.status` `active` or `suspended`, absent means active; `UserDoc.staff` `{ displayName, pharmacistRegNo }`; `setUserRole` and `setUserStatus(userId, status, now, { session }?)`: without a session they revoke the user's sessions (a suspension; any role change), with one they join the caller's transaction and the caller revokes after the commit, ruling R6), `sessions.ts`, `cookie.ts`, `login.ts` (`sendOtp`, `verifyOtpAndLogin`), `guards.ts` (`getAuth`, which treats a suspended user as signed out, `requireUser`, `sessionRefreshHeaders`: the `Set-Cookie` that re-issues the sliding customer cookie, which every customer route that calls `requireUser` merges into its response), `roles.ts` |
+| `auth/` | `identifier.ts`, `otp.ts`, `users.ts` (`findUserById` for the notify sender; `UserDoc.status` `active` or `suspended`, absent means active; `UserDoc.staff` `{ displayName, pharmacistRegNo }`; `setUserRole` and `setUserStatus(userId, status, now, { session }?)`: without a session they revoke the user's sessions (a suspension; any role change), with one they join the caller's transaction and the caller revokes after the commit, ruling R6), `sessions.ts`, `cookie.ts`, `login.ts` (`sendOtp`, `verifyOtpAndLogin`), `guards.ts` (`getAuth`, which loads the user before touching the session and treats a suspended user as signed out, deleting every session of that user, `requireUser`, `sessionRefreshHeaders`: the `Set-Cookie` that re-issues the sliding customer cookie, which every customer route that calls `requireUser` merges into its response), `roles.ts` |
 | `security/` | `rate-limit.ts` (`hitRateLimit`, `peekRateLimit`, `resetRateLimit`), `client-ip.ts` (`clientIp`, `ipBucket`), `origin.ts` (`assertSameOrigin`) |
 | `security/cron-auth.ts` | `assertCronAuth(req)`: the cron routes' only check; `Authorization` must equal `Bearer <getCronSecret()>`, both SHA-256 hashed before `timingSafeEqual` (no length or byte timing); 401 `unauthorized`, `EnvError` (500 `server_misconfigured`) when the secret is unset or short; logs nothing |
 | `files/sweep.ts` | the prescription file sweep (N8): `sweepRxFiles(now, limits?)` deletes `rx-staging/` keys over `SWEEP_AGE_MS` (1 h) old whose `rx_staging` slot is gone, then `rx/` keys over 1 h old matching `FINAL_KEY` with no `prescriptions` document of that `_id` (any owner; read from the primary), sharing one delete budget (`SWEEP_LIMITS` = 5 pages of 500 keys per prefix, 200 deletes; no new page or delete batch after `SWEEP_RUN_BUDGET_MS`, 50 s); keys that do not parse are `malformed` and kept; each prefix's cursor is saved in `sweep_state` after every fully handled page (a page cut short by a budget is listed again next run); `deleted` counts only confirmed deletes (`Promise.allSettled` per batch of 10); a listing that fails from a saved cursor resets that cursor to null, so a refused cursor cannot block every later run; any error is logged by name only (never a key or cursor) and rethrown unchanged before more deletes, with the counts so far readable through `partialSweep(error)` |
@@ -461,8 +461,8 @@ ported prototype CSS imported by `globals.css`.
 | `categories` | ObjectId | `slug_unique` | seed |
 | `rate_limits` | the limiter key | `expiresAt_ttl` | `hitRateLimit` |
 | `otp_challenges` | `<channel>:<value>` (one live challenge per identifier) | `expiresAt_ttl` | `issueOtpChallenge`, `verifyOtpChallenge`, `checkOtpChallenge` (refunds a matching check's attempt) |
-| `users` | ObjectId | `phone_unique`, `email_unique` (both partial) | `findOrCreateUserByIdentifier` (sign-up `name` and `consents` on insert only), `setUserRole`, `addAddress` (the `addresses` array, at most 10); lookups filter `{ $eq, $type: "string" }` so the partial indexes apply |
-| `sessions` | SHA-256 of the token | `expiresAt_ttl`, `userId_1` | `createSession`, `resolveSession`, `revokeSession` |
+| `users` | ObjectId | `phone_unique`, `email_unique` (both partial) | `findOrCreateUserByIdentifier` (sign-up `name` and `consents` on insert only), `setUserRole`, `setUserStatus` (`status`: `active` or `suspended`, absent means active; a suspension revokes every session, or with a transaction session the caller revokes after the commit, R6), `addAddress` (the `addresses` array, at most 10); lookups filter `{ $eq, $type: "string" }` so the partial indexes apply; `staff { displayName, pharmacistRegNo }` (the staff profile) is written by hand or the staff CLI (D3) |
+| `sessions` | SHA-256 of the token | `expiresAt_ttl`, `userId_1` | `createSession`, `resolveSession` / `touchSession` (the slide), `findLiveSession` (deletes an expired one), `revokeSession`, `revokeUserSessions` |
 | `carts` | the user's ObjectId | none | `mutateCart` (through `service.ts`) |
 | `audit_logs` | ObjectId | `at_desc`, `actorUserId_at_desc`, `dedupeKey_unique` (partial on a string), `action_at` (`{ action: 1, at: -1 }`), `target_at` (`{ "target.type": 1, "target.id": 1, at: -1 }`) | `appendAudit` |
 | `prescriptions` | ObjectId | `userId_createdAt_desc`, `status_createdAt` (the pharmacist queue, oldest first), `stagingId_unique` (partial unique, one record per slot) | `insertRx` (the upload service), `applyRxReview` (a conditional update on the status it was read in) |
@@ -508,9 +508,10 @@ failure counter → only after a match, without `signup`, look up the user (`fin
 an unknown identifier answers 409 `signup_required` with no user, session or audit row, leaving the
 code for one later login with `signup`; a known one has the code consumed → a suspended user
 (looked up on both paths, after the code is used up) is 403 `account_suspended` with no session,
-audit row or login stamp → find or create the user
+audit row or login stamp (any session the user still holds is revoked) → find or create the user
 (a new one gets `name` and `consents` from `signup`) → revoke any presented session → create a
-session → clear the failure counter → audit `auth.login` (a failed counter reset or audit write is
+session and read the status again (a suspension that landed in between revokes it and answers 403)
+→ clear the failure counter → audit `auth.login` (a failed counter reset or audit write is
 logged by error name and never fails the login). Every code-check failure (unknown, expired,
 consumed, exhausted or mismatched code, or a bad identifier) is 400 `invalid_code`, for unknown and
 known identifiers alike; the per-IP limit is 429 `rate_limited` and the lockout 429
@@ -529,8 +530,9 @@ today `2026-11-17`) and `channel` is the OTP channel verified. They are written 
 bumping `POLICY_VERSION` does not yet ask existing users again.
 
 **Session resolution** (`getAuth`): read the 43-character token from the cookie → look up by its
-hash → refuse if idle or absolute expiry has passed (and delete it) → touch at most once per
-60 s → load the user fresh (a missing or suspended user is unauthenticated). `requireStaff`
+hash → refuse if idle or absolute expiry has passed (and delete it) → load the user fresh (a
+missing user is unauthenticated; a suspended one is too, and every session of that user is
+deleted, never slid) → touch at most once per 60 s (`findLiveSession`, then `touchSession`). `requireStaff`
 (`admin/guard.ts`) also needs `session.kind === "staff"`, a staff role and the capability.
 
 ## Providers container
