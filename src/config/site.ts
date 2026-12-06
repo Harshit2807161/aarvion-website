@@ -68,9 +68,13 @@ export function pendingLegalFields(cfg: SiteConfig = SITE_CONFIG): LegalField[] 
 }
 
 export class LegalConfigError extends Error {
-  constructor(readonly fields: readonly LegalField[]) {
+  // A plain field, not a constructor parameter property: Node's type stripping (the Vercel build
+  // gate imports this file through src/server/production-gate.ts) refuses parameter properties.
+  readonly fields: readonly LegalField[];
+  constructor(fields: readonly LegalField[]) {
     super(`Legal configuration incomplete, still pending: ${fields.join(", ")}`);
     this.name = "LegalConfigError";
+    this.fields = fields;
   }
 }
 

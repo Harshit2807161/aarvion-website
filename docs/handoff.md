@@ -103,15 +103,15 @@ production gate and H5 the runbook and smoke script; H17 is the first deploy. Wa
 the redacting logger, the gates, Sign out, data export, deletion requests, retention, index drift,
 the image queue, axe and 360 px) can run beside O, N and D. Lighthouse CI waits for a Vercel Preview
 (owner gates G3, G4), budget recovery waits for O, N and D's store changes, and H17 waits for P1 and
-the owner gates G1–G13 listed in the plan. H owns the Sign out action (H6); P places it in the account rail.
+the owner gates G1–G13 listed in the plan. H6 is struck (preflight R2): P5 builds the Sign out action under the account rail.
 
 Phase P (customer account) has a plan, not started:
 [superpowers/plans/2026-11-30-phase-p-account.md](superpowers/plans/2026-11-30-phase-p-account.md)
 (12 tasks P1–P12; its provisional rulings are in `decisions/rulings.md`, "Phase P plan"; older documents'
 "P1" means this whole phase). Wave 1 (P1–P4: profile and marketing consent, address edit, delete and
 default, purpose-bound OTP challenges, adding or changing a phone or email with a code) and P10 (the
-signed-out cart sentence) are server or store only and can run now. The `/account` shell waits for H6
-(Sign out) and O19 (`/account/orders`), the Addresses section for O15's form, and the Privacy section
+signed-out cart sentence) are server or store only and can run now. The `/account` shell (which builds Sign out, P5) waits for
+O19 (`/account/orders`), the Addresses section for O15's form, and the Privacy section
 for H8 and H9. P9 empties `PENDING_ROUTES` of the account entries, so H4's gate can pass once O17 also merges.
 
 Phase N (notifications) has a plan, not started yet:
@@ -130,20 +130,20 @@ into `docs/decisions/rulings.md`.
 
 ### Deploy blockers
 
-Everything here must be true before the first production deploy. The H4 gate (see
-[deploy.md](dev/deploy.md#production-gates-phase-h-planned)) is meant to check as many as can
-be checked in code.
+Everything here must be true before the first production deploy. The H4 production gate (see
+[deploy.md](dev/deploy.md#production-gates)) checks as many as can be checked in code, failing
+`pnpm vercel-build` and refusing to boot with `VERCEL_ENV=production`.
 
 1. **No real providers.** `msg91`, `resend` and `razorpay` are accepted by the env schema but
    throw "not implemented yet", and mocks are refused in production, so nobody can sign in. Built
    in N and O.
 2. **Legal facts are "To be added"** (drug licence numbers, registered pharmacist, grievance
    officer, GSTIN, customer care, data storage and retention, liability and governing law).
-   `assertLegalConfigComplete()` (H4) covers `SITE_CONFIG` only, not page copy (owner actions 7,
+   The H4 gate (`pendingLegalFields()`) covers `SITE_CONFIG` only, not page copy (owner actions 7,
    23, 24).
-3. **Startup assertions are not written:** `VERCEL_ENV=production` must imply
-   `MONGODB_DB=aarvion_prod`; `APP_URL` must be set to an `https` URL that is not localhost
-   (H4).
+3. **Startup assertions (enforced by the H4 gate):** with `VERCEL_ENV=production` the gate refuses
+   a `MONGODB_DB` other than `aarvion_prod` (or a URI path naming another database), and an
+   `APP_URL` that is unset, not `https` or a loopback or `.localhost` host, at build and at boot.
 4. **No security headers** (`next.config.ts`): no CSP, `frame-ancestors 'none'` (so `/login`
    cannot be framed), `nosniff` or HSTS. Phase H.
 5. **The database must be seeded** (`pnpm db:indexes && pnpm seed`) in every Vercel scope before
@@ -156,7 +156,8 @@ be checked in code.
    30-day sliding session, no way to end it and an Account button that 404s. Built in O (checkout)
    and P (put a Sign out action in the account pill menu or `/account`; `RxPage` must then clear
    its list on sign-out, so patient names do not stay on a shared screen: R7 review M6, a P1
-   carry); the H4 gate must refuse a production build while `PENDING_ROUTES` is non-empty.
+   carry). The H4 gate enforces this: a production build and boot are refused while
+   `PENDING_ROUTES` is non-empty. The Sign out action is P5's (preflight R2 struck H6).
 7. **Online payments stay hidden** while `SITE_CONFIG.onlinePayments` is false (no UPI or card
    claims; the ordering steps, FAQ, footer, trust strip and Terms already branch on it). Flip it
    only with live Razorpay keys.
@@ -226,7 +227,7 @@ before work starts. Scope comes from the [project plan](plan/project-plan.md)
 | **N** Notifications ([plan](superpowers/plans/2026-11-28-phase-n-notifications.md)) | outbox and cron; MSG91 SMS; Resend email and templates; event wiring; the `rx-staging/` and orphaned `rx/` file sweep | adapters keep OTP codes out of logs; DLT templates; messages never carry prescription content (phase-ca-ledger "Carry → N phase"); from K+R: sweep `rx-staging/` blobs older than 1 h and `rx/` files with no record; restore "We’ll text you when it’s done."; Rx approved and rejected messages carry only the reason code's generic copy, never the staff note |
 | **D** Admin ([plan](superpowers/plans/2026-11-30-phase-d-admin.md)) | shell and roles; Rx review API and UI; orders API and UI; products API and UI (MRP edit, photo swap, "needs photo swap" filter) | every MRP, photo, active or category write calls `revalidateCatalogue()`; category names admin-editable; D1 creates staff users and revokes a user's sessions on a role change; a user status (block or delete) honoured by verify and `getAuth`; prototype carries: `AAR-` order ids, ship URL with AWB over https, Rx re-check on confirm/pack/ship, required match attestation on approve, append-only audit trail UI, confirm MRP changes over 25 %, confirm deactivation (UI plan "After this plan"; phase-ca-ledger "Carry → H2/D"; the admin prototype review, recorded here); from K+R: **pharmacist PDFs only through pdf.js with scripting off in a sandboxed iframe** (hard requirement), the Rx queue on `status_createdAt`, `reviewRx` + `applyRxReview`, staff file reads with `rx.view` audit, linked orders moved on approve or reject; the returns flow |
 | **P** Account ([plan](superpowers/plans/2026-11-30-phase-p-account.md); tasks P1–P12) | `/account`: track an order, profile, addresses, marketing opt-out, data download and deletion; **a Sign out action** (nothing calls `POST /api/auth/logout` yet) | DPDP rights (requirements §10); deploy blocker 6; from K+R: wrap `/account/prescriptions` in the tab rail; `RxPage` clears its list on sign-out; copy for a 401 that empties the cart; deletion removes `rx/<userId>/` files and the `carts` doc; decide taps made before `CartSync` mounts in a fresh signed-in tab (KR8 M7) |
-| **H** Hardening and deploy ([plan](superpowers/plans/2026-11-30-phase-h-hardening.md)) | security headers (CSP) and log redaction; privacy rights and retention; Lighthouse CI; H4 production gates; index drift detection; H5 production deploy and runbook | H4: startup assertion `VERCEL_ENV=production ⇒ MONGODB_DB=aarvion_prod`, `assertLegalConfigComplete()` from `instrumentation.ts`, refuse a production build while `PENDING_ROUTES` is non-empty, an `https` `APP_URL`, security headers incl. `frame-ancestors 'none'`; production `db:indexes` needs dev dependencies (tsx); parked minors: health failure logging, pingDb timeout log, test env restore, the double build in e2e, stale `public/products` file and hash checks; from K+R: CSP `connect-src` must allow the Vercel Blob API host (KR8 M8); a per-process image re-encode queue or `sharp.concurrency(1)`, measured on Preview (KR8 M9); the first-load budget-recovery task (a framework chunk audit, KR8 M11); triage the unit and e2e flakes seen under parallel load (heavy image tests, one unidentified e2e failure); PDF active content in compressed streams and retained PDF metadata; Blob data residency; the Preview smoke and Safari check (owner actions 28, 29) ([deploy.md](dev/deploy.md#production-gates-phase-h-planned); phase-f-ledger and phase-ca-ledger "Parked … Phase H") |
+| **H** Hardening and deploy ([plan](superpowers/plans/2026-11-30-phase-h-hardening.md)) | security headers (CSP) and log redaction; privacy rights and retention; Lighthouse CI; H4 production gates; index drift detection; H5 production deploy and runbook | H4's production gate is built (build and boot; database, legal fields, `PENDING_ROUTES`, `APP_URL`, providers) and H1's security headers are in; production `db:indexes` needs dev dependencies (tsx); parked minors: health failure logging, pingDb timeout log, test env restore, the double build in e2e, stale `public/products` file and hash checks; from K+R: CSP `connect-src` must allow the Vercel Blob API host (KR8 M8); a per-process image re-encode queue or `sharp.concurrency(1)`, measured on Preview (KR8 M9); the first-load budget-recovery task (a framework chunk audit, KR8 M11); triage the unit and e2e flakes seen under parallel load (heavy image tests, one unidentified e2e failure); PDF active content in compressed streams and retained PDF metadata; Blob data residency; the Preview smoke and Safari check (owner actions 28, 29) ([deploy.md](dev/deploy.md#production-gates); phase-f-ledger and phase-ca-ledger "Parked … Phase H") |
 
 ## Known issues
 

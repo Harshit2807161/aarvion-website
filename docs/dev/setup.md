@@ -76,6 +76,12 @@ add a row below, and a line to the CHANGELOG.
 | `RAZORPAY_KEY_SECRET` | Key secret (API Basic auth and the checkout signature) | `PAYMENTS_PROVIDER=razorpay`; **test keys go in `.env.local` only** (Vercel env for deployed scopes), never in a tracked file or a test | never commit it |
 | `RAZORPAY_WEBHOOK_SECRET` | Secret of the dashboard webhook; signs every webhook body | `PAYMENTS_PROVIDER=razorpay` | never commit it |
 
+With `VERCEL_ENV=production` the [production gate](deploy.md#production-gates) refuses the build and
+the boot when a variable here is missing or unsafe for production (mocks, test switches, a short
+secret, a loopback `APP_URL`, a database other than `aarvion_prod`). It never runs locally, in CI
+or on Previews; `VERCEL_ENV=production pnpm vercel-build` shows its list. `DEBUG` and
+`NEXT_PUBLIC_DEBUG` must not contain `blob` there (the Blob SDK would log its requests).
+
 **Razorpay dashboard (owner action 6):** turn on **automatic capture** (only a `captured` payment of the exact amount counts as paid). Add a webhook to `<APP_URL>/api/payments/webhook` with the events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed` and `refund.failed`, and put its secret in `RAZORPAY_WEBHOOK_SECRET`. The route (`POST /api/payments/webhook`) verifies the signature over the raw body, handles each event id once (`webhook_events`) and answers 409 or 500 when Razorpay should retry.
 | `ONLINE_PAYMENTS_PREVIEW` | `1` turns online payments on before `SITE_CONFIG.onlinePayments` does (`onlinePaymentsEnabled()` in `src/server/orders/payments-config.ts`); only the literal `1` is accepted | dev, e2e and the Vercel Preview scope, to exercise prepaid checkout; ignored wherever mocks are forbidden, and with `PAYMENTS_PROVIDER=none` | empty |
 | `FAKE_PAYMENTS_SECRET` | HMAC key of the fake gateway, 32+ characters; unset gives a random key per process | set it only to share signatures between processes (a dev server and a test run); never in production | empty |

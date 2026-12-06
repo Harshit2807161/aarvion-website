@@ -109,6 +109,14 @@ const schema = z.object({
 
 export type Env = z.infer<typeof schema>;
 
+/**
+ * True when `value` passes `getEnv()`'s own rule for `key` (unset passes only where the schema
+ * allows it). The production gate uses it so a build cannot pass a value that `getEnv()` refuses.
+ */
+export function envValueValid(key: keyof Env, value: string | undefined): boolean {
+  return schema.shape[key].safeParse(value).success;
+}
+
 export class EnvError extends Error {
   constructor(message: string) {
     super(message);
