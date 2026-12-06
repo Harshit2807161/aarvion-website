@@ -10,10 +10,10 @@ import { sendOtp, verifyOtpAndLogin } from "@/server/auth/login";
 import { OTP_COLLECTION } from "@/server/auth/otp";
 import { SESSIONS_COLLECTION, resolveSession } from "@/server/auth/sessions";
 import { USERS_COLLECTION, findUserByIdentifier, type UserDoc } from "@/server/auth/users";
-import { getDb } from "@/server/db/client";
+import { getDb, getMongoClient } from "@/server/db/client";
 import { resetDepsForTests } from "@/server/deps";
 import "@/server/db/register-all.ts";
-import { resetEnvForTests } from "@/server/env";
+import { getEnv, resetEnvForTests } from "@/server/env";
 import { OUTBOX_COLLECTION } from "@/server/providers/outbox";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { installClock } from "../helpers/clock";
@@ -355,6 +355,47 @@ describe("pnpm staff", () => {
     const unknown = await runPnpm(["--silent", "staff", "frobnicate"], env());
     expect(unknown.status).toBe(1);
     expect(unknown.stderr).toContain("bad_usage");
+  }, 60_000);
+
+  it("names the database on stderr, and refuses a production write without --confirm-production", async () => {
+    const prod = { ...process.env, MONGODB_DB: "aarvion_prod" };
+    const args = [
+      "--silent",
+      "staff",
+      "grant",
+      "--id",
+      EMAIL,
+      "--role",
+      "admin",
+      "--name",
+      "Asha Rao",
+    ];
+    const refused = await runPnpm(args, prod);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("database: aarvion_prod");
+    expect(refused.stderr).toContain("production_confirm_required");
+    const prodDb = (await getMongoClient()).db("aarvion_prod");
+    expect(await prodDb.collection(USERS_COLLECTION).countDocuments()).toBe(0);
+
+    const ok = await runPnpm([...args, "--confirm-production"], prod);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(await prodDb.collection(USERS_COLLECTION).countDocuments({ role: "admin" })).toBe(1);
+    // Reads need no confirmation; the URI is never printed.
+    const list = await runPnpm(["--silent", "staff", "list"], prod);
+    expect(list.status, list.stderr).toBe(0);
+    for (const out of [refused, ok, list]) {
+      expect(out.stdout + out.stderr).not.toContain(process.env.MONGODB_URI!);
+    }
+    await prodDb.dropDatabase();
+
+    const dev = await runPnpm(["--silent", "staff", "list"], env());
+    expect(dev.stderr).toContain(`database: ${getEnv().MONGODB_DB}`);
+  }, 60_000);
+
+  it("reports a missing --id as bad_usage", async () => {
+    const res = await runPnpm(["--silent", "staff", "suspend"], env());
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("bad_usage");
   }, 60_000);
 
   it("exits 1 with the error code for the last admin", async () => {

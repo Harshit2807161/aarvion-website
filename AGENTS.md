@@ -95,7 +95,7 @@ Details: [docs/dev/architecture.md](docs/dev/architecture.md).
 | `pnpm db:up` / `pnpm db:down`                 | start / stop the local replica set                           | Docker (colima on macOS) |
 | `pnpm db:indexes`                             | create missing indexes                                       | `MONGODB_URI`            |
 | `pnpm seed`                                   | insert-only catalogue seed                                   | `MONGODB_URI`            |
-| `pnpm -s staff <grant\|suspend\|reinstate\|profile\|list> …` | the only way to change staff roles, status and profiles ([runbook](docs/dev/runbooks/manage-staff.md)); never edit `users.role` by hand | `MONGODB_URI`, `MONGODB_DB` |
+| `pnpm -s staff <grant\|suspend\|reinstate\|profile\|list> …` | the only way to change staff roles, status and profiles ([runbook](docs/dev/runbooks/manage-staff.md)); never edit `users.role` by hand; production writes need `--confirm-production` | `MONGODB_URI`, `MONGODB_DB` |
 | `pnpm images:sync`                            | rebuild `public/products/` and `data/product-images.json`    |                          |
 | `pnpm fonts:subset`                           | rebuild the `src/fonts/*.woff2` subsets from `assets/fonts/` |                          |
 | `node scripts/shoot.mjs <url> <out> [widths] [--viewport-only] [--motion] [--click <selector>] [--wait <ms>]` | screenshots for the UI plan's visual checks (`--click` clicks the first match then waits 400 ms, e.g. a banner dot; `--wait` waits after load) | Playwright Chromium      |

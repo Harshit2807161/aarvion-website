@@ -14,6 +14,8 @@ import type { Identifier } from "../src/server/auth/identifier.ts";
 import { STAFF_ROLES } from "../src/server/auth/roles.ts";
 import { findUserByIdentifier } from "../src/server/auth/users.ts";
 import { closeMongo } from "../src/server/db/client.ts";
+import { getEnv } from "../src/server/env.ts";
+import { isMockForbidden } from "../src/server/providers/guard.ts";
 import { maskEmail, maskPhone } from "../src/server/security/mask.ts";
 
 const USAGE = `usage:
@@ -21,7 +23,8 @@ const USAGE = `usage:
   pnpm staff suspend --id <email|+91…>
   pnpm staff reinstate --id <email|+91…>
   pnpm staff profile --id <email|+91…> --name "<name>" [--reg-no <no>|--no-reg-no]
-  pnpm staff list`;
+  pnpm staff list
+Writes to the production database also need --confirm-production.`;
 
 const ROLES = [...STAFF_ROLES, "customer"] as const;
 type GrantRole = (typeof ROLES)[number];
@@ -64,10 +67,13 @@ async function main(argv: string[]): Promise<void> {
       name: { type: "string" },
       "reg-no": { type: "string" },
       "no-reg-no": { type: "boolean" },
+      "confirm-production": { type: "boolean" },
     },
     strict: true,
   });
   const now = new Date();
+  // The database name only (never the URI), so a forgotten MONGODB_DB is visible before a write.
+  console.error(`database: ${getEnv().MONGODB_DB}`);
 
   if (command === "list") {
     for (const r of await listStaff()) {
@@ -79,6 +85,9 @@ async function main(argv: string[]): Promise<void> {
   }
 
   if (!["grant", "suspend", "reinstate", "profile"].includes(command ?? "")) fail("bad_usage");
+  if (values.id === undefined) fail("bad_usage");
+  // Production (`aarvion_prod`, or any scope that refuses mocks) needs an explicit flag to write.
+  if (isMockForbidden() && !values["confirm-production"]) fail("production_confirm_required");
   const id = parseStaffIdentifier(values.id ?? "") ?? fail("bad_identifier");
   const stored = (await findUserByIdentifier(id))?.staff;
 
@@ -91,6 +100,9 @@ async function main(argv: string[]): Promise<void> {
     const res = await grantStaff({ identifier: id.value, role, profile, now });
     if (!res.ok) fail(res.error);
     else console.log(`${res.created ? "created" : "updated"} ${res.userId} (${mask(id)}) role:${role}`);
+    if (role === "pharmacist" && !(profile ?? stored)?.pharmacistRegNo) {
+      console.error("note: reg-no:none, so this pharmacist cannot decide prescriptions yet");
+    }
     return;
   }
 
@@ -116,9 +128,10 @@ main(argv[0] === "--" ? argv.slice(1) : argv)
       console.error(err.message);
       if (err.message === "bad_usage") console.error(USAGE);
     } else {
-      // An unknown flag (parseArgs) is bad usage. Anything else: the error name only, since a
-      // driver message can quote the filter, which holds the identifier.
-      const badFlag = err instanceof TypeError && "code" in err;
+      // An unknown or malformed flag (parseArgs' ERR_PARSE_ARGS_*) is bad usage. Anything else:
+      // the error name only, since a driver message can quote the filter, which holds the identifier.
+      const code = err instanceof Error && "code" in err ? String(err.code) : "";
+      const badFlag = code.startsWith("ERR_PARSE_ARGS");
       console.error(badFlag ? `bad_usage\n${USAGE}` : err instanceof Error ? err.name : "error");
     }
     process.exitCode = 1;

@@ -358,7 +358,7 @@ ported prototype CSS imported by `globals.css`.
 - `merge-gate.sh`
 - `pr-size.ts`
 - `seed.ts`
-- `staff.ts` (`pnpm staff grant|suspend|reinstate|profile|list`: the only way staff roles, status and profiles change, through `admin/staff.ts`; prints ids, roles and a masked identifier only, exits 1 with the error code; runbook `docs/dev/runbooks/manage-staff.md`)
+- `staff.ts` (`pnpm staff grant|suspend|reinstate|profile|list`: the only way staff roles, status and profiles change, through `admin/staff.ts`; prints `database: <MONGODB_DB>` on stderr first (never the URI), refuses a write to production (`isMockForbidden`) without `--confirm-production`, prints ids, roles and a masked identifier only, exits 1 with the error code; runbook `docs/dev/runbooks/manage-staff.md`)
 - `shoot.mjs` (screenshots; `--viewport-only`, `--motion`, `--click <selector>` and `--wait <ms>`)
 - `subset-fonts.ts`
 - `vercel-build-gate.ts` and its entry `vercel-build-gate-run.ts` (run by `pnpm vercel-build` before `next build` on Vercel: fails unless `FILE_STORE=blob` and `BLOB_READ_WRITE_TOKEN` are set; the entry runs unconditionally, never behind `import.meta.main`, which Node before 24.2 leaves undefined)
