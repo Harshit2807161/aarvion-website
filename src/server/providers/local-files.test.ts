@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -116,6 +116,66 @@ describe("local file store", () => {
     await expect(files.put("../x", new Uint8Array(1), "image/webp")).rejects.toThrow(/unsafe/);
     await expect(files.get("rx/a/../b")).rejects.toThrow(/unsafe/);
     await expect(files.delete("/rx/a")).rejects.toThrow(/unsafe/);
+  });
+});
+
+describe("local file store: list", () => {
+  async function seeded() {
+    const files = createLocalFiles(dir);
+    await files.put("rx-staging/u1/b", new Uint8Array([2]), "application/octet-stream");
+    await files.put("rx/u1/x.webp", new Uint8Array([3]), "image/webp");
+    await files.put("rx-staging/u1/a", new Uint8Array([1]), "application/octet-stream");
+    return files;
+  }
+
+  it("pages through one prefix in key order until a null cursor, skipping .type files", async () => {
+    const files = await seeded();
+    const p1 = await files.list("rx-staging/", { cursor: null, limit: 1 });
+    expect(p1.items.map((i) => i.key)).toEqual(["rx-staging/u1/a"]);
+    expect(p1.cursor).not.toBeNull();
+    const p2 = await files.list("rx-staging/", { cursor: p1.cursor, limit: 1 });
+    expect(p2.items.map((i) => i.key)).toEqual(["rx-staging/u1/b"]);
+    expect(p2.cursor).not.toBeNull();
+    const p3 = await files.list("rx-staging/", { cursor: p2.cursor, limit: 1 });
+    expect(p3).toEqual({ items: [], cursor: null });
+    const all = await files.list("rx-staging/", { cursor: null, limit: 1000 });
+    expect(all.items.map((i) => i.key)).toEqual(["rx-staging/u1/a", "rx-staging/u1/b"]);
+    expect(all.cursor).toBeNull();
+  });
+
+  it("never returns another prefix's keys and reports the file's mtime as uploadedAt", async () => {
+    const files = await seeded();
+    const when = new Date("2026-12-01T10:00:00.000Z");
+    utimesSync(path.join(dir, "rx/u1/x.webp"), when, when);
+    expect(await files.list("rx/", { cursor: null, limit: 1000 })).toEqual({
+      items: [{ key: "rx/u1/x.webp", uploadedAt: when }],
+      cursor: null,
+    });
+  });
+
+  it("lists an empty page when the prefix folder does not exist", async () => {
+    const files = createLocalFiles(dir);
+    expect(await files.list("rx/", { cursor: null, limit: 10 })).toEqual({
+      items: [],
+      cursor: null,
+    });
+  });
+
+  it("skips a stray .type file with no body next to it", async () => {
+    const files = await seeded();
+    writeFileSync(path.join(dir, "rx/u1/orphan.type"), "image/webp");
+    const { items } = await files.list("rx/", { cursor: null, limit: 1000 });
+    expect(items.map((i) => i.key)).toEqual(["rx/u1/x.webp"]);
+  });
+
+  it("refuses a prefix other than rx/ or rx-staging/, and a limit out of range", async () => {
+    const files = await seeded();
+    for (const p of ["../", "rx", ""]) {
+      await expect(files.list(p as "rx/", { cursor: null, limit: 1 })).rejects.toThrow(
+        /unsupported list prefix/,
+      );
+    }
+    await expect(files.list("rx/", { cursor: null, limit: 0 })).rejects.toThrow(/list limit/);
   });
 });
 
