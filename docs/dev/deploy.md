@@ -187,6 +187,35 @@ step per run; see `src/server/orders/reconcile.ts`).
 | `status: "error", db: "misconfigured"` | 503 | an env var is invalid (the log names the key) |
 | `status: "degraded", db: "down"` | 503 | the DB did not answer the ping |
 
+## Security headers
+
+Since H1, every response carries security headers from `src/config/security-headers.ts`, served
+statically by `next.config.ts` `headers()` (`poweredByHeader: false`, so no `X-Powered-By`):
+
+| Paths | Class | CSP | Framing |
+|---|---|---|---|
+| every page outside `/admin`, `/admin-viewer`, `/api`, `/media` (404s and `/_next/*` included) | `store` | the customer-document policy: Razorpay Checkout.js and its frame, the Blob upload API | `frame-ancestors 'none'`, `X-Frame-Options: DENY` |
+| `/admin`, `/admin/**` | `admin` | the store policy without Razorpay or Blob, `frame-src 'self'` | as store |
+| `/admin-viewer/**` | `adminViewer` | D16's pdf.js policy, plus ACAO `*` and CORP `cross-origin` | `frame-ancestors 'self'`, `SAMEORIGIN` |
+| `/api/**` (but the file routes), `/media/**` | `api` | `default-src 'none'` | `frame-ancestors 'none'`, `DENY` |
+| `/api/prescriptions/:id/file`, `/api/admin/prescriptions/:id/file` | `rxFile` | the route's own (`sandbox`), with its own `nosniff`, `no-referrer` and CORP | `DENY` |
+
+HSTS (`max-age=63072000; includeSubDomains`, no `preload` until owner gate G1),
+`Permissions-Policy` and `Cross-Origin-Opener-Policy: same-origin-allow-popups` are on every
+response. Documents keep `'unsafe-inline'` in `script-src`: the H1 spike showed that with only the
+film flag's hash, Next 16.4's inline RSC bootstrap is blocked and no page hydrates. `next dev`
+adds `'unsafe-eval'` and `ws:`; a Vercel build adds `upgrade-insecure-requests`.
+
+- Check: `curl -sI https://<host>/ | grep -i -E 'content-security|strict-transport|x-frame'`.
+- A blocked resource shows as a `securitypolicyviolation` console error; there is no report
+  endpoint. A new third-party host needs a ruling naming the feature, then an edit to
+  `security-headers.ts` and its test.
+- Keep `NEXT_PUBLIC_VERCEL_BLOB_API_URL` and `VERCEL_BLOB_API_URL` unset: either moves the Blob
+  upload host outside `connect-src` (R21).
+- Not yet verified: whether the real Razorpay Checkout.js contacts hosts beyond
+  `checkout.razorpay.com` and `api.razorpay.com`, and whether the Vercel Toolbar on Previews
+  (`vercel.live`) is blocked. H16 step 3 runs the real Checkout.js in test mode on a Preview first.
+
 ## Production gates (phase H, planned)
 
 Nothing below exists yet; each lands before or with the production deploy.
@@ -196,8 +225,6 @@ Nothing below exists yet; each lands before or with the production deploy.
     (linked from the cart) and `/account` 404 until O and P build them (`/account/prescriptions` shipped with R7, #268) (a unit test keyed on `VERCEL_ENV=production`, or an `instrumentation.ts` check);
   - a Sign out action must exist (account pill menu or `/account`) before deploy: nothing calls
     `POST /api/auth/logout` yet, so a signed-in shopper cannot end the 30-day sliding session;
-  - security headers (`next.config.ts`): CSP, `frame-ancestors 'none'` (`/login` can be framed
-    today), `nosniff` and HSTS;
   - a startup assertion that `VERCEL_ENV=production` implies `MONGODB_DB=aarvion_prod`;
   - `APP_URL` must be set, and must not be localhost, in production. `getSiteEnv()`
     (`src/server/env.ts`, used by the SEO routes) already throws in production when it is unset,
