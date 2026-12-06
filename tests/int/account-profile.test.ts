@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { POST as postAddress } from "@/app/api/account/addresses/route";
 import { PUT as putMarketing } from "@/app/api/account/consents/marketing/route";
 import { GET, PATCH } from "@/app/api/account/profile/route";
+import { appendAudit } from "@/server/audit";
 import { SESSION_COOKIE } from "@/server/auth/cookie";
 import type { Identifier } from "@/server/auth/identifier";
 import { SESSIONS_COLLECTION, createSession } from "@/server/auth/sessions";
@@ -18,6 +19,12 @@ import { installClock } from "../helpers/clock";
 import { getReq, jsonReq } from "../helpers/http";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { signedIn } from "../helpers/session";
+
+// appendAudit runs for real unless a test makes it fail once (I1: write and audit row are atomic).
+vi.mock("@/server/audit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/audit")>();
+  return { ...actual, appendAudit: vi.fn(actual.appendAudit) };
+});
 
 let clock: ReturnType<typeof installClock>;
 let logs: ReturnType<typeof vi.spyOn>[] = [];
@@ -227,5 +234,42 @@ describe("PUT /api/account/consents/marketing", () => {
     await getProfile(cookie);
     const logged = JSON.stringify(logs.flatMap((s) => s.mock.calls));
     for (const text of ["Meera", "Asha", "asha@example.com"]) expect(logged).not.toContain(text);
+  });
+});
+
+describe("an audit row that fails to write", () => {
+  const failAuditOnce = () =>
+    vi
+      .mocked(appendAudit)
+      .mockRejectedValueOnce(Object.assign(new Error("x"), { name: "MongoServerError" }));
+  const stored = async (id: unknown) =>
+    (await getDb()).collection(USERS_COLLECTION).findOne({ _id: id as never });
+
+  it("leaves the name unchanged, and a retry writes the name and its row", async () => {
+    const { user, cookie } = await signedUp({ channel: "email", value: "asha@example.com" });
+    failAuditOnce();
+    expect((await patch({ name: "Meera Iyer" }, cookie)).status).toBe(500);
+    expect((await stored(user._id))!.name).toBe("Asha Rao");
+    expect(await auditRows("account.profile")).toHaveLength(0);
+    const retry = await patch({ name: "Meera Iyer" }, cookie);
+    expect(retry.status).toBe(200);
+    expect((await stored(user._id))!.name).toBe("Meera Iyer");
+    expect(await auditRows("account.profile")).toHaveLength(1);
+  });
+
+  it("leaves the consent unchanged, and a retry records the change and its row", async () => {
+    const { user, cookie } = await signedUp({ channel: "phone", value: "+919876543210" });
+    clock.advance(60_000);
+    failAuditOnce();
+    expect((await marketing({ optedIn: true }, cookie)).status).toBe(500);
+    expect((await stored(user._id))!.consents.marketing).toEqual({
+      optedIn: false,
+      at: new Date("2026-12-01T10:00:00Z"),
+    });
+    expect(await auditRows("account.marketing")).toHaveLength(0);
+    const retry = await marketing({ optedIn: true }, cookie);
+    expect(retry.status).toBe(200);
+    expect((await json(retry)).profile.consents.marketing.optedIn).toBe(true);
+    expect(await auditRows("account.marketing")).toHaveLength(1);
   });
 });
