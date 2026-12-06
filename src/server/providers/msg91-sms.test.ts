@@ -88,7 +88,7 @@ describe("createMsg91Sms", () => {
     expect((await failure(provider.send(ORDER_PLACED))).code).toBe("permanent");
   });
 
-  // A connection failure never reached MSG91 (safe to resend); a timeout may have (outcome unknown).
+  // A connection failure was very likely not sent; a timeout may have been (outcome unknown).
   // Both stay retryable, and the reason tells the sender (N6) which one it was.
   it("treats a connection failure as retryable network, keeping nothing from the cause", async () => {
     const cause = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });

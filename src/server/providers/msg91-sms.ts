@@ -41,7 +41,8 @@ function varsMatch(template: SmsTemplate, vars: Record<string, string>): boolean
  * idempotency key, so the sender treats SMS as at-most-once. Every failure is a `ProviderError`
  * with a fixed code: no response body, number, variable or key is ever carried or logged.
  * - bad input (`no_template`, `bad_recipient`, `bad_vars`): permanent, and no request is made;
- * - a connection failure: retryable `network` (it never reached MSG91, so a resend is safe);
+ * - a connection failure: retryable `network` (very likely not sent: DNS or a refused connection
+ *   never reached MSG91, though a reset can follow an accepted request);
  * - a timeout or abort: retryable `timeout` (MSG91 may have sent it: the sender treats it, and a
  *   502 or 504, as outcome unknown);
  * - a non-2xx status: `classifyHttp`;
@@ -79,8 +80,8 @@ export function createMsg91Sms(cfg: Msg91Config): SmsProvider {
         });
       } catch (e) {
         // Both retryable, but `timeout` may have reached MSG91 (outcome unknown) while `network`
-        // (DNS, refused or reset connection) did not. Only the error's name is read; nothing from
-        // the cause is kept.
+        // (DNS, refused or reset connection) was very likely not sent. Only the error's name is
+        // read; nothing from the cause is kept.
         throw new ProviderError("retryable", undefined, isTimeout(e) ? "timeout" : "network");
       }
       if (!res.ok) throw new ProviderError(classifyHttp(res.status), res.status);
