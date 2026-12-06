@@ -19,9 +19,10 @@
  *
  * A prepaid hand-off leaves with `location.assign`, and `/checkout` can be kept in the
  * back-forward cache: Back from the order page would then show this page with the lock still
- * handed off and everything frozen. On a `pageshow` that restores the page (`persisted`), the lock
- * is released and `restored` goes up; the page re-reads the checkout whenever it changes, since the
- * order placed meanwhile may have changed the cart.
+ * handed off and everything frozen, a stale placement reply or Razorpay window could outlive the
+ * restore, and the checkout shown would be stale (the order placed meanwhile may have changed the
+ * cart). So a `pageshow` that restores the page (`persisted`) reloads it: a fresh page, a fresh
+ * lock and a fresh read.
  */
 import {
   createContext,
@@ -56,8 +57,6 @@ type Flow = {
    */
   send: Dispatch<DistributiveOmit<CheckoutAction, "rxNeeded">>;
   placement: Placement;
-  /** Goes up each time the page is restored from the back-forward cache; re-read the checkout. */
-  restored: number;
 };
 /** The review step's one-placement lock. */
 export type Placement = {
@@ -94,13 +93,9 @@ export function CheckoutFlow({
   const [rxNeeded, setRxNeeded] = useState<boolean | null>(null);
   const lock = useRef<"idle" | "placing" | "handed">("idle");
   const [locked, setLocked] = useState(false);
-  const [restored, setRestored] = useState(0);
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
-      if (!e.persisted) return;
-      lock.current = "idle";
-      setLocked(false);
-      setRestored((n) => n + 1);
+      if (e.persisted) window.location.reload();
     };
     window.addEventListener("pageshow", onShow);
     return () => window.removeEventListener("pageshow", onShow);
@@ -146,9 +141,8 @@ export function CheckoutFlow({
         }
       },
       placement,
-      restored,
     }),
-    [state, rxNeeded, report, placement, restored],
+    [state, rxNeeded, report, placement],
   );
   return <FlowContext.Provider value={flow}>{children}</FlowContext.Provider>;
 }

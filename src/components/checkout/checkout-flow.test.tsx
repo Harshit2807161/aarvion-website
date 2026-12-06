@@ -183,37 +183,22 @@ describe("the flow before and after the checkout loads", () => {
   /** A `pageshow` event (happy-dom drops `persisted` from `PageTransitionEvent`'s init). */
   const pageshow = (persisted: boolean) => Object.assign(new Event("pageshow"), { persisted });
 
-  it("a page restored from the back-forward cache drops a held lock and bumps `restored`, so the page re-reads", async () => {
-    function Lock() {
-      const { placement, restored } = useCheckoutFlow();
-      return (
-        <>
-          <button onClick={() => placement.begin() && placement.handOff()}>hand off</button>
-          <output data-testid="restored">{restored}</output>
-        </>
-      );
-    }
+  it("a page restored from the back-forward cache reloads, once; a normal show does nothing", () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
     render(
       <CheckoutFlow initialState={at3}>
         <Rail />
-        <Probe />
-        <Lock />
       </CheckoutFlow>,
     );
-    await userEvent.click(screen.getByText("load"));
-    await userEvent.click(screen.getByText("hand off"));
-    expect(goto(1).disabled).toBe(true);
-    // A normal show (not from the cache) changes nothing.
     act(() => {
       window.dispatchEvent(pageshow(false));
     });
-    expect(goto(1).disabled).toBe(true);
-    expect(screen.getByTestId("restored").textContent).toBe("0");
+    expect(reload).not.toHaveBeenCalled();
     act(() => {
       window.dispatchEvent(pageshow(true));
     });
-    expect(goto(1).disabled).toBe(false);
-    expect(screen.getByTestId("restored").textContent).toBe("1");
+    expect(reload).toHaveBeenCalledTimes(1);
+    reload.mockRestore();
   });
 });
 
