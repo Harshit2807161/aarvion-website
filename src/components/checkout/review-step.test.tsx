@@ -1,15 +1,19 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cartTotals } from "@/server/catalogue/cart-totals";
 import type { CheckoutView } from "@/server/orders/checkout";
+import type { OrderView } from "@/server/orders/view";
 import { addressView } from "../../../tests/helpers/address";
 import { pricedLine } from "../../../tests/helpers/cart";
 import { APPROVED } from "../../../tests/helpers/checkout-rx";
 import { findClaims } from "../../../tests/helpers/claims";
 import { placeOrder } from "./checkout-api";
+import { CheckoutFlow, useCheckoutFlow } from "./checkout-flow";
 import { payOnline } from "./pay-online";
-import { CHECKOUT_KEY, ReviewStep } from "./review-step";
+import { CHECKOUT_KEY } from "./checkout-key";
+import { ReviewStep } from "./review-step";
 import type { CheckoutState } from "./stepper";
 
 vi.mock("./checkout-api", () => ({ placeOrder: vi.fn() }));
@@ -35,8 +39,18 @@ const STATE: CheckoutState = {
   rxId: APPROVED.id,
   method: "cod",
 };
-const ORDER = { number: "AAR-2612-00042", payment: { method: "cod" } } as never;
-const PREPAID_ORDER = { number: "AAR-2612-00042", payment: { method: "prepaid" } } as never;
+/** An order as the server answers it; only the fields the step reads, typed so drift fails. */
+const orderOf = (
+  method: OrderView["payment"]["method"],
+  status: OrderView["status"] = method === "cod" ? "placed" : "pending_payment",
+  number = "AAR-2612-00042",
+): OrderView =>
+  ({ number, status, payment: { method, status: "pending" } }) satisfies Pick<
+    OrderView,
+    "number" | "status" | "payment"
+  > as unknown as OrderView;
+const ORDER = orderOf("cod");
+const PREPAID_ORDER = orderOf("prepaid");
 const HANDOFF = {
   gatewayOrderId: "order_abc",
   amountPaise: 77_400,
@@ -45,11 +59,18 @@ const HANDOFF = {
 };
 const ONLINE = () => viewOf({ payment: { ...viewOf().payment, onlineEnabled: true } });
 
+type Props = Parameters<typeof ReviewStep>[0];
+/** The step inside the page's `CheckoutFlow`, which holds the placement lock. */
 function review(view = viewOf(), state = STATE, rxNeeded = true) {
   const props = { onPlaced: vi.fn(), onRefused: vi.fn(), onChange: vi.fn() };
-  const r = render(<ReviewStep view={view} state={state} rxNeeded={rxNeeded} {...props} />);
+  const el = (p: Partial<Props> = {}) => (
+    <ReviewStep view={view} state={state} rxNeeded={rxNeeded} {...props} {...p} />
+  );
+  const r = render(<CheckoutFlow initialState={state}>{el()}</CheckoutFlow>);
   const text = () => r.container.textContent!.replace(/\s+/g, " ");
-  return { ...props, ...r, text };
+  const rerender = (p: Partial<Props> = {}) =>
+    r.rerender(<CheckoutFlow initialState={state}>{el(p)}</CheckoutFlow>);
+  return { ...props, ...r, rerender, text };
 }
 const placeBtn = () =>
   screen.getByRole("button", { name: /Place order|Placing your order|Opening Razorpay/ });
@@ -116,7 +137,7 @@ describe("ReviewStep", () => {
     });
     expect(JSON.parse(sessionStorage.getItem(CHECKOUT_KEY)!)).toEqual({
       cartRev: 3,
-      key: sentKey(),
+      keys: { [`${ADDR.id}|${APPROVED.id}|cod`]: sentKey() },
     });
     expect(onPlaced).toHaveBeenCalledWith({ order: ORDER });
   });
@@ -241,16 +262,7 @@ describe("ReviewStep", () => {
       const { onPlaced, rerender } = review();
       await userEvent.click(placeBtn());
       expect(onPlaced).toHaveBeenCalledTimes(1);
-      rerender(
-        <ReviewStep
-          view={viewOf()}
-          state={STATE}
-          rxNeeded
-          onPlaced={onPlaced}
-          onRefused={vi.fn()}
-          onChange={vi.fn()}
-        />,
-      );
+      rerender();
       await userEvent.click(placeBtn());
       expect(place).toHaveBeenCalledTimes(1);
       expect(onPlaced).toHaveBeenCalledTimes(1);
@@ -260,25 +272,27 @@ describe("ReviewStep", () => {
     it("prepaid: opens the payment once with the server's handoff, even on double presses and a re-render", async () => {
       place.mockResolvedValue({ ok: true, order: PREPAID_ORDER, payment: HANDOFF, replay: false });
       pay.mockReturnValue(new Promise(() => {}));
-      const props = { onPlaced: vi.fn(), onRefused: vi.fn(), onChange: vi.fn() };
-      const state = { ...STATE, method: "prepaid" as const };
-      const r = render(<ReviewStep view={ONLINE()} state={state} rxNeeded {...props} />);
-      const b = screen.getByRole("button", { name: /Place order|Opening Razorpay/ });
-      await userEvent.click(b);
-      await userEvent.click(b);
-      r.rerender(<ReviewStep view={ONLINE()} state={state} rxNeeded {...props} />);
-      await userEvent.click(b);
+      const r = review(ONLINE(), { ...STATE, method: "prepaid" });
+      await userEvent.click(placeBtn());
+      await userEvent.click(placeBtn());
+      r.rerender();
+      await userEvent.click(placeBtn());
       expect(place).toHaveBeenCalledTimes(1);
       expect(pay).toHaveBeenCalledTimes(1);
       expect(pay).toHaveBeenCalledWith(HANDOFF, PREPAID_ORDER);
-      expect(props.onPlaced).not.toHaveBeenCalled();
-      expect(b.getAttribute("aria-busy")).toBe("true");
+      expect(r.onPlaced).not.toHaveBeenCalled();
+      expect(placeBtn().getAttribute("aria-busy")).toBe("true");
     });
 
     it.each(["dismissed", "unconfirmed", "failed"] as const)(
       "prepaid, %s: says nothing here (no payment failed, no Pay now); payOnline lands on the order page",
       async (outcome) => {
-        place.mockResolvedValue({ ok: true, order: PREPAID_ORDER, payment: HANDOFF, replay: false });
+        place.mockResolvedValue({
+          ok: true,
+          order: PREPAID_ORDER,
+          payment: HANDOFF,
+          replay: false,
+        });
         pay.mockResolvedValue(outcome);
         const { text, onRefused } = review(ONLINE(), { ...STATE, method: "prepaid" });
         await userEvent.click(placeBtn());
@@ -290,22 +304,181 @@ describe("ReviewStep", () => {
       },
     );
 
-    it("dismiss, then COD for the same cart: replays the first order and goes to its page, never a second order or payment", async () => {
-      // First visit: a prepaid order, its Razorpay window closed (payOnline then left for the order page).
-      place.mockResolvedValueOnce({ ok: true, order: PREPAID_ORDER, payment: HANDOFF, replay: false });
+    it("a payOnline that rejects goes to the order page instead of leaving the step stuck", async () => {
+      place.mockResolvedValue({ ok: true, order: PREPAID_ORDER, payment: HANDOFF, replay: false });
+      pay.mockRejectedValue(new Error("Razorpay threw"));
+      const { onPlaced } = review(ONLINE(), { ...STATE, method: "prepaid" });
+      await userEvent.click(placeBtn());
+      await waitFor(() => expect(onPlaced).toHaveBeenCalledWith({ order: PREPAID_ORDER }));
+    });
+  });
+
+  describe("the placement lock lives in the flow, so it outlives the step", () => {
+    const READ = { rxNeeded: true, addressIds: [ADDR.id], rxIds: [APPROVED.id] };
+    const reportNow: { current: (prepaid: boolean) => void } = { current: () => {} };
+    const props = { onPlaced: vi.fn(), onRefused: vi.fn() };
+    /** The page's shape: the review only at step 4 (else a Continue), loaded with a read. */
+    function Page({ shown = true }: { shown?: boolean }) {
+      const { state, send, report } = useCheckoutFlow();
+      useEffect(() => {
+        reportNow.current = (prepaid) => report({ ...READ, methods: { cod: true, prepaid } });
+        report({ ...READ, methods: { cod: true, prepaid: true } });
+      }, [report]);
+      if (!shown) return null;
+      return state.step === 4 ? (
+        <ReviewStep
+          view={ONLINE()}
+          state={state}
+          rxNeeded
+          {...props}
+          onChange={(step) => send({ type: "goto", step })}
+        />
+      ) : (
+        <button type="button" onClick={() => send({ type: "next" })}>
+          Continue
+        </button>
+      );
+    }
+    const tree = (shown = true) => (
+      <CheckoutFlow initialState={{ ...STATE, method: "prepaid" }}>
+        <Page shown={shown} />
+      </CheckoutFlow>
+    );
+    /** A pending `placeOrder` and its settle, which hands back a new prepaid order. */
+    const pending = () => {
+      let settle: (v: Awaited<ReturnType<typeof placeOrder>>) => void = () => {};
+      place.mockReturnValue(new Promise((r) => (settle = r)));
+      pay.mockReturnValue(new Promise(() => {}));
+      return () =>
+        act(async () =>
+          settle({ ok: true, order: PREPAID_ORDER, payment: HANDOFF, replay: false }),
+        );
+    };
+
+    it("Change is disabled while placing; Change, Continue, Place during a pending place: one place, one payOnline", async () => {
+      const settle = pending();
+      render(tree());
+      await userEvent.click(placeBtn());
+      const change = screen.getByRole("button", { name: "Change payment" });
+      expect(change).toBeDisabled();
+      await userEvent.click(change);
+      expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+      await userEvent.click(placeBtn());
+      await settle();
+      expect(place).toHaveBeenCalledTimes(1);
+      expect(pay).toHaveBeenCalledTimes(1);
+      // Handed off: Change stays disabled and Place stays busy.
+      expect(screen.getByRole("button", { name: "Change payment" })).toBeDisabled();
+      expect(placeBtn().getAttribute("aria-busy")).toBe("true");
+    });
+
+    it("a step that unmounts and mounts again while placing keeps the lock: one place, one payOnline", async () => {
+      const settle = pending();
+      const r = render(tree());
+      await userEvent.click(placeBtn());
+      r.rerender(tree(false));
+      r.rerender(tree());
+      expect(placeBtn().getAttribute("aria-busy")).toBe("true");
+      await userEvent.click(placeBtn());
+      await settle();
+      expect(place).toHaveBeenCalledTimes(1);
+      expect(pay).toHaveBeenCalledTimes(1);
+    });
+
+    it("a reply that arrives while the customer is on another step never opens Razorpay; it goes to the order page", async () => {
+      const settle = pending();
+      render(tree());
+      await userEvent.click(placeBtn());
+      // A re-read during the placement (online payments switched off) sends the flow to step 3.
+      act(() => reportNow.current(false));
+      expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+      await settle();
+      expect(pay).not.toHaveBeenCalled();
+      expect(props.onPlaced).toHaveBeenCalledWith({ order: PREPAID_ORDER });
+    });
+  });
+
+  describe("the idempotency key follows the choices (cart rev, address, prescription, method)", () => {
+    const OTHER_ADDR = addressView({ id: "b".repeat(24) });
+    const OTHER_RX = { ...APPROVED, id: "c".repeat(24) };
+    const both = viewOf({
+      addresses: [ADDR, OTHER_ADDR],
+      rx: { needed: true, saved: [APPROVED, OTHER_RX], past: [] },
+      payment: { ...viewOf().payment, onlineEnabled: true },
+    });
+
+    it.each([
+      ["address", { addressId: OTHER_ADDR.id }],
+      ["prescription", { rxId: OTHER_RX.id }],
+      ["method", { method: "prepaid" as const }],
+    ])(
+      "a changed %s gets a new key; going back to the first choices reuses the first key",
+      async (_n, change) => {
+        place.mockResolvedValue({ ok: false, error: "network" });
+        const a = review(both);
+        await userEvent.click(placeBtn());
+        a.unmount();
+        const b = review(both, { ...STATE, ...change });
+        await userEvent.click(placeBtn());
+        b.unmount();
+        review(both);
+        await userEvent.click(placeBtn());
+        expect(sentKey(1)).not.toBe(sentKey(0));
+        expect(sentKey(2)).toBe(sentKey(0));
+      },
+    );
+
+    it("an identical retry sends the same key", async () => {
+      place.mockResolvedValue({ ok: false, error: "network" });
+      review(both);
+      await userEvent.click(placeBtn());
+      await userEvent.click(placeBtn());
+      expect(sentKey(1)).toBe(sentKey(0));
+    });
+
+    it("dismiss, then COD for the same cart: a new key and a new COD order, and no second payment", async () => {
+      place.mockResolvedValueOnce({
+        ok: true,
+        order: PREPAID_ORDER,
+        payment: HANDOFF,
+        replay: false,
+      });
       pay.mockResolvedValue("dismissed");
-      const first = review(ONLINE(), { ...STATE, method: "prepaid" });
+      const first = review(both, { ...STATE, method: "prepaid" });
       await userEvent.click(placeBtn());
       await waitFor(() => expect(pay).toHaveBeenCalledTimes(1));
       first.unmount();
-      // Back on /checkout in the same tab; the cart (kept until payment) has the same rev. The
-      // server replays the stored key's prepaid order with its handoff.
-      place.mockResolvedValueOnce({ ok: true, order: PREPAID_ORDER, payment: HANDOFF, replay: true });
-      const again = review(ONLINE(), { ...STATE, method: "cod" });
+      const cod = orderOf("cod", "placed", "AAR-2612-00043");
+      place.mockResolvedValueOnce({ ok: true, order: cod, payment: null, replay: false });
+      const again = review(both, { ...STATE, method: "cod" });
       await userEvent.click(placeBtn());
-      expect(sentKey(1)).toBe(sentKey(0));
+      expect(sentKey(1)).not.toBe(sentKey(0));
       expect(pay).toHaveBeenCalledTimes(1);
-      expect(again.onPlaced).toHaveBeenCalledWith({ order: PREPAID_ORDER });
+      expect(again.onPlaced).toHaveBeenCalledWith({ order: cod });
+    });
+
+    it("a replayed order that was cancelled drops the key and places once more with a fresh one", async () => {
+      const cancelled = orderOf("cod", "cancelled");
+      const fresh = orderOf("cod", "placed", "AAR-2612-00043");
+      place
+        .mockResolvedValueOnce({ ok: true, order: cancelled, payment: null, replay: true })
+        .mockResolvedValueOnce({ ok: true, order: fresh, payment: null, replay: false });
+      const { onPlaced } = review();
+      await userEvent.click(placeBtn());
+      await waitFor(() => expect(onPlaced).toHaveBeenCalledWith({ order: fresh }));
+      expect(place).toHaveBeenCalledTimes(2);
+      expect(sentKey(1)).not.toBe(sentKey(0));
+      expect(JSON.stringify(sessionStorage.getItem(CHECKOUT_KEY))).toContain(sentKey(1));
+      expect(JSON.stringify(sessionStorage.getItem(CHECKOUT_KEY))).not.toContain(sentKey(0));
+    });
+
+    it("places once more only once: a second cancelled replay goes to the order page, no loop", async () => {
+      const cancelled = orderOf("cod", "cancelled");
+      place.mockResolvedValue({ ok: true, order: cancelled, payment: null, replay: true });
+      const { onPlaced } = review();
+      await userEvent.click(placeBtn());
+      await waitFor(() => expect(onPlaced).toHaveBeenCalledWith({ order: cancelled }));
+      expect(place).toHaveBeenCalledTimes(2);
     });
   });
 });

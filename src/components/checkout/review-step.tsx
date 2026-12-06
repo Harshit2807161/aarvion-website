@@ -3,20 +3,26 @@
 /**
  * The checkout's review step (prototype checkout.html section 4): the three choices, each with
  * "Change", the total payable and "Place order". Placing sends only ids, the cart's `rev` and the
- * payable shown (the server compares it and never takes an amount from the browser), with an
- * idempotency key kept in `sessionStorage` per cart rev (the ruling), so a double press, a retry or
- * a reload of this step replays the same order instead of placing a second. One placement is in
- * flight at a time, and once an order comes back the step stays locked (busy) until the browser
- * leaves: a second press or a re-render never places again or opens a second payment.
+ * payable shown (the server compares it and never takes an amount from the browser).
  *
- * The hand-off: a prepaid order the customer is paying for now, with the server's handoff, goes to
- * `payOnline`, which lands on the order page whatever happens; nothing here reads its outcome, so
- * checkout never says "payment failed" or shows "Pay now" (for `"dismissed"` or `"unconfirmed"`
- * the order page is the truth). Anything else goes to the page's `onPlaced`, which opens the order
- * page: a COD order, and a replay whose method is not the one chosen now. That covers "dismiss,
- * then cash on delivery": a prepaid order keeps its cart (and `rev`) until paid, so the same key is
- * sent and the server replays the first order; the customer lands on its page, and no second order
- * or payment is made.
+ * The idempotency key is kept in `sessionStorage` per cart rev and per set of choices (address,
+ * prescription or none, method): an identical retry, a double press or a reload replays the same
+ * order, and changed choices place a new one (the server replays whatever order holds a key, so a
+ * key must never outlive the choices it was made for). A replay of an order that has since been
+ * cancelled drops that key and places once more with a fresh one (once only).
+ *
+ * One placement at a time, through the flow's `placement` lock, which outlives this step: while an
+ * order is being placed, and after it is handed off, Place stays busy, the Change buttons and the
+ * rail are disabled, and the flow ignores step moves, so a press, a re-render or a remount never
+ * places again or opens a second payment.
+ *
+ * The hand-off: a prepaid order the customer is paying for now (chosen prepaid, order prepaid, a
+ * handoff, and still on this step) goes to `payOnline`, which lands on the order page whatever
+ * happens; nothing here reads its outcome, so checkout never says "payment failed" or shows
+ * "Pay now" (for `"dismissed"` or `"unconfirmed"` the order page is the truth), and if it rejects
+ * the order page opens anyway. Anything else goes to the page's `onPlaced`, which opens the order
+ * page: a COD order, a replay whose method differs, or a reply that arrives after a re-read moved
+ * the flow off this step (a payment is never opened from another step).
  *
  * What the server refuses goes back to the page (`onRefused`): a changed price hands over the
  * fresh cart (the page updates the summary) and says the new total here; a changed cart, address,
@@ -36,6 +42,8 @@ import type { OrderView } from "@/server/orders/view";
 import { addressSummary } from "./address-step";
 import { placeOrder } from "./checkout-api";
 import { CHECKOUT_COPY } from "./checkout-copy";
+import { useCheckoutFlow } from "./checkout-flow";
+import { checkoutKey, choiceOf, dropKey } from "./checkout-key";
 import { PinIcon, CardIcon } from "./checkout-glyphs";
 import { LOGIN_HREF } from "./login-href";
 import { payOnline } from "./pay-online";
@@ -44,29 +52,6 @@ import { RxTag } from "./rx-option";
 import type { CheckoutState, Step } from "./stepper";
 
 const C = CHECKOUT_COPY.review;
-
-/** The `sessionStorage` key of the idempotency key (ruling: `{ cartRev, key }`). */
-export const CHECKOUT_KEY = "aarv-checkout-v1";
-let memoryKey: { cartRev: number; key: string } | null = null;
-
-/** The idempotency key for this cart rev: the stored one while the rev is unchanged, else new. */
-function checkoutKey(cartRev: number): string {
-  let stored: { cartRev?: unknown; key?: unknown } | null;
-  try {
-    stored = JSON.parse(sessionStorage.getItem(CHECKOUT_KEY) ?? "null") as typeof stored;
-  } catch {
-    // Storage blocked or corrupt: the in-memory key still covers a double press and a retry.
-    stored = memoryKey;
-  }
-  if (stored?.cartRev === cartRev && typeof stored.key === "string") return stored.key;
-  memoryKey = { cartRev, key: crypto.randomUUID() };
-  try {
-    sessionStorage.setItem(CHECKOUT_KEY, JSON.stringify(memoryKey));
-  } catch {
-    // As above.
-  }
-  return memoryKey.key;
-}
 
 /** An order to show on its page (`ROUTES.order`); a prepaid one being paid goes to `payOnline`. */
 export type Placed = { order: OrderView };
@@ -86,20 +71,25 @@ const NOTES: Record<string, string> = {
   unauthenticated: C.signedOut,
 };
 
+const ROW = { addr: 0, rx: 1, pay: 2 } as const;
+
 function Row({
   icon,
   label,
   rv,
   change,
+  locked,
   children,
 }: {
   icon: React.ReactNode;
   label: string;
-  rv: string;
+  rv: keyof typeof ROW;
   change: (() => void) | null;
+  /** An order is being placed or handed off: Change is disabled. */
+  locked: boolean;
   children: React.ReactNode;
 }) {
-  const n = ({ addr: 0, rx: 1, pay: 2 } as const)[rv as "addr" | "rx" | "pay"];
+  const n = ROW[rv];
   return (
     <div className="review-row">
       <dt>
@@ -109,7 +99,7 @@ function Row({
       <dd data-rv={rv}>{children}</dd>
       {change ? (
         <dd className="review-act">
-          <button className="link" type="button" onClick={change}>
+          <button className="link" type="button" onClick={change} disabled={locked}>
             {CHECKOUT_COPY.address.change}
             <span className="sr-only"> {C.changeFor[n]}</span>
           </button>
@@ -135,9 +125,9 @@ export function ReviewStep({
   /** "Change" on a row: go back to that step. */
   onChange(step: Step): void;
 }) {
-  const [busy, setBusy] = useState(false);
+  const { placement } = useCheckoutFlow();
+  const busy = placement.locked;
   const [note, setNote] = useState<{ text: string; signIn?: boolean } | null>(null);
-  const inFlight = useRef(false);
   const noteEl = useRef<HTMLParagraphElement>(null);
   const address = view.addresses.find((a) => a.id === state.addressId);
   const rx = [...view.rx.saved, ...view.rx.past.map((p) => p.rx)].find(
@@ -151,30 +141,45 @@ export function ReviewStep({
   }, [note]);
 
   async function place() {
-    if (inFlight.current || !state.method) return;
+    const method = state.method;
+    if (placement.locked || !method) return;
     if (rxNeeded && !rx) return onRefused({ kind: "rx" });
     if (!address) return onRefused({ kind: "reload" });
-    inFlight.current = true;
-    setBusy(true);
+    if (!placement.begin()) return;
     setNote(null);
-    const r = await placeOrder({
-      idempotencyKey: checkoutKey(view.cartRev),
-      cartRev: view.cartRev,
-      expectedPayablePaise: payable,
-      addressId: address.id,
-      rxId: rxNeeded && rx ? rx.id : null,
-      method: state.method,
-    });
+    const rxId = rxNeeded && rx ? rx.id : null;
+    const choice = choiceOf(address.id, rxId, method);
+    const send = () =>
+      placeOrder({
+        idempotencyKey: checkoutKey(view.cartRev, choice),
+        cartRev: view.cartRev,
+        expectedPayablePaise: payable,
+        addressId: address.id,
+        rxId,
+        method,
+      });
+    let r = await send();
+    if (r.ok && r.replay && r.order.status === "cancelled") {
+      // The key's order was cancelled since (by the customer or the unpaid-order expiry): this
+      // cart is being ordered again, so once only, with a fresh key.
+      dropKey(view.cartRev, choice);
+      r = await send();
+    }
     if (r.ok) {
-      // Stays in flight and busy: the browser is leaving for the payment or the order page.
-      if (r.payment && state.method === "prepaid" && r.order.payment.method === "prepaid") {
-        void payOnline(r.payment, r.order);
+      placement.handOff();
+      const order = r.order;
+      if (
+        r.payment &&
+        method === "prepaid" &&
+        order.payment.method === "prepaid" &&
+        placement.stepNow() === 4
+      ) {
+        payOnline(r.payment, order).catch(() => onPlaced({ order }));
         return;
       }
-      return onPlaced({ order: r.order });
+      return onPlaced({ order });
     }
-    inFlight.current = false;
-    setBusy(false);
+    placement.release();
     if (r.error === "price_changed" && r.cart && r.cartRev !== undefined) {
       setNote({ text: C.priceChanged(formatRupees(r.cart.totals.payablePaise)) });
       return onRefused({ kind: "price_changed", cart: r.cart, cartRev: r.cartRev });
@@ -187,7 +192,13 @@ export function ReviewStep({
   return (
     <div className="cstep-body enter" data-body>
       <dl className="review">
-        <Row icon={<PinIcon />} label={C.deliverTo} rv="addr" change={() => onChange(1)}>
+        <Row
+          icon={<PinIcon />}
+          label={C.deliverTo}
+          rv="addr"
+          change={() => onChange(1)}
+          locked={busy}
+        >
           {address ? addressSummary(address) : null}
         </Row>
         <Row
@@ -195,6 +206,7 @@ export function ReviewStep({
           label={C.prescription}
           rv="rx"
           change={rxNeeded ? () => onChange(2) : null}
+          locked={busy}
         >
           {!rxNeeded ? (
             CHECKOUT_COPY.noRx
@@ -206,7 +218,13 @@ export function ReviewStep({
             </>
           ) : null}
         </Row>
-        <Row icon={<CardIcon />} label={C.payment} rv="pay" change={() => onChange(3)}>
+        <Row
+          icon={<CardIcon />}
+          label={C.payment}
+          rv="pay"
+          change={() => onChange(3)}
+          locked={busy}
+        >
           {state.method ? <MethodSummary method={state.method} /> : null}
         </Row>
       </dl>
