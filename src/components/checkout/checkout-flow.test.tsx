@@ -179,6 +179,42 @@ describe("the flow before and after the checkout loads", () => {
     await userEvent.click(screen.getByText("back"));
     expect(current()).toBe("1");
   });
+
+  /** A `pageshow` event (happy-dom drops `persisted` from `PageTransitionEvent`'s init). */
+  const pageshow = (persisted: boolean) => Object.assign(new Event("pageshow"), { persisted });
+
+  it("a page restored from the back-forward cache drops a held lock and bumps `restored`, so the page re-reads", async () => {
+    function Lock() {
+      const { placement, restored } = useCheckoutFlow();
+      return (
+        <>
+          <button onClick={() => placement.begin() && placement.handOff()}>hand off</button>
+          <output data-testid="restored">{restored}</output>
+        </>
+      );
+    }
+    render(
+      <CheckoutFlow initialState={at3}>
+        <Rail />
+        <Probe />
+        <Lock />
+      </CheckoutFlow>,
+    );
+    await userEvent.click(screen.getByText("load"));
+    await userEvent.click(screen.getByText("hand off"));
+    expect(goto(1).disabled).toBe(true);
+    // A normal show (not from the cache) changes nothing.
+    act(() => {
+      window.dispatchEvent(pageshow(false));
+    });
+    expect(goto(1).disabled).toBe(true);
+    expect(screen.getByTestId("restored").textContent).toBe("0");
+    act(() => {
+      window.dispatchEvent(pageshow(true));
+    });
+    expect(goto(1).disabled).toBe(false);
+    expect(screen.getByTestId("restored").textContent).toBe("1");
+  });
 });
 
 describe("a re-read of the checkout reconciles the state (M9)", () => {

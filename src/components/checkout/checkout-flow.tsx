@@ -16,11 +16,18 @@
  * or the order page), `send` ignores every action (no Change, rail press or Continue can move the
  * steps), the rail is locked, and Place stays busy. A fresh read still reconciles, so a late reply
  * checks `placement.stepNow()` and never opens a payment from another step.
+ *
+ * A prepaid hand-off leaves with `location.assign`, and `/checkout` can be kept in the
+ * back-forward cache: Back from the order page would then show this page with the lock still
+ * handed off and everything frozen. On a `pageshow` that restores the page (`persisted`), the lock
+ * is released and `restored` goes up; the page re-reads the checkout whenever it changes, since the
+ * order placed meanwhile may have changed the cart.
  */
 import {
   createContext,
   useCallback,
   type Dispatch,
+  useEffect,
   type ReactNode,
   useContext,
   useLayoutEffect,
@@ -49,6 +56,8 @@ type Flow = {
    */
   send: Dispatch<DistributiveOmit<CheckoutAction, "rxNeeded">>;
   placement: Placement;
+  /** Goes up each time the page is restored from the back-forward cache; re-read the checkout. */
+  restored: number;
 };
 /** The review step's one-placement lock. */
 export type Placement = {
@@ -85,6 +94,17 @@ export function CheckoutFlow({
   const [rxNeeded, setRxNeeded] = useState<boolean | null>(null);
   const lock = useRef<"idle" | "placing" | "handed">("idle");
   const [locked, setLocked] = useState(false);
+  const [restored, setRestored] = useState(0);
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      lock.current = "idle";
+      setLocked(false);
+      setRestored((n) => n + 1);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
   const stepRef = useRef(state.step);
   useLayoutEffect(() => {
     stepRef.current = state.step;
@@ -126,8 +146,9 @@ export function CheckoutFlow({
         }
       },
       placement,
+      restored,
     }),
-    [state, rxNeeded, report, placement],
+    [state, rxNeeded, report, placement, restored],
   );
   return <FlowContext.Provider value={flow}>{children}</FlowContext.Provider>;
 }
