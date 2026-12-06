@@ -21,6 +21,7 @@ export function createFileStore(env: Env): FileStore {
     put: async (key, body, contentType) => (await store()).put(key, body, contentType),
     get: async (key, opts) => (await store()).get(key, opts),
     delete: async (key) => (await store()).delete(key),
+    list: async (prefix, opts) => (await store()).list(prefix, opts),
   };
 }
 

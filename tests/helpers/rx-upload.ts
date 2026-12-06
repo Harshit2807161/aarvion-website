@@ -70,6 +70,7 @@ export function trackFiles(hooks: Partial<ReturnType<typeof getDeps>["files"]> =
       kind: store.kind,
       get: (p, o) => store.get(p, o),
       delete: (p) => store.delete(p),
+      list: (p, o) => store.list(p, o),
       ...hooks,
       put: (p, b, t) => (puts.push(p), (hooks.put ?? store.put.bind(store))(p, b, t)),
     },

@@ -79,6 +79,7 @@ function trackPuts() {
       put: (p, b, t) => (puts.push(p), store.put(p, b, t)),
       get: (p, o) => store.get(p, o),
       delete: (p) => store.delete(p),
+      list: (p, o) => store.list(p, o),
     },
   });
   return { store, finals: () => puts.filter((k) => k.startsWith("rx/")) };

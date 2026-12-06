@@ -90,7 +90,20 @@ export interface FileStore {
     opts?: { maxBytes?: number },
   ): Promise<{ body: Uint8Array; contentType: string } | null>;
   delete(path: string): Promise<void>;
+  /**
+   * One page of the keys under `prefix` (exactly `rx/` or `rx-staging/`, `assertListPrefix`)
+   * with their upload time, for the prescription file sweep. Pass the returned `cursor` to get
+   * the next page; a null `cursor` means the end. `limit` is 1 to 1000 (`assertListLimit`).
+   * Memory and local return keys in sorted order; Blob returns its own order.
+   */
+  list(
+    prefix: FileListPrefix,
+    opts: { cursor: string | null; limit: number },
+  ): Promise<FileListPage>;
 }
+
+export type FileListPrefix = "rx/" | "rx-staging/";
+export type FileListPage = { items: { key: string; uploadedAt: Date }[]; cursor: string | null };
 
 export type Deps = {
   sms: SmsProvider;
