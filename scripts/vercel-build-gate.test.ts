@@ -5,6 +5,31 @@ import { describe, expect, it } from "vitest";
 import { vercelBuildProblems } from "./vercel-build-gate.ts";
 
 const TOKEN = "vercel_blob_rw_test_not_a_secret";
+const SECRET = "0123456789abcdef0123456789abcdef_not_a_secret";
+
+/**
+ * A production env that passes every env key of the production gate (src/server/production-gate.ts).
+ * The real config still has pending routes and legal fields, so production builds fail on those
+ * two until P9, O17 and the owner's legal facts land; the tests below expect exactly them.
+ */
+const GOOD_PROD: Record<string, string> = {
+  VERCEL: "1",
+  VERCEL_ENV: "production",
+  APP_URL: "https://aarvion.vercel.app",
+  MONGODB_URI: "mongodb+srv://prod-user:pw_not_a_secret@cluster0.example.net/aarvion_prod",
+  MONGODB_DB: "aarvion_prod",
+  CRON_SECRET: SECRET,
+  OTP_PEPPER: SECRET,
+  SMS_PROVIDER: "msg91",
+  MSG91_TEMPLATES: JSON.stringify({ otp: "otpTemplate0001" }),
+  EMAIL_PROVIDER: "resend",
+  EMAIL_FROM: "Aarvion <orders@aarvion.in>",
+  PAYMENTS_PROVIDER: "none",
+  FILE_STORE: "blob",
+  BLOB_READ_WRITE_TOKEN: TOKEN,
+};
+/** The config-side keys the real repo still fails today (see GOOD_PROD). */
+const CONFIG_KEYS = ["PENDING_ROUTES", "SITE_CONFIG"];
 // The entry `pnpm vercel-build` runs. It must check unconditionally: an `import.meta.main` guard
 // is undefined on Node before 24.2, so the gate would exit 0 without checking (KR8 M3).
 const GATE = path.join(import.meta.dirname, "vercel-build-gate-run.ts");
@@ -48,6 +73,63 @@ describe("vercelBuildProblems (review R3, I1b)", () => {
     expect(pkg.scripts["vercel-build"]).toContain("scripts/vercel-build-gate-run.ts && next build");
     const gate = readFileSync(path.join(import.meta.dirname, "vercel-build-gate.ts"), "utf8");
     expect(gate).not.toMatch(/import\.meta\.main\s*\)/);
+  });
+  it("adds nothing for a correctly configured production env beyond today's config gaps", () => {
+    expect(vercelBuildProblems(GOOD_PROD).map((p) => p.key)).toEqual(CONFIG_KEYS);
+  });
+  it("lists a production gate problem", () => {
+    const keys = vercelBuildProblems({ ...GOOD_PROD, SMS_PROVIDER: "mock" }).map((p) => p.key);
+    expect(keys).toEqual(["PENDING_ROUTES", "SMS_PROVIDER", "SITE_CONFIG"]);
+  });
+  it("names FILE_STORE and BLOB_READ_WRITE_TOKEN once each in production (R10 dedupe)", () => {
+    const env = { ...GOOD_PROD, FILE_STORE: "memory", BLOB_READ_WRITE_TOKEN: "" };
+    const keys = vercelBuildProblems(env).map((p) => p.key);
+    expect(keys.filter((k) => k === "FILE_STORE")).toHaveLength(1);
+    expect(keys.filter((k) => k === "BLOB_READ_WRITE_TOKEN")).toHaveLength(1);
+  });
+  it("leaves the e2e build (no VERCEL_ENV, ALLOW_MOCKS_IN_PROD_BUILD=1) and CI untouched", () => {
+    expect(vercelBuildProblems({ NODE_ENV: "production", ALLOW_MOCKS_IN_PROD_BUILD: "1" })).toEqual(
+      [],
+    );
+    expect(vercelBuildProblems({ CI: "true", FILE_STORE: "memory" })).toEqual([]);
+  });
+  it("exits 1 for a Preview env copied into production, naming every key and no value (R10)", () => {
+    const preview = {
+      VERCEL: "1",
+      VERCEL_ENV: "production",
+      APP_URL: "http://localhost:3000",
+      MONGODB_URI: "mongodb+srv://preview-user:pw_preview_not_a_secret@cluster0.example.net/aarvion_preview",
+      MONGODB_DB: "aarvion_preview",
+      OTP_PEPPER: SECRET,
+      SMS_PROVIDER: "mock",
+      EMAIL_PROVIDER: "mock",
+      PAYMENTS_PROVIDER: "fake",
+      ALLOW_MOCKS_IN_PROD_BUILD: "1",
+      FILE_STORE: "memory",
+      BLOB_READ_WRITE_TOKEN: TOKEN,
+      DEBUG: "blob",
+    };
+    const res = runGate(preview);
+    expect(res.status).toBe(1);
+    for (const key of [
+      "PENDING_ROUTES",
+      "APP_URL",
+      "MONGODB_DB",
+      "CRON_SECRET",
+      "SMS_PROVIDER",
+      "EMAIL_PROVIDER",
+      "PAYMENTS_PROVIDER",
+      "ALLOW_MOCKS_IN_PROD_BUILD",
+      "FILE_STORE",
+      "DEBUG",
+      "SITE_CONFIG",
+    ]) {
+      expect(res.stderr).toContain(key);
+    }
+    for (const value of [preview.APP_URL, preview.MONGODB_URI, "aarvion_preview", SECRET, TOKEN]) {
+      expect(res.stderr).not.toContain(value);
+    }
+    expect(res.stdout).toBe("");
   });
   it("exits 0 when the store is set", () => {
     const res = runGate({ VERCEL: "1", FILE_STORE: "blob", BLOB_READ_WRITE_TOKEN: TOKEN });
