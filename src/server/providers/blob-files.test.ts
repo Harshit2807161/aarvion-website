@@ -163,6 +163,14 @@ describe("Vercel Blob file store", () => {
     });
   });
 
+  it("throws when the SDK says there is more but gives no cursor, instead of ending the listing", async () => {
+    sdk.list.mockResolvedValueOnce({ blobs: [], hasMore: true });
+    const files = createBlobFiles({ token });
+    await expect(files.list("rx/", { cursor: null, limit: 10 })).rejects.toThrow(
+      /blob list: more pages but no cursor/,
+    );
+  });
+
   it("refuses a bad prefix or limit without calling the SDK", async () => {
     const files = createBlobFiles({ token });
     await expect(files.list("rx" as "rx/", { cursor: null, limit: 1 })).rejects.toThrow(

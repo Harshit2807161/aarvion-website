@@ -70,9 +70,12 @@ export function createBlobFiles(opts: { token: string }): FileStore {
       // `list` is store-wide (it takes no `access`), so the private store's token lists it.
       // Only pathname and uploadedAt leave here: the SDK's url and downloadUrl are dropped.
       const res = await list({ prefix, cursor: cursor ?? undefined, limit, token });
+      // More pages without a cursor would end the listing silently and starve every key after
+      // it; fail instead (fixed message: a cursor is a key and is never logged).
+      if (res.hasMore && !res.cursor) throw new Error("blob list: more pages but no cursor");
       return {
         items: res.blobs.map((b) => ({ key: b.pathname, uploadedAt: b.uploadedAt })),
-        cursor: res.hasMore && res.cursor ? res.cursor : null,
+        cursor: res.hasMore ? res.cursor! : null,
       };
     },
   };
