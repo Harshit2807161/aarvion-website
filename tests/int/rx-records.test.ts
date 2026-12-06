@@ -111,6 +111,8 @@ describe("records", () => {
       review: {
         kind: "rejected" as const,
         by: "p1",
+        byName: "P One",
+        pharmacistRegNo: "PH/1",
         at: NOW,
         reason: "unreadable" as const,
         note: null,

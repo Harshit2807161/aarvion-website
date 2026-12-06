@@ -16,11 +16,19 @@
  * or the order page), `send` ignores every action (no Change, rail press or Continue can move the
  * steps), the rail is locked, and Place stays busy. A fresh read still reconciles, so a late reply
  * checks `placement.stepNow()` and never opens a payment from another step.
+ *
+ * A prepaid hand-off leaves with `location.assign`, and `/checkout` can be kept in the
+ * back-forward cache: Back from the order page would then show this page with the lock still
+ * handed off and everything frozen, a stale placement reply or Razorpay window could outlive the
+ * restore, and the checkout shown would be stale (the order placed meanwhile may have changed the
+ * cart). So a `pageshow` that restores the page (`persisted`) reloads it: a fresh page, a fresh
+ * lock and a fresh read.
  */
 import {
   createContext,
   useCallback,
   type Dispatch,
+  useEffect,
   type ReactNode,
   useContext,
   useLayoutEffect,
@@ -85,6 +93,13 @@ export function CheckoutFlow({
   const [rxNeeded, setRxNeeded] = useState<boolean | null>(null);
   const lock = useRef<"idle" | "placing" | "handed">("idle");
   const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
   const stepRef = useRef(state.step);
   useLayoutEffect(() => {
     stepRef.current = state.step;

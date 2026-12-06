@@ -179,6 +179,27 @@ describe("the flow before and after the checkout loads", () => {
     await userEvent.click(screen.getByText("back"));
     expect(current()).toBe("1");
   });
+
+  /** A `pageshow` event (happy-dom drops `persisted` from `PageTransitionEvent`'s init). */
+  const pageshow = (persisted: boolean) => Object.assign(new Event("pageshow"), { persisted });
+
+  it("a page restored from the back-forward cache reloads, once; a normal show does nothing", () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    render(
+      <CheckoutFlow initialState={at3}>
+        <Rail />
+      </CheckoutFlow>,
+    );
+    act(() => {
+      window.dispatchEvent(pageshow(false));
+    });
+    expect(reload).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(pageshow(true));
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+    reload.mockRestore();
+  });
 });
 
 describe("a re-read of the checkout reconciles the state (M9)", () => {
