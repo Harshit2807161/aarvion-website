@@ -5,6 +5,7 @@ import { getDeps } from "../deps.ts";
 import { HttpError, jsonResponse } from "../http.ts";
 import { assertSameOrigin } from "../security/origin.ts";
 import { hitRateLimit } from "../security/rate-limit.ts";
+import { log } from "../log.ts";
 
 /** One budget for every account mutation (`account:user:<userIdHex>`), O3's address POST included. */
 export const ACCOUNT_LIMIT = { limit: 60, windowMs: 3_600_000 } as const;
@@ -50,7 +51,7 @@ export async function withAccountUser(
       return jsonResponse(body, { status: err.status, headers });
     }
     // The error name only: messages can carry a name, a phone, an email or address text.
-    console.error("account route error", err instanceof Error ? err.name : "unknown");
+    log.error("account route error", err);
     return jsonResponse({ error: "internal_error" }, { status: 500, headers });
   }
 }
