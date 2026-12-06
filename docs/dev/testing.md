@@ -84,6 +84,7 @@ Helpers in `tests/helpers/`:
 | `orders.ts` | `seedOrder(overrides?)`: inserts a valid COD `placed` order of the seeded `sacuwin-100` × 2 at the clock, with an approved Rx seeded for its user unless `rxId` is overridden; `seedRx(userId, overrides?)`: an approved Rx dated 30 days before the clock. Install the clock first |
 | `cart.ts` | `seedGuest({ slug: qty })`: seeds the guest cart key (`aarv-cart-guest-v1`) in sessionStorage in its stored shape, before the cart store first reads it |
 | `otp.ts` | `lastOtpCode(to)`, reading the mock outbox |
+| `notify.ts` | `fakeFetch(...replies)` (a recording `fetch` for the SMS and email adapters: answers each request with the next `{ status, json }` or `{ reject }`); `NOTIFY_VARS` (valid vars for `AAR-2611-00042` with `APP_URL=https://x.test`; stub it); `seedNotification(now, overrides?)` (a raw `notifications` document, default a due `pending` SMS, for staging any status, lease or attempt count) |
 | `auth.ts` | `DEFAULT_SIGNUP`, the sign-up details every login test sends by default; an existing user ignores them |
 | `claims.ts` | `BANNED_CLAIMS`, `RX_UNIVERSAL_CLAIMS` and `findClaims(text, { allRx })`: every invented claim in rendered copy (licences, certifications, positive guarantees (a negated "we do not guarantee" passes), cure claims, ratings, reviews, counts, "bestseller", "trending", therapy-area words), plus copy saying every medicine needs a prescription [C25], skipped only with `allRx: true`, which a page passes only when it computed that from catalogue data. The review patterns are narrow because "Under review" is a real Rx status. It reads only the text given, so check `alt`, `aria-label` and metadata separately. The legal page tests use it now; each page or section task adds it to its tests as it lands |
 
@@ -164,6 +165,7 @@ Helpers in `tests/helpers/`:
 
 | Test | Fails when |
 | --- | --- |
+| `src/server/notifications/notification-writers.test.ts` | a file other than `notifications/outbox.ts` in `src/` or `scripts/` names the `notifications` collection and calls a write method |
 | `src/server/db/register-all.test.ts` | a module calls `registerIndexes` but `register-all.ts` does not import it |
 | `src/components/shell/error-pages.test.tsx` | the 404, `error.tsx` (retry once, no message or stack shown or logged), `global-error.tsx` and `EmptyState` |
 | `scripts/e2e-console.test.ts` | `isExpectedNotFound` in `e2e/helpers/console.ts`: only a 404 on the page's own URL or a pending route's `_rsc` prefetch is ignored |
