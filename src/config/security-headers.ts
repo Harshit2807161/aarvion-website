@@ -17,7 +17,7 @@ type CspOpts = { dev: boolean; onVercel: boolean; inlineMode: InlineMode };
 export type HeaderRule = { source: string; headers: { key: string; value: string }[] };
 
 /**
- * Set by the H1 spike (PR #TBD): with `script-src 'self' 'sha256-<film flag>'` and no
+ * Set by the H1 spike (#370): with `script-src 'self' 'sha256-<film flag>'` and no
  * 'unsafe-inline', Next 16.4's inline RSC bootstrap (`self.__next_f.push(…)`, different on every
  * page) is blocked and the page never hydrates, so documents keep 'unsafe-inline'.
  */
