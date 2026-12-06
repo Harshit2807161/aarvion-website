@@ -566,6 +566,50 @@ describe("a suspended account", () => {
     expect(after).toMatchObject({ status: "suspended", lastLoginAt: user.lastLoginAt });
   });
 
+  it("a suspension landing between the status check and the new session still refuses", async () => {
+    const user = await suspended();
+    await (
+      await getDb()
+    )
+      .collection(USERS_COLLECTION)
+      .updateOne({ _id: user._id }, { $set: { status: "active" } });
+    const code = await sendAndRead();
+    const { Collection } = await import("mongodb");
+    const real = Collection.prototype.insertOne;
+    const spy = vi.spyOn(Collection.prototype, "insertOne").mockImplementation(async function (
+      this: InstanceType<typeof Collection>,
+      ...args: Parameters<typeof real>
+    ) {
+      if (this.collectionName === SESSIONS_COLLECTION) {
+        // An admin suspends the user while the login is between its check and the session.
+        await (
+          await getDb()
+        )
+          .collection(USERS_COLLECTION)
+          .updateOne({ _id: user._id }, { $set: { status: "suspended" } });
+      }
+      return real.apply(this, args);
+    } as typeof real);
+    let res: Response;
+    try {
+      res = await verifyNoSignup(code);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "account_suspended" });
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(await count(SESSIONS_COLLECTION)).toBe(0);
+  });
+
+  it("a refused suspended login also clears any session the user still holds", async () => {
+    const user = await suspended();
+    await createSession(user, clock.now());
+    expect(await count(SESSIONS_COLLECTION)).toBe(1);
+    expect((await verifyNoSignup(await sendAndRead())).status).toBe(403);
+    expect(await count(SESSIONS_COLLECTION)).toBe(0);
+  });
+
   it("a wrong code is the usual 400 invalid_code (no oracle)", async () => {
     await suspended();
     const code = await sendAndRead();
