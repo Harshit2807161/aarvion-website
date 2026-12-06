@@ -1,5 +1,7 @@
-import { BlobError, del, get, put } from "@vercel/blob";
+import { BlobError, del, get, list, put } from "@vercel/blob";
 import {
+  assertListLimit,
+  assertListPrefix,
   assertSafeKey,
   assertStoredType,
   assertWithinCap,
@@ -61,6 +63,17 @@ export function createBlobFiles(opts: { token: string }): FileStore {
     async delete(key) {
       assertSafeKey(key);
       await del(key, { token });
+    },
+    async list(prefix, { cursor, limit }) {
+      assertListPrefix(prefix);
+      assertListLimit(limit);
+      // `list` is store-wide (it takes no `access`), so the private store's token lists it.
+      // Only pathname and uploadedAt leave here: the SDK's url and downloadUrl are dropped.
+      const res = await list({ prefix, cursor: cursor ?? undefined, limit, token });
+      return {
+        items: res.blobs.map((b) => ({ key: b.pathname, uploadedAt: b.uploadedAt })),
+        cursor: res.hasMore && res.cursor ? res.cursor : null,
+      };
     },
   };
 }

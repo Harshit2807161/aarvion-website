@@ -1,6 +1,14 @@
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { assertSafeKey, assertStoredType, assertWithinCap, FileExistsError } from "./file-keys.ts";
+import {
+  assertListLimit,
+  assertListPrefix,
+  assertSafeKey,
+  assertStoredType,
+  assertWithinCap,
+  FileExistsError,
+  pageOfSortedKeys,
+} from "./file-keys.ts";
 import type { FileStore } from "./types.ts";
 
 /**
@@ -52,6 +60,31 @@ export function createLocalFiles(dir: string): FileStore {
       const file = fileOf(key);
       await rm(file, { force: true });
       await rm(`${file}.type`, { force: true });
+    },
+    async list(prefix, { cursor, limit }) {
+      assertListPrefix(prefix);
+      assertListLimit(limit);
+      // A dev store: walk the whole prefix folder, then page the sorted keys. `.type` files
+      // hold content types, not files. uploadedAt is the body's mtime.
+      let entries;
+      try {
+        entries = await readdir(path.join(root, prefix), { recursive: true, withFileTypes: true });
+      } catch (err) {
+        if (isMissing(err)) return { items: [], cursor: null };
+        throw err;
+      }
+      const sorted = entries
+        .filter((e) => e.isFile() && !e.name.endsWith(".type"))
+        .map((e) => path.relative(root, path.join(e.parentPath, e.name)).split(path.sep).join("/"))
+        .sort();
+      const page = pageOfSortedKeys(sorted, cursor, limit);
+      const items = await Promise.all(
+        page.keys.map(async (key) => ({
+          key,
+          uploadedAt: (await stat(path.join(root, key))).mtime,
+        })),
+      );
+      return { items, cursor: page.cursor };
     },
   };
 }

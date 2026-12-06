@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const sdk = vi.hoisted(() => ({ put: vi.fn(), get: vi.fn(), del: vi.fn() }));
+const sdk = vi.hoisted(() => ({ put: vi.fn(), get: vi.fn(), del: vi.fn(), list: vi.fn() }));
 vi.mock("@vercel/blob", async (orig) => ({ ...(await orig<object>()), ...sdk }));
 
 import { createBlobFiles } from "./blob-files.ts";
@@ -22,6 +22,7 @@ beforeEach(() => {
   sdk.put.mockReset().mockResolvedValue({ pathname: "rx/u/a.webp" });
   sdk.get.mockReset();
   sdk.del.mockReset().mockResolvedValue(undefined);
+  sdk.list.mockReset();
 });
 
 describe("Vercel Blob file store", () => {
@@ -121,5 +122,53 @@ describe("Vercel Blob file store", () => {
       FileTooLargeError,
     );
     expect(cancel).toHaveBeenCalled();
+  });
+
+  it("lists by prefix with the token, cursor and limit, mapping pathname and uploadedAt", async () => {
+    const at = new Date("2026-12-01T10:00:00.000Z");
+    const blob = (pathname: string) => ({
+      pathname,
+      uploadedAt: at,
+      size: 1,
+      url: "u",
+      downloadUrl: "d",
+    });
+    sdk.list.mockResolvedValueOnce({
+      blobs: [blob("rx-staging/u1/a"), blob("rx-staging/u1/b")],
+      cursor: "c1",
+      hasMore: true,
+    });
+    const files = createBlobFiles({ token });
+    expect(await files.list("rx-staging/", { cursor: null, limit: 2 })).toEqual({
+      items: [
+        { key: "rx-staging/u1/a", uploadedAt: at },
+        { key: "rx-staging/u1/b", uploadedAt: at },
+      ],
+      cursor: "c1",
+    });
+    expect(sdk.list).toHaveBeenCalledWith({
+      prefix: "rx-staging/",
+      cursor: undefined,
+      limit: 2,
+      token,
+    });
+    sdk.list.mockResolvedValueOnce({ blobs: [blob("rx-staging/u1/c")], hasMore: false });
+    const last = await files.list("rx-staging/", { cursor: "c1", limit: 2 });
+    expect(last.cursor).toBeNull();
+    expect(sdk.list).toHaveBeenLastCalledWith({
+      prefix: "rx-staging/",
+      cursor: "c1",
+      limit: 2,
+      token,
+    });
+  });
+
+  it("refuses a bad prefix or limit without calling the SDK", async () => {
+    const files = createBlobFiles({ token });
+    await expect(files.list("rx" as "rx/", { cursor: null, limit: 1 })).rejects.toThrow(
+      /unsupported list prefix/,
+    );
+    await expect(files.list("rx/", { cursor: null, limit: 1001 })).rejects.toThrow(/list limit/);
+    expect(sdk.list).not.toHaveBeenCalled();
   });
 });

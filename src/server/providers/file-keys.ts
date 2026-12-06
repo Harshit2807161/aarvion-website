@@ -10,6 +10,33 @@ export function assertSafeKey(key: string): void {
   if (!SAFE_KEY.test(key)) throw new Error("unsafe file key");
 }
 
+/** The only folders a store can be listed by (`FileStore.list`): never a user's own folder. */
+const LIST_PREFIXES = new Set(["rx/", "rx-staging/"]);
+
+/** Throws unless `p` is exactly `rx/` or `rx-staging/`. */
+export function assertListPrefix(p: string): void {
+  if (!LIST_PREFIXES.has(p)) throw new Error("unsupported list prefix");
+}
+
+/** Throws unless `n` is a whole number from 1 to 1000 (Vercel Blob's page cap). */
+export function assertListLimit(n: number): void {
+  if (!Number.isInteger(n) || n < 1 || n > 1000) throw new Error("list limit must be 1 to 1000");
+}
+
+/**
+ * One sorted page for the memory and local stores: keys after `cursor` (the last key of the
+ * previous page), at most `limit`. A full page returns its last key as the cursor, so the end
+ * is a short (possibly empty) page with a null cursor.
+ */
+export function pageOfSortedKeys(
+  sorted: string[],
+  cursor: string | null,
+  limit: number,
+): { keys: string[]; cursor: string | null } {
+  const keys = sorted.filter((k) => cursor === null || k > cursor).slice(0, limit);
+  return { keys, cursor: keys.length === limit ? keys[keys.length - 1]! : null };
+}
+
 /**
  * The only content types a store keeps: the re-encoded image, the PDF, and raw staging bytes.
  * Read handlers set their own Content-Type from the prescription record, never the stored one.
