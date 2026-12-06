@@ -37,7 +37,6 @@ const eslintConfig = defineConfig([
   {
     name: "aarvion/no-console-ratchet",
     files: [
-      "src/app/api/account/addresses/route.ts",
       "src/app/api/auth/logout/route.ts",
       "src/app/api/cron/sweep/route.ts",
       "src/app/api/health/route.ts",
