@@ -78,3 +78,11 @@ Sentences marked "built" were written by the build; the rest are from the brief.
 - [ ] `refunded`: "Aarvion: the refund for order {#var#} has been processed. It can take 5-7 working days to reach your account. Details: {#var#}"
 
 **Removed by ruling, to come back in Phase N:** "We’ll text you when it’s done." It was taken out of the "Under review" explanation because notifications do not exist yet.
+
+## Phase O: checkout, prescription step (O16)
+
+**`src/components/checkout/checkout-copy.ts` (`CHECKOUT_COPY.rx`)**
+- [ ] `sent(name)`: "Prescription for <name> sent for review." (same words as R6's `sentFor` above; approve both together)
+- [ ] `rejectedWhy`: "The pharmacist couldn’t accept this prescription." (why a rejected saved prescription can't be chosen)
+- [ ] `formLoading`: "Loading the upload form…"
+- [ ] `formFailed`: "We couldn’t load the upload form. Check your connection and try again."
