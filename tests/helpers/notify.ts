@@ -1,3 +1,11 @@
+import { ObjectId } from "mongodb";
+import { getDb } from "../../src/server/db/client";
+import {
+  NOTIFICATIONS_COLLECTION,
+  type NotificationDoc,
+} from "../../src/server/notifications/outbox";
+import { OUTBOX_TTL_MS, dedupeKey } from "../../src/server/notifications/rules";
+
 /** A recorded request made through `fakeFetch`; the body is parsed JSON (or null). */
 export type FakeRequest = {
   url: string;
@@ -37,4 +45,49 @@ export function fakeFetch(...replies: FakeReply[]) {
     });
   }) as typeof fetch;
   return { fetch: impl, requests };
+}
+
+/** Valid `NotifyVars` for order `AAR-2611-00042` with `APP_URL=https://x.test` (stub it). */
+export const NOTIFY_VARS = {
+  number: "AAR-2611-00042",
+  link: "https://x.test/order/AAR-2611-00042",
+  courier: null,
+  awb: null,
+  trackingUrl: null,
+} as const;
+
+/**
+ * Inserts one raw `notifications` document (default: a due `pending` order_placed SMS at `now`),
+ * bypassing `enqueueNotification`, so tests can stage any status, lease or attempt count.
+ */
+export async function seedNotification(
+  now: Date,
+  overrides: Partial<NotificationDoc> = {},
+): Promise<NotificationDoc> {
+  const orderId = overrides.orderId ?? new ObjectId();
+  const channel = overrides.channel ?? "sms";
+  const doc: NotificationDoc = {
+    _id: new ObjectId(),
+    dedupeKey: dedupeKey({ orderId: orderId.toHexString(), seq: 0, channel }),
+    type: "order_placed",
+    channel,
+    userId: new ObjectId(),
+    orderId,
+    vars: { ...NOTIFY_VARS },
+    status: "pending",
+    attempts: 0,
+    nextAttemptAt: now,
+    leaseUntil: null,
+    lastError: null,
+    providerMessageId: null,
+    toMasked: null,
+    createdAt: now,
+    updatedAt: now,
+    sentAt: null,
+    expiresAt: new Date(now.getTime() + OUTBOX_TTL_MS),
+    ...overrides,
+  };
+  const db = await getDb();
+  await db.collection<NotificationDoc>(NOTIFICATIONS_COLLECTION).insertOne(doc);
+  return doc;
 }
