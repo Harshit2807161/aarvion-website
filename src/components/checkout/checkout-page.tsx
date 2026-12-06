@@ -4,9 +4,10 @@
  * The /checkout body: the steps column and the order summary. It loads `GET /api/checkout` after
  * hydration (the page shell is static), so a signed-out visitor sees a sign-in link, an empty
  * cart the empty state, and a failed load a retry. The step state is the page's `CheckoutFlow`
- * (shared with the rail). The address step (O15) fills section 1: its body while it is the current
- * step, and a summary with "Change" once it is done; the prescription and payment steps (O16,
- * O17) fill the others. A step's body is not rendered while its step is not current, so nothing
+ * (shared with the rail). The address step (O15) fills section 1 and the prescription step (O16)
+ * section 2: each shows its body while it is the current step, and a summary with "Change" once it
+ * is done (a cart with no prescription medicine skips step 2: "No prescription needed"); the
+ * payment step (O17) fills the others. A step's body is not rendered while its step is not current, so nothing
  * hidden can be tabbed to.
  *
  * Sign in is a real link to `/login?next=/checkout`: this layout mounts no account pill, so the
@@ -17,11 +18,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { buttonClass } from "@/components/base/button-class";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
+import type { RxListItem } from "@/components/rx/rx-api";
 import { EmptyState } from "@/components/shell/empty-state";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/cn";
 import type { AddressView } from "@/server/account/addresses";
-import type { CheckoutView } from "@/server/orders/checkout";
+import type { CheckoutRxOption, CheckoutView } from "@/server/orders/checkout";
 import { AddressStep, addressSummary } from "./address-step";
 import type { Added } from "./address-form";
 import { getCheckout } from "./checkout-api";
@@ -29,6 +31,8 @@ import { CHECKOUT_COPY as C } from "./checkout-copy";
 import { useCheckoutFlow } from "./checkout-flow";
 import { LOGIN_HREF } from "./login-href";
 import { OrderSummary } from "./order-summary";
+import { RxTag } from "./rx-option";
+import { RxStep } from "./rx-step";
 import type { CheckoutState } from "./stepper";
 
 type Load =
@@ -39,21 +43,40 @@ type Load =
 
 const STEPS = [1, 2, 3, 4] as const;
 
+/** What a done step 2 says: the patient's name and the prescription's status tag. */
+function RxSummary({ rx }: { rx: CheckoutRxOption }) {
+  return (
+    <p className="cstep-summary">
+      <b>{rx.patientName}</b>
+      <br />
+      <RxTag rx={rx} />
+    </p>
+  );
+}
+
 function Steps({
   state,
   rxNeeded,
   addresses,
+  rx,
+  rxLines,
   onAdded,
   onLimit,
+  onUploaded,
 }: {
   state: CheckoutState;
   rxNeeded: boolean | null;
   addresses: AddressView[];
+  rx: CheckoutView["rx"];
+  rxLines: readonly { name: string }[];
   onAdded(added: Added): void;
   onLimit(): void;
+  onUploaded(item: RxListItem): void;
 }) {
   const { send } = useCheckoutFlow();
   const chosen = addresses.find((a) => a.id === state.addressId);
+  const chosenRx =
+    rx.saved.find((r) => r.id === state.rxId) ?? rx.past.find((p) => p.rx.id === state.rxId)?.rx;
   return (
     <div className="co-steps">
       {STEPS.map((n) => {
@@ -71,14 +94,14 @@ function Steps({
               <h2 id={`s${n}-h`} tabIndex={-1}>
                 {C.headings[n - 1]}
               </h2>
-              {n === 1 && done && (
+              {(n === 1 || (n === 2 && rxNeeded)) && done && (
                 <button
                   className="link"
                   type="button"
-                  onClick={() => send({ type: "goto", step: 1 })}
+                  onClick={() => send({ type: "goto", step: n })}
                 >
                   {C.address.change}
-                  <span className="sr-only"> {C.address.changeFor}</span>
+                  <span className="sr-only"> {n === 1 ? C.address.changeFor : C.rx.changeFor}</span>
                 </button>
               )}
             </div>
@@ -93,6 +116,19 @@ function Steps({
                 }}
                 onAdded={onAdded}
                 onLimit={onLimit}
+              />
+            )}
+            {n === 2 && rxNeeded && done && chosenRx && <RxSummary rx={chosenRx} />}
+            {n === 2 && n === state.step && rxNeeded && (
+              <RxStep
+                rx={rx}
+                rxLines={rxLines}
+                chosenId={state.rxId}
+                onChosen={(id) => {
+                  send({ type: "choose_rx", id });
+                  send({ type: "next" });
+                }}
+                onUploaded={onUploaded}
               />
             )}
             {n === 2 && rxNeeded === false && done && <p className="cstep-summary">{C.noRx}</p>}
@@ -214,6 +250,28 @@ export function CheckoutPage() {
         state={state}
         rxNeeded={rxNeeded}
         addresses={view.addresses}
+        rx={view.rx}
+        rxLines={view.cart.lines.filter((l) => l.rxRequired)}
+        onUploaded={(item) =>
+          setLoad((l) =>
+            l.kind === "ready"
+              ? {
+                  kind: "ready",
+                  view: {
+                    ...l.view,
+                    // A new upload is under review, which a prescription can be used in.
+                    rx: {
+                      ...l.view.rx,
+                      saved: [
+                        { ...item, usable: true },
+                        ...l.view.rx.saved.filter((r) => r.id !== item.id),
+                      ],
+                    },
+                  },
+                }
+              : l,
+          )
+        }
         onLimit={() => read(true)}
         onAdded={({ addresses }) =>
           setLoad((l) =>
