@@ -1,10 +1,11 @@
 import { SITE_CONFIG } from "../config/site.ts";
-import { EnvError, getEnv, type Env } from "./env.ts";
+import { EnvError, getEnv, requireMsg91Config, type Env } from "./env.ts";
 import { isMockForbidden } from "./providers/guard.ts";
 import { createFakePayments } from "./providers/fake-payments.ts";
 import { createFileStore } from "./providers/file-store.ts";
 import { mockEmail } from "./providers/mock-email.ts";
 import { mockSms } from "./providers/mock-sms.ts";
+import { createMsg91Sms } from "./providers/msg91-sms.ts";
 import { nonePayments } from "./providers/none-payments.ts";
 import { createRazorpay } from "./providers/razorpay.ts";
 import type { Deps, PaymentGateway } from "./providers/types.ts";
@@ -60,12 +61,10 @@ function build(): Deps {
     throw new Error(MOCKS_REFUSED);
   }
 
-  if (env.SMS_PROVIDER !== "mock")
-    throw new Error(`SMS_PROVIDER=${env.SMS_PROVIDER}: not implemented yet`);
   if (env.EMAIL_PROVIDER !== "mock")
     throw new Error(`EMAIL_PROVIDER=${env.EMAIL_PROVIDER}: not implemented yet`);
   return {
-    sms: mockSms,
+    sms: env.SMS_PROVIDER === "msg91" ? createMsg91Sms(requireMsg91Config(env)) : mockSms,
     email: mockEmail,
     payments: createPaymentGateway(env),
     files: createFileStore(env),
