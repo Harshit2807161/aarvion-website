@@ -58,4 +58,11 @@ describe("findClaims: Rx-universal copy [C25]", () => {
       ["Best price"],
     );
   });
+
+  it("flags a count of reviews on one line, but not a numbered step label above the word Review", () => {
+    expect(findClaims("Read 4 reviews")).toEqual(["4 reviews"]);
+    expect(findClaims("Rated by 120\u00a0reviews").length).toBeGreaterThan(0);
+    // The checkout rail: the step number and its label are separate lines of visible text.
+    expect(findClaims("3\nPayment\n4\nReview")).toEqual([]);
+  });
 });
