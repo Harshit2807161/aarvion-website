@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AddressInput, plainText } from "./addresses";
+import { AddressId, AddressInput, plainText } from "./addresses";
 import { INDIAN_STATES } from "./india";
 
 const valid = {
@@ -73,5 +73,20 @@ describe("AddressInput", () => {
 describe("plainText", () => {
   it("allows an empty string when min is 0", () => {
     expect(plainText(0, 5).safeParse("").success).toBe(true);
+  });
+});
+
+describe("AddressId", () => {
+  it("accepts 24 lowercase hex characters only", () => {
+    expect(AddressId.safeParse("0123456789abcdef01234567").success).toBe(true);
+    for (const bad of [
+      "abc",
+      "$where",
+      "0123456789ABCDEF01234567",
+      "0123456789abcdef012345678",
+      "",
+    ]) {
+      expect(AddressId.safeParse(bad).success).toBe(false);
+    }
   });
 });
