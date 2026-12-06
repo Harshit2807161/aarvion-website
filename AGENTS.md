@@ -314,8 +314,8 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 **Code rules that protect the invariants**
 
 - Components (`src/components/**`) and client-safe `src/lib/**` import at runtime from
-  `src/server/**` only the pure `catalogue/pricing`, `catalogue/search`, `catalogue/order` and
-  `cart/rules`;
+  `src/server/**` only the pure `catalogue/pricing`, `catalogue/search`, `catalogue/order`,
+  `cart/rules`, `orders/rules` and (for admin code) `admin/permissions` and `admin/rules`;
   anything else from there is a statement-level `import type` (`src/components/server-imports.test.ts`).
   `src/lib/catalogue/{cached,errors}.ts` and `src/lib/site-url.ts` are server-only (listed in that test): never import them
   from a `"use client"` module.

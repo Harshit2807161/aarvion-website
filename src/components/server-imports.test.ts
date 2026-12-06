@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 /**
  * Global Constraints: client-reachable code (`src/components/**`, and `src/lib/**` but for its
  * server-only modules) imports at runtime from `src/server/**` only the pure, framework-free
- * `catalogue/pricing` (and its `catalogue/cart-totals`), `catalogue/search`, `catalogue/order`, `cart/rules` and `orders/rules`. Anything else there may pull
+ * `catalogue/pricing` (and its `catalogue/cart-totals`), `catalogue/search`, `catalogue/order`, `cart/rules`, `orders/rules`,
+ * and the staff `admin/permissions` and `admin/rules` (Phase D, for `src/components/admin/**`). Anything else there may pull
  * Mongo, env or auth code into a client bundle, so it may be imported only with a statement-level
  * `import type` (or `export type`), which is always erased. An inline `import { type X }` is not enough: depending on the compiler settings
  * it can leave a side-effect import of the module behind.
@@ -20,6 +21,8 @@ const ALLOWED = new Set([
   "catalogue/order",
   "cart/rules",
   "orders/rules",
+  "admin/permissions",
+  "admin/rules",
 ]);
 
 /** The module path under src/server that `specifier` names from `file`, or null if it is not one. */
@@ -113,6 +116,8 @@ describe("runtimeServerImports", () => {
         import { addLine } from "@/server/cart/rules";
         import { COD_LIMIT_PAISE } from "@/server/orders/rules";
         import type { OrderLine } from "@/server/orders/rules";
+        import { can } from "@/server/admin/permissions";
+        import { ShipInput } from "@/server/admin/rules";
         import type { Category } from "@/server/catalogue/schema";
         import type { PublicProduct } from "../../server/catalogue/queries";
         export type { Session } from "@/server/auth/sessions";
@@ -133,6 +138,7 @@ describe("runtimeServerImports", () => {
         const deps = require("../../server/deps");
         import { getCart } from "@/server/cart/carts";
         import { placeOrder } from "@/server/orders/orders";
+        import { requireStaff } from "@/server/admin/guard";
       `),
     ).toEqual([
       "../../server/auth/login",
@@ -143,11 +149,41 @@ describe("runtimeServerImports", () => {
       "../../server/deps",
       "@/server/cart/carts",
       "@/server/orders/orders",
+      "@/server/admin/guard",
     ]);
   });
 
   it("ignores relative paths that stay outside src/server", () => {
     expect(hits('import { x } from "../serverless/thing";')).toEqual([]);
     expect(hits('import { x } from "./server";')).toEqual([]);
+  });
+});
+
+/** Every runtime import specifier in `file` (type-only imports and exports are erased). */
+function runtimeImports(file: string): string[] {
+  const source = readFileSync(path.join(root, file), "utf8");
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  return sf.statements.flatMap((s) =>
+    (ts.isImportDeclaration(s) && !s.importClause?.isTypeOnly) ||
+    (ts.isExportDeclaration(s) && s.moduleSpecifier && !s.isTypeOnly)
+      ? [(s.moduleSpecifier as ts.StringLiteral).text]
+      : [],
+  );
+}
+
+describe("the staff modules a client may import stay pure", () => {
+  // The scan above checks direct imports only, so the allowlisted admin modules must not pull
+  // Mongo, env or auth code in behind it.
+  it("admin/permissions imports nothing at runtime", () => {
+    expect(runtimeImports("src/server/admin/permissions.ts")).toEqual([]);
+  });
+
+  it("admin/rules imports only zod and pure server modules", () => {
+    expect(runtimeImports("src/server/admin/rules.ts").sort()).toEqual([
+      "@/server/notifications/rules",
+      "@/server/orders/status",
+      "@/server/prescriptions/validity",
+      "zod",
+    ]);
   });
 });
