@@ -9,15 +9,32 @@
  * address, prescription or payment method that is gone is cleared, a changed prescription need
  * moves step 2 on or reopens it).
  * `send` always carries the current `rxNeeded`, so no caller can forget it.
+ *
+ * The flow also holds the review step's placement lock (`placement`), so it outlives the step: the
+ * page renders `ReviewStep` only at step 4, and a lock kept in the step would reset when it
+ * unmounts. While a placement is in flight or handed off (the browser is leaving for the payment
+ * or the order page), `send` ignores every action (no Change, rail press or Continue can move the
+ * steps), the rail is locked, and Place stays busy. A fresh read still reconciles, so a late reply
+ * checks `placement.stepNow()` and never opens a payment from another step.
+ *
+ * A prepaid hand-off leaves with `location.assign`, and `/checkout` can be kept in the
+ * back-forward cache: Back from the order page would then show this page with the lock still
+ * handed off and everything frozen, a stale placement reply or Razorpay window could outlive the
+ * restore, and the checkout shown would be stale (the order placed meanwhile may have changed the
+ * cart). So a `pageshow` that restores the page (`persisted`) reloads it: a fresh page, a fresh
+ * lock and a fresh read.
  */
 import {
   createContext,
   useCallback,
   type Dispatch,
+  useEffect,
   type ReactNode,
   useContext,
+  useLayoutEffect,
   useMemo,
   useReducer,
+  useRef,
   useState,
 } from "react";
 import {
@@ -25,6 +42,7 @@ import {
   type CheckoutState,
   checkoutReducer,
   initialCheckout,
+  type Step,
 } from "./stepper";
 
 type Flow = {
@@ -33,8 +51,25 @@ type Flow = {
   rxNeeded: boolean | null;
   /** A read of the checkout arrived (what the state refers to), or null when it failed. */
   report: (read: CheckoutRead | null) => void;
-  /** Dispatches an action; the flow adds `rxNeeded`. Does nothing until the checkout has loaded. */
+  /**
+   * Dispatches an action; the flow adds `rxNeeded`. Does nothing until the checkout has loaded, or
+   * while `placement.locked`.
+   */
   send: Dispatch<DistributiveOmit<CheckoutAction, "rxNeeded">>;
+  placement: Placement;
+};
+/** The review step's one-placement lock. */
+export type Placement = {
+  /** A placement is in flight or handed off: steps cannot move and Place stays busy. */
+  locked: boolean;
+  /** Takes the lock; false when it is already taken (a second press, a remounted step). */
+  begin(): boolean;
+  /** A refusal: the customer can change things and place again. */
+  release(): void;
+  /** The order went to the payment or the order page: stays locked until the browser leaves. */
+  handOff(): void;
+  /** The current step, read when a late reply arrives. */
+  stepNow(): Step;
 };
 export type CheckoutRead = {
   rxNeeded: boolean;
@@ -56,6 +91,41 @@ export function CheckoutFlow({
 }) {
   const [state, dispatch] = useReducer(checkoutReducer, initialState ?? initialCheckout());
   const [rxNeeded, setRxNeeded] = useState<boolean | null>(null);
+  const lock = useRef<"idle" | "placing" | "handed">("idle");
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+  const stepRef = useRef(state.step);
+  useLayoutEffect(() => {
+    stepRef.current = state.step;
+  }, [state.step]);
+  const placement = useMemo<Placement>(
+    () => ({
+      locked,
+      begin: () => {
+        if (lock.current !== "idle") return false;
+        lock.current = "placing";
+        setLocked(true);
+        return true;
+      },
+      release: () => {
+        if (lock.current !== "placing") return;
+        lock.current = "idle";
+        setLocked(false);
+      },
+      handOff: () => {
+        lock.current = "handed";
+        setLocked(true);
+      },
+      stepNow: () => stepRef.current,
+    }),
+    [locked],
+  );
   const report = useCallback((read: CheckoutRead | null) => {
     setRxNeeded(read?.rxNeeded ?? null);
     if (read) dispatch({ type: "reconcile", ...read });
@@ -66,10 +136,13 @@ export function CheckoutFlow({
       rxNeeded,
       report,
       send: (a) => {
-        if (rxNeeded !== null) dispatch({ ...a, rxNeeded } as CheckoutAction);
+        if (rxNeeded !== null && lock.current === "idle") {
+          dispatch({ ...a, rxNeeded } as CheckoutAction);
+        }
       },
+      placement,
     }),
-    [state, rxNeeded, report],
+    [state, rxNeeded, report, placement],
   );
   return <FlowContext.Provider value={flow}>{children}</FlowContext.Provider>;
 }
