@@ -63,7 +63,10 @@ add a row below, and a line to the CHANGELOG.
 | `APP_URL` | Public base URL; its origin is accepted by `assertSameOrigin` | optional; set it in deployed scopes (it is also the `metadataBase` for Open Graph and icon URLs) | `https://aarvion.example` |
 | `VERCEL_ENV` | `production`, `preview` or `development` | set by Vercel only; `production` forbids mocks | empty locally |
 | `ALLOW_MOCKS_IN_PROD_BUILD` | `1` lets a production build (`pnpm build && pnpm start`) use mocks | the e2e build and the Vercel Preview scope only; **never Production** | `1` |
-| `SMS_PROVIDER` | `mock` or `msg91`; default `mock` | `msg91` is not implemented yet (N phase) and throws | `mock` |
+| `SMS_PROVIDER` | `mock` or `msg91`; default `mock` | `msg91` (the MSG91 Flow adapter) needs the three `MSG91_*` variables below; `mock` is refused in production | `mock` |
+| `MSG91_AUTH_KEY` | MSG91 auth key, at least 16 characters | `SMS_PROVIDER=msg91`; Vercel env and `.env.local` only, never in a tracked file or a test | never commit it |
+| `MSG91_SENDER_ID` | the DLT sender id (header), six capital letters (`^[A-Z]{6}$`) | `SMS_PROVIDER=msg91` | `AARVON` |
+| `MSG91_TEMPLATES` | one JSON object from logical template (`otp`, `order_placed`, `rx_approved`, `rx_rejected`, `shipped`, `delivered`, `cancelled`, `refunded`) to MSG91 template id (8-40 letters or digits); `otp` required, the rest optional (a missing one fails that send as permanent `no_template`); a bad value fails `getEnv()` naming the variable, never echoing it ([runbook](runbooks/register-sms-templates.md)) | `SMS_PROVIDER=msg91` | `{"otp":"<id>","order_placed":"<id>"}` |
 | `EMAIL_PROVIDER` | `mock` or `resend`; default `mock` | `resend` is not implemented yet (N phase) and throws | `mock` |
 | `PAYMENTS_PROVIDER` | `fake`, `razorpay` or `none`; default `fake` | `razorpay` needs the three keys below; `none` (every gateway call fails `payments_disabled`) is the production value until online payments go live; `fake` is a mock and is refused in production | `fake` |
 | `RAZORPAY_KEY_ID` | Razorpay key id, `rzp_test_…` or `rzp_live_…` | `PAYMENTS_PROVIDER=razorpay`; a test key is refused only where mocks are forbidden and `SITE_CONFIG.onlinePayments` is true | `.env.local` only |

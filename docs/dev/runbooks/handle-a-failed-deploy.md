@@ -13,7 +13,7 @@ are **not verified here**; refine this page after the first real incident.
 | `/api/health` 503 `"db":"unconfigured"` | `MONGODB_URI` missing in a production-like runtime | set it in that scope |
 | `/api/health` 503 `"db":"down"` | the database did not answer within 3.5 s | Atlas status, network access, credentials |
 | 500 with "Mock providers are not allowed in production" in the log | a provider variable is still `mock`, `fake` or `memory` in Production, or the scope points at `aarvion_prod` | set real providers; never set `ALLOW_MOCKS_IN_PROD_BUILD` in Production |
-| 500 with "…: not implemented yet" | a real provider was selected before its phase built it | keep that feature off until the provider exists |
+| 500 with "…: not implemented yet" | a real provider was selected before its phase built it (today only `EMAIL_PROVIDER=resend`, until N4) | keep that feature off until the provider exists |
 | `/dev/*` answers 404 on a preview | the preview is production-like: `ALLOW_MOCKS_IN_PROD_BUILD` missing in the Preview scope, or its DB is `aarvion_prod` | fix the Preview scope; never point a preview at `aarvion_prod` |
 
 Routes log error names only, so a log line says `EnvError` or `MongoServerSelectionError`, not
