@@ -20,12 +20,13 @@ import type { RxListItem } from "@/components/rx/rx-api";
 import { formatIstDay, istDayOf } from "@/components/rx/rx-page-copy";
 import type { CheckoutPastRx, CheckoutRxOption } from "@/server/orders/checkout";
 import { CHECKOUT_COPY } from "./checkout-copy";
-import { pickUsable, RxOption, savedText } from "./rx-option";
+import { pickUsable, RxOption, rxOptionId, savedText } from "./rx-option";
 import { UploadPanel } from "./rx-upload-panel";
 
 const C = CHECKOUT_COPY.rx;
 
 type Mode = "saved" | "upload" | "past";
+const SAVED_PREFIX = "rx";
 
 export function RxStep({
   rx,
@@ -55,15 +56,14 @@ export function RxStep({
   ];
   const active: Mode = modes.includes(mode) ? mode : "upload";
 
-  // After the render that shows the uploaded prescription, focus its radio: the form that had
-  // focus is gone.
+  // After the render that follows an upload, focus the new prescription's radio: the form that
+  // had focus is gone. The page adds the item in that same render; if it did not, the target is
+  // dropped, so a much later render cannot take focus.
   useEffect(() => {
     const id = focusId.current;
     if (!id) return;
-    const el = document.getElementById(`rx-opt-${id}`);
-    if (!el) return;
     focusId.current = null;
-    el.focus();
+    document.getElementById(rxOptionId(SAVED_PREFIX, id))?.focus();
   });
 
   const savedPick = pickUsable(saved, (s) => s, picked, chosenId);
@@ -110,7 +110,7 @@ export function RxStep({
             <RxOption
               key={s.id}
               name="rx"
-              idPrefix="rx"
+              idPrefix={SAVED_PREFIX}
               rxId={s.id}
               rx={s}
               title={s.patientName}

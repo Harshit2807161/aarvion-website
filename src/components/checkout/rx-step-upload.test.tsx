@@ -105,4 +105,17 @@ describe("upload new in the prescription step", () => {
     expect(await screen.findByRole("button", { name: "stub send" })).not.toBe(send);
     expect(document.querySelector("fieldset.seg")).toBeNull();
   });
+
+  it("drops the pending focus if the page does not add the upload, so a later list cannot steal it", async () => {
+    const props = { rxLines: LINES, onChosen: vi.fn(), onUploaded: vi.fn() };
+    const { rerender } = render(<RxStep rx={{ saved: [APPROVED], past: [] }} {...props} />);
+    await userEvent.click(screen.getByLabelText("Upload new"));
+    await userEvent.click(await screen.findByRole("button", { name: "stub send" }));
+    const use = screen.getByRole("button", { name: "Use this prescription" });
+    use.focus();
+    const late: CheckoutRxOption = { ...UPLOADED, usable: true };
+    rerender(<RxStep rx={{ saved: [late, APPROVED], past: [] }} {...props} />);
+    expect(radios()).toHaveLength(2);
+    expect(document.activeElement).toBe(use);
+  });
 });
