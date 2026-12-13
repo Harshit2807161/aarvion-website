@@ -5,6 +5,34 @@ import { ADMIN_SIGNED_OUT_EVENT } from "./admin-api";
 import { AdminGate } from "./admin-gate";
 import type { StaffCap } from "@/server/admin/permissions";
 
+// Other tabs, as an in-memory bus: `bus.emit` is a message from another tab; `posted` is what
+// this tab sent.
+const bus = vi.hoisted(() => ({
+  handlers: new Set<(kind: "activity" | "stay") => void>(),
+  posted: [] as string[],
+  emit(kind: "activity" | "stay") {
+    [...bus.handlers].forEach((h) => h(kind));
+  },
+}));
+vi.mock("./activity-channel", () => ({
+  createActivityChannel: (onMessage: (kind: "activity" | "stay") => void) => {
+    bus.handlers.add(onMessage);
+    return {
+      post: (kind: string) => bus.posted.push(kind),
+      close: () => bus.handlers.delete(onMessage),
+    };
+  },
+}));
+
+const ALL_PAGES = [
+  "/admin",
+  "/admin/prescriptions",
+  "/admin/orders",
+  "/admin/queues",
+  "/admin/products",
+  "/admin/staff",
+];
+
 const MIN = 60_000;
 const PHARMACIST = {
   id: "u1",
@@ -36,9 +64,12 @@ function json(status: number, body: unknown) {
 }
 
 /** `me` answers GET /api/admin/me; logout answers 204. */
-function mockApi(me: Response | (() => Response)) {
+function mockApi(
+  me: Response | (() => Response),
+  logout: () => Response = () => new Response(null, { status: 204 }),
+) {
   const fn = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === "/api/auth/logout") return new Response(null, { status: 204 });
+    if (url === "/api/auth/logout") return logout();
     if (url === "/api/admin/me" && (init?.method ?? "GET") === "GET")
       return typeof me === "function" ? me() : me.clone();
     return json(404, { error: "not_found" });
@@ -59,7 +90,7 @@ async function tick(ms: number) {
 }
 async function mount() {
   render(
-    <AdminGate>
+    <AdminGate livePages={ALL_PAGES}>
       <p>page body</p>
     </AdminGate>,
   );
@@ -69,6 +100,8 @@ const callsTo = (fn: ReturnType<typeof mockApi>, url: string) =>
   fn.mock.calls.filter((c) => c[0] === url);
 
 beforeEach(() => {
+  bus.handlers.clear();
+  bus.posted.length = 0;
   vi.useFakeTimers({ now: new Date("2026-12-12T09:00:00Z") });
   mockPathname.value = "/admin";
 });
@@ -273,5 +306,134 @@ describe("AdminGate: idle timeout", () => {
     await flush();
     expect(callsTo(fn, "/api/auth/logout")).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Sign in to the staff admin" })).toBeInTheDocument();
+  });
+});
+
+describe("AdminGate: sign-out that fails", () => {
+  const down = () => new Response("bad gateway", { status: 502 });
+
+  it("keeps the user signed in, says so, and signs out when Try again succeeds", async () => {
+    let up = false;
+    const fn = mockApi(json(200, PHARMACIST), () =>
+      up ? new Response(null, { status: 204 }) : down(),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await flush();
+    expect(screen.getByRole("alert")).toHaveTextContent("still signed in");
+    expect(screen.getByText("page body")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Sign in to the staff admin" })).toBeNull();
+    up = true;
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(callsTo(fn, "/api/auth/logout")).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "Sign in to the staff admin" })).toBeInTheDocument();
+  });
+
+  it("a network failure (status 0) is the same", async () => {
+    mockApi(json(200, PHARMACIST), () => {
+      throw new TypeError("offline");
+    });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await flush();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText("page body")).toBeInTheDocument();
+  });
+
+  it("a 401 means the session was already gone: the sign-in panel", async () => {
+    mockApi(json(200, PHARMACIST), () => json(401, { error: "unauthenticated" }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await flush();
+    expect(screen.getByRole("heading", { name: "Sign in to the staff admin" })).toBeInTheDocument();
+  });
+
+  it("shows nothing but the shell until the server answers", async () => {
+    mockApi(json(200, PHARMACIST), () => new Response(null, { status: 204 }));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const original = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/api/auth/logout") await gate;
+      return original(url, init);
+    });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await flush();
+    expect(screen.getByText("page body")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeDisabled();
+    release();
+    await flush();
+    expect(screen.queryByText("page body")).not.toBeInTheDocument();
+  });
+});
+
+describe("AdminGate: activity in other tabs", () => {
+  it("another tab's activity postpones this tab's warning and expiry", async () => {
+    const fn = mockApi(json(200, PHARMACIST));
+    await mount();
+    await tick(27 * MIN);
+    act(() => bus.emit("activity"));
+    await tick(27 * MIN); // 54 minutes in: this tab alone would have signed out at 30
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(callsTo(fn, "/api/auth/logout")).toHaveLength(0);
+    expect(screen.getByText("page body")).toBeInTheDocument();
+  });
+
+  it("signs out only when no tab saw activity for the whole window", async () => {
+    const fn = mockApi(json(200, PHARMACIST));
+    await mount();
+    await tick(10 * MIN);
+    act(() => bus.emit("activity"));
+    await tick(30 * MIN);
+    expect(callsTo(fn, "/api/auth/logout")).toHaveLength(1);
+    expect(screen.getByText(/30 minutes without activity/)).toBeInTheDocument();
+  });
+
+  it("activity elsewhere closes this tab's warning and restarts its clock", async () => {
+    const fn = mockApi(json(200, PHARMACIST));
+    await mount();
+    await tick(28 * MIN);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    act(() => bus.emit("activity"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await tick(29 * MIN);
+    expect(callsTo(fn, "/api/auth/logout")).toHaveLength(0);
+  });
+
+  it("Stay signed in in another tab closes this tab's warning too", async () => {
+    mockApi(json(200, PHARMACIST));
+    await mount();
+    await tick(28 * MIN);
+    act(() => bus.emit("stay"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("tells the other tabs about local activity, at most every few seconds, and about Stay", async () => {
+    mockApi(json(200, PHARMACIST));
+    await mount();
+    fireEvent.pointerDown(document.body);
+    fireEvent.keyDown(document.body, { key: "a" });
+    fireEvent.wheel(document.body);
+    expect(bus.posted).toEqual(["activity"]);
+    await tick(6000);
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(bus.posted).toEqual(["activity", "activity"]);
+    await tick(28 * MIN);
+    fireEvent.pointerDown(document.body); // the warning shows: not activity, not posted
+    expect(bus.posted).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
+    await flush();
+    expect(bus.posted.at(-1)).toBe("stay");
+  });
+});
+
+describe("AdminGate: unknown role", () => {
+  it("is not a staff profile", async () => {
+    mockApi(json(200, { ...PHARMACIST, role: "wizard" }));
+    await mount();
+    expect(screen.queryByText("page body")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /could not be loaded/i })).toBeInTheDocument();
   });
 });

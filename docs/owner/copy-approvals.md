@@ -130,3 +130,10 @@ Added late (the O16 review noticed the address step's new strings were never lis
 **Owner decisions pending (not new strings; the code keeps the brief's wording until you decide)**
 - [ ] The place button says "Place order" (the brief). The prototype's script says "Pay ₹X and place order" (online) or "Place order, pay on delivery" (COD). Which one?
 - [ ] The pharmacist note ("We confirm your order once a pharmacist has checked your prescription against this order." and, with online payments on, " If it can’t be approved, we cancel the order and refund anything you paid.") is shown only when the order needs a prescription. Keep it that way?
+
+## Phase D: staff admin frame, later strings (D14 parts B and C)
+
+**`src/components/admin/admin-copy.ts`**
+- [ ] `signOutFailed`: "Signing out did not finish, so you are still signed in. Try again." (shown when the sign-out request fails)
+- [ ] `retry`: "Try again" (top-level, beside `signOutFailed`)
+- [ ] `dashboardSub`: "What needs doing now." (the dashboard's line under its title until D15 replaces it)
