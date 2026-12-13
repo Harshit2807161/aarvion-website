@@ -17,6 +17,7 @@ cp .env.example .env.local
 #   OTP_PEPPER=<output of: openssl rand -hex 32>
 pnpm db:up          # docker compose: mongo:8, replica set rs0 on localhost:27017 (not verified here)
 pnpm db:indexes     # prints "<collection>: created …" or "up to date" per collection
+                    # (`pnpm db:indexes --check` writes nothing and exits 1 if the database differs from the registry)
 pnpm seed           # first run: "categories: 8 inserted, 0 existing" / "products: 11 inserted, 0 existing"
 pnpm dev            # http://localhost:3000
 curl -s http://localhost:3000/api/health   # {"status":"ok","version":"0.1.0","db":"ok"}

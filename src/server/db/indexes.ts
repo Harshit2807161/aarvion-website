@@ -59,3 +59,120 @@ export async function ensureIndexes(db: Db): Promise<{ collection: string; creat
   }
   return results;
 }
+
+export type IndexDrift = {
+  collection: string;
+  name: string;
+  problem: "missing" | "options_differ" | "key_differs" | "unregistered";
+  detail: string;
+};
+
+/** Key order matters to MongoDB, so a key is its ordered `[field, direction]` pairs. */
+const keyString = (key: unknown) => JSON.stringify(Object.entries((key ?? {}) as object));
+
+/** JSON with object keys sorted, so two equal filters compare equal whatever their key order. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([k, v]) => [k, canonical(v)]),
+    );
+  }
+  return value;
+}
+
+/** The options `findIndexDrift` compares, with MongoDB's defaults (unique, sparse: false) filled in. */
+function comparedOptions(spec: {
+  unique?: boolean;
+  sparse?: boolean;
+  expireAfterSeconds?: number;
+  partialFilterExpression?: unknown;
+}) {
+  return {
+    unique: spec.unique === true,
+    sparse: spec.sparse === true,
+    expireAfterSeconds: spec.expireAfterSeconds,
+    partialFilterExpression: canonical(spec.partialFilterExpression),
+  };
+}
+
+/**
+ * Compares the live indexes of every registered collection with the registry, by name, and reports
+ * each difference. It writes nothing. `ensureIndexes` creates only what is missing by name, so a
+ * changed `unique`, TTL or partial filter under an old name never lands; this is how that is seen
+ * (`pnpm db:indexes --check`). Compared: `key`, `unique`, `partialFilterExpression`,
+ * `expireAfterSeconds` and `sparse`. The built-in `_id_` is ignored, an index on a registered
+ * collection that nothing registers is `unregistered`, and collections nobody registers are not
+ * looked at. Dev-only `dev_*` collections are skipped where mocks are forbidden, like `ensureIndexes`.
+ */
+export async function findIndexDrift(db: Db): Promise<IndexDrift[]> {
+  const skipDev = isMockForbidden();
+  const drift: IndexDrift[] = [];
+  const collections = [...registry.entries()]
+    .filter(([name]) => !(skipDev && name.startsWith("dev_")))
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+
+  for (const [collection, specs] of collections) {
+    let live: Awaited<ReturnType<ReturnType<Db["collection"]>["indexes"]>> = [];
+    try {
+      live = await db.collection(collection).indexes();
+    } catch (err) {
+      if ((err as { code?: number }).code !== 26) throw err; // no collection yet: all missing
+    }
+    const byName = new Map(
+      live.filter((i) => i.name && i.name !== "_id_").map((i) => [i.name!, i]),
+    );
+
+    for (const spec of specs) {
+      const found = byName.get(spec.name);
+      byName.delete(spec.name);
+      if (!found) {
+        drift.push({
+          collection,
+          name: spec.name,
+          problem: "missing",
+          detail: "not in the database",
+        });
+        continue;
+      }
+      if (keyString(found.key) !== keyString(spec.key)) {
+        drift.push({
+          collection,
+          name: spec.name,
+          problem: "key_differs",
+          detail: `database ${keyString(found.key)}, registry ${keyString(spec.key)}`,
+        });
+        continue;
+      }
+      const have = comparedOptions(found);
+      const want = comparedOptions(spec);
+      const differing = (Object.keys(want) as (keyof typeof want)[]).filter(
+        (k) => JSON.stringify(have[k]) !== JSON.stringify(want[k]),
+      );
+      if (differing.length > 0) {
+        drift.push({
+          collection,
+          name: spec.name,
+          problem: "options_differ",
+          detail: differing
+            .map(
+              (k) =>
+                `${k}: database ${JSON.stringify(have[k])}, registry ${JSON.stringify(want[k])}`,
+            )
+            .join("; "),
+        });
+      }
+    }
+    for (const name of [...byName.keys()].sort()) {
+      drift.push({
+        collection,
+        name,
+        problem: "unregistered",
+        detail: "in the database, not registered",
+      });
+    }
+  }
+  return drift;
+}
