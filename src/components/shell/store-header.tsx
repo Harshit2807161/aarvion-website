@@ -42,9 +42,7 @@ function Cart() {
     <Link className="sh-btn sh-cart" href={ROUTES.cart} aria-label="Cart, empty">
       <Icon name="cart" />
       <span className="cart-label">Cart</span>
-      <span className="cart-count" aria-hidden="true">
-        0
-      </span>
+      <span className="cart-count" data-count="0" aria-hidden="true" />
     </Link>
   );
 }

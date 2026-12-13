@@ -145,11 +145,19 @@ Helpers in `tests/helpers/`:
   (`e2e/helpers/rx-api.ts` does; `e2e/auth.spec.ts` still hard-codes it).
 - It needs Mongo at `MONGODB_URI` (default: the local replica set):
   `pnpm db:up && MONGODB_DB=aarvion_e2e pnpm db:indexes && pnpm test:e2e` (not verified here).
+- To run beside other checkouts on port 3100, copy `playwright.config.ts` to an untracked file with another `PORT` and `MONGODB_DB`, and pass it with `-c`.
 - Write specs in `e2e/`. Send same-origin POSTs from the page (`page.evaluate(() => fetch(…))`)
   so the browser adds `Origin`; give each run a unique email and a random `x-real-ip` so the
   rate limits never collide; read codes from `/dev/outbox`.
 - In CI a failed run uploads `playwright-report/` and `test-results/` as the `playwright-report`
   artifact for 7 days.
+- `e2e/a11y.spec.ts` (H13) runs axe (`@axe-core/playwright`, tags `wcag2a`, `wcag2aa`, `wcag21a`,
+  `wcag21aa`, `wcag22aa`) on every `START_PAGES` entry at 360x740 and 1440x900 and expects zero
+  violations; it also checks the open sign-in dialog and the open cart drawer at both widths,
+  that no start page is wider than 360 px (`document.documentElement.scrollWidth`) and that the
+  `/login` code field is `autocomplete="one-time-code"`, `inputmode="numeric"` and takes a pasted
+  code. A failure prints the rule id, impact and CSS target only. Never exclude a rule: fix the
+  page. A page added to `START_PAGES` is checked automatically.
 - `e2e/home.spec.ts` checks the hero banner: it rotates within 7 s with no console or page error
   (`collectConsoleErrors`), holds on hover, answers the keyboard, stays put under reduced motion,
   and is a scroll-snap row at 390px.
@@ -168,8 +176,8 @@ Helpers in `tests/helpers/`:
   before `load`; CLS under 0.1 at both widths with and without motion; the header logo as the
   only image preload (the `Link` response header) and exactly the three self-hosted fonts, none
   from Google, covering the rupee sign; the banner unchanged after 7 s under reduced motion; with JavaScript off at 390, cards 2 to 4 show a loaded picture. The JS total is the sum of the scripts' encoded body sizes from Resource Timing (never `content-length`, which Next omits when compressing), with a 50 kB floor so a measurement that reads nothing cannot pass. The
-  first-load JS on `/` is a ratchet at 174,400 B gzipped (173,549 B measured on 2026-11-28 plus about 600 B, then raised 250 B on 2026-12-13 as a recorded exception for D14 C1 because CI measures about 230 B above local builds, see `docs/decisions/rulings.md`; H15 recovers it; the original 150 kB target was replaced by the ratchets, 2026-11-27): lower `HOME_JS_BUDGET_BYTES` whenever it shrinks. The product page has its own ratchet at 169,900 B (`PRODUCT_JS_BUDGET_BYTES`, 169,302 B measured); lower both whenever a route shrinks.
-- `e2e/budgets.spec.ts` also holds the product page budgets at 390: first-load JS (the 169,900 B ratchet above, with the same floors; both first-load JS tests first warm the server with a visit in a fresh context, because the first request after `next start` can load an extra script), LCP the eager first gallery photo under 2.5 s, the photo served as AVIF, CLS under 0.1.
+  first-load JS on `/` is a ratchet at 174,400 B gzipped (173,549 B measured on 2026-11-28 plus about 600 B, then raised 250 B on 2026-12-13 as a recorded exception for D14 C1 because CI measures about 230 B above local builds, see `docs/decisions/rulings.md`; H15 recovers it; the original 150 kB target was replaced by the ratchets, 2026-11-27): lower `HOME_JS_BUDGET_BYTES` whenever it shrinks. The product page has its own ratchet at 170,150 B (`PRODUCT_JS_BUDGET_BYTES`, 169,302 B measured on 2026-11-28 plus about 600 B, then raised 250 B as a recorded exception for O18 A: CI measures about 240 B above local builds and `ROUTES.orders` adds 14 B of first-load code; H15 recovers it); lower both whenever a route shrinks.
+- `e2e/budgets.spec.ts` also holds the product page budgets at 390: first-load JS (the 170,150 B ratchet above, with the same floors; both first-load JS tests first warm the server with a visit in a fresh context, because the first request after `next start` can load an extra script), LCP the eager first gallery photo under 2.5 s, the photo served as AVIF, CLS under 0.1.
 - `e2e/freshness.spec.ts` [P55] changes `mucohelp`'s (Respiratory care) MRP straight in the `aarvion_e2e` database
   (the admin editor does not exist yet; use it instead once it does), expires the cache through
   the dev-only `POST /dev/catalogue/revalidate`, and expects the product page (after proving it was cached) and the home rails to show the new
@@ -184,6 +192,7 @@ Helpers in `tests/helpers/`:
 | Test | Fails when |
 | --- | --- |
 | `src/server/notifications/notification-writers.test.ts` | a file other than `notifications/outbox.ts` in `src/` or `scripts/` names the `notifications` collection and calls a write method |
+| `scripts/deps-policy.test.ts` | also: `@axe-core/playwright` stops being an exact pin |
 | `src/server/db/register-all.test.ts` | a module calls `registerIndexes` but `register-all.ts` does not import it |
 | `src/components/shell/error-pages.test.tsx` | the 404, `error.tsx` (retry once, no message or stack shown or logged), `global-error.tsx` and `EmptyState` |
 | `scripts/e2e-console.test.ts` | `isExpectedNotFound` in `e2e/helpers/console.ts`: only a 404 on the page's own URL or a pending route's `_rsc` prefetch is ignored |

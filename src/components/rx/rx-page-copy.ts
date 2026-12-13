@@ -20,6 +20,20 @@ export function istDayOf(iso: string): string {
 }
 
 /**
+ * The rejection reasons a pharmacist picks (R1 `RX_REJECT_REASONS`), as the list and the order
+ * page show them. Here, not in rx-copy.ts, so first-load pages can read them without importing
+ * the upload code (`RX_COPY.reasons` is this object).
+ */
+export const RX_REJECT_REASONS = {
+  unreadable: "We couldn’t read the prescription clearly.",
+  outdated: "The prescription is more than 6 months old.",
+  incomplete: "The doctor’s name, registration number or signature is missing.",
+  patient_mismatch: "The patient’s name doesn’t match the prescription.",
+  not_prescription: "This file isn’t a prescription.",
+  other: "A pharmacist couldn’t approve it.",
+} as const;
+
+/**
  * The /account/prescriptions page and its list (R7). Statuses follow R1's customer view: the
  * server decides approved or expired by the 6-month IST rule and sends the days; nothing here
  * computes validity. Phase N ruling: the prototype's "We’ll text you when it’s done." stays out.

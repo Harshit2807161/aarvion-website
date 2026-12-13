@@ -45,7 +45,7 @@ test.describe("header search at 1440", () => {
     await expect(page.getByRole("option").first()).toBeVisible();
     await q.press("Enter");
     await expect(page.locator("#p-mucohelp")).toHaveClass(/is-found/);
-    await expect(page.getByRole("button", { name: "Add Mucohelp to cart" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Add to cart: Mucohelp" })).toBeFocused();
     await expect(page.locator("#p-mucohelp")).toBeInViewport();
   });
 
@@ -82,7 +82,7 @@ test.describe("header search at 390", () => {
     await q.fill("mucohelp");
     await expect(page.getByRole("option").first()).toBeVisible();
     await q.press("Enter");
-    await expect(page.getByRole("button", { name: "Add Mucohelp to cart" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Add to cart: Mucohelp" })).toBeFocused();
     await expect(page.locator("#p-mucohelp")).toBeInViewport();
   });
 });

@@ -51,7 +51,7 @@ describe("ProductView", () => {
   it("puts the strength switcher, Add to cart and the order limit after the price", () => {
     const c = view(sacuwin);
     expect(screen.getByRole("navigation", { name: "Strengths" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add Sacuwin 100 to cart" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add to cart: Sacuwin 100" })).toBeInTheDocument();
     expect(c.textContent).toContain("Up to 10 packs of each medicine per order.");
   });
 
