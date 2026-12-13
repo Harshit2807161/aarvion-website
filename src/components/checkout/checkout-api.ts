@@ -79,10 +79,10 @@ async function call(path: string, method: string, payload?: unknown): Promise<Re
   }
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 
-function asCart(v: unknown): CartView | undefined {
+export function asCart(v: unknown): CartView | undefined {
   if (!isObject(v) || !Array.isArray(v.lines) || !isObject(v.totals)) return undefined;
   return v as unknown as CartView;
 }
@@ -105,7 +105,7 @@ function failure(r: NonNullable<Reply>): CheckoutFailure {
 }
 
 /** Runs a call; `ok` maps a 2xx body to the success value, or undefined when it lacks its shape. */
-async function run<T extends object>(
+export async function run<T extends object>(
   path: string,
   method: string,
   payload: unknown,

@@ -14,6 +14,7 @@
  */
 import { ROUTES } from "@/config/routes";
 import type { GatewayHandoff } from "@/server/orders/place";
+import { markConfirming } from "@/components/orders/pay-attempt";
 import { type VerifyBody, verifyPayment } from "./checkout-api";
 
 export const CHECKOUT_JS = "https://checkout.razorpay.com/v1/checkout.js";
@@ -122,6 +123,8 @@ export function payOnline(handoff: GatewayHandoff, order: { number: string }): P
     return new Promise(() => {});
   }
   const land = (outcome: PayOutcome) => {
+    // The order page reads this: an unconfirmed payment shows "confirming", never "Pay now".
+    if (outcome === "unconfirmed") markConfirming(order.number);
     go(orderPage);
     return outcome;
   };
