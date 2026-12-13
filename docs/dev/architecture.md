@@ -261,6 +261,11 @@ React components, added task by task. The folders below exist today:
   - `StoreFooter`
   - `StoreHeader` (client; `search` (`HeaderSearch`), `account` (`AccountPill`) and `cart` slots with static defaults; `is-stuck` shadow from an IntersectionObserver on `[data-announce]`, never a scroll listener)
   - `withStoreChrome` (the shared store chrome)
+- `admin/` (D14; only `src/app/(admin)/` imports it, pinned by `boundary.test.ts`): the staff admin's client frame (the shell and gate arrive in the next part)
+  - `admin-api.ts` (`adminFetch<T>(path, { method?, body?, raw? })` → `{ ok: true, data } | { ok: false, status, error, data? }`; never throws, 15 s timeout, `same-origin`, `no-store`; a transport failure, a timeout or a 2xx that is not JSON is `{ status: 0, error: "network" }`; a 401 dispatches `ADMIN_SIGNED_OUT_EVENT` on `window`) and `admin-api.test.ts`
+  - `admin-copy.ts` (`ADMIN_COPY`: every string of the frame; strings not from the prototype or the plan are marked "awaiting owner approval")
+  - `idle-timer.ts` (`createIdleTimer({ warnMs: 1_680_000, idleMs: 1_800_000, now, onWarn(remainingMs), onExpire })` → `{ activity(), stop() }`: a 1 s tick that follows `now()`, so a slept laptop expires on the first tick; `activity()` (pointerdown, keydown, wheel) is ignored once the warning shows; "Stay signed in" calls `/api/admin/me` (any API call slides the server's idle window) and starts a fresh timer; expiry posts `/api/auth/logout` and shows the sign-in panel with "You were signed out after 30 minutes without activity."). Admin pages must never poll: a background request would slide the server window and the session would never idle out
+  - `boundary.test.ts`: no file under `src/` outside `src/components/admin/` and `src/app/(admin)/` imports either
 - `src/components/ui/dialog.tsx`: the shadcn dialog primitives, restyled for Aarvion (generated, edited)
 - `src/components/ui/input-otp.tsx`: the shadcn `InputOTP` wrapper, trimmed to the one part `OtpField` uses (generated, edited; no `lucide-react`)
 
