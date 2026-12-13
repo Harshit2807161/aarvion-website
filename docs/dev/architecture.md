@@ -271,6 +271,7 @@ React components, added task by task. The folders below exist today:
 - `admin/` (D14; only `src/app/(admin)/` imports it, pinned by `boundary.test.ts`): the staff admin's client plumbing
   - `admin-api.ts` (`adminFetch<T>(path, { method?, body?, raw? })` → `{ ok: true, data } | { ok: false, status, error, data? }`; never throws, 15 s timeout, `same-origin`, `no-store`; a transport failure, a timeout or a 2xx that is not JSON is `{ status: 0, error: "network" }`; a 401 dispatches `ADMIN_SIGNED_OUT_EVENT` on `window`) and `admin-api.test.ts`
   - `admin-copy.ts` (`ADMIN_COPY`: every string of the frame; strings not from the prototype or the plan are marked "awaiting owner approval")
+  - `admin-shell.tsx` (`AdminShell`: skip link, rail with the "Staff admin" brand and the nav Dashboard, Prescriptions, Orders, Queues, Products, Staff, each only when `hasCap(me, cap)` (the server's `caps` from `/api/admin/me`, which already applies the registration-number rule `can()` cannot see from a role), top bar with name, role and "Sign out", the page's single `main#main`; `useStaff(): StaffMe`; the "Still there?" idle warning with a live countdown, "Stay signed in" and "Sign out". Pages render content only; no "Example data" banner)
   - `idle-timer.ts` (`createIdleTimer({ warnMs: 1_680_000, idleMs: 1_800_000, now, onWarn(remainingMs), onExpire })` → `{ activity(), stop() }`: a 1 s tick that follows `now()`, so a slept laptop expires on the first tick; `activity()` is ignored once the warning shows). Admin pages must never poll: a background request would slide the server's idle window and the session would never idle out
   - `boundary.test.ts`: no file under `src/` outside `src/components/admin/` and `src/app/(admin)/` imports either
 - `src/components/ui/dialog.tsx`: the shadcn dialog primitives, restyled for Aarvion (generated, edited)
@@ -317,6 +318,7 @@ React components, added task by task. The folders below exist today:
 
 ported prototype CSS imported by `globals.css`.
 
+- `admin.css`: the staff admin's Shell, Controls, Status chips, Tables and Responsive sections plus the idle warning and the signed-out panel (`design/prototype/css/admin.css`). Imported by `src/app/(admin)/layout.tsx`, not `globals.css` (R9), so it is unlayered and loads on `/admin/**` only; every rule sits under `.admin-root` because the storefront sheet shares class names (`.btn`, `.field`, `.chip`, `.skip`, `.empty`, `.brand`). Later admin tasks append the Dashboard, Drawer, Forms, Prescription review and Dialog sections
 - `auth.css`: the /login page and the login card, `.auth-*`, `.otp-meta`, `.otp-timer` (flows.css v2 360-399 and its responsive auth rules); the Change link's hit area is padded to 44px
 - `banner.css`: the home banner carousel, `.hero*`, `.slide*`, `.dot-fill` and `@keyframes dot-run`
 - `banner.test.ts` (the autoplay fill equals `AUTOPLAY_MS` and pauses under a hold or the pause)
@@ -355,7 +357,7 @@ ported prototype CSS imported by `globals.css`.
 - `steps.css`: the home's ordering act, `.act-steps`, `.step*`, `.perf*`, `.doc*`, `.log*`, `.label*` (static rules only; `.film` rules come with the film wiring)
 - `toast.css`: `.toast*`, and the 96px offset above the /cart phone dock while it shows (`body:has(.dock.is-shown)`, the prototype's `dock-on`)
 - `tokens.test.ts`
-- all but `base.css` are imported `layer(components)`
+- all but `base.css` and `admin.css` are imported `layer(components)` (`admin.css` comes in through the admin layout)
 
 ### components.json
 
