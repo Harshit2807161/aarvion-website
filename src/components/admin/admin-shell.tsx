@@ -143,10 +143,12 @@ function IdleWarning({
   until,
   onStay,
   onSignOut,
+  signingOut = false,
 }: {
   until: number;
   onStay: () => void;
   onSignOut: () => void;
+  signingOut?: boolean;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const stay = useRef<HTMLButtonElement>(null);
@@ -181,7 +183,7 @@ function IdleWarning({
             <button ref={stay} type="button" className="btn" onClick={onStay}>
               {ADMIN_COPY.idle.stay}
             </button>
-            <button type="button" className="btn quiet" onClick={onSignOut}>
+            <button type="button" className="btn quiet" onClick={onSignOut} disabled={signingOut}>
               {ADMIN_COPY.idle.signOut}
             </button>
           </div>
@@ -290,7 +292,14 @@ export function AdminShell({
           </main>
         </div>
       </div>
-      {warning !== null && <IdleWarning until={warning} onStay={onStay} onSignOut={onSignOut} />}
+      {warning !== null && (
+        <IdleWarning
+          until={warning}
+          onStay={onStay}
+          onSignOut={onSignOut}
+          signingOut={signingOut}
+        />
+      )}
     </StaffContext.Provider>
   );
 }

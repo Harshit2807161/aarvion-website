@@ -5,17 +5,19 @@ import { ADMIN_SIGNED_OUT_EVENT } from "./admin-api";
 import { AdminGate } from "./admin-gate";
 import type { StaffCap } from "@/server/admin/permissions";
 
+type Kind = "activity" | "stay" | "signedOut";
+
 // Other tabs, as an in-memory bus: `bus.emit` is a message from another tab; `posted` is what
 // this tab sent.
 const bus = vi.hoisted(() => ({
-  handlers: new Set<(kind: "activity" | "stay") => void>(),
+  handlers: new Set<(kind: Kind) => void>(),
   posted: [] as string[],
-  emit(kind: "activity" | "stay") {
+  emit(kind: Kind) {
     [...bus.handlers].forEach((h) => h(kind));
   },
 }));
 vi.mock("./activity-channel", () => ({
-  createActivityChannel: (onMessage: (kind: "activity" | "stay") => void) => {
+  createActivityChannel: (onMessage: (kind: Kind) => void) => {
     bus.handlers.add(onMessage);
     return {
       post: (kind: string) => bus.posted.push(kind),
@@ -413,6 +415,7 @@ describe("AdminGate: activity in other tabs", () => {
   it("tells the other tabs about local activity, at most every few seconds, and about Stay", async () => {
     mockApi(json(200, PHARMACIST));
     await mount();
+    bus.posted.length = 0; // the sign-in itself posts activity (tested below)
     fireEvent.pointerDown(document.body);
     fireEvent.keyDown(document.body, { key: "a" });
     fireEvent.wheel(document.body);
@@ -426,6 +429,82 @@ describe("AdminGate: activity in other tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
     await flush();
     expect(bus.posted.at(-1)).toBe("stay");
+  });
+});
+
+describe("AdminGate: sign-out and new tabs across tabs", () => {
+  it("a confirmed sign-out in another tab drops this tab's admin UI and shows the signed-out panel", async () => {
+    mockApi(json(200, PHARMACIST));
+    await mount();
+    expect(screen.getByText("page body")).toBeInTheDocument();
+    act(() => bus.emit("signedOut"));
+    expect(screen.getByRole("heading", { name: "Sign in to the staff admin" })).toBeInTheDocument();
+    expect(screen.queryByText("page body")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.queryByText(/without activity/)).not.toBeInTheDocument();
+  });
+
+  it("the same message closes an open idle warning", async () => {
+    mockApi(json(200, PHARMACIST));
+    await mount();
+    await tick(28 * MIN);
+    act(() => bus.emit("signedOut"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign in to the staff admin" })).toBeInTheDocument();
+  });
+
+  it("posts signedOut after a confirmed manual sign-out, and not after a failed one", async () => {
+    let ok = false;
+    mockApi(json(200, PHARMACIST), () =>
+      ok ? new Response(null, { status: 204 }) : new Response("x", { status: 502 }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await flush();
+    expect(bus.posted).not.toContain("signedOut");
+    ok = true;
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(bus.posted.at(-1)).toBe("signedOut");
+  });
+
+  it("opening a tab counts as activity once /me succeeds, and not when it fails", async () => {
+    mockApi(json(200, PHARMACIST));
+    await mount();
+    expect(bus.posted).toEqual(["activity"]);
+    bus.posted.length = 0;
+    vi.unstubAllGlobals();
+    mockApi(json(403, { error: "forbidden" }));
+    render(
+      <AdminGate>
+        <p>other</p>
+      </AdminGate>,
+    );
+    await flush();
+    expect(bus.posted).toEqual([]);
+  });
+
+  it("the idle warning's Sign out is disabled while the sign-out is in flight", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const fn = vi.fn(async (url: string) => {
+      if (url === "/api/auth/logout") {
+        await gate;
+        return new Response(null, { status: 204 });
+      }
+      return json(200, PHARMACIST);
+    });
+    vi.stubGlobal("fetch", fn);
+    await mount();
+    await tick(28 * MIN);
+    const btn = within(screen.getByRole("alertdialog")).getByRole("button", { name: "Sign out" });
+    fireEvent.click(btn);
+    await flush();
+    expect(btn).toBeDisabled();
+    fireEvent.click(btn);
+    expect(callsTo(fn as never, "/api/auth/logout")).toHaveLength(1);
+    release();
+    await flush();
   });
 });
 

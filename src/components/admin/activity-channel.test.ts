@@ -24,11 +24,12 @@ describe("createActivityChannel with BroadcastChannel", () => {
     const ch = createActivityChannel(got);
     ch.post("activity");
     Fake.last!.onmessage!({ data: "stay" });
+    Fake.last!.onmessage!({ data: "signedOut" });
     Fake.last!.onmessage!({ data: "bogus" });
     Fake.last!.onmessage!({ data: { kind: "activity" } });
     ch.close();
     expect(sent).toEqual([["aarvion-admin-activity", "activity"], "closed"]);
-    expect(got.mock.calls).toEqual([["stay"]]);
+    expect(got.mock.calls).toEqual([["stay"], ["signedOut"]]);
   });
 });
 
@@ -56,13 +57,14 @@ describe("createActivityChannel with the storage fallback", () => {
     expect(first).toMatch(/^activity:/);
     expect(store.get(ACTIVITY_STORAGE_KEY)).not.toBe(first);
     fire(ACTIVITY_STORAGE_KEY, "stay:1:0.5");
+    fire(ACTIVITY_STORAGE_KEY, "signedOut:1:0.5");
     fire(ACTIVITY_STORAGE_KEY, "nope:1:0.5");
     fire(ACTIVITY_STORAGE_KEY, null);
     fire("other-key", "activity:1:0.5");
-    expect(got.mock.calls).toEqual([["stay"]]);
+    expect(got.mock.calls).toEqual([["stay"], ["signedOut"]]);
     ch.close();
     fire(ACTIVITY_STORAGE_KEY, "activity:2:0.5");
-    expect(got).toHaveBeenCalledTimes(1);
+    expect(got).toHaveBeenCalledTimes(2);
   });
 
   it("survives blocked storage", () => {

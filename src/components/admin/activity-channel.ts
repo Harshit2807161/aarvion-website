@@ -5,15 +5,18 @@
  * out only when no tab has seen activity for the whole window.
  *
  * `BroadcastChannel` where it exists; otherwise a `localStorage` write, which the `storage`
- * event delivers to the other tabs (never to the writer). Messages carry no data, only a kind.
+ * event delivers to the other tabs (never to the writer). Messages carry no data, only a kind:
+ * `activity` and `stay` reset the idle clocks; `signedOut` (a confirmed sign-out) makes every
+ * other tab drop its admin UI and data at once.
  */
-export type ActivityKind = "activity" | "stay";
+export type ActivityKind = "activity" | "stay" | "signedOut";
 export type ActivityChannel = { post(kind: ActivityKind): void; close(): void };
 
 export const ACTIVITY_CHANNEL = "aarvion-admin-activity";
 export const ACTIVITY_STORAGE_KEY = "aarvion:admin-activity";
 
-const isKind = (v: unknown): v is ActivityKind => v === "activity" || v === "stay";
+const isKind = (v: unknown): v is ActivityKind =>
+  v === "activity" || v === "stay" || v === "signedOut";
 
 export function createActivityChannel(onMessage: (kind: ActivityKind) => void): ActivityChannel {
   if (typeof BroadcastChannel !== "undefined") {

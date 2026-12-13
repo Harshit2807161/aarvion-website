@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { createActivityChannel } from "./activity-channel";
+import { createActivityChannel, type ActivityKind } from "./activity-channel";
 import { ROUTES } from "@/config/routes";
 import { ADMIN_SIGNED_OUT_EVENT, adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
@@ -34,6 +34,13 @@ const isMe = (v: unknown): v is StaffMe =>
 function signInHref(pathname: string): string {
   const next = pathname === "/admin" || pathname.startsWith("/admin/") ? pathname : "/admin";
   return `${ROUTES.login}?next=${encodeURIComponent(next)}`;
+}
+
+/** One message to the other tabs, over a short-lived channel (the tab's own listener is separate). */
+function announce(kind: ActivityKind) {
+  const channel = createActivityChannel(() => {});
+  channel.post(kind);
+  channel.close();
 }
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
@@ -90,8 +97,12 @@ export function AdminGate({
     let live = true;
     void adminFetch<unknown>("/api/admin/me").then((r) => {
       if (!live) return;
-      if (r.ok) setPhase(isMe(r.data) ? { kind: "ok", me: r.data } : { kind: "failed" });
-      else if (r.status === 401) setPhase({ kind: "signedOut", idle: false });
+      if (r.ok) {
+        if (isMe(r.data)) {
+          setPhase({ kind: "ok", me: r.data });
+          announce("activity"); // opening a tab is activity: the other tabs' clocks restart
+        } else setPhase({ kind: "failed" });
+      } else if (r.status === 401) setPhase({ kind: "signedOut", idle: false });
       else if (r.status === 403) setPhase({ kind: "noAccess" });
       else setPhase({ kind: "failed" });
     });
@@ -129,6 +140,7 @@ export function AdminGate({
     if (r.ok || r.status === 401) {
       setWarnUntil(null);
       setPhase({ kind: "signedOut", idle: false });
+      announce("signedOut");
     } else setSignOutFailed(true);
   }, []);
 
@@ -143,8 +155,12 @@ export function AdminGate({
     });
     // Activity in another tab counts here too, and a tab that is showing the warning closes it
     // (someone is working) and starts a fresh clock. We sign out only if no tab saw activity.
-    const channel = createActivityChannel(() => {
-      if (warnRef.current !== null) {
+    const channel = createActivityChannel((kind) => {
+      if (kind === "signedOut") {
+        // Another tab ended the session: nothing of the admin may stay on this screen.
+        setWarnUntil(null);
+        setPhase({ kind: "signedOut", idle: false });
+      } else if (warnRef.current !== null) {
         setWarnUntil(null);
         setEpoch((n) => n + 1);
       } else timer.activity();
@@ -175,9 +191,7 @@ export function AdminGate({
       if (!r.ok) return;
       setWarnUntil(null);
       setEpoch((n) => n + 1);
-      const channel = createActivityChannel(() => {});
-      channel.post("stay");
-      channel.close();
+      announce("stay");
     });
   }, []);
 
