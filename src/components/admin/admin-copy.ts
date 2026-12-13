@@ -13,6 +13,9 @@ export const ADMIN_COPY = {
   railLabel: "Aarvion admin", // prototype
   navLabel: "Primary", // prototype
   signOut: "Sign out", // plan
+  signOutFailed: "Signing out did not finish, so you are still signed in. Try again.", // awaiting owner approval
+  retry: "Try again", // awaiting owner approval
+  dashboardSub: "What needs doing now.", // awaiting owner approval (D15 replaces it)
   roles: { pharmacist: "Pharmacist", operations: "Operations", admin: "Admin" } satisfies Record<
     StaffRole,
     string

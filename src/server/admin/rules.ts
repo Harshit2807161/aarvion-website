@@ -13,8 +13,16 @@ import { istDay, istMidnight } from "@/server/prescriptions/validity";
 export const STAFF_HOLD_REASONS = ["rx_query"] as const;
 export type StaffHoldReason = (typeof STAFF_HOLD_REASONS)[number];
 
-/** The hold reasons a prescription decision's cascade writes (never chosen by hand). */
-export const RX_HOLD_REASON = { rejected: "rx_rejected", revoked: "rx_revoked" } as const;
+/**
+ * The hold reasons the system writes (never chosen by hand): the decision's cascade (`rejected`,
+ * `revoked`) and a capture or COD placement that finds its Rx rejected (`notApproved`, which is
+ * `orders.ts` `RX_NOT_APPROVED_HOLD_REASON`; a hold with it is cancelled and refunded after 7 days).
+ */
+export const RX_HOLD_REASON = {
+  rejected: "rx_rejected",
+  revoked: "rx_revoked",
+  notApproved: "prescription_not_approved",
+} as const;
 
 /** The staff-only cancel codes; `orders.ts` `CANCEL_CODES` includes them. */
 export const STAFF_CANCEL_CODES = ["customer_request", "out_of_stock", "undeliverable"] as const;
