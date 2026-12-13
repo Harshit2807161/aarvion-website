@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
-import { findClaims } from "../../tests/helpers/claims";
+import { findClaims } from "./claims";
 
 describe("findClaims: visible-text bans", () => {
   it.each([

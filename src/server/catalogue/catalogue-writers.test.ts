@@ -1,0 +1,66 @@
+import { globSync, readFileSync } from "node:fs";
+import { relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, it } from "vitest";
+
+/**
+ * `products` and `categories` are written only by the staff service (`catalogue/admin.ts`, which
+ * audits every edit and revalidates through its route) and by the insert-only seed
+ * (`catalogue/seed.ts`, `$setOnInsert`, so it never overwrites an admin edit; ruling R20). Any
+ * other file in `src/` or `scripts/` that names either collection and calls a write method fails
+ * here: write through `admin.ts` instead. Tests are not scanned: they stage raw documents.
+ */
+const ALLOWED = ["src/server/catalogue/admin.ts", "src/server/catalogue/seed.ts"];
+
+const root = resolve(fileURLToPath(import.meta.url), "../../../..");
+const NAMES_CATALOGUE =
+  /(?:PRODUCTS|CATEGORIES)_COLLECTION|collection(?:<[^>]*>)?\(\s*["'`](?:products|categories)["'`]\s*\)/;
+const WRITES =
+  /\.(?:updateOne|updateMany|findOneAndUpdate|findOneAndReplace|replaceOne|insertOne|insertMany|bulkWrite|deleteOne|deleteMany|findOneAndDelete|drop)\s*\(/;
+
+const writesCatalogue = (src: string) => NAMES_CATALOGUE.test(src) && WRITES.test(src);
+
+it("detects a write to products or categories by constant or by name", () => {
+  expect(writesCatalogue("db.collection(PRODUCTS_COLLECTION).updateOne({}, {});")).toBe(true);
+  expect(writesCatalogue("db.collection(CATEGORIES_COLLECTION).bulkWrite([]);")).toBe(true);
+  expect(writesCatalogue('db.collection<Product>("products").insertMany([]);')).toBe(true);
+  expect(writesCatalogue("db.collection('categories').deleteOne({});")).toBe(true);
+  expect(writesCatalogue('db.collection("products").find({});')).toBe(false);
+  expect(writesCatalogue('db.collection("orders").updateOne({}, {});')).toBe(false);
+});
+
+/** The files, of those given, that write the catalogue without being allowed. */
+function violations(files: readonly { path: string; src: string }[]): string[] {
+  return files
+    .filter((f) => !ALLOWED.includes(f.path) && writesCatalogue(f.src))
+    .map((f) => f.path);
+}
+
+it("exempts only admin.ts and the seed", () => {
+  const write = "db.collection(PRODUCTS_COLLECTION).updateOne({ slug }, { $set: { x: 1 } });";
+  expect(
+    violations([
+      { path: "src/server/catalogue/admin.ts", src: write },
+      { path: "src/server/catalogue/seed.ts", src: write },
+      { path: "src/server/catalogue/queries.ts", src: write },
+      { path: "src/app/api/admin/products/route.ts", src: write },
+      { path: "scripts/fix-products.ts", src: write },
+    ]),
+  ).toEqual([
+    "src/server/catalogue/queries.ts",
+    "src/app/api/admin/products/route.ts",
+    "scripts/fix-products.ts",
+  ]);
+});
+
+it("no other file writes to products or categories", () => {
+  const files = globSync(["src/**/*.{ts,tsx}", "scripts/**/*.{ts,mjs}"], { cwd: root })
+    .filter((f) => !/\.test\.tsx?$/.test(f))
+    .map((f) => ({
+      path: relative(root, resolve(root, f)),
+      src: readFileSync(resolve(root, f), "utf8"),
+    }));
+  expect(files.some((f) => f.path === "src/server/catalogue/admin.ts")).toBe(true);
+  expect(files.some((f) => f.path === "src/server/catalogue/seed.ts")).toBe(true);
+  expect(violations(files)).toEqual([]);
+});

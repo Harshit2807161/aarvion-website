@@ -8,6 +8,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Filter } from "mongodb";
 import { z } from "zod";
+import { findClaims } from "../../lib/claims.ts";
 import { MAX_MRP_PAISE, mrpNeedsConfirm } from "../admin/rules.ts";
 import type { StaffContext } from "../admin/guard.ts";
 import { appendAudit } from "../audit.ts";
@@ -115,6 +116,16 @@ export async function getProductForStaff(slug: string): Promise<StaffProductDeta
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 /**
+ * True when any of `texts` makes a claim the store must not make (legal ruling, Drugs and Magic
+ * Remedies Act: "cures", "100%", "best price" and the rest of `BANNED_CLAIMS`). Staff-entered
+ * copy is screened on the server with the same list the page tests use; the refusal is
+ * `claims_not_allowed` and nothing is written.
+ */
+export function hasBannedClaims(texts: readonly (string | null | undefined)[]): boolean {
+  return texts.some((t) => t != null && findClaims(t, { allRx: true }).length > 0);
+}
+
+/**
  * Strict: any other field (photos, slug, schedule, sortOrder) is a 400. `expectedUpdatedAt` is the
  * `updatedAt` the screen was showing; an MRP change of more than 25% also needs
  * `confirmLargeMrpChange`. The key order is the order `fields` lists changes in the audit row.
@@ -144,7 +155,10 @@ const EDITABLE = [
 
 export type UpdateProductResult =
   | { ok: true; row: StaffProductDetail }
-  | { ok: false; error: "not_found" | "stale" | "confirm_required" | "no_change" };
+  | {
+      ok: false;
+      error: "not_found" | "stale" | "confirm_required" | "no_change" | "claims_not_allowed";
+    };
 
 /**
  * Applies the fields of `body` that differ from the stored product. An MRP sets `mrpSource:
@@ -170,6 +184,16 @@ export async function updateProduct(i: {
     (k) => body[k] !== undefined && !isDeepStrictEqual(body[k], current[k]),
   );
   if (changed.length === 0) return { ok: false, error: "no_change" };
+
+  // Only the text staff changed is screened: a legacy value is not re-judged by an MRP edit.
+  const typed = changed.flatMap((k) =>
+    k === "name" || k === "dosageForm" || k === "packLabel"
+      ? [body[k]]
+      : k === "composition"
+        ? body.composition!.flatMap((c) => [c.ingredient, c.strength])
+        : [],
+  );
+  if (hasBannedClaims(typed)) return { ok: false, error: "claims_not_allowed" };
 
   const mrpChanged = changed.includes("mrpPaise");
   if (
@@ -224,9 +248,14 @@ export const CategoryEditBody = z.strictObject({
 export type CategoryEditBody = z.infer<typeof CategoryEditBody>;
 
 export type UpdateCategoryResult =
-  { ok: true; category: Category } | { ok: false; error: "not_found" | "no_change" };
+  | { ok: true; category: Category }
+  | { ok: false; error: "not_found" | "no_change" | "no_active_products" };
 
-/** Applies the fields that differ; `category.update` lists their names only. */
+/**
+ * Applies the fields that differ; `category.update` lists their names only. Setting a category
+ * `live` needs at least one active product in it (checked inside the write's transaction), so a
+ * live shelf is never empty: `no_active_products`.
+ */
 export async function updateCategory(i: {
   slug: string;
   body: CategoryEditBody;
@@ -243,7 +272,19 @@ export async function updateCategory(i: {
   const set: Partial<Category> = {};
   for (const k of changed) Object.assign(set, { [k]: i.body[k] });
 
+  const goingLive = set.status === "live";
+  let empty = false;
   const written = await withTransaction(async (session) => {
+    empty = false;
+    if (goingLive) {
+      const n = await (
+        await products()
+      ).countDocuments({ category: current.slug, active: true }, { session, limit: 1 });
+      if (n === 0) {
+        empty = true;
+        return false;
+      }
+    }
     const res = await col.updateOne({ slug: current.slug }, { $set: set }, { session });
     if (res.matchedCount === 0) return false;
     await appendAudit(
@@ -258,7 +299,7 @@ export async function updateCategory(i: {
     );
     return true;
   });
-  if (!written) return { ok: false, error: "not_found" };
+  if (!written) return { ok: false, error: empty ? "no_active_products" : "not_found" };
   const { slug, name, status, sortOrder } = { ...current, ...set };
   return { ok: true, category: { slug, name, status, sortOrder } };
 }

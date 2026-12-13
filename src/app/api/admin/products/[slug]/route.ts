@@ -24,14 +24,21 @@ export const GET = withErrors(async (req, ctx: Ctx) => {
   return jsonResponse({ product });
 });
 
-const STATUS = { not_found: 404, stale: 409, confirm_required: 409, no_change: 409 } as const;
+const STATUS = {
+  not_found: 404,
+  stale: 409,
+  confirm_required: 409,
+  no_change: 409,
+  claims_not_allowed: 400,
+} as const;
 
 /**
  * `PATCH /api/admin/products/[slug]` (capability `products.edit`, Origin checked, 300 staff
  * mutations an hour): edits name, copy, pack, MRP, category or availability (`ProductEditBody`).
  * 200 `{ product }`; 400 `invalid_request`; 404 `not_found`; 409 `stale` (the product changed
  * since `expectedUpdatedAt`), `confirm_required` (an MRP change over 25% without
- * `confirmLargeMrpChange`), `no_change`; 401; 403; 429. The catalogue cache is expired only after
+ * `confirmLargeMrpChange`), `no_change`; 400 `claims_not_allowed` (changed copy makes a banned
+ * claim: legal ruling); 401; 403; 429. The catalogue cache is expired only after
  * the commit.
  */
 export const PATCH = withErrors(async (req, ctx: Ctx) => {
@@ -42,7 +49,7 @@ export const PATCH = withErrors(async (req, ctx: Ctx) => {
   const slug = await slugParam(ctx);
   const body = await readJson(req, ProductEditBody);
   const res = await updateProduct({ slug, body, staff, now });
-  if (!res.ok) return jsonResponse({ error: res.error }, { status: STATUS[res.error] });
+  if (!res.ok) throw new HttpError(STATUS[res.error], res.error);
   revalidateCatalogue();
   return jsonResponse({ product: res.row });
 });
