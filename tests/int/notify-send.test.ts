@@ -344,6 +344,15 @@ describe("sendDueNotifications", () => {
     expect(await byChannel("sms")).toMatchObject({ status: "dead", lastError: "stale" });
   });
 
+  it("judges a resent copy by its original's age, not its own fresh createdAt", async () => {
+    const user = await seedUser();
+    const originCreatedAt = new Date(clock.now().getTime() - 49 * 3_600_000);
+    await seedNotification(clock.now(), { userId: user._id, originCreatedAt });
+    expect(await run()).toMatchObject({ dead: 1, sent: 0 });
+    expect(smsCalls).toHaveLength(0);
+    expect(await byChannel("sms")).toMatchObject({ status: "dead", lastError: "stale" });
+  });
+
   it("stops claiming once the run's time budget is spent", async () => {
     const user = await seedUser({ email: null });
     for (let i = 0; i < 3; i++) await enqueue(user._id);

@@ -11,6 +11,7 @@ import { z } from "zod";
 import { plainText } from "../account/addresses.ts";
 import { appendAudit } from "../audit.ts";
 import { withTransaction } from "../db/transaction.ts";
+import { countDeadNotifications } from "../notifications/outbox.ts";
 import type { AddressSnapshot } from "../account/addresses.ts";
 import type { CartTotals } from "../catalogue/cart-totals.ts";
 import {
@@ -468,8 +469,8 @@ export type DashboardCounts = {
     refundsBlocked: number;
     codToCollect: number;
     returnsOpen: number;
-    /** From D13 (`countDeadNotifications`); null until that task fills it. */
-    deadNotifications: number | null;
+    /** Dead notifications (D13, `countDeadNotifications`). */
+    deadNotifications: number;
   };
 };
 
@@ -485,6 +486,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     refundsBlocked,
     codToCollect,
     returnsOpen,
+    deadNotifications,
   ] = await Promise.all([
     countPendingRx(),
     countOrdersInStatus("confirmed"),
@@ -494,6 +496,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     countStaffQueue("refund_blocked"),
     countStaffQueue("cod_to_collect"),
     countStaffQueue("return_open"),
+    countDeadNotifications(),
   ]);
   return {
     rxPending,
@@ -506,7 +509,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
       refundsBlocked,
       codToCollect,
       returnsOpen,
-      deadNotifications: null,
+      deadNotifications,
     },
   };
 }
