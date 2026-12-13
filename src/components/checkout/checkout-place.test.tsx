@@ -24,6 +24,8 @@ const place = vi.mocked(placeOrder);
 const LINES = [pricedLine(2)];
 const PRIYA = addressView({ id: "a".repeat(24) });
 const NUMBER = "AAR-2612-00042";
+const orderOf = (method: "cod" | "prepaid") =>
+  ({ number: NUMBER, status: "placed", payment: { method } }) as never;
 const viewOf = (over: Partial<CheckoutView> = {}): CheckoutView => ({
   cart: { lines: LINES, totals: cartTotals(LINES), removed: [] },
   cartRev: 3,
@@ -80,7 +82,7 @@ describe("payment and review in the page", () => {
   it("cash on delivery: placing refreshes the cart and opens the order page", async () => {
     place.mockResolvedValue({
       ok: true,
-      order: { number: NUMBER } as never,
+      order: orderOf("cod"),
       payment: null,
       replay: false,
     });
@@ -100,14 +102,37 @@ describe("payment and review in the page", () => {
     };
     place.mockResolvedValue({
       ok: true,
-      order: { number: NUMBER } as never,
+      order: orderOf("prepaid"),
       payment: handoff,
       replay: false,
     });
     await toReview(viewOf(), "Pay online");
     await click("Place order");
-    await waitFor(() => expect(payOnline).toHaveBeenCalledWith(handoff, { number: NUMBER }));
+    await waitFor(() => expect(payOnline).toHaveBeenCalledWith(handoff, orderOf("prepaid")));
+    // The review step opens the gateway once; the page's own hand-off (cart refresh and the order
+    // page) is not used for it, since payOnline navigates itself.
+    expect(payOnline).toHaveBeenCalledTimes(1);
     expect(routerSpies.push).not.toHaveBeenCalled();
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it("a replay of an unpaid online order after choosing cash on delivery opens the order page, not Razorpay", async () => {
+    place.mockResolvedValue({
+      ok: true,
+      order: orderOf("prepaid"),
+      payment: {
+        gatewayOrderId: "order_fake_1",
+        amountPaise: 77_400,
+        keyId: "fake",
+        number: NUMBER,
+      },
+      replay: true,
+    });
+    await toReview(viewOf(), "Cash on delivery");
+    await click("Place order");
+    await waitFor(() => expect(routerSpies.push).toHaveBeenCalledWith(`/order/${NUMBER}`));
+    expect(payOnline).not.toHaveBeenCalled();
+    expect(signIn).toHaveBeenCalled();
   });
 
   it("a changed price updates the summary's total and says so", async () => {

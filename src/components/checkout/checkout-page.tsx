@@ -11,10 +11,10 @@
  * are not shown (prototype `at-review`), and its "Change" buttons go back to them. A step's body is
  * not rendered while its step is not current, so nothing hidden can be tabbed to.
  *
- * Placing: cash on delivery refreshes the cart store (the server emptied the cart) and opens the
- * order page; online hands the order to `payOnline`. A refusal from the review re-reads the
- * checkout silently, whose reconcile returns to the first step whose choice is gone; a refused
- * prescription returns to step 2 with the reason, focused. Lines the server dropped from the cart
+ * Placing: the review step owns `payOnline` (this page never calls it). `onPlaced` refreshes the
+ * cart store (the server emptied the cart for cash on delivery) and opens the order page. A
+ * refusal from the review re-reads the checkout silently, whose reconcile returns to the first step
+ * whose choice is gone; a refused prescription returns to step 2 with the reason, focused. Lines the server dropped from the cart
  * (`cart.removed`) are said above the steps.
  *
  * Sign in is a real link to `/login?next=/checkout`: this layout mounts no account pill, so the
@@ -38,7 +38,6 @@ import { CHECKOUT_COPY as C } from "./checkout-copy";
 import { type CheckoutRead, useCheckoutFlow } from "./checkout-flow";
 import { LOGIN_HREF } from "./login-href";
 import { OrderSummary } from "./order-summary";
-import { payOnline } from "./pay-online";
 import { MethodSummary, PaymentStep } from "./payment-step";
 import { type Placed, type Refused, ReviewStep } from "./review-step";
 import { RxTag } from "./rx-option";
@@ -258,12 +257,10 @@ export function CheckoutPage() {
   }, [state.step]);
 
   const placed = useCallback(
-    ({ order, payment }: Placed) => {
-      if (payment) {
-        void payOnline(payment, order);
-        return;
-      }
-      // The server emptied the cart (COD; or a prepaid order already paid): the store re-reads it.
+    ({ order }: Placed) => {
+      // The review step opens Razorpay itself (and `payOnline` lands on the order page); this is
+      // the other way out: a COD order, or a prepaid one that is not being paid now. The server
+      // emptied the cart for COD (a kept prepaid cart is just re-read): the store re-reads it.
       // Loaded here, so the store stays out of this page's first load.
       void import("@/lib/cart/store").then((m) => m.cartStore.signIn());
       router.push(ROUTES.order(order.number));
