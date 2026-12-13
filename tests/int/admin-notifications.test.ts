@@ -141,15 +141,15 @@ describe("requeueNotification", () => {
   it("copies a dead email into a pending :r1 row that the sender sends once; a second resend is already_resent", async () => {
     const { n } = await dead();
     const ops = await staff();
-    const opsCtx = { staff: { actor: { type: "user" as const, userId: ops._id, role: ops.role } } };
-    const res = await requeueNotification({
-      id: n._id,
-      confirmUnknownSms: false,
-      staff: opsCtx.staff,
-      now: clock.now(),
-    });
-    expect(res.ok).toBe(true);
-    if (!res.ok) throw new Error();
+    const requeue = () =>
+      requeueNotification({
+        id: n._id,
+        confirmUnknownSms: false,
+        staff: { actor: { type: "user", userId: ops._id, role: ops.role } },
+        now: clock.now(),
+      });
+    const res = await requeue();
+    if (!res.ok) throw new Error(res.error);
     const copy = await get(new ObjectId(res.newId));
     expect(copy).toMatchObject({
       dedupeKey: `${n.dedupeKey}:r1`,
@@ -159,24 +159,16 @@ describe("requeueNotification", () => {
       channel: "email",
       type: n.type,
       orderId: n.orderId,
+      nextAttemptAt: clock.now(),
     });
     expect(copy.dedupeKey).toMatch(/:email:r1$/);
-    expect(copy.nextAttemptAt).toEqual(clock.now());
     expect(copy.expiresAt.getTime()).toBeGreaterThan(clock.now().getTime());
     expect(await get(n._id)).toMatchObject({ resends: 1, resentAs: copy._id });
 
     await sendDueNotifications({ now: clock.now() });
-    expect(sent.email).toHaveLength(1);
     await sendDueNotifications({ now: clock.now() });
     expect(sent.email).toHaveLength(1);
-
-    const again = await requeueNotification({
-      id: n._id,
-      confirmUnknownSms: false,
-      staff: opsCtx.staff,
-      now: clock.now(),
-    });
-    expect(again).toEqual({ ok: false, error: "already_resent" });
+    expect(await requeue()).toEqual({ ok: false, error: "already_resent" });
   });
 });
 
