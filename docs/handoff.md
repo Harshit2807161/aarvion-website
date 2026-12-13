@@ -29,7 +29,7 @@ quote route, and on sign-in they merge into the account's cart (the larger quant
 medicine, at most 10 per medicine and 20 packs per order). `/cart` and the drawer price every
 line from Mongo. `/account/prescriptions` lists the shopper's prescriptions with their status and
 holds the upload form (a photo or a PDF up to 8 MiB, checked and stored privately); signed out
-it asks them to sign in. Checkout links to `/checkout`, which 404s until O, and `/account` still
+it asks them to sign in. Checkout links to `/checkout` (built in O: address, prescription, payment, review and place), whose placed orders land on `/order/<number>` (404 until O18), and `/account` still
 404s (`PENDING_ROUTES`): see "Deploy blockers".
 
 Routes on `main`:
@@ -149,7 +149,7 @@ Everything here must be true before the first production deploy. The H4 producti
 5. **The database must be seeded** (`pnpm db:indexes && pnpm seed`) in every Vercel scope before
    a build: every build reads the catalogue (owner action 5).
 6. **Checkout, account and order tracking are not built, and there is no sign-out.** `/account`
-   and `/checkout` are in `PENDING_ROUTES` (the cart, `/cart` and `/account/prescriptions` have
+   and the order page (`/order/…`) are in `PENDING_ROUTES` (`/checkout`, the cart, `/cart` and `/account/prescriptions` have
    shipped): the cart's Checkout, the account pill, the footer and the privacy page link to
    routes that 404, and order tracking (part of `/account`, P) does not exist. Since #173 a real
    sign-in exists, but no UI calls `POST /api/auth/logout`, so a shopper on a shared device has a

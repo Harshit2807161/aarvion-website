@@ -6,14 +6,22 @@
  * cart the empty state, and a failed load a retry. The step state is the page's `CheckoutFlow`
  * (shared with the rail). The address step (O15) fills section 1 and the prescription step (O16)
  * section 2: each shows its body while it is the current step, and a summary with "Change" once it
- * is done (a cart with no prescription medicine skips step 2: "No prescription needed"); the
- * payment step (O17) fills the others. A step's body is not rendered while its step is not current, so nothing
- * hidden can be tabbed to.
+ * is done (a cart with no prescription medicine skips step 2: "No prescription needed"). The
+ * payment step (O17) fills section 3 and the review section 4; at the review the earlier sections
+ * are not shown (prototype `at-review`), and its "Change" buttons go back to them. A step's body is
+ * not rendered while its step is not current, so nothing hidden can be tabbed to.
+ *
+ * Placing: the review step owns `payOnline` (this page never calls it). `onPlaced` refreshes the
+ * cart store (the server emptied the cart for cash on delivery) and opens the order page. A
+ * refusal from the review re-reads the checkout silently, whose reconcile returns to the first step
+ * whose choice is gone; a refused prescription returns to step 2 with the reason, focused. Lines the server dropped from the cart
+ * (`cart.removed`) are said above the steps.
  *
  * Sign in is a real link to `/login?next=/checkout`: this layout mounts no account pill, so the
  * header dialog's `openLogin` event would have no listener. The login page returns here on its own.
  */
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buttonClass } from "@/components/base/button-class";
 import { Button } from "@/components/base/button.client";
@@ -21,8 +29,8 @@ import { Icon } from "@/components/base/icon";
 import type { RxListItem } from "@/components/rx/rx-api";
 import { EmptyState } from "@/components/shell/empty-state";
 import { ROUTES } from "@/config/routes";
+import { cartStore } from "@/lib/cart/store";
 import { cn } from "@/lib/cn";
-import type { AddressView } from "@/server/account/addresses";
 import type { CheckoutRxOption, CheckoutView } from "@/server/orders/checkout";
 import { AddressStep, addressSummary } from "./address-step";
 import type { Added } from "./address-form";
@@ -31,6 +39,8 @@ import { CHECKOUT_COPY as C } from "./checkout-copy";
 import { type CheckoutRead, useCheckoutFlow } from "./checkout-flow";
 import { LOGIN_HREF } from "./login-href";
 import { OrderSummary } from "./order-summary";
+import { MethodSummary, PaymentStep } from "./payment-step";
+import { type Placed, type Refused, ReviewStep } from "./review-step";
 import { RxTag } from "./rx-option";
 import { RxStep } from "./rx-step";
 import type { CheckoutState } from "./stepper";
@@ -65,32 +75,49 @@ function RxSummary({ rx }: { rx: CheckoutRxOption }) {
   );
 }
 
+/** The id of the note a refused prescription leaves on step 2 (focused instead of the heading). */
+const RX_PROBLEM_ID = "rx-problem";
+
 function Steps({
   state,
   rxNeeded,
-  addresses,
-  rx,
-  rxLines,
+  view,
+  rxProblem,
   onAdded,
   onLimit,
   onUploaded,
+  onPlaced,
+  onRefused,
+  onRxChosen,
 }: {
   state: CheckoutState;
   rxNeeded: boolean | null;
-  addresses: AddressView[];
-  rx: CheckoutView["rx"];
-  rxLines: readonly { name: string }[];
+  view: CheckoutView;
+  rxProblem: boolean;
   onAdded(added: Added): void;
   onLimit(): void;
   onUploaded(item: RxListItem): void;
+  onPlaced(placed: Placed): void;
+  onRefused(refused: Refused): void;
+  /** A prescription was chosen (clears a refused one's reason). */
+  onRxChosen(): void;
 }) {
   const { send } = useCheckoutFlow();
+  const { addresses, rx } = view;
+  const rxLines = view.cart.lines.filter((l) => l.rxRequired);
   const chosen = addresses.find((a) => a.id === state.addressId);
   const chosenRx =
     rx.saved.find((r) => r.id === state.rxId) ?? rx.past.find((p) => p.rx.id === state.rxId)?.rx;
+  const atReview = state.step === 4;
   return (
-    <div className="co-steps">
-      {STEPS.map((n) => {
+    <div className={cn("co-steps", atReview && "at-review")}>
+      {view.cart.removed.length > 0 ? (
+        <p className="note">
+          <Icon name="info" size={22} />
+          <span>{C.review.removed}</span>
+        </p>
+      ) : null}
+      {STEPS.filter((n) => !atReview || n === 4).map((n) => {
         const done = state.done.has(n) && n !== state.step;
         return (
           <section
@@ -105,14 +132,17 @@ function Steps({
               <h2 id={`s${n}-h`} tabIndex={-1}>
                 {C.headings[n - 1]}
               </h2>
-              {(n === 1 || (n === 2 && rxNeeded)) && done && (
+              {(n === 1 || (n === 2 && rxNeeded) || n === 3) && done && (
                 <button
                   className="link"
                   type="button"
                   onClick={() => send({ type: "goto", step: n })}
                 >
                   {C.address.change}
-                  <span className="sr-only"> {n === 1 ? C.address.changeFor : C.rx.changeFor}</span>
+                  <span className="sr-only">
+                    {" "}
+                    {n === 1 ? C.address.changeFor : n === 2 ? C.rx.changeFor : C.pay.changeFor}
+                  </span>
                 </button>
               )}
             </div>
@@ -130,12 +160,19 @@ function Steps({
               />
             )}
             {n === 2 && rxNeeded && done && chosenRx && <RxSummary rx={chosenRx} />}
+            {n === 2 && n === state.step && rxNeeded && rxProblem && (
+              <p className="note note--bad" id={RX_PROBLEM_ID} tabIndex={-1}>
+                <Icon name="alert" size={22} />
+                <span>{C.review.rxProblem}</span>
+              </p>
+            )}
             {n === 2 && n === state.step && rxNeeded && (
               <RxStep
                 rx={rx}
                 rxLines={rxLines}
                 chosenId={state.rxId}
                 onChosen={(id) => {
+                  onRxChosen();
                   send({ type: "choose_rx", id });
                   send({ type: "next" });
                 }}
@@ -143,6 +180,32 @@ function Steps({
               />
             )}
             {n === 2 && rxNeeded === false && done && <p className="cstep-summary">{C.noRx}</p>}
+            {n === 3 && done && state.method && (
+              <p className="cstep-summary">
+                <MethodSummary method={state.method} />
+              </p>
+            )}
+            {n === 3 && n === state.step && (
+              <PaymentStep
+                payment={view.payment}
+                payablePaise={view.cart.totals.payablePaise}
+                chosen={state.method}
+                onChosen={(method) => {
+                  send({ type: "choose_method", method });
+                  send({ type: "next" });
+                }}
+              />
+            )}
+            {n === 4 && n === state.step && rxNeeded !== null && (
+              <ReviewStep
+                view={view}
+                state={state}
+                rxNeeded={rxNeeded}
+                onPlaced={onPlaced}
+                onRefused={onRefused}
+                onChange={(step) => send({ type: "goto", step })}
+              />
+            )}
           </section>
         );
       })}
@@ -153,8 +216,10 @@ function Steps({
 export function CheckoutPage() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const reading = useRef<AbortController | null>(null);
-  const { state, rxNeeded, report } = useCheckoutFlow();
+  const { state, rxNeeded, report, send } = useCheckoutFlow();
   const shownStep = useRef(state.step);
+  const router = useRouter();
+  const [rxProblem, setRxProblem] = useState(false);
 
   /**
    * Reads the checkout. `silent` is a re-read behind a form the customer is filling in: it never
@@ -183,12 +248,44 @@ export function CheckoutPage() {
   }, [read]);
 
   // Moving to a step focuses its heading, which is what a screen reader speaks; the first render
-  // does not move focus. (Nothing is announced as well: that would say the step twice.)
+  // does not move focus. (Nothing is announced as well: that would say the step twice.) Back on
+  // step 2 after a refused prescription, the reason takes focus instead.
   useEffect(() => {
     if (shownStep.current === state.step) return;
     shownStep.current = state.step;
-    document.getElementById(`s${state.step}-h`)?.focus();
+    const problem = state.step === 2 ? document.getElementById(RX_PROBLEM_ID) : null;
+    (problem ?? document.getElementById(`s${state.step}-h`))?.focus();
   }, [state.step]);
+
+  const placed = useCallback(
+    ({ order }: Placed) => {
+      // The review step opens Razorpay itself (and `payOnline` lands on the order page); this is
+      // the other way out: a COD order, or a prepaid one that is not being paid now. The server
+      // emptied the cart for COD (a kept prepaid cart is just re-read): the store re-reads it.
+      void cartStore.signIn();
+      router.push(ROUTES.order(order.number));
+    },
+    [router],
+  );
+
+  const refused = useCallback(
+    (r: Refused) => {
+      if (r.kind === "price_changed") {
+        setLoad((l) =>
+          l.kind === "ready"
+            ? { kind: "ready", view: { ...l.view, cart: r.cart, cartRev: r.cartRev } }
+            : l,
+        );
+      } else if (r.kind === "rx") {
+        setRxProblem(true);
+        send({ type: "reset_after", step: 1 });
+      }
+      // The re-read reconciles the steps with what the server now says (address, prescriptions,
+      // the COD limit for the new total, the online switch).
+      read(true);
+    },
+    [read, send],
+  );
 
   if (load.kind === "loading") {
     return (
@@ -256,9 +353,11 @@ export function CheckoutPage() {
       <Steps
         state={state}
         rxNeeded={rxNeeded}
-        addresses={view.addresses}
-        rx={view.rx}
-        rxLines={view.cart.lines.filter((l) => l.rxRequired)}
+        view={view}
+        rxProblem={rxProblem}
+        onPlaced={placed}
+        onRefused={refused}
+        onRxChosen={() => setRxProblem(false)}
         onUploaded={(item) =>
           setLoad((l) =>
             l.kind === "ready"
