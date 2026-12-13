@@ -111,7 +111,7 @@ describe("dashboardCounts", () => {
       refundsBlocked: 1,
       codToCollect: 1,
       returnsOpen: 0,
-      deadNotifications: null,
+      deadNotifications: 0,
     });
   });
 });
@@ -301,7 +301,7 @@ describe("roles and the dashboard route", () => {
     const res = await DASHBOARD(getReq("/api/admin/dashboard", { cookie }));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("no-store");
-    expect((await res.json()).queues.deadNotifications).toBeNull();
+    expect((await res.json()).queues.deadNotifications).toBe(0);
   });
 });
 
