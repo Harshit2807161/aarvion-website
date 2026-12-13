@@ -95,7 +95,8 @@ const base = (rx: RxDoc) => ({
 /**
  * One page of the queue for `status`: pending oldest first (`status_createdAt`); approved and
  * rejected newest decision first (`review.at`, no index: a decided tab is read rarely and a page
- * is 50). `after` is the id of the last row of the previous page; an id that is gone gives an empty page (the pending tab finds it by id alone). `next` is the last row's id while more remain, else null.
+ * is 50). `after` is the id of the last row of the previous page; an id that is gone or is
+ * another tab's gives an empty page. `next` is the last row's id while more remain, else null.
  */
 export async function listRxQueue(i: {
   status: RxStatus;
@@ -108,7 +109,7 @@ export async function listRxQueue(i: {
   const filter: Filter<RxDoc> = { status: i.status };
   if (i.after !== undefined) {
     const cursor = ObjectId.isValid(i.after)
-      ? await col.findOne({ _id: new ObjectId(i.after), ...(decided ? { status: i.status } : {}) })
+      ? await col.findOne({ _id: new ObjectId(i.after), status: i.status })
       : null;
     if (!cursor) return { rows: [], next: null };
     if (!decided) {
