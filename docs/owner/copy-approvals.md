@@ -147,3 +147,10 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.idle`)**
 - [ ] `expired`: "You were signed out after 30 minutes without activity." (the plan's wording)
+
+## Phase D: staff admin frame, later strings (D14 parts B and C)
+
+**`src/components/admin/admin-copy.ts`**
+- [ ] `signOutFailed`: "Signing out did not finish, so you are still signed in. Try again." (shown when the sign-out request fails)
+- [ ] `retry`: "Try again" (top-level, beside `signOutFailed`)
+- [ ] `dashboardSub`: "What needs doing now." (the dashboard's line under its title until D15 replaces it)

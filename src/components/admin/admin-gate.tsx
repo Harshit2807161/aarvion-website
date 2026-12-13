@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createActivityChannel } from "./activity-channel";
 import { ROUTES } from "@/config/routes";
 import { ADMIN_SIGNED_OUT_EVENT, adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
@@ -18,11 +19,15 @@ type Phase =
   | { kind: "noAccess" }
   | { kind: "ok"; me: StaffMe };
 
+/** Cross-tab posts are at most this often; the idle window is 28 minutes. */
+const ACTIVITY_POST_MS = 5000;
+
 const isMe = (v: unknown): v is StaffMe =>
   typeof v === "object" &&
   v !== null &&
   typeof (v as StaffMe).displayName === "string" &&
   typeof (v as StaffMe).role === "string" &&
+  Object.hasOwn(ADMIN_COPY.roles, (v as StaffMe).role) &&
   Array.isArray((v as StaffMe).caps);
 
 /** Where the sign-in link returns to: the current admin page, else the dashboard. */
@@ -49,8 +54,8 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * The staff gate every admin page sits behind. Admin pages are static shells with no data, so
- * the gate asks `/api/admin/me` after hydration; nothing of the admin UI renders until it says
+ * The staff gate every admin page sits behind. Admin pages render no data (it loads after
+ * hydration from the API), so the gate asks `/api/admin/me` after hydration; nothing of the admin UI renders until it says
  * yes, so a customer or a visitor gets a sign-in panel and nothing else. The routes behind it
  * check the staff session again on every call (`requireStaff`): this is the experience, not the
  * security boundary.
@@ -59,13 +64,24 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
  * client warns at 28 and signs out at 30 (`idle-timer.ts`). Admin pages must not poll, or
  * their requests would slide the server's window and the session would never end.
  */
-export function AdminGate({ children }: { children: ReactNode }) {
+export function AdminGate({
+  children,
+  livePages,
+}: {
+  children: ReactNode;
+  /** Pages that exist (default `ADMIN_LIVE_PAGES`); for tests of the nav. */
+  livePages?: readonly string[];
+}) {
   const pathname = usePathname();
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [warnUntil, setWarnUntil] = useState<number | null>(null);
   // Bumped by "Stay signed in" to start a fresh idle clock.
   const [epoch, setEpoch] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const warnRef = useRef<number | null>(null);
+  warnRef.current = warnUntil;
   const me = phase.kind === "ok" ? phase.me : null;
 
   useEffect(() => {
@@ -92,11 +108,26 @@ export function AdminGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(ADMIN_SIGNED_OUT_EVENT, gone);
   }, []);
 
-  const signOut = useCallback((idle: boolean) => {
-    // Hide the admin UI first; the server call follows and its failure changes nothing here.
+  // Idle expiry hides the UI first and ends the session after: by then the server's own idle
+  // window has lapsed too, so a failed request changes nothing.
+  const expire = useCallback(() => {
     setWarnUntil(null);
-    setPhase({ kind: "signedOut", idle });
+    setPhase({ kind: "signedOut", idle: true });
     void adminFetch("/api/auth/logout", { method: "POST" });
+  }, []);
+
+  // A manual sign-out says "signed out" only once the server has ended the session: if the
+  // request fails the cookie is still live, and the next person at a shared computer would walk
+  // straight back in. A 401 means it was already gone (the event shows the panel).
+  const signOut = useCallback(async () => {
+    setSigningOut(true);
+    setSignOutFailed(false);
+    const r = await adminFetch("/api/auth/logout", { method: "POST" });
+    setSigningOut(false);
+    if (r.ok || r.status === 401) {
+      setWarnUntil(null);
+      setPhase({ kind: "signedOut", idle: false });
+    } else setSignOutFailed(true);
   }, []);
 
   useEffect(() => {
@@ -106,16 +137,34 @@ export function AdminGate({ children }: { children: ReactNode }) {
       idleMs: 1_800_000,
       now: () => Date.now(),
       onWarn: (remaining) => setWarnUntil(Date.now() + remaining),
-      onExpire: () => signOut(true),
+      onExpire: expire,
     });
-    const activity = () => timer.activity();
+    // Activity in another tab counts here too, and a tab that is showing the warning closes it
+    // (someone is working) and starts a fresh clock. We sign out only if no tab saw activity.
+    const channel = createActivityChannel(() => {
+      if (warnRef.current !== null) {
+        setWarnUntil(null);
+        setEpoch((n) => n + 1);
+      } else timer.activity();
+    });
+    let lastPost = 0;
+    const activity = () => {
+      if (warnRef.current !== null) return; // does not count while the warning shows
+      timer.activity();
+      const now = Date.now();
+      if (now - lastPost >= ACTIVITY_POST_MS) {
+        lastPost = now;
+        channel.post("activity");
+      }
+    };
     const events = ["pointerdown", "keydown", "wheel"] as const;
     for (const e of events) document.addEventListener(e, activity, { passive: true });
     return () => {
       timer.stop();
+      channel.close();
       for (const e of events) document.removeEventListener(e, activity);
     };
-  }, [me, epoch, signOut]);
+  }, [me, epoch, expire]);
 
   const stay = useCallback(() => {
     // Any API call slides the server's idle window; /me is the cheapest. A 401 reaches the
@@ -124,12 +173,23 @@ export function AdminGate({ children }: { children: ReactNode }) {
       if (!r.ok) return;
       setWarnUntil(null);
       setEpoch((n) => n + 1);
+      const channel = createActivityChannel(() => {});
+      channel.post("stay");
+      channel.close();
     });
   }, []);
 
   if (phase.kind === "ok")
     return (
-      <AdminShell me={phase.me} warning={warnUntil} onSignOut={() => signOut(false)} onStay={stay}>
+      <AdminShell
+        me={phase.me}
+        warning={warnUntil}
+        onSignOut={() => void signOut()}
+        onStay={stay}
+        signingOut={signingOut}
+        signOutFailed={signOutFailed}
+        livePages={livePages}
+      >
         {children}
       </AdminShell>
     );
