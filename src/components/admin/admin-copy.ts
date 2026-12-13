@@ -1,0 +1,46 @@
+/**
+ * Every visible string of the admin frame (staff-facing, English). Later admin pages add their
+ * own groups here. Strings taken from the prototype (design/prototype/admin) or the plan are
+ * marked; the rest are written for this task and await owner approval, like the plan's other
+ * staff copy.
+ */
+import type { StaffRole } from "@/server/auth/roles";
+
+export const ADMIN_COPY = {
+  skip: "Skip to content", // prototype
+  brandRole: "Staff admin", // prototype
+  homeLabel: "Aarvion Pharmaceuticals admin, dashboard", // prototype
+  railLabel: "Aarvion admin", // prototype
+  navLabel: "Primary", // prototype
+  signOut: "Sign out", // plan
+  roles: { pharmacist: "Pharmacist", operations: "Operations", admin: "Admin" } satisfies Record<
+    StaffRole,
+    string
+  >, // prototype (its "ops" key is "operations" here)
+  nav: {
+    dashboard: "Dashboard",
+    prescriptions: "Prescriptions",
+    orders: "Orders",
+    queues: "Queues",
+    products: "Products",
+    staff: "Staff",
+  }, // prototype and plan
+  gate: {
+    loading: "Loading the staff admin…", // awaiting owner approval
+    loadFailed: "The staff admin could not be loaded. Check your connection and try again.", // awaiting owner approval
+    retry: "Try again", // awaiting owner approval
+    signInTitle: "Sign in to the staff admin", // plan
+    signInHelp: "Use the phone number or email on your staff account.", // awaiting owner approval
+    signIn: "Sign in", // awaiting owner approval
+    noAccess: "This account has no staff access.", // plan (awaiting owner approval)
+    noAccessHelp: "If you should have access, ask an administrator to add you, then sign in again.", // awaiting owner approval
+    backToStore: "Back to the store", // awaiting owner approval
+  },
+  idle: {
+    title: "Still there?", // prototype
+    warning: (clock: string) => `You will be signed out in ${clock} because of inactivity.`, // plan
+    stay: "Stay signed in", // plan
+    signOut: "Sign out", // plan
+    expired: "You were signed out after 30 minutes without activity.", // plan (awaiting owner approval)
+  },
+} as const;
