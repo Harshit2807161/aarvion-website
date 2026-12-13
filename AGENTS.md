@@ -258,6 +258,7 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - Sign-up consent: `signup` requires Terms and Privacy and 18+; its consents
   (`CONSENT_VERSION` = `POLICY_VERSION`, times, OTP channel) are written on insert only and never
   overwritten by a later login.
+- Sign-in channels: a phone or email is added or replaced only with a code sent to it, in the link challenge scope (`link:<userIdHex>:<channel>:<value>`, never a login code); every `otp.ts` call passes its scope explicitly. A change ends the account's other sessions in the same transaction as the write, and staff sessions are refused (403 `staff_account`).
 - Client IP comes only from `x-real-ip`; IPv6 is bucketed by /64. Never trust
   `x-forwarded-for`.
 - Sessions: a 32-byte random token; only its SHA-256 is stored. Cookie
