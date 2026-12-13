@@ -6,7 +6,8 @@ import { collectConsoleErrors } from "./helpers/console";
  * The security headers (src/config/security-headers.ts) must not break a page silently: each
  * document below loads under its CSP, hydrates (Next's inline bootstrap is allowed) and fires
  * no `securitypolicyviolation`. H2 adds the per-class header checks and the soft-navigation
- * Razorpay and Blob checks; the admin surfaces join when phase D builds them.
+ * Razorpay and Blob checks. The admin documents (nonce CSP from src/proxy.ts) are in
+ * admin-shell.spec.ts.
  */
 const DOCUMENTS = [
   "/",
