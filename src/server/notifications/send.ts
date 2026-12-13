@@ -13,6 +13,7 @@ import { maskEmail, maskPhone } from "../security/mask.ts";
 import { hitRateLimit } from "../security/rate-limit.ts";
 import {
   claimNext,
+  originOf,
   recoverExpiredLeases,
   settle,
   type NotificationDoc,
@@ -81,7 +82,8 @@ function onFailure(msg: NotificationDoc, e: unknown, now: Date): Decision {
 
 /** Decides one claimed message, sending it when every check passes. */
 async function decide(msg: NotificationDoc, now: Date): Promise<Decision> {
-  if (msg.createdAt.getTime() <= now.getTime() - STALE_AFTER_MS) {
+  // A staff resend's copy counts from its original's creation (`originOf`), never its own.
+  if (originOf(msg).getTime() <= now.getTime() - STALE_AFTER_MS) {
     return { outcome: { kind: "dead", error: "stale" }, label: "dead:stale" };
   }
   const deps = getDeps();
