@@ -167,3 +167,10 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `statusLabel` (the tag on the status panel): "Awaiting payment", "Confirmed", "Packed"; the others are the prototype's ("Pharmacist check", "On hold", "Shipped", "Delivered", "Cancelled")
 - [ ] `rx.none`: "No prescription needed" (the Prescription box of an order with none to show)
 - [ ] `notFound`: "We couldn’t find this order." with "See your orders" (to `/account/orders`, built in O19); `signIn`: "Sign in to see your order."; `failed`: "We couldn’t load your order. Check your connection and try again."
+
+## Phase D: staff admin frame, later strings (D14 parts B and C)
+
+**`src/components/admin/admin-copy.ts`**
+- [ ] `signOutFailed`: "Signing out did not finish, so you are still signed in. Try again." (shown when the sign-out request fails)
+- [ ] `retry`: "Try again" (top-level, beside `signOutFailed`)
+- [ ] `dashboardSub`: "What needs doing now." (the dashboard's line under its title until D15 replaces it)
