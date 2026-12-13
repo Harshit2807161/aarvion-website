@@ -326,9 +326,16 @@ describe("POST /api/admin/orders/[number]/actions", () => {
     expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.error).toBe("stale");
-    expect(body.order.number).toBe(o.number);
-    expect(body.order.rev).toBe(3);
-    expect(body.order.status).toBe("packed");
+    expect(body.order).toEqual({
+      number: o.number,
+      status: "packed",
+      rev: 3,
+      actions: ["ship", "hold"],
+    });
+    const text = JSON.stringify(body);
+    for (const pii of ["Test Customer", "1 Test Street", "9876543210", "400001", "address"]) {
+      expect(text).not.toContain(pii);
+    }
   });
 
   it("ships with a 200 order view, and a body error is 400 with no read", async () => {
@@ -349,8 +356,9 @@ describe("POST /api/admin/orders/[number]/actions", () => {
     });
     expect(ok.status).toBe(200);
     const body = await ok.json();
-    expect(body.order.status).toBe("shipped");
-    expect(body.order.shipment.awb).toBe("77432209187");
+    expect(body.order).toMatchObject({ status: "shipped", rev: 1, actions: ["deliver"] });
+    expect(JSON.stringify(body)).not.toContain("Test Customer");
+    expect(await audits("order.status")).toHaveLength(1);
     expect(body.refund).toBeNull();
     expect(await audits("order.view")).toHaveLength(0);
   });
@@ -360,7 +368,7 @@ describe("POST /api/admin/orders/[number]/actions", () => {
     const o = await mk("delivered");
     const ok = await act(cookie, o.number, { action: "cod_collected", expectedRev: 0 });
     expect(ok.status).toBe(200);
-    expect((await ok.json()).order.flags.codToCollect).toBe(false);
+    expect((await ok.json()).order.actions).toEqual([]);
     expect(await audits("order.cod_collected")).toHaveLength(1);
     const again = await act(cookie, o.number, { action: "cod_collected", expectedRev: 1 });
     expect(again.status).toBe(409);
