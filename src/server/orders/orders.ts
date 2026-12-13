@@ -118,6 +118,11 @@ export async function findOrderForUser(number: string, userId: ObjectId): Promis
   return (await orders()).findOne({ number, userId });
 }
 
+/** One order by number, whoever owns it: a staff read (`admin/orders.ts`); customer reads use `findOrderForUser`. */
+export async function findOrderByNumber(number: string): Promise<OrderDoc | null> {
+  return (await orders()).findOne({ number });
+}
+
 export async function findOrderByKey(
   userId: ObjectId,
   idempotencyKey: string,
