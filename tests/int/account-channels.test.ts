@@ -6,7 +6,7 @@ import { POST as loginSend } from "@/app/api/auth/otp/send/route";
 import { POST as loginVerify } from "@/app/api/auth/otp/verify/route";
 import { SESSION_COOKIE } from "@/server/auth/cookie";
 import type { Identifier } from "@/server/auth/identifier";
-import { OTP_COLLECTION } from "@/server/auth/otp";
+import { OTP_COLLECTION, verifyOtpChallenge } from "@/server/auth/otp";
 import { SESSIONS_COLLECTION, createSession } from "@/server/auth/sessions";
 import {
   USERS_COLLECTION,
@@ -26,6 +26,13 @@ import { getReq, jsonPost } from "../helpers/http";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { lastOtpCode } from "../helpers/otp";
 import { seedStaff } from "../helpers/staff";
+
+// The code check runs for real unless a test uses its return to change the world between the
+// pre-checks and the transaction (the window the in-transaction re-read must close).
+vi.mock("@/server/auth/otp", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/auth/otp")>();
+  return { ...actual, verifyOtpChallenge: vi.fn(actual.verifyOtpChallenge) };
+});
 
 const SEND = "/api/account/channels/send";
 const VERIFY = "/api/account/channels/verify";
@@ -439,7 +446,7 @@ describe("limits and guards", () => {
   });
 });
 
-describe("step-up for an add or a change (ruling R16)", () => {
+describe("step-up for an add or a change (the P4 step-up ruling)", () => {
   it("a change from a session older than 10 minutes is 403 reauth_required and writes nothing", async () => {
     const a = await userWith({ channel: "phone", value: OLD_PHONE });
     const { token: otherToken } = await createSession(a.user, clock.now());
@@ -490,6 +497,68 @@ describe("step-up for an add or a change (ruling R16)", () => {
     const v = await verify(a.cookie, "email", e, "123456");
     expect(v.status).toBe(403);
     expect((await userRow(a.user._id))!.email).toBeUndefined();
+    expect(await auditRows()).toHaveLength(0);
+  });
+
+  it("a session revoked after the pre-checks cannot commit a change (in-transaction re-read)", async () => {
+    const a = await userWith({ channel: "phone", value: OLD_PHONE });
+    await send(a.cookie, "phone", NEW_PHONE);
+    const code = await lastOtpCode(NEW_PHONE);
+    const actual = await vi.importActual<typeof import("@/server/auth/otp")>("@/server/auth/otp");
+    vi.mocked(verifyOtpChallenge).mockImplementationOnce(async (...args) => {
+      const res = await actual.verifyOtpChallenge(...args);
+      // Another request (the owner changing the number, say) ended this session meanwhile.
+      await (await getDb()).collection(SESSIONS_COLLECTION).deleteMany({ userId: a.user._id });
+      return res;
+    });
+    const res = await verify(a.cookie, "phone", NEW_PHONE, code);
+    expect(res.status).toBe(401);
+    expect((await userRow(a.user._id))!.phone).toBe(OLD_PHONE);
+    expect(await auditRows()).toHaveLength(0);
+  });
+
+  it("a session that ages past the window after the pre-checks cannot commit either", async () => {
+    const a = await userWith({ channel: "phone", value: OLD_PHONE });
+    await send(a.cookie, "phone", NEW_PHONE);
+    const code = await lastOtpCode(NEW_PHONE);
+    const actual = await vi.importActual<typeof import("@/server/auth/otp")>("@/server/auth/otp");
+    vi.mocked(verifyOtpChallenge).mockImplementationOnce(async (...args) => {
+      const res = await actual.verifyOtpChallenge(...args);
+      // The stored session is older than the request's copy of it.
+      await (
+        await getDb()
+      )
+        .collection(SESSIONS_COLLECTION)
+        .updateMany(
+          { userId: a.user._id },
+          { $set: { createdAt: new Date(clock.now().getTime() - 601_000) } },
+        );
+      return res;
+    });
+    const res = await verify(a.cookie, "phone", NEW_PHONE, code);
+    expect(res.status).toBe(403);
+    expect(await json(res)).toEqual({ error: "reauth_required" });
+    expect((await userRow(a.user._id))!.phone).toBe(OLD_PHONE);
+    expect(await auditRows()).toHaveLength(0);
+  });
+
+  it("a user suspended after the pre-checks cannot commit a change", async () => {
+    const a = await userWith({ channel: "phone", value: OLD_PHONE });
+    await send(a.cookie, "phone", NEW_PHONE);
+    const code = await lastOtpCode(NEW_PHONE);
+    const actual = await vi.importActual<typeof import("@/server/auth/otp")>("@/server/auth/otp");
+    vi.mocked(verifyOtpChallenge).mockImplementationOnce(async (...args) => {
+      const res = await actual.verifyOtpChallenge(...args);
+      await (
+        await getDb()
+      )
+        .collection(USERS_COLLECTION)
+        .updateOne({ _id: a.user._id }, { $set: { status: "suspended" } });
+      return res;
+    });
+    const res = await verify(a.cookie, "phone", NEW_PHONE, code);
+    expect(res.status).toBe(401);
+    expect((await userRow(a.user._id))!.phone).toBe(OLD_PHONE);
     expect(await auditRows()).toHaveLength(0);
   });
 });

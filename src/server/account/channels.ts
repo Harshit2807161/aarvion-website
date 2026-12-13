@@ -21,7 +21,7 @@ import {
   verifyOtpChallenge,
   type ChallengeScope,
 } from "../auth/otp.ts";
-import { revokeOtherSessions } from "../auth/sessions.ts";
+import { findSessionForUser, revokeOtherSessions } from "../auth/sessions.ts";
 import { setVerifiedIdentifier, type UserDoc } from "../auth/users.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { HttpError } from "../http.ts";
@@ -38,7 +38,7 @@ export const LINK_LIMITS = {
 } as const;
 
 /**
- * Step-up (ruling R16): adding or replacing a phone or email needs a session created within this
+ * Step-up (the controller's P4 step-up ruling, rulings.md): adding or replacing a phone or email needs a session created within this
  * window, else 403 `reauth_required` and nothing is written. It covers an add too: otherwise a
  * stolen old session could add the thief's own channel, sign in through it for a fresh session
  * and then change the verified one. Every account has a verified channel, so a fresh session
@@ -48,8 +48,9 @@ export const LINK_LIMITS = {
  */
 export const CHANNEL_CHANGE_REAUTH_MS = 600_000;
 
-const sessionIsFresh = (auth: AuthContext, now: Date) =>
-  now.getTime() - auth.session.createdAt.getTime() <= CHANNEL_CHANGE_REAUTH_MS;
+const isFresh = (createdAt: Date, now: Date) =>
+  now.getTime() - createdAt.getTime() <= CHANNEL_CHANGE_REAUTH_MS;
+const sessionIsFresh = (auth: AuthContext, now: Date) => isFresh(auth.session.createdAt, now);
 
 /** `POST /api/account/channels/verify`: the send body plus the code, loose so every bad code is `invalid_code`. */
 export const VerifyChannelBody = SendOtpBody.extend({ code: z.string().max(16) });
@@ -192,11 +193,18 @@ export async function verifyChannelCode(i: {
   let change: "added" | "changed";
   try {
     change = await withTransaction(async (tx) => {
+      // Re-read the caller's session in this transaction (the request's copy is stale after a
+      // retry or a concurrent revoke): gone is unauthenticated, too old is a step-up again.
+      const stored = await findSessionForUser(user._id, session._id, tx);
+      if (!stored) throw new HttpError(401, "unauthenticated");
+      if (!isFresh(stored.createdAt, i.now)) throw new ReauthRequired();
       const set = await setVerifiedIdentifier(user._id, id, i.now, tx);
-      if ("error" in set) throw new IdentifierTaken();
+      if ("error" in set) {
+        // Not an active customer any more (suspended or made staff since the request began).
+        if (set.error === "not_eligible") throw new HttpError(401, "unauthenticated");
+        throw new IdentifierTaken();
+      }
       const wasVerified = verifiedValue(set.before, id.channel) !== null;
-      // The write is already in this transaction: throwing rolls it back.
-      if (!sessionIsFresh(i.auth, i.now)) throw new ReauthRequired();
       await revokeOtherSessions(user._id, session._id, tx);
       const result = wasVerified ? "changed" : "added";
       await appendAudit(
