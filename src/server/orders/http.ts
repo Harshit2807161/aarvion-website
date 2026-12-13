@@ -8,6 +8,7 @@ import { hitRateLimit } from "../security/rate-limit.ts";
 import type { OrderDoc } from "./orders.ts";
 import { onlinePaymentsEnabled } from "./payments-config.ts";
 import { toOrderView, type OrderView } from "./view.ts";
+import { log } from "../log.ts";
 
 /** The shared edges of the customer order routes (O8 `POST /api/orders`; O10 and O11 reuse them). */
 
@@ -62,7 +63,7 @@ export function orderErrorResponse(err: unknown, headers: Headers): Response {
         : { error: err.code };
     return jsonResponse(body, { status: err.status, headers });
   }
-  console.error("route error", err instanceof Error ? err.name : "unknown");
+  log.error("route error", err);
   if (err instanceof EnvError) {
     return jsonResponse({ error: "server_misconfigured" }, { status: 500, headers });
   }

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { MongoServerError } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
+import { log } from "../log.ts";
 
 /**
  * The webhook's event dedupe store (O12). Razorpay retries an event for about a day and may
@@ -102,6 +103,6 @@ export async function finishEvent(
     { $set: { status, processedAt: now } },
   );
   if (res.modifiedCount === 1) return true;
-  console.info("webhook event superseded", id);
+  log.info("webhook event superseded", { eventId: id });
   return false;
 }

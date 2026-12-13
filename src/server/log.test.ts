@@ -171,6 +171,31 @@ describe("log.info field values (Review Focus 3)", () => {
     ["an address line", { line1: "shahdara" }, { line1: "[redacted]" }],
     ["a pincode under line2", { line2: 560001 }, { line2: "[redacted]" }],
     ["an address line key", { addressLine2: "x" }, { addressLine2: "[redacted]" }],
+    // H7: the round-3 carries. An acronym glued to a lowercase word is split both ways.
+    ["an IPv6 under clientIPv6", { clientIPv6: "fe80_abcd" }, { clientIPv6: "[redacted]" }],
+    ["an ipv4 key", { ipv4: "abc_def" }, { ipv4: "[redacted]" }],
+    ["a lowercase-led ipv6 key", { clientIpv6: "abc_def" }, { clientIpv6: "[redacted]" }],
+    ["a secret glued to an acronym", { APIsecret: "abc_def" }, { APIsecret: "[redacted]" }],
+    [
+      "a plural personal word",
+      { otpsSent: 482913, keys: "abc_def" },
+      { otpsSent: "[redacted]", keys: "[redacted]" },
+    ],
+    [
+      "postal code keys",
+      { zip: 560001, zipCode: "x560001", postCode: "abc_def", postalCode: "abc_def" },
+      {
+        zip: "[redacted]",
+        zipCode: "[redacted]",
+        postCode: "[redacted]",
+        postalCode: "[redacted]",
+      },
+    ],
+    [
+      "a postcode as one word",
+      { postcode: "abc_def", zipcode: "abc_def" },
+      { postcode: "[redacted]", zipcode: "[redacted]" },
+    ],
     [
       "ip is a whole word only",
       { shippingMethod: "standard", zipCount: 4 },

@@ -253,12 +253,23 @@ function effectSet(order: OrderDoc, effects: readonly OrderEffect[]): Record<str
   return set;
 }
 
-/** The events whose guard judges the attached Rx (`transition()`'s confirm, pack and ship). */
-const RX_GUARDED_EVENTS: ReadonlySet<OrderStoreEvent["type"]> = new Set([
+/**
+ * The events that read the attached Rx under its lock: `transition()`'s confirm, pack and ship
+ * judge it, and `payment_captured` holds the order it places when the Rx reads rejected.
+ */
+const RX_LOCKED_EVENTS: ReadonlySet<OrderStoreEvent["type"]> = new Set([
   "confirm",
   "pack",
   "ship",
+  "payment_captured",
 ]);
+
+/**
+ * The hold reason the store writes when an order goes live on an Rx that reads rejected (a
+ * payment captured, or a COD placement committed, after the pharmacist's rejection). Reconcile's
+ * 7-day auto-cancel with refund applies to it like any hold, and the customer gets `rx_rejected`.
+ */
+export const RX_NOT_APPROVED_HOLD_REASON = "prescription_not_approved";
 
 /**
  * The Rx snapshot a transition decides on, inside its transaction. For an event that judges the
@@ -272,7 +283,16 @@ async function rxForDecision(
   session: ClientSession,
 ): Promise<RxSnapshot> {
   if (rxId === null) return MISSING_RX;
-  if (!RX_GUARDED_EVENTS.has(type)) return (await getRxSnapshot(rxId, session)) ?? MISSING_RX;
+  if (!RX_LOCKED_EVENTS.has(type)) return (await getRxSnapshot(rxId, session)) ?? MISSING_RX;
+  return lockRx(rxId, session);
+}
+
+/**
+ * Reads the Rx `rxId` and bumps its `lockRev` in one write, in `session`'s transaction, so the Rx
+ * is in that transaction's write set: a review committing concurrently is a write conflict, and
+ * the driver's retry of the loser sees the winner's state. A missing Rx reads as rejected.
+ */
+export async function lockRx(rxId: ObjectId, session: ClientSession): Promise<RxSnapshot> {
   const rx = await (await getDb()).collection<RxDoc>(PRESCRIPTIONS_COLLECTION).findOneAndUpdate(
     { _id: rxId },
     { $inc: { lockRev: 1 } },
@@ -381,6 +401,12 @@ export async function applyTransition(i: {
       { session },
     );
     await enqueueOrderNotifications({ order: updated, from: order.status, now, session });
+    // A payment captured on a rejected Rx: the order it placed is held at once, in this
+    // transaction (D4 review I1), so it never sits `placed` on a rejected Rx.
+    if (event.type === "payment_captured" && rx?.status === "rejected") {
+      const held = await holdForRejectedRx(updated, i.actor, now, session);
+      return { ok: true, order: held.order, effects: [...effects, ...held.effects] };
+    }
     return { ok: true, order: updated, effects };
   };
 
@@ -391,6 +417,31 @@ export async function applyTransition(i: {
     if (e instanceof Refused) return { ok: false, error: e.code };
     throw e;
   }
+}
+
+/**
+ * Holds `order` (just made `placed`, in `session`'s transaction) because its Rx reads rejected:
+ * `hold` by `system` with `RX_NOT_APPROVED_HOLD_REASON`, through `applyTransition`, so the hold
+ * writes its own `order.status` row and `rx_rejected` message, and a paid order is flagged
+ * `refund_pending`. Throws if the hold is refused or conflicts (nothing of the caller's
+ * transaction then commits): a `placed` order always has a hold edge.
+ */
+export async function holdForRejectedRx(
+  order: OrderDoc,
+  actor: AuditEntry["actor"],
+  now: Date,
+  session: ClientSession,
+): Promise<{ order: OrderDoc; effects: OrderEffect[] }> {
+  const res = await applyTransition({
+    order,
+    event: { type: "hold", reason: RX_NOT_APPROVED_HOLD_REASON },
+    by: "system",
+    actor,
+    now,
+    session,
+  });
+  if (!res.ok) throw new Error(`holdForRejectedRx: ${res.error}`);
+  return { order: res.order, effects: res.effects };
 }
 
 // ── placement (O6) ──

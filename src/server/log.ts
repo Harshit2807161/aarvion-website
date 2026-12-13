@@ -86,7 +86,8 @@ export const SENSITIVE_KEY_WORDS: ReadonlySet<string> = new Set(
     "name phone mobile email otp pin pincode address line street city landmark " +
     "token secret password pass key signature sig note notes content text body " +
     "message cookie auth patient doctor customer recipient medicine drug dose " +
-    "diagnosis aadhaar aadhar pan dob birth gender upi vpa card account ip"
+    "diagnosis aadhaar aadhar pan dob birth gender upi vpa card account ip ipv " +
+    "zip zipcode postal postcode postalcode"
   ).split(" "),
 );
 
@@ -100,6 +101,7 @@ const NUMERIC_KEY_SUFFIXES = new Set("count attempts length bytes ms seconds ttl
 /** A plausible counter has at most five digits: an OTP or pincode has six, an id or phone more. */
 const MAX_COUNTER = 100_000;
 
+/** The key's words, as a camelCase reader would split it (`APIKey` → `api`, `key`). */
 function keyWords(key: string): string[] {
   return key
     .replace(/([A-Z]{2,})s(?![a-z])/g, "$1_") // a plural acronym: userIPs → user, ip
@@ -109,6 +111,24 @@ function keyWords(key: string): string[] {
     .toLowerCase()
     .split("_")
     .filter(Boolean);
+}
+
+/**
+ * True when the key names personal data. Beyond its plain words, it checks:
+ * - an acronym glued to a lowercase word, split both ways (`APIsecret` → `api`, `secret`;
+ *   `clientIPv6` → `client`, `ip`, `v`, `6`), since `APIKey` and `APIsecret` read alike;
+ * - each word without a plural `s` (`otpsSent` → `otp`, `keys` → `key`);
+ * - each pair of neighbouring words joined (`postCode` → `postcode`).
+ */
+function isSensitiveKey(key: string, words: readonly string[]): boolean {
+  const glued = key.replace(/([A-Z]{2,})([a-z])/g, "$1_$2");
+  const all = glued === key ? words : [...words, ...keyWords(glued)];
+  const candidates = [
+    ...all,
+    ...all.filter((w) => w.length > 2 && w.endsWith("s")).map((w) => w.slice(0, -1)),
+    ...words.slice(1).map((w, i) => `${words[i]}${w}`),
+  ];
+  return candidates.some((w) => SENSITIVE_KEY_WORDS.has(w));
 }
 
 function hasPattern(text: string, patterns: readonly RegExp[]): boolean {
@@ -173,7 +193,7 @@ export function redactValue(v: LogValue): LogValue {
 function redactField(key: string, v: unknown): LogValue {
   if (v === null || typeof v === "boolean") return v;
   const words = keyWords(key);
-  const sensitiveKey = words.some((w) => SENSITIVE_KEY_WORDS.has(w));
+  const sensitiveKey = isSensitiveKey(key, words);
   // An OTP or a pincode is just as personal as a number: `{ otp: 482913 }` is redacted.
   if (typeof v === "number") {
     const counter =

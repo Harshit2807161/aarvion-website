@@ -37,7 +37,7 @@ afterAll(async () => {
 beforeEach(async () => {
   resetDepsForTests();
   vi.restoreAllMocks();
-  for (const m of ["info", "warn", "error"] as const) {
+  for (const m of ["log", "warn", "error"] as const) {
     vi.spyOn(console, m).mockImplementation(() => {});
   }
   clock = installClock("2026-11-30T06:00:00Z");
@@ -198,6 +198,16 @@ describe("reconcile, step 1: capture a payment the callback and webhook missed",
     expect(await run()).toMatchObject({ captured: 1 });
     expect((await reread(broken)).status).toBe("pending_payment");
     expect((await reread(order)).status).toBe("placed");
+    // One JSON line by order id, the error name and its code as separate fields.
+    expect(vi.mocked(console.error).mock.calls).toContainEqual([
+      JSON.stringify({
+        level: "error",
+        event: "reconcile check",
+        orderId: broken._id.toHexString(),
+        err: "GatewayError",
+        code: "unavailable",
+      }),
+    ]);
   });
 
   it("survives an unexpected error on one order", async () => {

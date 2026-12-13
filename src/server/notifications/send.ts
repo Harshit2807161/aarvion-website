@@ -7,6 +7,7 @@
  */
 import { findUserById } from "../auth/users.ts";
 import { getDeps } from "../deps.ts";
+import { log } from "../log.ts";
 import { ProviderError } from "../providers/provider-error.ts";
 import { maskEmail, maskPhone } from "../security/mask.ts";
 import { hitRateLimit } from "../security/rate-limit.ts";
@@ -40,9 +41,8 @@ export type SendCounts = {
   recovered: { resent: number; lost: number };
 };
 
-type Decision = { outcome: SettleOutcome; label: string; errorName: string | null };
-
-const errorName = (e: unknown) => (e instanceof Error ? e.name : "unknown");
+/** `error`: what the line logs by class name (`log.error`), when the outcome came from one. */
+type Decision = { outcome: SettleOutcome; label: string; error?: unknown };
 
 /**
  * How a failed provider call settles:
@@ -55,11 +55,10 @@ const errorName = (e: unknown) => (e instanceof Error ? e.name : "unknown");
  * - other `permanent`: `dead`.
  */
 function onFailure(msg: NotificationDoc, e: unknown, now: Date): Decision {
-  const name = errorName(e);
   const unknown = {
     outcome: { kind: "dead", error: "outcome_unknown" },
     label: "dead:outcome_unknown",
-    errorName: name,
+    error: e,
   } as const;
   if (!(e instanceof ProviderError)) return unknown;
   if (e.message === "idempotency_conflict") return unknown;
@@ -68,22 +67,22 @@ function onFailure(msg: NotificationDoc, e: unknown, now: Date): Decision {
       ? {
           outcome: { kind: "skipped", reason: "no_template" },
           label: "skipped:no_template",
-          errorName: name,
+          error: e,
         }
-      : { outcome: { kind: "dead", error: "permanent" }, label: "dead:permanent", errorName: name };
+      : { outcome: { kind: "dead", error: "permanent" }, label: "dead:permanent", error: e };
   }
   if (e.message === "timeout" || e.status === 502 || e.status === 504) return unknown;
   // `attempts` counts this claim, so the retries already made are one fewer.
   const at = retryAt(msg.attempts - 1, now);
   return at
-    ? { outcome: { kind: "retry", error: "retryable", at }, label: "retry", errorName: name }
-    : { outcome: { kind: "dead", error: "retryable" }, label: "dead:retryable", errorName: name };
+    ? { outcome: { kind: "retry", error: "retryable", at }, label: "retry", error: e }
+    : { outcome: { kind: "dead", error: "retryable" }, label: "dead:retryable", error: e };
 }
 
 /** Decides one claimed message, sending it when every check passes. */
 async function decide(msg: NotificationDoc, now: Date): Promise<Decision> {
   if (msg.createdAt.getTime() <= now.getTime() - STALE_AFTER_MS) {
-    return { outcome: { kind: "dead", error: "stale" }, label: "dead:stale", errorName: null };
+    return { outcome: { kind: "dead", error: "stale" }, label: "dead:stale" };
   }
   const deps = getDeps();
   try {
@@ -93,7 +92,7 @@ async function decide(msg: NotificationDoc, now: Date): Promise<Decision> {
     return {
       outcome: { kind: "defer", at, error: "mock_in_production" },
       label: "deferred:mock_in_production",
-      errorName: errorName(e),
+      error: e,
     };
   }
   const user = await findUserById(msg.userId);
@@ -102,7 +101,6 @@ async function decide(msg: NotificationDoc, now: Date): Promise<Decision> {
     return {
       outcome: { kind: "skipped", reason: "no_channel" },
       label: "skipped:no_channel",
-      errorName: null,
     };
   }
   const rate = await hitRateLimit({
@@ -114,7 +112,6 @@ async function decide(msg: NotificationDoc, now: Date): Promise<Decision> {
     return {
       outcome: { kind: "defer", at: rate.resetAt },
       label: "deferred:rate_limited",
-      errorName: null,
     };
   }
 
@@ -135,7 +132,7 @@ async function decide(msg: NotificationDoc, now: Date): Promise<Decision> {
     return onFailure(msg, e, now);
   }
   const toMasked = msg.channel === "sms" ? maskPhone(to) : maskEmail(to);
-  return { outcome: { kind: "sent", providerMessageId, toMasked }, label: "sent", errorName: null };
+  return { outcome: { kind: "sent", providerMessageId, toMasked }, label: "sent" };
 }
 
 const COUNTER: Record<SettleOutcome["kind"], keyof Omit<SendCounts, "recovered">> = {
@@ -175,11 +172,11 @@ export async function sendDueNotifications(i: { now: Date; limit?: number }): Pr
     recovered: await recoverExpiredLeases(i.now),
   };
   if (counts.recovered.resent + counts.recovered.lost > 0) {
-    console.info("notify recovered", counts.recovered.resent, counts.recovered.lost);
+    log.info("notify recovered", counts.recovered);
   }
   for (let n = 0; n < (i.limit ?? SEND_BATCH); n++) {
     if (elapsed() >= NOTIFY_SEND_BUDGET_MS) {
-      console.info("notify budget spent");
+      log.info("notify budget spent");
       break;
     }
     const msg = await claimNext(at());
@@ -192,18 +189,19 @@ export async function sendDueNotifications(i: { now: Date; limit?: number }): Pr
       decision = {
         outcome: { kind: "defer", at: new Date(at().getTime() + ERROR_DEFER_MS) },
         label: "deferred:error",
-        errorName: errorName(e),
+        error: e,
       };
     }
     const settled = await settle(msg._id, at(), decision.outcome, lease);
-    const id = msg._id.toHexString();
+    // Ids, enums and labels only: never the destination, the vars or the body.
+    const fields = { notificationId: msg._id.toHexString(), type: msg.type, channel: msg.channel };
     if (!settled) {
-      console.error("notify", id, msg.type, msg.channel, "lease_lost", decision.errorName ?? "-");
+      log.error("notify", decision.error, { ...fields, label: "lease_lost" });
       continue;
     }
     counts[COUNTER[decision.outcome.kind]]++;
-    const line = ["notify", id, msg.type, msg.channel, decision.label, decision.errorName ?? "-"];
-    (decision.outcome.kind === "sent" ? console.info : console.error)(...line);
+    if (decision.outcome.kind === "sent") log.info("notify", { ...fields, label: decision.label });
+    else log.error("notify", decision.error, { ...fields, label: decision.label });
   }
   return counts;
 }

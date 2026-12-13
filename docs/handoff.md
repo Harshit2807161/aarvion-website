@@ -236,8 +236,8 @@ before work starts. Scope comes from the [project plan](plan/project-plan.md)
   production. Built in N and O. Prescription uploads need the private Blob stores and
   `pnpm vercel-build` (owner actions 25–27).
 - **The repository is public** (since 2026-11-19): keep secrets and personal data out of every file and commit.
-- **`MONGODB_DB=aarvion_prod` is not asserted at startup** until H4. A production deploy on
-  another DB name, sharing a database with a mocks-enabled preview, would bypass the guard.
+- **`MONGODB_DB=aarvion_prod` is asserted by the production gate** (H4) at build and at boot
+  when `VERCEL_ENV=production`; keep every mocks-enabled preview on a different database name.
 - **Insert-only seed:** changes to existing products or categories in the JSON or code do not
   reach existing databases; the runbooks give the targeted updates.
 - **Third-party lockout (F11):** someone who knows a phone or email can still lock that user out

@@ -17,6 +17,7 @@ import {
 import { capturePayment, type CaptureOutcome } from "./payment.ts";
 import { executeRefund, markRefundProcessed, releaseFailedRefund } from "./refunds.ts";
 import { CAPTURE_CHECK_AFTER_MS, ON_HOLD_TTL_MS, PENDING_PAYMENT_TTL_MS } from "./rules.ts";
+import { log } from "../log.ts";
 
 /**
  * The reconcile cron (O13): settles every state a lost checkout callback or webhook can leave.
@@ -62,9 +63,6 @@ export type ReconcileCounts = {
 
 const SYSTEM: AuditEntry["actor"] = { type: "system" };
 
-const errorName = (e: unknown): string =>
-  e instanceof GatewayError ? `${e.name}:${e.code}` : e instanceof Error ? e.name : "unknown";
-
 /**
  * Runs `act` on each order with a fresh clock; an error is logged and skips only that order. Once
  * the step has used `STEP_BUDGET_MS` it starts no more orders and logs how many it left.
@@ -78,13 +76,13 @@ async function each(
   const deadline = Math.min(getDeps().now().getTime() + STEP_BUDGET_MS, runDeadline);
   for (const [i, order] of list.entries()) {
     if (getDeps().now().getTime() >= deadline) {
-      console.info("reconcile", step, "budget spent, left", list.length - i);
+      log.info("reconcile budget spent", { step, left: list.length - i });
       return;
     }
     try {
       await act(order, getDeps().now());
     } catch (e) {
-      console.error("reconcile", step, order._id.toHexString(), errorName(e));
+      log.error("reconcile", e, { step, orderId: order._id.toHexString() });
     }
   }
 }
@@ -94,7 +92,7 @@ async function step(name: string, run: () => Promise<void>): Promise<void> {
   try {
     await run();
   } catch (e) {
-    console.error("reconcile", name, errorName(e));
+    log.error("reconcile", e, { step: name });
   }
 }
 
@@ -137,11 +135,11 @@ async function checkGateway(
   try {
     outcomes = await captureFromGateway(order, at);
   } catch (e) {
-    console.error("reconcile check", id, errorName(e));
+    log.error("reconcile check", e, { orderId: id });
     const code = e instanceof GatewayError ? e.code : e instanceof Error ? e.name : "unknown";
     const permanent = e instanceof GatewayError && PERMANENT_CHECK_ERRORS.has(e.code);
     if (await recordPaymentCheckError({ orderId: order._id, code, permanent, now: at })) {
-      console.error("reconcile check blocked", id);
+      log.error("reconcile check blocked", undefined, { orderId: id });
     }
     return null;
   }
@@ -216,7 +214,7 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
   const runDeadline = getDeps().now().getTime() + RUN_BUDGET_MS;
   const runStep = async (name: string, run: () => Promise<void>): Promise<void> => {
     if (getDeps().now().getTime() >= runDeadline) {
-      console.info("reconcile", name, "skipped: run budget spent");
+      log.info("reconcile skipped: run budget spent", { step: name });
       return;
     }
     await step(name, run);
@@ -275,7 +273,7 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
       const outcome = await executeRefund(order._id, at);
       if (outcome === "requested" || outcome === "processed") counts.refunded += 1;
       else if (outcome !== "not_due")
-        console.info("reconcile refund", order._id.toHexString(), outcome);
+        log.info("reconcile refund", { orderId: order._id.toHexString(), outcome });
     });
   });
 
@@ -325,7 +323,7 @@ export async function reconcile(now: Date): Promise<ReconcileCounts> {
       if (!res.effects.includes("refund")) return;
       const outcome = await executeRefund(order._id, getDeps().now());
       if (outcome !== "requested" && outcome !== "processed") {
-        console.info("reconcile holds refund", order._id.toHexString(), outcome);
+        log.info("reconcile holds refund", { orderId: order._id.toHexString(), outcome });
       }
     });
   });
