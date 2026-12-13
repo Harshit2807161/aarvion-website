@@ -265,7 +265,7 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - Sign-up consent: `signup` requires Terms and Privacy and 18+; its consents
   (`CONSENT_VERSION` = `POLICY_VERSION`, times, OTP channel) are written on insert only and never
   overwritten by a later login.
-- Sign-in channels: a phone or email is added or replaced only with a code sent to it, in the link challenge scope (`link:<userIdHex>:<channel>:<value>`, never a login code); every `otp.ts` call passes its scope explicitly. A change ends the account's other sessions in the same transaction as the write, and staff sessions are refused (403 `staff_account`).
+- Sign-in channels: a phone or email is added or replaced only with a code sent to it, in the link challenge scope (`link:<userIdHex>:<channel>:<value>`, never a login code); every `otp.ts` call passes its scope explicitly. A change ends the account's other sessions in the same transaction as the write, adding or replacing a channel needs a session under 10 minutes old (403 `reauth_required`), and staff sessions are refused (403 `staff_account`).
 - Client IP comes only from `x-real-ip`; IPv6 is bucketed by /64. Never trust
   `x-forwarded-for`.
 - Sessions: a 32-byte random token; only its SHA-256 is stored. Cookie
@@ -331,7 +331,13 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - Security headers come only from `src/config/security-headers.ts` (served by `next.config.ts`
   `headers()`); never set a CSP or framing header elsewhere, except the prescription file routes'
   own. A new third-party host in a CSP, or a new `dangerouslySetInnerHTML`, needs a ruling first
-  (`inline-scripts.test.ts` allows three).
+  (`inline-scripts.test.ts` allows three). The one document CSP the table does not serve is
+  `/admin/**`: it has a per-request nonce and `'strict-dynamic'`, built by `buildCsp("admin", …)`
+  and set by `src/proxy.ts`, so admin pages must render per request (a nonce exists only for a request-time render). A path
+  variant the case-sensitive proxy matcher misses (`/ADMIN`) keeps the table's nonce-less fallback.
+- The staff admin (`src/app/(admin)/`, `src/components/admin/`) is walled off: nothing else
+  imports it (`boundary.test.ts`). Admin client code calls the API with `adminFetch` and never
+  polls (a background request would slide the staff session's idle window).
 - `/dev/*` answers a real 404 where mocks are forbidden, decided by `src/proxy.ts` before anything
   renders. Every dev-only route under `src/app/dev/` also calls `requireDevRoute()` before any
   work (right after `await connection()` in a GET), outside `withErrors`.

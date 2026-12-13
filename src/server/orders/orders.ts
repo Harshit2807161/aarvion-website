@@ -1067,3 +1067,46 @@ export async function listStaleHolds(i: { heldBefore: Date; limit: number }): Pr
     .limit(i.limit)
     .toArray();
 }
+
+// ── staff COD cash (D6) ──
+
+/**
+ * Records that the courier's cash for a delivered COD order reached us (`payment.codCollectedAt`),
+ * in one transaction with its `order.cod_collected` audit row. Conditional on `{ _id, rev }` as
+ * read, still `delivered`, COD and not yet collected, and `$inc`s `rev`, so of two concurrent
+ * callers exactly one writes. Null when nothing matched (re-read to see why); no status change,
+ * so no customer message.
+ */
+export async function recordCodCollected(i: {
+  orderId: ObjectId;
+  rev: number;
+  now: Date;
+  actor: AuditEntry["actor"];
+}): Promise<OrderDoc | null> {
+  return withTransaction(async (session) => {
+    const updated = await (
+      await orders()
+    ).findOneAndUpdate(
+      {
+        _id: i.orderId,
+        rev: i.rev,
+        status: "delivered",
+        "payment.method": "cod",
+        "payment.codCollectedAt": null,
+      },
+      { $set: { "payment.codCollectedAt": i.now, updatedAt: i.now }, $inc: { rev: 1 } },
+      { returnDocument: "after", session },
+    );
+    if (!updated) return null;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "order.cod_collected",
+        actor: i.actor,
+        target: { type: "order", id: i.orderId.toHexString() },
+      },
+      { session },
+    );
+    return updated;
+  });
+}

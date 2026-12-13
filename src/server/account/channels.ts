@@ -21,7 +21,7 @@ import {
   verifyOtpChallenge,
   type ChallengeScope,
 } from "../auth/otp.ts";
-import { revokeOtherSessions } from "../auth/sessions.ts";
+import { findSessionForUser, revokeOtherSessions } from "../auth/sessions.ts";
 import { setVerifiedIdentifier, type UserDoc } from "../auth/users.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { HttpError } from "../http.ts";
@@ -36,6 +36,21 @@ export const LINK_LIMITS = {
   sendPerUser: { limit: 5, windowMs: 3_600_000 },
   failPerUser: { limit: 10, windowMs: 86_400_000 },
 } as const;
+
+/**
+ * Step-up (the controller's P4 step-up ruling, rulings.md): adding or replacing a phone or email needs a session created within this
+ * window, else 403 `reauth_required` and nothing is written. It covers an add too: otherwise a
+ * stolen old session could add the thief's own channel, sign in through it for a fresh session
+ * and then change the verified one. Every account has a verified channel, so a fresh session
+ * always means an OTP to a channel the owner controls. The client's way out is to sign in again
+ * through the normal OTP login (a new session) and retry (P7). Residual risk: a session stolen
+ * within its first 10 minutes.
+ */
+export const CHANNEL_CHANGE_REAUTH_MS = 600_000;
+
+const isFresh = (createdAt: Date, now: Date) =>
+  now.getTime() - createdAt.getTime() <= CHANNEL_CHANGE_REAUTH_MS;
+const sessionIsFresh = (auth: AuthContext, now: Date) => isFresh(auth.session.createdAt, now);
 
 /** `POST /api/account/channels/verify`: the send body plus the code, loose so every bad code is `invalid_code`. */
 export const VerifyChannelBody = SendOtpBody.extend({ code: z.string().max(16) });
@@ -62,7 +77,7 @@ export function refuseStaff(auth: AuthContext): void {
 
 export type SendChannelResult =
   | { ok: true; resendAfterSec: 30 }
-  | { ok: false; error: "invalid_identifier" | "unchanged" | "delivery_failed" }
+  | { ok: false; error: "invalid_identifier" | "unchanged" | "delivery_failed" | "reauth_required" }
   | { ok: false; error: "resend_cooldown" | "rate_limited"; retryAfterSec: number };
 
 /**
@@ -74,23 +89,26 @@ export type SendChannelResult =
  * account is only revealed after a correct code (`verifyChannelCode`).
  */
 export async function sendChannelCode(i: {
-  user: UserDoc;
+  auth: AuthContext;
   channel: Channel;
   identifier: string;
   ipBucket: string;
   now: Date;
 }): Promise<SendChannelResult> {
+  const { user } = i.auth;
   const id = normalizeIdentifier(i.channel, i.identifier);
   if (!id) return { ok: false, error: "invalid_identifier" };
-  if (verifiedValue(i.user, i.channel) === id.value) return { ok: false, error: "unchanged" };
+  // A stale session is refused before a code is sent or any budget is spent.
+  if (!sessionIsFresh(i.auth, i.now)) return { ok: false, error: "reauth_required" };
+  if (verifiedValue(user, i.channel) === id.value) return { ok: false, error: "unchanged" };
 
-  const scope = linkScope(i.user);
+  const scope = linkScope(user);
   const wait = await resendCooldownSec(id, i.now, scope);
   if (wait > 0) return { ok: false, error: "resend_cooldown", retryAfterSec: wait };
 
   const limits = [
     { key: `otp-send:ip:${i.ipBucket}`, ...OTP_SEND_LIMITS.perIp },
-    { key: `account:link-send:user:${i.user._id.toHexString()}`, ...LINK_LIMITS.sendPerUser },
+    { key: `account:link-send:user:${user._id.toHexString()}`, ...LINK_LIMITS.sendPerUser },
     { key: `otp-send:id:${identifierKey(id)}`, ...OTP_SEND_LIMITS.perIdentifier },
   ];
   for (const l of limits) {
@@ -117,15 +135,16 @@ export async function sendChannelCode(i: {
 
 export type VerifyChannelResult =
   | { ok: true; change: "added" | "changed"; profile: ProfileView }
-  | { ok: false; error: "invalid_code" | "identifier_taken" }
+  | { ok: false; error: "invalid_code" | "identifier_taken" | "reauth_required" }
   | { ok: false; error: "too_many_attempts" | "rate_limited"; retryAfterSec: number };
 
 /** Thrown out of the transaction on a unique-index clash: the server has already aborted it. */
 class IdentifierTaken extends Error {}
+class ReauthRequired extends Error {}
 
 /**
  * Checks the code and moves the channel to the user. The order is fixed: normalise;
- * `otp-verify:ip`; peek `account:link-fail:user` (a mismatch hits it, a miss without a live
+ * the step-up check; `otp-verify:ip`; peek `account:link-fail:user` (a mismatch hits it, a miss without a live
  * challenge does not); `verifyOtpChallenge` (link scope; every failure is `invalid_code`); then
  * one transaction holding the write (`setVerifiedIdentifier`: value and verified date together),
  * `revokeOtherSessions` (ruling R5: it cannot be lost to a crash after the change) and the audit
@@ -144,6 +163,11 @@ export async function verifyChannelCode(i: {
   const id = normalizeIdentifier(i.channel, i.identifier);
   if (!id) return { ok: false, error: "invalid_code" };
   const { user, session } = i.auth;
+
+  // Before any limit or code check: a stale session spends nothing.
+  if (!sessionIsFresh(i.auth, i.now)) {
+    return { ok: false, error: "reauth_required" };
+  }
 
   const ip = await hitRateLimit({
     key: `otp-verify:ip:${i.ipBucket}`,
@@ -169,8 +193,17 @@ export async function verifyChannelCode(i: {
   let change: "added" | "changed";
   try {
     change = await withTransaction(async (tx) => {
+      // Re-read the caller's session in this transaction (the request's copy is stale after a
+      // retry or a concurrent revoke): gone is unauthenticated, too old is a step-up again.
+      const stored = await findSessionForUser(user._id, session._id, tx);
+      if (!stored) throw new HttpError(401, "unauthenticated");
+      if (!isFresh(stored.createdAt, i.now)) throw new ReauthRequired();
       const set = await setVerifiedIdentifier(user._id, id, i.now, tx);
-      if ("error" in set) throw new IdentifierTaken();
+      if ("error" in set) {
+        // Not an active customer any more (suspended or made staff since the request began).
+        if (set.error === "not_eligible") throw new HttpError(401, "unauthenticated");
+        throw new IdentifierTaken();
+      }
       const wasVerified = verifiedValue(set.before, id.channel) !== null;
       await revokeOtherSessions(user._id, session._id, tx);
       const result = wasVerified ? "changed" : "added";
@@ -188,6 +221,7 @@ export async function verifyChannelCode(i: {
     });
   } catch (err) {
     if (err instanceof IdentifierTaken) return { ok: false, error: "identifier_taken" };
+    if (err instanceof ReauthRequired) return { ok: false, error: "reauth_required" };
     throw err;
   }
 

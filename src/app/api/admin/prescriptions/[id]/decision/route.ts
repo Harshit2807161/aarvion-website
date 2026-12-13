@@ -16,9 +16,8 @@ const UNCONFIRMED_RETRY_SEC = 5;
  * `pharmacist_reg_required`, which the page words. 200 `{ status, revoked, cascade }`; 404
  * `not_found`; 409 `already_reviewed` (another decision won, or the Rx is final); 400 with the
  * review refusal (`rx_date_in_future`, `rx_outdated`, ...); 403 `pharmacist_reg_required`; 503
- * `decision_unconfirmed` (retryable) when the commit's outcome is unknown, so the decision may
- * have landed: the page must re-read the Rx, never resend blindly, and a resend is safe anyway (it
- * answers 409 `already_reviewed` if the first one landed). Ids only are logged.
+ * `decision_unconfirmed` (retryable) when the commit's outcome is unknown: the decision may have
+ * landed, and a resend is safe (409 `already_reviewed` if it did). Ids only are logged.
  */
 export const POST = withErrors(async (req, { params }: { params: Promise<{ id: string }> }) => {
   assertSameOrigin(req);

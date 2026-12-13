@@ -123,7 +123,7 @@ const SHIP = {
 } as const;
 
 describe("StaffOrderAction", () => {
-  it("takes the six actions, strictly, each with expectedRev", () => {
+  it("takes the seven actions, strictly, each with expectedRev", () => {
     for (const b of [
       { action: "confirm" },
       { action: "hold", reason: "rx_query" },
@@ -131,6 +131,7 @@ describe("StaffOrderAction", () => {
       SHIP,
       { action: "deliver", cashCollected: false },
       { action: "cancel", reason: "customer_request", note: "Asked by phone" },
+      { action: "cod_collected" },
     ]) {
       expect(StaffOrderAction.safeParse({ ...b, expectedRev: 0 }).success).toBe(true);
       expect(StaffOrderAction.safeParse(b).success).toBe(false);
@@ -191,6 +192,13 @@ describe("the COD happy path", () => {
       trackingUrl: "https://www.bluedart.com/t?awb=77432209187",
     });
     expect(stored.payment.codCollectedAt).toEqual(clock.now());
+    // M2: cash taken at delivery leaves the same trail as the explicit action.
+    const cash = await audits("order.cod_collected");
+    expect(cash).toHaveLength(1);
+    expect(cash[0]).toMatchObject({
+      actor: staff.actor,
+      target: { type: "order", id: stored._id.toHexString() },
+    });
     expect(stored.statusHistory.map((h) => `${h.to}:${h.by}`)).toEqual([
       "confirmed:staff",
       "packed:staff",
@@ -233,6 +241,7 @@ describe("the COD happy path", () => {
     });
     expect(res.ok).toBe(true);
     expect((await reread(o)).payment.codCollectedAt).toBeNull();
+    expect(await audits("order.cod_collected")).toEqual([]);
   });
 });
 
@@ -387,6 +396,17 @@ describe("hold", () => {
     expect(holdAutoCancelAt(held)).toEqual(new Date(at.getTime() + ON_HOLD_TTL_MS));
   });
 
+  it("offers cod_collected for a delivered, uncollected COD order only", async () => {
+    const cod = await seedOrder({ status: "delivered" });
+    expect(offeredActions(cod)).toEqual(["cod_collected"]);
+    const collected = await seedOrder({
+      status: "delivered",
+      payment: { ...cod.payment, codCollectedAt: clock.now() },
+    });
+    expect(offeredActions(collected)).toEqual([]);
+    expect(offeredActions(await seedPaid("delivered"))).toEqual([]);
+  });
+
   it("lets staff confirm or cancel an order the store held on an unapproved Rx", async () => {
     const staff = await staffCtx();
     const at = clock.now();
@@ -447,7 +467,7 @@ describe("cancel", () => {
     });
     expect(res).toMatchObject({ ok: true });
     expect(await fakeRefunds()).toHaveLength(1);
-    expect((await reread(o)).payment.status).toMatch(/refund/);
+    expect((await reread(o)).payment.status).toBe("refunded");
   });
 
   it("cancels an unpaid COD order with no refund, storing the note", async () => {
@@ -499,7 +519,7 @@ describe("cancel", () => {
   });
 });
 
-describe("deliver", () => {
+describe("deliver and COD cash", () => {
   it("refuses cashCollected on a prepaid order with not_cod, writing nothing", async () => {
     const o = await seedPaid("shipped");
     const res = await actOnOrder({
@@ -510,6 +530,89 @@ describe("deliver", () => {
     });
     expect(res).toMatchObject({ ok: false, error: "not_cod" });
     expect(await reread(o)).toEqual(o);
+  });
+
+  it("records the cash after delivery once: one order.cod_collected row, then already_collected", async () => {
+    const staff = await staffCtx();
+    const o = await seedOrder({
+      status: "shipped",
+      shipment: { courier: "DTDC", awb: "D1234", trackingUrl: null },
+    });
+    const delivered = await actOnOrder({
+      number: o.number,
+      body: body({ action: "deliver", cashCollected: false, expectedRev: 0 }),
+      staff,
+      now: clock.now(),
+    });
+    expect(delivered.ok).toBe(true);
+    const later = new Date(clock.now().getTime() + 3_600_000);
+    const res = await actOnOrder({
+      number: o.number,
+      body: body({ action: "cod_collected", expectedRev: 1 }),
+      staff,
+      now: later,
+    });
+    expect(res).toMatchObject({ ok: true, refund: null });
+    const stored = await reread(o);
+    expect(stored.payment.codCollectedAt).toEqual(later);
+    expect(stored.rev).toBe(2);
+    expect(stored.status).toBe("delivered");
+    const rows = await audits("order.cod_collected");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      actor: staff.actor,
+      target: { type: "order", id: o._id.toHexString() },
+    });
+
+    for (const expectedRev of [2, 1]) {
+      expect(
+        await actOnOrder({
+          number: o.number,
+          body: body({ action: "cod_collected", expectedRev }),
+          staff,
+          now: later,
+        }),
+      ).toMatchObject({ ok: false, error: "already_collected" });
+    }
+    expect(await audits("order.cod_collected")).toHaveLength(1);
+    expect((await reread(o)).rev).toBe(2);
+  });
+
+  it("refuses cod_collected on a prepaid or an undelivered order", async () => {
+    const staff = await staffCtx();
+    const prepaid = await seedPaid("shipped");
+    expect(
+      await actOnOrder({
+        number: prepaid.number,
+        body: body({ action: "cod_collected", expectedRev: 0 }),
+        staff,
+        now: clock.now(),
+      }),
+    ).toMatchObject({ ok: false, error: "not_cod" });
+    const cod = await seedOrder({ status: "shipped" });
+    expect(
+      await actOnOrder({
+        number: cod.number,
+        body: body({ action: "cod_collected", expectedRev: 0 }),
+        staff,
+        now: clock.now(),
+      }),
+    ).toMatchObject({ ok: false, error: "invalid_transition" });
+  });
+
+  it("lets one of two parallel cod_collected through", async () => {
+    const [a, b] = [await staffCtx(), await staffCtx()];
+    const o = await seedOrder({ status: "delivered" });
+    const act = (staff: StaffContext) =>
+      actOnOrder({
+        number: o.number,
+        body: body({ action: "cod_collected", expectedRev: 0 }),
+        staff,
+        now: clock.now(),
+      });
+    const results = await Promise.all([act(a), act(b)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(await audits("order.cod_collected")).toHaveLength(1);
   });
 });
 
