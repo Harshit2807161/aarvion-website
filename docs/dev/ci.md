@@ -27,6 +27,39 @@ reopened.
 | `branch-name` | `^(feat\|fix\|chore\|ci\|test\|docs\|refactor\|perf\|build)/[a-z0-9-]+$`; `dependabot/**` allowed |
 | `pr-size` | `scripts/pr-size.ts` against `origin/<base>`; fails over 800 changed lines |
 
+**`.github/workflows/lighthouse.yml`** (H14) runs on `deployment_status` when a Vercel Preview
+deployment succeeds (`state == 'success'` and an environment that starts with `Preview`). Job id
+`lighthouse`. It is **not a required check yet** and is **inert until the owner sets up Vercel**:
+no Preview exists before gates G3 (Vercel Pro team, Deployment Protection on, and the
+`VERCEL_AUTOMATION_BYPASS_SECRET` Actions secret) and G4 (the Preview database). G12 (a repo
+setting only the owner can change) adds `lighthouse` to branch protection's required checks, and
+`scripts/merge-gate.sh`'s list gains it in the same change.
+
+What it does: checks out the **default branch**, installs the pinned `@lhci/cli`, runs
+`lhci collect` (3 runs, mobile preset) on the six URLs in `lighthouserc.json` against the
+deployment's `target_url`, then `lhci assert` against the budgets in the same file: performance
+0.90, accessibility 0.95, best practices 0.90, SEO 0.90, LCP 2500 ms, CLS 0.1, TBT 200 ms, each as
+the median of the runs. Without the secret the job fails with "VERCEL_AUTOMATION_BYPASS_SECRET is
+not set (owner gate G3)". `timeout-minutes: 15`, `permissions: contents: read`.
+
+Why it is built this way (ruling R18): a Preview is a pull request's code, and the bypass secret
+must never be reachable from it. So the job never runs on `pull_request_target`, never checks out
+or installs the deployed commit (only Chrome fetches the Preview over HTTPS), has no write
+permission, hands the secret to one step inside `--settings.extraHeaders`, and uploads nothing:
+no `lhci upload`, no artifact, no comment. The header is stored in every Lighthouse report's
+`configSettings` and artifacts on a public repo are downloadable by anyone. Cost: a change to
+`lighthouserc.json` or the workflow reaches Previews only after it is on `main`, and someone
+debugging a failure re-runs Lighthouse locally:
+
+```sh
+pnpm build && pnpm start        # with the e2e environment, on a free PORT
+pnpm exec lhci collect --url=http://localhost:3000/ --numberOfRuns=3   # then: pnpm exec lhci assert
+```
+
+(Set `CHROME_PATH` if Chrome is not found. `scripts/lighthouserc.test.ts` guards the budgets, the
+URLs and the no-upload and no-secret-leak rules.) The strict accessibility gate is axe with zero
+violations (`e2e/a11y.spec.ts`, in the required `e2e` job); Lighthouse's 0.95 is a second net.
+
 ## pr-size
 
 `pnpm pr-size origin/main` sums added and deleted lines from `git diff --numstat

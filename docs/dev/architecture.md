@@ -36,6 +36,7 @@
 | `src/server/` | business logic (see Server modules) |
 | `src/styles/` | ported prototype CSS and its tests |
 | `components.json` | shadcn/ui config |
+| `lighthouserc.json` | Lighthouse CI: the six URLs (paths), 3 runs and the mobile budgets (`.github/workflows/lighthouse.yml`) |
 | `tests/` | integration tests and their helpers |
 | `e2e/` | Playwright specs |
 | `scripts/` | build, seed and asset tools |
@@ -143,7 +144,7 @@ React components, added task by task. The folders below exist today:
   - `StampPrice`
   - `StatusTag`
 - `cart/`:
-  - `CartControl` (Add to cart that becomes a stepper; if a server revert empties the line while focus is on the stepper, focus moves to Add; changes and limits are spoken only through `#live`; the count is a plain `<span>`, since `<output>` is an implicit live region)
+  - `CartControl` (Add to cart that becomes a stepper; if a server revert empties the line while focus is on the stepper, focus moves to Add; changes and limits are spoken only through `#live`; the count is a plain `<span>`, since `<output>` is an implicit live region; the Add button's name is `Add to cart: <name>`, which contains its visible text (WCAG 2.5.3))
   - `CartPill` (header cart link, count bumps on change; a plain primary click opens `CartDrawer` through `React.lazy`, loaded on the first open (not prefetched: the 28 B went to the busy feedback); the `import()` goes through cart-sync.tsx's re-export of `loadCartDrawer`, so first-load JS gains no chunk-list entry; a modified or non-primary click, or any click on /cart, follows the link; a failed chunk load goes to /cart; focus returns to the pill on close; while the chunk loads on the first click, the Suspense fallback `Opening` sets the pill's `aria-busy` (held pressed in header.css) and after 300 ms announces "Opening cart…")
   - `cart-known.ts`: `CART_KNOWN_ID` and `readKnown()`, the `#cart-known` JSON data block `withStoreChrome` renders for the drawer's rows not priced yet (empty when missing or unreadable)
   - `load-cart-drawer.ts`: `loadCartDrawer()`, the drawer's one `import()` (tests count the loads)

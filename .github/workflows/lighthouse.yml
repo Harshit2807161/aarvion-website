@@ -1,0 +1,60 @@
+name: Lighthouse
+
+# Lighthouse (mobile preset, 3 runs, median) against each successful Vercel Preview.
+# Inert until the owner sets up Vercel (gates G3 and G4); see docs/dev/ci.md.
+#
+# Why this shape (ruling R18): the Preview holds a pull request's code, and the protection-bypass
+# secret must never be readable by it. So the job
+#   - runs on deployment_status, never pull_request_target;
+#   - checks out the DEFAULT BRANCH (config, lockfile, scripts), never the deployed commit, so
+#     nothing from the PR is installed or executed here: the PR code only runs on Vercel and is
+#     only fetched over HTTPS by Chrome;
+#   - has contents: read only, no persisted git credentials, and posts nothing;
+#   - hands the secret to one step, inside --settings.extraHeaders, and uploads nothing: the
+#     header is stored in each Lighthouse report's configSettings, and artifacts of a public repo
+#     can be downloaded by anyone.
+# A change to lighthouserc.json therefore takes effect for Previews only once it is on main.
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+
+jobs:
+  lighthouse:
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      startsWith(github.event.deployment_status.environment, 'Preview')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Collect (3 runs per URL)
+        env:
+          TARGET_URL: ${{ github.event.deployment_status.target_url }}
+        run: |
+          EXTRA_HEADERS='{"x-vercel-protection-bypass":"${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}"}'
+          case "$EXTRA_HEADERS" in
+            *'":""}')
+              echo "::error::VERCEL_AUTOMATION_BYPASS_SECRET is not set (owner gate G3)"
+              exit 1
+              ;;
+          esac
+          BASE="${TARGET_URL%/}"
+          URL_ARGS=()
+          while IFS= read -r path; do URL_ARGS+=("--url=${BASE}${path}"); done < <(
+            node -e 'for (const p of require("./lighthouserc.json").ci.collect.url) console.log(p)'
+          )
+          pnpm exec lhci collect "${URL_ARGS[@]}" --numberOfRuns=3 --settings.extraHeaders="$EXTRA_HEADERS"
+      - name: Assert the budgets
+        run: pnpm exec lhci assert
