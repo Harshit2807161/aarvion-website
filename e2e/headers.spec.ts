@@ -29,8 +29,20 @@ type Row = {
   /** Headers this class carries on top of the common set. */
   extra?: Record<string, string>;
   /** A CSP other than the class's own, for a response whose framework sets it (`/_next/image`). */
-  csp?: string;
+  csp?: string | RegExp;
 };
+
+/** The admin CSP as `src/proxy.ts` builds it: the static one with a per-request nonce. */
+function adminNonceCsp(): RegExp {
+  const withNonce = buildCsp("admin", {
+    dev: false,
+    onVercel: false,
+    inlineMode: INLINE_MODE,
+    nonce: "NONCE",
+  });
+  const escaped = withNonce.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${escaped.replace("NONCE", "[A-Za-z0-9+/=]+")}$`);
+}
 
 const ROUTE_ROWS: Row[] = [
   { path: "/", cls: "store", status: 200 },
@@ -64,6 +76,8 @@ const ROUTE_ROWS: Row[] = [
     cls: "admin",
     needs: { file: "src/app/(admin)/admin", reason: "D14 (the admin shell) is not on main yet" },
     extra: { "x-robots-tag": "noindex, nofollow" },
+    // D14: src/proxy.ts sends a fresh-nonce CSP per request, replacing the static one.
+    csp: adminNonceCsp(),
   },
 ];
 
@@ -111,7 +125,8 @@ function expectHeaderSet(res: APIResponse, cls: RouteClass, row: Pick<Row, "extr
       sent.filter((k) => k === key),
       `${key} appears once`,
     ).toHaveLength(1);
-    expect(res.headers()[key], key).toBe(value);
+    if (value instanceof RegExp) expect(res.headers()[key], key).toMatch(value);
+    else expect(res.headers()[key], key).toBe(value);
   }
   expect(sent, "x-powered-by").not.toContain("x-powered-by");
 }
@@ -125,6 +140,21 @@ for (const row of ROUTE_ROWS) {
     expectHeaderSet(res, row.cls, row);
   });
 }
+
+test("/admin gets a new nonce on every request", async ({ request }) => {
+  test.skip(
+    !existsSync(join(ROOT, "src/app/(admin)/admin")),
+    "D14 (the admin shell) is not on main yet",
+  );
+  const nonce = async () =>
+    /'nonce-([^']+)'/.exec(
+      (await request.get("/admin")).headers()["content-security-policy"] ?? "",
+    )?.[1];
+  const [a, b] = [await nonce(), await nonce()];
+  expect(a).toBeTruthy();
+  expect(b).toBeTruthy();
+  expect(a).not.toBe(b);
+});
 
 test("a prescription file carries only its own CSP, no-referrer and nosniff, plus the common set", async ({
   request,
@@ -229,7 +259,7 @@ test("home → cart → Checkout, all by client navigation, breaks no CSP rule",
 });
 
 test("… and sign-in lands on /checkout with no violation", async ({ page, request }) => {
-  test.skip(checkoutPending, "/checkout is still in PENDING_ROUTES (O17 part 4, #363)");
+  test.skip(checkoutPending, "/checkout is back in PENDING_ROUTES (it left in #388)");
   const violations = await watchCspViolations(page);
   const email = `e2e-hdr-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`;
   await page.setExtraHTTPHeaders({
@@ -251,16 +281,8 @@ test("… and sign-in lands on /checkout with no violation", async ({ page, requ
   await dialog.getByRole("checkbox", { name: /^I agree to the Terms of use/ }).check();
   await dialog.getByRole("button", { name: "Create account" }).click();
   await page.waitForURL(/\/checkout$/);
+  await page.waitForLoadState("networkidle");
   expect(violations()).toEqual([]);
-});
-
-test("Pay: the fake gateway page loads under the CSP", async () => {
-  // R5(a): needs /checkout (pending) and the server started with ONLINE_PAYMENTS_PREVIEW=1, which
-  // playwright.config.ts does not set. Carried to the task that lifts both (O17 part 4).
-  test.skip(
-    true,
-    "needs /checkout (O17 part 4, #363) and ONLINE_PAYMENTS_PREVIEW=1 in the e2e server",
-  );
 });
 
 test("a store page reached by client navigation may load Checkout.js and frame Razorpay", async ({
