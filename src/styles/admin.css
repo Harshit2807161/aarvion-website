@@ -1,0 +1,187 @@
+/*
+  Aarvion staff admin: the frame (shell, controls, status chips, tables, responsive) ported from
+  design/prototype/css/admin.css. Later admin tasks add the Dashboard, Drawer, Forms,
+  Prescription review and Dialog sections here.
+  Imported by src/app/(admin)/layout.tsx only, never globals.css (R9), so a storefront page never
+  loads it. The storefront's own sheet is still present on admin pages and shares class names
+  (.btn, .field, .chip, .skip, .empty, .brand ...), so EVERY rule here sits under .admin-root:
+  the prototype's global resets (html, body, *) become .admin-root rules and the extra
+  specificity wins over the storefront's. Reads tokens from globals.css; never redefines them.
+  Status colours (amber, red) are the only local additions, and only where they carry meaning.
+  Dense one-rule-per-line style like the other files in src/styles (see .prettierignore).
+*/
+.admin-root { --adm-bg: var(--color-neutral-50); --adm-surface: var(--color-white); --adm-line: var(--color-neutral-200); --adm-line-strong: var(--color-neutral-300); --adm-rail: 14.5rem; --adm-warn-bg: #fbf1d9; --adm-warn-fg: #6a4a00; --adm-warn-dot: #b27a12; --adm-danger-bg: #fbe9e6; --adm-danger-fg: #8c2a1d; --adm-danger-dot: #c4402e; --adm-danger: #a8321f; --adm-row: 2.875rem; margin: 0; background: var(--adm-bg); color: var(--color-text); font: 400 var(--text-sm)/var(--text-sm--line-height) var(--font-sans); -webkit-font-smoothing: antialiased }
+.admin-root *, .admin-root *::before, .admin-root *::after { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--color-neutral-300) transparent }
+.admin-root button, .admin-root input, .admin-root select, .admin-root textarea { font: inherit; color: inherit }
+.admin-root a { color: var(--color-forest-700); text-underline-offset: 0.18em }
+.admin-root ::selection { background: var(--color-forest-200); color: var(--color-forest-950) }
+.admin-root :focus-visible { outline: 2px solid var(--color-focus-light); outline-offset: 2px; border-radius: 3px }
+.admin-root [hidden] { display: none !important }
+.admin-root .icon { width: 1.25rem; height: 1.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round }
+.admin-root .icon.sm { width: 1rem; height: 1rem }
+.admin-root .skip { position: absolute; left: 0.5rem; top: -4rem; z-index: 100; background: var(--color-sand-200); color: var(--color-forest-950); padding: 0.5rem 0.875rem; border-radius: var(--radius-xs); font-weight: 600; text-decoration: none }
+.admin-root .skip:focus { top: 0.5rem; outline-offset: 2px }
+.admin-root .shell { display: grid; grid-template-columns: var(--adm-rail) minmax(0, 1fr); min-height: 100vh }
+.admin-root .rail { background: var(--color-forest-900); color: var(--color-text-on-dark); position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 1.25rem 0.75rem 1rem; grid-column: 1; grid-row: 1 }
+.admin-root .rail :focus-visible { outline-color: var(--color-focus-dark) }
+.admin-root .rail a { color: inherit }
+.admin-root .brand { display: grid; gap: 0.5rem; padding: 0 0.5rem 1.125rem; text-decoration: none }
+.admin-root .brand-logo { display: block; height: 2.5rem; width: auto }
+.admin-root .brand-mark { display: none; width: 2.5rem; height: auto }
+.admin-root .brand-role { font-size: 0.6875rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-on-dark-muted) }
+.admin-root .perf { border: 0; height: 0; margin: 0.25rem 0.5rem 0.75rem; border-top: 1.5px dashed rgb(149 187 162 / 0.4) }
+.admin-root .nav { display: grid; gap: 0.125rem; margin: 0; padding: 0; list-style: none }
+.admin-root .nav a { display: flex; align-items: center; gap: 0.75rem; min-height: 2.5rem; padding: 0 0.75rem; border-radius: var(--radius-xs); text-decoration: none; color: var(--color-text-on-dark-muted); font-weight: 500; transition: background-color var(--duration-press), color var(--duration-press), transform var(--duration-press) var(--ease-out) }
+.admin-root .nav a:hover { background: var(--color-forest-800); color: var(--color-white) }
+.admin-root .nav a:active { transform: scale(0.98) }
+.admin-root .nav a[aria-current="page"] { background: var(--color-forest-700); color: var(--color-white) }
+.admin-root .nav a[aria-current="page"] .icon { color: var(--color-leaf-300) }
+.admin-root .nav .label { flex: 1; color: inherit; font: inherit } /* forms.css styles .label for the storefront */
+.admin-root .nav .badge { font: 600 0.6875rem/1 var(--font-mono); background: var(--color-forest-950); color: var(--color-leaf-300); padding: 0.25rem 0.4375rem; border-radius: var(--radius-pill); font-variant-numeric: tabular-nums }
+.admin-root .stage { min-width: 0; display: flex; flex-direction: column; grid-column: 2; grid-row: 1 }
+.admin-root .topbar { position: sticky; top: 0; z-index: var(--z-nav); display: flex; align-items: center; justify-content: space-between; gap: 1rem; height: 3.25rem; padding: 0 1.75rem; background: rgb(246 248 247 / 0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--adm-line) }
+.admin-root .avatar { width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--color-forest-800); color: var(--color-white); display: grid; place-items: center; font-weight: 600; font-size: 0.6875rem; letter-spacing: 0.02em }
+.admin-root .page { padding: 1.5rem 1.75rem 3rem; width: 100%; max-width: 100rem }
+.admin-root .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; flex-wrap: wrap }
+.admin-root .page-head h1 { font: 600 1.5rem/1.15 var(--font-display); letter-spacing: -0.02em }
+.admin-root .page-head p { color: var(--color-text-muted); margin-top: 0.25rem }
+.admin-root .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.25rem; padding: 0 0.875rem; border: 1px solid var(--adm-line-strong); background: var(--adm-surface); color: var(--color-text); border-radius: var(--radius-xs); font-weight: 600; font-size: 0.8125rem; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background-color var(--duration-press), border-color var(--duration-press), transform var(--duration-press) var(--ease-out), box-shadow var(--duration-press) }
+.admin-root .btn:hover { background: var(--color-neutral-100) }
+.admin-root .btn:active { transform: scale(0.97) }
+.admin-root .btn.primary { background: var(--color-forest-800); border-color: var(--color-forest-800); color: var(--color-white) }
+.admin-root .btn.primary:hover { background: var(--color-forest-700); border-color: var(--color-forest-700) }
+.admin-root .btn.danger { color: var(--adm-danger); border-color: #e1b4ab }
+.admin-root .btn.danger:hover { background: var(--adm-danger-bg) }
+.admin-root .btn.danger.solid { background: var(--adm-danger); border-color: var(--adm-danger); color: #fff }
+.admin-root .btn.danger.solid:hover { background: #8f2a1a }
+.admin-root .btn.ghost { border-color: transparent; background: transparent }
+.admin-root .btn.ghost:hover { background: var(--color-neutral-100) }
+.admin-root .btn.sm { min-height: 1.875rem; padding: 0 0.625rem }
+.admin-root .btn.icon-only { width: 2.25rem; padding: 0 }
+.admin-root .btn[aria-disabled="true"], .admin-root .btn:disabled { color: var(--color-neutral-500); background: var(--color-neutral-100); border-color: var(--adm-line); cursor: not-allowed; transform: none }
+.admin-root .btn.primary[aria-disabled="true"], .admin-root .btn.primary:disabled { background: var(--color-neutral-200); color: var(--color-neutral-600); border-color: var(--color-neutral-200) }
+.admin-root .field { display: grid; gap: 0.375rem; align-content: start }
+.admin-root .field > label, .admin-root .field > .lbl, .admin-root legend { font-weight: 600; font-size: 0.8125rem }
+.admin-root .field .hint { font-size: 0.75rem; color: var(--color-text-muted) }
+.admin-root .field .err { font-size: 0.75rem; color: var(--adm-danger); display: none; font-weight: 500 }
+.admin-root .field.invalid .err { display: flex; gap: 0.375rem; align-items: flex-start }
+.admin-root .input, .admin-root .select, .admin-root textarea.input { width: 100%; min-height: 2.25rem; padding: 0 0.625rem; background: var(--adm-surface); border: 1px solid var(--color-neutral-400); border-radius: var(--radius-xs); transition: border-color var(--duration-press), box-shadow var(--duration-press) }
+.admin-root .input:is(textarea) { padding: 0.5rem 0.625rem; min-height: 5rem; resize: vertical; line-height: 1.45 }
+.admin-root .input::placeholder { color: var(--color-neutral-500) }
+.admin-root .input:hover, .admin-root .select:hover { border-color: var(--color-neutral-500) }
+.admin-root .input:focus-visible, .admin-root .select:focus-visible, .admin-root textarea.input:focus-visible { outline: 2px solid var(--color-focus-light); outline-offset: 1px; border-color: var(--color-forest-700) }
+.admin-root .input[readonly] { background: var(--color-neutral-100); color: var(--color-neutral-700) }
+.admin-root .field.invalid .input, .admin-root .field.invalid .select { border-color: var(--adm-danger); background: #fffafa }
+.admin-root select.select { appearance: none; padding-right: 2rem; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23535c57' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 0.5rem center; background-size: 1rem }
+.admin-root .input-affix { position: relative }
+.admin-root .input-affix > span { position: absolute; left: 0.625rem; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none }
+.admin-root .input-affix .input { padding-left: 1.5rem }
+.admin-root .search { position: relative; min-width: 15rem; flex: 1 1 15rem; max-width: 22rem }
+.admin-root .search .icon { position: absolute; left: 0.625rem; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none }
+.admin-root .search .input { padding-left: 2.125rem }
+.admin-root .search kbd { position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); font: 600 0.6875rem var(--font-mono); color: var(--color-text-muted); border: 1px solid var(--adm-line-strong); border-radius: 0.25rem; padding: 0.0625rem 0.375rem; background: var(--color-neutral-50); pointer-events: none }
+.admin-root .check-row { display: flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; cursor: pointer; font-weight: 500 }
+.admin-root .check-row input { width: 1.125rem; height: 1.125rem; accent-color: var(--color-forest-700); margin: 0 }
+.admin-root .seg { display: inline-flex; padding: 0.1875rem; background: var(--color-neutral-100); border-radius: var(--radius-sm); gap: 0.125rem; flex-wrap: wrap }
+.admin-root .seg button { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2rem; padding: 0 0.75rem; border: 0; background: transparent; border-radius: var(--radius-xs); font-weight: 500; color: var(--color-neutral-700); cursor: pointer; transition: background-color var(--duration-press), color var(--duration-press), transform var(--duration-press) var(--ease-out) }
+.admin-root .seg button:hover { background: var(--color-neutral-200) }
+.admin-root .seg button:active { transform: scale(0.97) }
+.admin-root .seg button[aria-pressed="true"], .admin-root .seg button[aria-selected="true"] { background: var(--adm-surface); color: var(--color-text); font-weight: 600; box-shadow: var(--shadow-xs) }
+.admin-root .seg .n { font: 600 0.6875rem var(--font-mono); color: var(--color-text-muted); font-variant-numeric: tabular-nums }
+.admin-root .sw { width: 2.25rem; height: 1.375rem; border-radius: var(--radius-pill); border: 0; background: var(--color-neutral-400); position: relative; cursor: pointer; padding: 0; transition: background-color var(--duration-fast); flex: none }
+.admin-root .sw::after { content: ""; position: absolute; left: 0.1875rem; top: 0.1875rem; width: 1rem; height: 1rem; border-radius: 50%; background: #fff; transition: transform var(--duration-fast) var(--ease-out); box-shadow: var(--shadow-xs) }
+.admin-root .sw[aria-checked="true"] { background: var(--color-forest-600) }
+.admin-root .sw[aria-checked="true"]::after { transform: translateX(0.875rem) }
+.admin-root .sw:active::after { width: 1.1875rem }
+.admin-root .sw[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed }
+.admin-root .chip { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; font-weight: 600; padding: 0.1875rem 0.5rem 0.1875rem 0.4375rem; border-radius: var(--radius-pill); white-space: nowrap; background: var(--color-neutral-100); color: var(--color-neutral-700); line-height: 1.25 }
+.admin-root .chip::before { content: ""; width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: currentColor; opacity: 0.85; flex: none }
+.admin-root .chip.ok { background: var(--color-forest-100); color: var(--color-forest-800) }
+.admin-root .chip.active { background: #e0f1e7; color: var(--color-forest-800) }
+.admin-root .chip.active::before { border-radius: 1px }
+.admin-root .chip.warn { background: var(--adm-warn-bg); color: var(--adm-warn-fg) }
+.admin-root .chip.danger { background: var(--adm-danger-bg); color: var(--adm-danger-fg) }
+.admin-root .chip.danger::before { border-radius: 1px; transform: rotate(45deg) }
+.admin-root .chip.neutral::before { background: transparent; border: 1.5px solid currentColor }
+.admin-root .chip.photo { background: var(--adm-warn-bg); color: var(--adm-warn-fg) }
+.admin-root .chip.photo::before { content: none }
+.admin-root .panel { background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md) }
+.admin-root .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1rem; border-bottom: 1px solid var(--adm-line) }
+.admin-root .panel-head h2 { font: 600 0.9375rem/1.3 var(--font-display); letter-spacing: -0.005em }
+.admin-root .panel-body { padding: 1rem }
+.admin-root .toolbar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.875rem; flex-wrap: wrap }
+.admin-root .toolbar .grow { flex: 1 }
+.admin-root .toolbar .field { display: flex; align-items: center; gap: 0.5rem }
+.admin-root .toolbar .field > label { font-weight: 500; color: var(--color-text-muted); white-space: nowrap }
+.admin-root .toolbar .select { width: auto; min-width: 8.5rem }
+.admin-root .tbl-wrap { background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md); overflow: auto; max-height: calc(100vh - 12rem) }
+.admin-root .tbl-wrap:focus-visible { outline-offset: -2px }
+.admin-root .tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; min-width: 46rem }
+.admin-root .tbl caption { text-align: left }
+.admin-root .tbl th { text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); padding: 0.625rem 0.625rem; background: var(--color-neutral-50); border-bottom: 1px solid var(--adm-line-strong); white-space: nowrap; position: sticky; top: 0 }
+.admin-root .tbl td { padding: 0 0.625rem; height: var(--adm-row); border-bottom: 1px solid var(--adm-line); vertical-align: middle; white-space: nowrap }
+.admin-root .tbl tbody tr:last-child td { border-bottom: 0 }
+.admin-root .tbl th:first-child, .admin-root .tbl td:first-child { padding-left: 1rem }
+.admin-root .tbl th:last-child, .admin-root .tbl td:last-child { padding-right: 1rem }
+.admin-root .tbl .r, .admin-root .tbl th.r { text-align: right }
+.admin-root .tbl tbody tr { cursor: pointer; transition: background-color 120ms }
+.admin-root .tbl tbody tr:hover { background: var(--color-forest-50) }
+.admin-root .tbl tbody tr:focus-visible { outline: 2px solid var(--color-focus-light); outline-offset: -2px; background: var(--color-forest-50); border-radius: 0 }
+.admin-root .tbl tbody tr[aria-selected="true"] { background: var(--color-forest-100) }
+.admin-root .tbl .id { font-family: var(--font-mono); font-weight: 600; font-size: 0.8125rem; letter-spacing: -0.01em; color: var(--color-text) }
+.admin-root .tbl .id-btn { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: inherit; font: inherit }
+.admin-root .tbl .id-btn:hover { text-decoration: underline; text-underline-offset: 0.2em }
+.admin-root .tbl .sub { display: block; font-size: 0.75rem; color: var(--color-text-muted); font-weight: 400 }
+.admin-root .tbl .clip { max-width: 10.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.admin-root .tbl .age { color: var(--color-text-muted) }
+.admin-root .tbl-foot { display: flex; justify-content: space-between; gap: 1rem; padding: 0.625rem 1rem; font-size: 0.75rem; color: var(--color-text-muted); border-top: 1px solid var(--adm-line); background: var(--color-neutral-50); flex-wrap: wrap }
+.admin-root .empty { padding: 2.5rem 1rem; text-align: center; color: var(--color-text-muted) }
+.admin-root .empty strong { display: block; color: var(--color-text); margin-bottom: 0.25rem; font-weight: 600 }
+.admin-root .thumb { width: 2.25rem; height: 2.25rem; object-fit: contain; background: var(--color-foil-100); border-radius: var(--radius-xs); display: block }
+.admin-root .signed-out { position: fixed; inset: 0; z-index: 100; background: var(--color-forest-900); color: #fff; display: grid; place-items: center; text-align: center; padding: 2rem }
+.admin-root .signed-out > div { max-width: 24rem; display: grid; gap: 0.75rem; justify-items: center }
+.admin-root .signed-out h1 { font: 600 1.5rem var(--font-display) }
+.admin-root .signed-out .btn.primary { background: var(--color-sand-200); border-color: var(--color-sand-200); color: var(--color-forest-950) }
+
+/* ── Shell additions (not in the prototype's sheet) ─────────────────────── */
+.admin-root .shell::before { content: ""; grid-column: 1; grid-row: 1; background: var(--color-forest-900) }
+.admin-root .me { display: flex; align-items: center; gap: 0.625rem }
+.admin-root .me-text { display: grid; line-height: 1.2; text-align: left }
+.admin-root .me-name { font-weight: 600; font-size: 0.8125rem }
+.admin-root .me-role { font-size: 0.75rem; color: var(--color-text-muted) }
+.admin-root [tabindex="-1"]:focus { outline: none }
+.admin-root fieldset.bare { border: 0; margin: 0; padding: 0; min-width: 0 }
+.admin-root fieldset.bare:disabled .input, .admin-root fieldset.bare:disabled .select { background: var(--color-neutral-100) }
+
+/* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
+.admin-root .idle-warning-wrap { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90; width: min(24rem, calc(100vw - 2rem)) }
+.admin-root .idle-warning { display: grid; grid-template-columns: auto 1fr; gap: 0.625rem; align-items: start; padding: 0.75rem 0.875rem; border-radius: var(--radius-sm); background: var(--color-forest-950); color: var(--color-white); box-shadow: var(--shadow-md); animation: adm-toast-in 240ms var(--ease-out) }
+.admin-root .idle-warning .icon { margin-top: 0.0625rem; color: #f2c86b }
+.admin-root .idle-warning :focus-visible { outline-color: var(--color-focus-dark) }
+.admin-root .idle-warning .t-title { font-weight: 600 }
+.admin-root .idle-warning .t-sub { color: var(--color-text-on-dark-muted); font-size: 0.8125rem; margin-top: 0.125rem; font-variant-numeric: tabular-nums }
+.admin-root .idle-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem }
+.admin-root .idle-warning .btn { background: var(--color-sand-200); border-color: var(--color-sand-200); color: var(--color-forest-950); min-height: 1.875rem }
+.admin-root .idle-warning .btn:hover { background: var(--color-sand-100) }
+.admin-root .idle-warning .btn.quiet { background: transparent; border-color: rgb(255 255 255 / 0.3); color: var(--color-white) }
+@keyframes adm-toast-in { from { opacity: 0; transform: translateY(10px) scale(0.98) } }
+
+/* ── Responsive ────────────────────────────────────────────────────────── */
+@media (max-width: 1360px) { .admin-root .tbl th, .admin-root .tbl td { padding-left: 0.5rem; padding-right: 0.5rem } .admin-root .tbl th:first-child, .admin-root .tbl td:first-child { padding-left: 0.875rem } .admin-root .tbl th:last-child, .admin-root .tbl td:last-child { padding-right: 0.875rem } .admin-root .tbl .clip { max-width: 8.5rem } }
+@media (max-width: 1100px) {
+  .admin-root { --adm-rail: 3.75rem }
+  .admin-root .brand-logo, .admin-root .brand-role, .admin-root .nav .label { display: none }
+  .admin-root .brand-mark { display: block }
+  .admin-root .brand { justify-items: center; padding: 0 0 1rem }
+  .admin-root .nav a { justify-content: center; padding: 0; position: relative }
+  .admin-root .rail { padding-inline: 0.5rem }
+  .admin-root .page, .admin-root .topbar { padding-inline: 1.25rem }
+}
+@media (max-width: 560px) {
+  .admin-root .page, .admin-root .topbar { padding-inline: 0.75rem }
+  .admin-root .me-text { display: none }
+  .admin-root .search { max-width: none }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-root *, .admin-root *::before, .admin-root *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; transition-delay: 0s !important }
+}
