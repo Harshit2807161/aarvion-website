@@ -88,6 +88,9 @@ export function CartPill() {
       >
         <Icon name="cart" />
         <span className="cart-label">Cart</span>
+        {/* The count is spoken through the link's aria-label ("Cart, 2 packs"); this span is only
+            the picture of it. Its digits are CSS generated content from data-count (header.css), so
+            they are not DOM text that must appear in the name (WCAG 2.5.3). */}
         <span
           ref={countRef}
           className="cart-count"

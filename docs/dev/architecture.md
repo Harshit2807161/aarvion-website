@@ -36,7 +36,6 @@
 | `src/server/` | business logic (see Server modules) |
 | `src/styles/` | ported prototype CSS and its tests |
 | `components.json` | shadcn/ui config |
-| `lighthouserc.json` | Lighthouse CI: the six URLs (paths), 3 runs and the mobile budgets (`.github/workflows/lighthouse.yml`) |
 | `tests/` | integration tests and their helpers |
 | `e2e/` | Playwright specs |
 | `scripts/` | build, seed and asset tools |
@@ -389,7 +388,6 @@ ported prototype CSS imported by `globals.css`.
 
 - `check-rx-trace.ts` and its entry `check-rx-trace-run.ts` (`pnpm check:rx-trace`, run by CI after `pnpm build`: fails unless all five rx routes' traces ship pdf-lib, sharp, their hashed `.next/node_modules/<pkg>-<hash>` links and the PDF worker asset)
 - `db-indexes.ts` (`pnpm db:indexes`; `--check` prints `findIndexDrift` and exits 1 on any, writing nothing)
-- `lighthouse-bypass.cjs`: the lhci `puppeteerScript` that fetches the Vercel bypass cookie for one Preview host (`lighthouserc.json`; see `docs/dev/ci.md`)
 - `merge-gate.sh`
 - `pr-size.ts`
 - `seed.ts`

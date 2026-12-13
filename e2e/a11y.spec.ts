@@ -15,10 +15,8 @@ const VIEWPORTS = [
   { width: 1440, height: 900 },
 ];
 
-async function axeViolations(page: Page, scope?: string): Promise<string[]> {
-  let builder = new AxeBuilder({ page }).withTags(AXE_TAGS);
-  if (scope) builder = builder.include(scope);
-  const { violations } = await builder.analyze();
+async function axeViolations(page: Page): Promise<string[]> {
+  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   return violations.map(
     (v) => `${v.id} (${v.impact ?? "n/a"}): ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`,
   );
