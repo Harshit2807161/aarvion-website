@@ -222,6 +222,29 @@ describe("placeOrder: prepaid (ONLINE_PAYMENTS_PREVIEW=1)", () => {
     expect(await readCart(s.user._id)).toMatchObject({ lines: [{ slug: "sacuwin-100" }], rev: 1 });
   });
 
+  it("writes the cart in its transaction (placing), so a privacy erase's cart delete conflicts with it", async () => {
+    const res = await place(await input({ method: "prepaid" }));
+    expect(res.ok && res.order._id).toBeTruthy();
+    expect(await readCart(s.user._id)).toMatchObject({
+      rev: 1,
+      placing: { orderId: res.ok && res.order._id, at: clock.now() },
+    });
+  });
+
+  it("a cart edited after the checks is cart_changed: no order, no placing mark", async () => {
+    hooks.beforeNumber = async () => {
+      hooks.beforeNumber = null;
+      await addToCart(s.user._id, "sacuwin-100", 1, clock.now());
+    };
+    expect(await place(await input({ method: "prepaid" }))).toMatchObject({
+      ok: false,
+      error: "cart_changed",
+      cartRev: 2,
+    });
+    expect(await orderCount()).toBe(0);
+    expect((await readCart(s.user._id))?.placing).toBeUndefined();
+  });
+
   it("a gateway failure still places the order, with no gateway order yet", async () => {
     vi.spyOn(getDeps().payments, "createOrder").mockRejectedValueOnce(
       new GatewayError("unavailable"),

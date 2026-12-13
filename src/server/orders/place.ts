@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getAddress, type AddressDoc, type AddressSnapshot } from "../account/addresses.ts";
 import { appendAudit } from "../audit.ts";
 import type { UserDoc } from "../auth/users.ts";
-import { clearCart, readCart } from "../cart/carts.ts";
+import { clearCart, markCartPlacing, readCart } from "../cart/carts.ts";
 import { CART_LIMITS, cartPacks } from "../cart/rules.ts";
 import { getCartWithRev, type CartView, type PricedLine } from "../cart/service.ts";
 import { getPurchasableBySlugs } from "../catalogue/queries.ts";
@@ -221,7 +221,7 @@ export async function ensureGatewayOrder(order: OrderDoc, now: Date): Promise<En
     : { ok: false, error: "not_payable" };
 }
 
-/** A COD cart that moved between the checks and the transaction: abort, answer `cart_changed`. */
+/** A cart that moved between the checks and the transaction: abort, answer `cart_changed`. */
 class CartMoved extends Error {}
 
 const isKeyReplay = (e: unknown) =>
@@ -238,9 +238,10 @@ const isKeyReplay = (e: unknown) =>
  * 2. `preparePlacement`'s checks (cart, price, address, Rx, method); a refusal writes nothing.
  * 3. The order number, taken outside the transaction, so a failed placement leaves a gap.
  * 4. One transaction: the order insert (at `initialStatus(method)`, empty history, payment
- *    `pending`, `createdAt` = `now`, when the Rx was judged); for COD the cart clear at `cartRev`,
- *    whose miss (a cart edited since the checks) aborts it as `cart_changed`, with the fresh
- *    cart and its `rev`; and the `order.place` audit row (method, packs and payable only). A
+ *    `pending`, `createdAt` = `now`, when the Rx was judged); a write to the cart at `cartRev` (COD
+ *    clears it; prepaid marks it `placing` and keeps the lines), whose miss (a cart edited since
+ *    the checks, or deleted by an erase) aborts it as `cart_changed`, with the fresh cart and its
+ *    `rev`; and the `order.place` audit row (method, packs and payable only). A
  *    COD order on an Rx also reads that Rx under its lock (`lockRx`), so a pharmacist's decision
  *    committing meanwhile conflicts with the placement: if the Rx reads rejected here (rejected
  *    after the checks), the order is held at once (`holdForRejectedRx`, by `system`, with its
@@ -302,9 +303,13 @@ export async function placeOrder(i: {
       const rx =
         input.method === "cod" && order.rxId !== null ? await lockRx(order.rxId, session) : null;
       await insertOrder(order, session);
-      if (input.method === "cod" && !(await clearCart(userId, input.cartRev, now, session))) {
-        throw new CartMoved();
-      }
+      // Both methods write the cart document, so a privacy erase (which deletes it) conflicts with
+      // a placement in flight: COD clears it, prepaid marks it and keeps the lines until payment.
+      const cartWritten =
+        input.method === "cod"
+          ? await clearCart(userId, input.cartRev, now, session)
+          : await markCartPlacing(userId, input.cartRev, order._id, now, session);
+      if (!cartWritten) throw new CartMoved();
       await appendAudit(
         {
           at: now,
