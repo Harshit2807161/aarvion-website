@@ -16,6 +16,12 @@ export type CartDoc = {
   rev: number;
   createdAt: Date;
   updatedAt: Date;
+  /**
+   * Set by a prepaid placement (`markCartPlacing`): the order it created and when. It exists so a
+   * prepaid placement writes this document, as a COD one does by clearing it, and a privacy erase
+   * (which deletes the cart) conflicts with a placement running at the same time.
+   */
+  placing?: { orderId: ObjectId; at: Date };
 };
 
 /**
@@ -58,6 +64,27 @@ export async function clearCart(
     { $set: { lines: [], updatedAt: now }, $inc: { rev: 1 } },
     { session },
   );
+  return res.modifiedCount === 1;
+}
+
+/**
+ * A prepaid placement's write to the cart, at the `rev` it priced, in the placement's transaction.
+ * The cart is kept until payment, so nothing else changes; the write exists to put the cart in
+ * the transaction's write set (snapshot transactions conflict only on writes). A concurrent erase
+ * deleting the cart, or an edit bumping `rev`, then makes one of the two retry and see the other.
+ * False when the cart moved: the placement answers `cart_changed`. `orderId` is unique per
+ * attempt, so the update always modifies the document.
+ */
+export async function markCartPlacing(
+  userId: ObjectId,
+  rev: number,
+  orderId: ObjectId,
+  now: Date,
+  session: ClientSession,
+): Promise<boolean> {
+  const res = await (
+    await carts()
+  ).updateOne({ _id: userId, rev }, { $set: { placing: { orderId, at: now } } }, { session });
   return res.modifiedCount === 1;
 }
 
