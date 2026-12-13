@@ -147,3 +147,30 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.idle`)**
 - [ ] `expired`: "You were signed out after 30 minutes without activity." (the plan's wording)
+
+## Phase O: the order page (O18)
+
+**`src/components/orders/order-copy.ts` (`ORDER_COPY`)**; prototype strings (the headlines "We’re checking your prescription", "Your order is on its way", "Delivered", "We need a new prescription", "Order cancelled", the timeline titles, the cancel dialog and its five reasons, "Order status", "Items", "Payment", "Delivery address", "Prescription") are used as written. Not in the prototype:
+- [ ] `head.rx.sub`: "They’re checking that your prescription covers each medicine. When your order is approved, we pack your medicines." (the prototype body without its "We’ll text and email you" clause, as the brief says)
+- [ ] `head.placed`: "We’ve got your order" / "We’ll confirm it shortly, then pack your medicines." (placed, no prescription to check)
+- [ ] `head.awaitingPayment`: "Waiting for your payment" / "Your order is saved. Pay to place it: an order that is not paid within 60 minutes is cancelled."
+- [ ] `head.confirming`: "Confirming your payment" / "We’re waiting for the payment to be confirmed. This can take a few minutes. You don’t need to pay again."
+- [ ] `head.confirmed`: "Order confirmed" / "Your order is approved. We pack it next."; `head.packed`: "Packed" / "Your order is packed and will ship soon."
+- [ ] `head.shipped.sub`: "Shipped on <date> with <courier>. Track it below." (the prototype's sentence with the real date and courier); `head.delivered.sub`: "Delivered on <date>." (without the prototype's invoice clause: no invoice exists yet)
+- [ ] `head.cancelled`: "<₹X> is on its way back to the account you paid from. It takes 5–7 working days." (prototype), "<₹X> was refunded to the account you paid from." and "Nothing was charged." (cash on delivery only); for an online order cancelled before its payment was confirmed (money may have been taken) "If a payment has already been taken, it goes back to the account you paid from in 5–7 working days." (the same sentence as the cancel dialog)
+- [ ] `status.steps.awaitingPayment` "Waiting for payment", `status.steps.cancelled` "Cancelled" (a system or staff cancel; a customer's is the prototype's "Cancelled by you"), `status.unpaid(amount)` "<₹X> to pay online", `status.notPaid` "The payment was not completed in time.", `status.track` "Track shipment", `status.inProgress` ", in progress" (read by screen readers after the title of the step the order is at now; there is no visible change)
+- [ ] `payment`: tags "Cash on delivery", "Paid online", "Awaiting payment", "Confirming payment", "Refund in progress", "Refunded", and "Payment not confirmed" (an online order cancelled before its payment was confirmed; the tags are the brief's words, not the prototype's); notes "Paid online through Razorpay." (the prototype says "by UPI"; the order does not record the method), " If the pharmacist can’t approve this order, you get a full refund." (prototype, only while a prescription is still to be checked), "Not paid yet. Pay now to place the order.", "The payment was sent. We’re waiting for the gateway to confirm it."
+- [ ] `actions`: "Re-order" (the brief; the prototype says "Order these again"), "Pay now", "Opening Razorpay…", "We couldn’t open the payment. Try again in a moment.", "This order can’t be paid now. We’ve refreshed it.", "Added to your cart.", "View cart", "Some packs did not fit: one order holds up to 20 packs.", "A medicine that is no longer sold was not added.", "We couldn’t add these to your cart. Try again.", "Check again", "Adding to your cart…" (the busy label)
+- [ ] `hold`: the prototype's note, with the payment half only for an online order: "Your order is on hold. <the rejection reason> The pharmacist couldn’t approve it, so nothing has been packed." then " Your payment is safe: upload a valid prescription to continue, or cancel for a full refund." (online) or " Upload a valid prescription to continue, or cancel the order." (cash on delivery)
+- [ ] `cancel`: the lead "You can cancel until the order is packed." then (prototype) " <₹X> goes back to the account you paid from in 5–7 working days." (paid), " Nothing has been charged." (cash on delivery), and for an online order not confirmed paid " If a payment has already been taken, it goes back to the account you paid from in 5–7 working days."; "This order is already being packed, so it can’t be cancelled here. Contact us for help."; "We couldn’t cancel the order. Try again."; "Order cancelled." (announced, with " Your refund has started." for a paid online order); "Choose a reason to cancel."; "Cancelling…" (the busy label); "Keep the order and close" (the close button's label)
+- [ ] `loading`: "Loading your order…"; `paid`: "Payment confirmed. Your order is placed." (announced once when a confirming payment lands)
+- [ ] `statusLabel` (the tag on the status panel): "Awaiting payment", "Confirmed", "Packed"; the others are the prototype's ("Pharmacist check", "On hold", "Shipped", "Delivered", "Cancelled")
+- [ ] `rx.none`: "No prescription needed" (the Prescription box of an order with none to show)
+- [ ] `notFound`: "We couldn’t find this order." with "See your orders" (to `/account/orders`, built in O19); `signIn`: "Sign in to see your order."; `failed`: "We couldn’t load your order. Check your connection and try again."
+
+## Phase D: staff admin frame, later strings (D14 parts B and C)
+
+**`src/components/admin/admin-copy.ts`**
+- [ ] `signOutFailed`: "Signing out did not finish, so you are still signed in. Try again." (shown when the sign-out request fails)
+- [ ] `retry`: "Try again" (top-level, beside `signOutFailed`)
+- [ ] `dashboardSub`: "What needs doing now." (the dashboard's line under its title until D15 replaces it)

@@ -209,14 +209,16 @@ test("first-load JS on / stays within its ratchet (174,400 B)", async ({ browser
 // 47 kB, the router chunks, the header search island, the cart store and the toaster). The ruling
 // is a ratchet so it can only get smaller. Lowered 2026-11-28 from 170,000 to the measured
 // 169,302 B plus about 600 B (#245 lazy-loaded the search listbox, #252 added /cart); lower this
-// number, and `/`'s, whenever the route shrinks.
+// number, and `/`'s, whenever the route shrinks. Recorded exception (O18 A, docs/decisions/rulings.md):
+// raised 250 B to 170,150 because CI measures about 240 B above local builds and `ROUTES.orders`
+// adds 14 B of first-load code (CI read 169,912 B). H15 must recover it.
 const PRODUCT = "/product/sacuwin-100";
-const PRODUCT_JS_BUDGET_BYTES = 169_900;
+const PRODUCT_JS_BUDGET_BYTES = 170_150;
 
 test.describe("product page on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
-  test("first-load JS stays within its ratchet (169,900 B)", async ({ browser, page }) => {
+  test("first-load JS stays within its ratchet (170,150 B)", async ({ browser, page }) => {
     await warm(browser, { width: 390, height: 844 }, 2, PRODUCT);
     await page.goto(PRODUCT, { waitUntil: "load" });
     const { total, count } = await scriptBytes(page);

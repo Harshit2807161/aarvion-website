@@ -11,6 +11,7 @@ import { z } from "zod";
 import { plainText } from "../account/addresses.ts";
 import { appendAudit } from "../audit.ts";
 import { withTransaction } from "../db/transaction.ts";
+import { countDeadNotifications } from "../notifications/outbox.ts";
 import type { AddressSnapshot } from "../account/addresses.ts";
 import type { CartTotals } from "../catalogue/cart-totals.ts";
 import {
@@ -436,6 +437,27 @@ export async function buildStaffOrderView(order: OrderDoc, now: Date): Promise<S
 }
 
 /**
+ * What an action answer carries about the order: enough to resolve a conflict (the fresh `rev` and
+ * the actions on offer) and nothing personal. The full view is only served by the audited detail
+ * read (`getOrderForStaff`), so the client re-fetches it.
+ */
+export type StaffOrderBrief = {
+  number: string;
+  status: OrderStatus;
+  rev: number;
+  actions: StaffAction[];
+};
+
+export function staffOrderBrief(order: OrderDoc): StaffOrderBrief {
+  return {
+    number: order.number,
+    status: order.status,
+    rev: order.rev,
+    actions: offeredActions(order),
+  };
+}
+
+/**
  * The detail of order `number` for `staff`, or null for an unknown number. The `order.view` audit
  * row (actor, order id; no contact detail) is written before anything is returned: if it fails,
  * this throws and nothing is shown (fail closed).
@@ -468,8 +490,8 @@ export type DashboardCounts = {
     refundsBlocked: number;
     codToCollect: number;
     returnsOpen: number;
-    /** From D13 (`countDeadNotifications`); null until that task fills it. */
-    deadNotifications: number | null;
+    /** Dead notifications (D13, `countDeadNotifications`). */
+    deadNotifications: number;
   };
 };
 
@@ -485,6 +507,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     refundsBlocked,
     codToCollect,
     returnsOpen,
+    deadNotifications,
   ] = await Promise.all([
     countPendingRx(),
     countOrdersInStatus("confirmed"),
@@ -494,6 +517,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     countStaffQueue("refund_blocked"),
     countStaffQueue("cod_to_collect"),
     countStaffQueue("return_open"),
+    countDeadNotifications(),
   ]);
   return {
     rxPending,
@@ -506,7 +530,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
       refundsBlocked,
       codToCollect,
       returnsOpen,
-      deadNotifications: null,
+      deadNotifications,
     },
   };
 }
