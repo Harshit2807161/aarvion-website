@@ -6,7 +6,7 @@
  * A placed order keeps its own line snapshot, so no edit here reaches an order. Server only.
  */
 import { isDeepStrictEqual } from "node:util";
-import type { Filter } from "mongodb";
+import { MongoServerError, type Filter } from "mongodb";
 import { z } from "zod";
 import { findStaffCopyClaims } from "../../lib/claims.ts";
 import { MAX_MRP_PAISE, mrpNeedsConfirm } from "../admin/rules.ts";
@@ -17,7 +17,7 @@ import { withTransaction } from "../db/transaction.ts";
 import type { FileStore } from "../providers/types.ts";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "./collections.ts";
 import { storedPhotoSize } from "./photos.ts";
-import { MIN_MRP_PAISE, sellingPricePaise } from "./pricing.ts";
+import { DEFAULT_MRP_PAISE, MIN_MRP_PAISE, sellingPricePaise } from "./pricing.ts";
 import {
   CATEGORY_SLUGS,
   CategoryStatus,
@@ -26,8 +26,11 @@ import {
   type CategorySlug,
   ImageSource,
   MediaSrc,
+  Product as ProductSchema,
   type Product,
   type ProductImage,
+  Schedule,
+  Slug,
 } from "./schema.ts";
 
 const products = async () => (await getDb()).collection<Product>(PRODUCTS_COLLECTION);
@@ -420,6 +423,144 @@ export async function setProductImages(i: {
   });
   if (!written) return { ok: false, error: "stale" };
   return { ok: true, row: toDetail({ ...current, ...set }) };
+}
+
+/**
+ * A new product, always created inactive: staff review it, then switch it on with `PATCH
+ * active: true` (so a public page never appears half-checked). The photos come from
+ * `POST .../photos` under the same slug first. `mrpPaise: null` means "unknown": the default
+ * (₹404, `mrpSource: "default"`); a number is `mrpSource: "admin"`. Strict: `active`,
+ * `sortOrder` and `internalNotes` are not the client's to set.
+ */
+export const ProductCreateBody = z.strictObject({
+  slug: Slug,
+  name: text(80),
+  familySlug: Slug,
+  variantLabel: z.string().trim().min(1).max(20).nullable(),
+  category: z.enum(CATEGORY_SLUGS),
+  composition: z.array(CompositionItem).min(1).max(6),
+  dosageForm: text(40),
+  packLabel: text(40),
+  mrpPaise: z.int().min(MIN_MRP_PAISE).max(MAX_MRP_PAISE).nullable(),
+  schedule: Schedule,
+  rxRequired: z.boolean(),
+  manufacturer: z.string().trim().min(1).max(120).nullable(),
+  marketer: text(120),
+  images: z
+    .array(MediaSrc)
+    .min(1)
+    .max(6)
+    .refine((a) => new Set(a).size === a.length),
+  cutout: MediaSrc.nullable(),
+  imageSource: ImageSource,
+});
+export type ProductCreateBody = z.infer<typeof ProductCreateBody>;
+
+export type CreateProductResult =
+  | { ok: true; row: StaffProductDetail }
+  | {
+      ok: false;
+      error: "slug_taken" | "image_missing" | "invalid_image" | "rx_rule" | "claims_not_allowed";
+    };
+
+/**
+ * Inserts the product (`active: false`, `sortOrder` the highest plus one, `internalNotes` null)
+ * and its `product.create` audit row in one transaction; `Product.parse` runs first, so nothing
+ * the read side cannot parse is stored. A taken slug is `slug_taken` whether found up front or
+ * by the unique index (two creates at once). The audit row holds the slug, category, MRP and
+ * its source, never the copy.
+ */
+export async function createProduct(i: {
+  body: ProductCreateBody;
+  files: FileStore;
+  staff: StaffContext;
+  now: Date;
+}): Promise<CreateProductResult> {
+  const { body } = i;
+  if (
+    hasBannedClaims([
+      body.name,
+      body.variantLabel,
+      body.dosageForm,
+      body.packLabel,
+      body.manufacturer,
+      body.marketer,
+      ...body.composition.flatMap((c) => [c.ingredient, c.strength]),
+    ])
+  ) {
+    return { ok: false, error: "claims_not_allowed" };
+  }
+  if ((body.schedule === "H" || body.schedule === "H1") && !body.rxRequired) {
+    return { ok: false, error: "rx_rule" };
+  }
+  const col = await products();
+  if (await col.findOne({ slug: body.slug }, { projection: { _id: 1 } })) {
+    return { ok: false, error: "slug_taken" };
+  }
+  const resolved = await resolveImages({
+    files: i.files,
+    slug: body.slug,
+    name: body.name,
+    photos: body.images,
+    cutout: body.cutout,
+  });
+  if (!resolved.ok) return resolved;
+
+  const last = await col
+    .find({}, { projection: { sortOrder: 1 } })
+    .sort({ sortOrder: -1 })
+    .limit(1)
+    .next();
+  const mrpSource = body.mrpPaise === null ? "default" : "admin";
+  const doc = ProductSchema.parse({
+    slug: body.slug,
+    name: body.name,
+    familySlug: body.familySlug,
+    variantLabel: body.variantLabel,
+    category: body.category,
+    composition: body.composition,
+    dosageForm: body.dosageForm,
+    packLabel: body.packLabel,
+    mrpPaise: body.mrpPaise ?? DEFAULT_MRP_PAISE,
+    mrpSource,
+    schedule: body.schedule,
+    rxRequired: body.rxRequired,
+    manufacturer: body.manufacturer,
+    marketer: body.marketer,
+    images: resolved.images,
+    cutout: resolved.cutout,
+    imageSource: body.imageSource,
+    active: false,
+    sortOrder: (last?.sortOrder ?? 0) + 1,
+    internalNotes: null,
+    createdAt: i.now,
+    updatedAt: i.now,
+  });
+  try {
+    await withTransaction(async (session) => {
+      await col.insertOne({ ...doc }, { session });
+      await appendAudit(
+        {
+          at: i.now,
+          action: "product.create",
+          actor: i.staff.actor,
+          target: { type: "product", id: doc.slug },
+          meta: {
+            slug: doc.slug,
+            category: doc.category,
+            mrpPaise: doc.mrpPaise,
+            mrpSource,
+          },
+        },
+        { session },
+      );
+    });
+  } catch (e) {
+    if (e instanceof MongoServerError && e.code === 11000)
+      return { ok: false, error: "slug_taken" };
+    throw e;
+  }
+  return { ok: true, row: toDetail(doc) };
 }
 
 /** Name and status of a category (its slug, and so its URL, never changes). */

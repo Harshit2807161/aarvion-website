@@ -1,7 +1,16 @@
 import { connection } from "next/server";
 import { requireStaff } from "@/server/admin/guard";
-import { ProductListQuery, listProductsForStaff } from "@/server/catalogue/admin";
-import { HttpError, jsonResponse, withErrors } from "@/server/http";
+import { revalidateCatalogue } from "@/lib/catalogue/revalidate";
+import { limitStaff } from "@/server/admin/guard";
+import {
+  ProductCreateBody,
+  ProductListQuery,
+  createProduct,
+  listProductsForStaff,
+} from "@/server/catalogue/admin";
+import { getDeps } from "@/server/deps";
+import { HttpError, jsonResponse, readJson, withErrors } from "@/server/http";
+import { assertSameOrigin } from "@/server/security/origin";
 
 /**
  * `GET /api/admin/products?needsPhotoSwap=1&category=<slug>&active=0|1` (capability
@@ -14,4 +23,33 @@ export const GET = withErrors(async (req) => {
   const query = ProductListQuery.safeParse(Object.fromEntries(new URL(req.url).searchParams));
   if (!query.success) throw new HttpError(400, "invalid_request");
   return jsonResponse({ products: await listProductsForStaff(query.data) });
+});
+
+const STATUS = {
+  slug_taken: 409,
+  image_missing: 400,
+  invalid_image: 400,
+  rx_rule: 400,
+  claims_not_allowed: 400,
+} as const;
+
+/**
+ * `POST /api/admin/products` (capability `products.edit`, Origin checked, 300 staff mutations an
+ * hour): adds a product, always inactive (`ProductCreateBody`; upload its photos first with
+ * `POST /api/admin/products/[slug]/photos`). 201 `{ product }`; 400 `invalid_request`,
+ * `image_missing`, `invalid_image`, `rx_rule` (Schedule H or H1 without `rxRequired`),
+ * `claims_not_allowed`; 409 `slug_taken`; 401; 403; 429. The catalogue cache is expired only
+ * after the commit.
+ */
+export const POST = withErrors(async (req) => {
+  assertSameOrigin(req);
+  const staff = await requireStaff(req, "products.edit");
+  const { now, files } = getDeps();
+  const at = now();
+  await limitStaff(staff, "mutate", at);
+  const body = await readJson(req, ProductCreateBody);
+  const res = await createProduct({ body, files, staff, now: at });
+  if (!res.ok) throw new HttpError(STATUS[res.error], res.error);
+  revalidateCatalogue();
+  return jsonResponse({ product: res.row }, { status: 201 });
 });
