@@ -36,8 +36,18 @@ export const CompositionItem = z.object({
 });
 export type CompositionItem = z.infer<typeof CompositionItem>;
 
+/** The seed's committed images, served by Next from `public/products/`. */
+const SeedSrc = z.string().regex(/^\/products\/[a-z0-9-]+\/(cutout-)?[0-9a-f]{8}\.webp$/);
+/**
+ * A staff-uploaded product photo, served by `/media/products/[slug]/[file]` from the file store.
+ * This regex and that route are the only gate: `next.config.ts` has no `images.localPatterns`.
+ */
+export const MediaSrc = z
+  .string()
+  .regex(/^\/media\/products\/[a-z0-9-]+\/(cutout-)?[0-9a-f]{8}\.webp$/);
+
 export const ProductImage = z.object({
-  src: z.string().regex(/^\/products\/[a-z0-9-]+\/(cutout-)?[0-9a-f]{8}\.webp$/),
+  src: z.union([SeedSrc, MediaSrc]),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   alt: z.string().min(1),

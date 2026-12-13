@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CATEGORY_LIST } from "./categories.ts";
-import { CatalogueJson, Product, ProductJson } from "./schema.ts";
+import { CatalogueJson, MediaSrc, Product, ProductImage, ProductJson } from "./schema.ts";
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../..");
 const raw = JSON.parse(readFileSync(resolve(repoRoot, "data/products.json"), "utf8"));
@@ -141,5 +141,37 @@ describe("CATEGORY_LIST", () => {
     expect(by("live")).toEqual(["cardiology", "diabetology", "ophthalmology", "respiratory"]);
     expect(by("coming_soon")).toEqual(["gastroenterology", "orthopaedics", "urology"]);
     expect(by("hidden")).toEqual(["pain-management"]);
+  });
+});
+
+describe("MediaSrc and ProductImage.src", () => {
+  it("MediaSrc takes only /media/products/<slug>/(cutout-)<sha8>.webp", () => {
+    for (const src of [
+      "/media/products/hyloage/0a1b2c3d.webp",
+      "/media/products/vildage-m-50-1000/cutout-0a1b2c3d.webp",
+    ]) {
+      expect(MediaSrc.safeParse(src).success, src).toBe(true);
+    }
+    for (const src of [
+      "/media/rx/u/x.webp",
+      "https://x/y.webp",
+      "//evil.example/media/products/a/0a1b2c3d.webp",
+      "/media/products/a/b/0a1b2c3d.webp",
+      "/media/products/hyloage/0A1B2C3D.webp",
+      "/media/products/hyloage/0a1b2c3d.png",
+      "/products/hyloage/0a1b2c3d.webp",
+    ]) {
+      expect(MediaSrc.safeParse(src).success, src).toBe(false);
+    }
+  });
+
+  it("ProductImage.src accepts the seed's /products/ paths and /media/products/ paths only", () => {
+    const image = (src: string) => ({ src, width: 100, height: 100, alt: "Pack" });
+    expect(ProductImage.safeParse(image("/products/hyloage/0a1b2c3d.webp")).success).toBe(true);
+    expect(ProductImage.safeParse(image("/media/products/hyloage/0a1b2c3d.webp")).success).toBe(
+      true,
+    );
+    expect(ProductImage.safeParse(image("/media/rx/u/x.webp")).success).toBe(false);
+    expect(ProductImage.safeParse(image("https://x/y.webp")).success).toBe(false);
   });
 });
