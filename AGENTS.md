@@ -334,6 +334,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   `/admin/**`: it has a per-request nonce and `'strict-dynamic'`, built by `buildCsp("admin", …)`
   and set by `src/proxy.ts`, so admin pages render per request (`instant = false` and
   `await connection()` in `src/app/(admin)/layout.tsx`).
+- The staff admin (`src/app/(admin)/`, `src/components/admin/`, `src/styles/admin.css`) is walled off:
+  nothing else imports it (`boundary.test.ts`), and `admin.css` is imported by the admin layout
+  only, every rule under `.admin-root`. Admin pages render content inside `AdminShell`'s
+  `main#main` and read the staff member with `useStaff()`; they load data after hydration with
+  `adminFetch` and never poll (a background request would slide the staff session's idle window).
 - `/dev/*` answers a real 404 where mocks are forbidden, decided by `src/proxy.ts` before anything
   renders. Every dev-only route under `src/app/dev/` also calls `requireDevRoute()` before any
   work (right after `await connection()` in a GET), outside `withErrors`.
