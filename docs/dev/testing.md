@@ -192,7 +192,7 @@ Helpers in `tests/helpers/`:
 | Test | Fails when |
 | --- | --- |
 | `src/server/notifications/notification-writers.test.ts` | a file other than `notifications/outbox.ts` in `src/` or `scripts/` names the `notifications` collection and calls a write method |
-| `scripts/lighthouserc.test.ts` | the Lighthouse budgets or the six URLs in `lighthouserc.json` change, it gains an `upload` target or a desktop preset, or `.github/workflows/lighthouse.yml` gains an upload or artifact step, a `pull_request` trigger, a checkout of the deployed commit, a write permission, or the bypass secret outside the collect step's `extraHeaders` (ruling R18) |
+| `scripts/lighthouserc.test.ts` | the Lighthouse budgets or the six URLs in `lighthouserc.json` change, it gains an `upload` target or a desktop preset, or `.github/workflows/lighthouse.yml` gains an upload or artifact step, a `pull_request` trigger, a checkout of the deployed commit, a write permission, `extraHeaders`, the bypass secret outside the collect step's `LH_BYPASS_SECRET` env, an echoed secret, or the blocked third-party URL list (ruling R18); it also exercises `scripts/lighthouse-bypass.cjs` with a fake browser |
 | `scripts/deps-policy.test.ts` | also: `@axe-core/playwright` and `@lhci/cli` stop being exact pins |
 | `src/server/db/register-all.test.ts` | a module calls `registerIndexes` but `register-all.ts` does not import it |
 | `src/components/shell/error-pages.test.tsx` | the 404, `error.tsx` (retry once, no message or stack shown or logged), `global-error.tsx` and `EmptyState` |

@@ -43,20 +43,36 @@ the median of the runs. Without the secret the job fails with "VERCEL_AUTOMATION
 not set (owner gate G3)". `timeout-minutes: 15`, `permissions: contents: read`.
 
 Why it is built this way (ruling R18): a Preview is a pull request's code, and the bypass secret
-must never be reachable from it. So the job never runs on `pull_request_target`, never checks out
-or installs the deployed commit (only Chrome fetches the Preview over HTTPS), has no write
-permission, hands the secret to one step inside `--settings.extraHeaders`, and uploads nothing:
-no `lhci upload`, no artifact, no comment. The header is stored in every Lighthouse report's
-`configSettings` and artifacts on a public repo are downloadable by anyone. Cost: a change to
-`lighthouserc.json` or the workflow reaches Previews only after it is on `main`, and someone
-debugging a failure re-runs Lighthouse locally:
+must never be reachable from it in CI. So the job never runs on `pull_request_target`, never
+checks out or installs the deployed commit (only Chrome fetches the Preview over HTTPS), has no
+write permission, and uploads nothing (no `lhci upload`, no artifact, no comment). Cost: a change
+to `lighthouserc.json` or the workflow reaches Previews only after it is on `main`, and someone
+debugging a failure re-runs Lighthouse locally.
+
+How the bypass works: the secret is **not** sent as a header on every request
+(`extraHeaders`), because that would also reach every third-party request the page makes. The
+collect step passes it as `LH_BYPASS_SECRET` (masked with `::add-mask::`, never echoed) to
+`scripts/lighthouse-bypass.cjs`, lhci's `puppeteerScript`. For each URL the script makes one
+navigation to that Preview with `x-vercel-protection-bypass=<secret>` and
+`x-vercel-set-bypass-cookie=samesitenone`; Vercel answers with its `_vercel_jwt` cookie, scoped to
+the Preview host, and Lighthouse then runs in the same browser carrying only that cookie. As a
+second line, `lighthouserc.json` blocks the hosts the CSP allows (`checkout.razorpay.com`,
+`api.razorpay.com`, `vercel.com`), so nothing off the Preview host is contacted.
+
+What this does and does not protect: the secret only unlocks Previews (Deployment Protection),
+not production or any account. Code running on the Preview itself (the pull request's JavaScript)
+can still read the cookie it was given; that is accepted, and R18 keeps PR code from reading the
+secret itself in CI. **Rotate `VERCEL_AUTOMATION_BYPASS_SECRET` periodically** (Vercel project
+settings, then the same value in the GitHub Actions secret), and at once if a Preview ran code you
+did not trust.
 
 ```sh
 pnpm build && pnpm start        # with the e2e environment, on a free PORT
-pnpm exec lhci collect --url=http://localhost:3000/ --numberOfRuns=3   # then: pnpm exec lhci assert
+pnpm exec lhci collect --url=http://localhost:3000/ --numberOfRuns=3 \
+  --chromePath="$CHROME_PATH"   # then: pnpm exec lhci assert
 ```
 
-(Set `CHROME_PATH` if Chrome is not found. `scripts/lighthouserc.test.ts` guards the budgets, the
+(`LH_BYPASS_SECRET` is unset locally, so the script does nothing. Needs Chrome (`--chromePath`, because the puppeteer script launches the browser). `scripts/lighthouserc.test.ts` guards the budgets, the
 URLs and the no-upload and no-secret-leak rules.) The strict accessibility gate is axe with zero
 violations (`e2e/a11y.spec.ts`, in the required `e2e` job); Lighthouse's 0.95 is a second net.
 

@@ -10,9 +10,11 @@ name: Lighthouse
 #     nothing from the PR is installed or executed here: the PR code only runs on Vercel and is
 #     only fetched over HTTPS by Chrome;
 #   - has contents: read only, no persisted git credentials, and posts nothing;
-#   - hands the secret to one step, inside --settings.extraHeaders, and uploads nothing: the
-#     header is stored in each Lighthouse report's configSettings, and artifacts of a public repo
-#     can be downloaded by anyone.
+#   - hands the secret to one step, where scripts/lighthouse-bypass.cjs sends it on a single
+#     navigation to the Preview to get Vercel's host-scoped bypass cookie; Lighthouse then carries
+#     only that cookie. It is never an extraHeaders header, which would reach every third-party
+#     request too (fonts, Razorpay). The CSP hosts are also blocked (lighthouserc.json);
+#   - uploads nothing: artifacts of a public repo can be downloaded by anyone.
 # A change to lighthouserc.json therefore takes effect for Previews only once it is on main.
 
 on:
@@ -42,19 +44,18 @@ jobs:
       - name: Collect (3 runs per URL)
         env:
           TARGET_URL: ${{ github.event.deployment_status.target_url }}
+          LH_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
-          EXTRA_HEADERS='{"x-vercel-protection-bypass":"${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}"}'
-          case "$EXTRA_HEADERS" in
-            *'":""}')
-              echo "::error::VERCEL_AUTOMATION_BYPASS_SECRET is not set (owner gate G3)"
-              exit 1
-              ;;
-          esac
+          if [ -z "$LH_BYPASS_SECRET" ]; then
+            echo "::error::VERCEL_AUTOMATION_BYPASS_SECRET is not set (owner gate G3)"
+            exit 1
+          fi
+          echo "::add-mask::$LH_BYPASS_SECRET"
           BASE="${TARGET_URL%/}"
           URL_ARGS=()
           while IFS= read -r path; do URL_ARGS+=("--url=${BASE}${path}"); done < <(
             node -e 'for (const p of require("./lighthouserc.json").ci.collect.url) console.log(p)'
           )
-          pnpm exec lhci collect "${URL_ARGS[@]}" --numberOfRuns=3 --settings.extraHeaders="$EXTRA_HEADERS"
+          pnpm exec lhci collect "${URL_ARGS[@]}" --numberOfRuns=3 --chromePath="$(command -v google-chrome)"
       - name: Assert the budgets
         run: pnpm exec lhci assert
