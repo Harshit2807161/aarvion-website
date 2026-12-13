@@ -35,6 +35,8 @@ registerIndexes(NOTIFICATIONS_COLLECTION, [
   { key: { status: 1, nextAttemptAt: 1 }, name: "status_nextAttemptAt" },
   { key: { status: 1, leaseUntil: 1 }, name: "status_leaseUntil" },
   { key: { orderId: 1, createdAt: 1 }, name: "orderId_createdAt" },
+  // A customer's own messages: the personal data export and the erase read by user (H8, H9).
+  { key: { userId: 1, createdAt: -1 }, name: "userId_createdAt" },
   { key: { expiresAt: 1 }, name: "expiresAt_ttl", expireAfterSeconds: 0 },
 ]);
 
