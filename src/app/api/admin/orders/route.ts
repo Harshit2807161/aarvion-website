@@ -6,7 +6,7 @@ import { HttpError, jsonResponse, withErrors } from "@/server/http";
 
 /**
  * `GET /api/admin/orders?status&queue&number&after` (cap `orders.read`): 200 `{ rows, next }`,
- * 50 a page, oldest change first; 400 `invalid_request` for an unknown or malformed parameter; 401; 403.
+ * 50 a page, oldest change first; 400 `invalid_request` for an unknown or malformed parameter or `invalid_cursor` for a bad `after`; 401; 403.
  */
 export const GET = withErrors(async (req) => {
   await connection();
