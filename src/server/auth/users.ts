@@ -223,6 +223,37 @@ export async function upsertUserByIdentifier(
   return { user: res.value, created: res.lastErrorObject?.updatedExisting === false };
 }
 
+/**
+ * Sets a verified identifier on a user together with its verification time (`updatedAt` too), in
+ * the caller's transaction, and returns the document as it was before. The caller proved the
+ * identifier with a code sent to it; the old value (if any) is released. The value and its
+ * `*VerifiedAt` always change in one write, so a channel is never half set. A unique-index clash
+ * (another account holds the identifier) is `identifier_taken`: the server aborts the
+ * transaction on that error, so the caller must throw out of it rather than write on.
+ */
+export async function setVerifiedIdentifier(
+  userId: ObjectId,
+  id: Identifier,
+  now: Date,
+  session: ClientSession,
+): Promise<{ before: UserDoc } | { error: "identifier_taken" }> {
+  const field = identifierField(id);
+  try {
+    const before = await (
+      await users()
+    ).findOneAndUpdate(
+      { _id: userId },
+      { $set: { [field]: id.value, [VERIFIED_FIELD[id.channel]]: now, updatedAt: now } },
+      { returnDocument: "before", session },
+    );
+    if (!before) throw new Error("setVerifiedIdentifier: user not found");
+    return { before };
+  } catch (err) {
+    if ((err as { code?: number }).code === 11000) return { error: "identifier_taken" };
+    throw err;
+  }
+}
+
 /** Replaces the staff profile (`admin/staff.ts` only). Revokes nothing: `can` reads it fresh. */
 export async function setUserStaffProfile(
   userId: ObjectId,
