@@ -21,7 +21,8 @@ export const BANNED_CLAIMS: RegExp[] = [
   /\b\d[\d,]*\+?\s+(customers|orders|patients)\b/i,
   /\brated\b/i,
   /\bcustomer reviews?\b/i,
-  /\b\d+\s+reviews?\b/i,
+  // Same line only: the checkout rail shows a step number above the word "Review".
+  /\b\d+[ \t\u00a0]+reviews?\b/i,
   /bestseller/i,
   /trending/i,
   /therapy area/i,
