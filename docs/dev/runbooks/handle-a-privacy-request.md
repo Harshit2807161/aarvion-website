@@ -1,0 +1,90 @@
+# Runbook: handle a privacy request (account deletion) with `pnpm privacy`
+
+A customer asks for their account to be deleted (DPDP right to erasure) from their account page,
+which calls `POST /api/account/privacy/delete-request`. Nothing is deleted then: the request waits
+as `open` in `privacy_requests`. **Only you erase**, with `pnpm privacy` (`scripts/privacy.ts` on
+`src/server/privacy/erase.ts`). The target is **30 days** from the request.
+
+(A customer who only wants a copy of their data uses the export, `GET /api/account/privacy/export`;
+no command is involved.)
+
+**Planned for Vercel.** Nothing is deployed yet. The commands run in the integration tests
+(`tests/int/privacy-erase.test.ts`) against a local replica set; the Vercel, Atlas and Blob steps
+are **not verified here**.
+
+**The kept set below is provisional.** What an erase keeps waits for the owner's lawyer (gate G9).
+Until it is confirmed, do not tell a customer more than "your account and personal details are
+deleted, and we keep the records the law requires (orders and the prescriptions they used)".
+
+## Who is asking
+
+There is no identity check to do. The request exists only because the person was signed in as that
+account (an OTP-verified phone or email) when they asked, and the command erases exactly the user
+id on the request. Do not erase on an email, a phone call or a message that says "delete my
+account": send them to the account page.
+
+## What an erase deletes and keeps
+
+| Deleted | Kept |
+| --- | --- |
+| the `users` document: phone, email, name, addresses, consents | every order: lines, totals, the delivery address as it was on the order (the sale record, GST) |
+| every session (they are signed out everywhere) | each prescription an order references, with its file (the dispensing record, Drugs Rules) |
+| the cart | the audit rows (ids and counts only) |
+| every notification sent to them | the `privacy_requests` row (ids and states), for 3 years after it closes |
+| every prescription **no** order references, and its file | |
+
+The same phone or email can sign up again afterwards; it is a new account with a new id.
+
+## Before you start
+
+- Run it from a checkout of `main` with dependencies installed.
+- Point it at the right database: `read -rs MONGODB_URI && export MONGODB_URI MONGODB_DB=aarvion_prod`
+  (Production) or `MONGODB_DB=aarvion_preview`. Never paste the URI into a file, a PR or a chat.
+- For a real erase also set `FILE_STORE=blob` and `BLOB_READ_WRITE_TOKEN` in the same shell.
+  Without them the prescription files are not reachable from your machine: the records go, the
+  command prints a note, and the hourly sweep (`/api/cron/sweep`) removes the files later.
+- Every run prints `database: <name>` on stderr first. If it says `aarvion` you forgot
+  `MONGODB_DB`: stop. A write to production also needs `--confirm-production`.
+- Use `pnpm -s privacy …` so pnpm does not echo the command line. The command prints request ids,
+  user ids and counts only, never a phone, email, name or address.
+
+## Steps
+
+1. `pnpm -s privacy list` shows each open request: `<requestId>  user:<userId>  <created>`.
+2. Check what the erase will refuse: it refuses `open_orders` while the customer has an order that
+   is not `delivered` or `cancelled` (or a cancelled one still owing a refund), and `staff_account`
+   for any staff role. Look the user up in the admin pages by order, not by guessing.
+3. Erase: `pnpm -s privacy erase --request <requestId> --confirm <userId> [--confirm-production]`.
+   `--confirm` must equal the user id printed by `list` for that request, or the command exits 1
+   with `confirm_mismatch` and changes nothing. On success it prints
+   `erased <userId> sessions:n carts:n prescriptions:n notifications:n files:n` and writes one
+   `privacy.erase` audit row (counts only).
+4. If it refuses, the request is closed `refused` with the reason and a `privacy.refuse` row, and
+   the command exits 1 printing the code:
+   - `open_orders`: tell the customer to ask again once their orders are delivered or cancelled
+     (they can: a refused request does not block a new one; 3 requests a day).
+   - `staff_account`: the person has a staff role. Demote them first (`pnpm staff grant --id … --role
+     customer`, see [manage staff](manage-staff.md)), ask them to request again, then erase.
+5. To decline for another reason (a legal hold, or anything else): `pnpm -s privacy refuse
+   --request <requestId> --reason legal_hold` (or `other`). Tell the customer why.
+6. Tell the customer. The account page shows the request's state (`open`, `done`, or `refused`
+   with the reason); after an erase they are signed out and the page is gone, so email or message
+   them yourself if they gave a contact, using only what you already hold outside the app.
+
+## If something goes wrong
+
+| Code | Meaning |
+| --- | --- |
+| `bad_usage` | a missing or malformed flag; the usage text follows |
+| `not_found` / `not_open` | no such request, or it is already `done` or `refused` |
+| `confirm_mismatch` | `--confirm` is not the request's user id |
+| `production_confirm_required` | add `--confirm-production`, after checking `database:` |
+| `open_orders`, `staff_account` | refusals, above |
+
+- The erase is one transaction: it either did everything (and printed `erased …`) or nothing. If it
+  fails with another error, nothing was deleted; read the request with `list` and run it again.
+- A prescription file that could not be deleted is logged by error name only and the sweep removes
+  it; the printed `files:` count is lower than `prescriptions:`.
+- An erase cannot be undone. There is no restore: do not run it on a hunch.
+
+Tests: `pnpm exec vitest run --project int tests/int/privacy-erase.test.ts`.

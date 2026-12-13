@@ -96,6 +96,7 @@ Details: [docs/dev/architecture.md](docs/dev/architecture.md).
 | `pnpm db:indexes`                             | create missing indexes; `--check` writes nothing and exits 1 on drift from the registry | `MONGODB_URI`            |
 | `pnpm seed`                                   | insert-only catalogue seed                                   | `MONGODB_URI`            |
 | `pnpm -s staff <grant\|suspend\|reinstate\|profile\|list> …` | the only way to change staff roles, status and profiles ([runbook](docs/dev/runbooks/manage-staff.md)); never edit `users.role` by hand; production writes need `--confirm-production` | `MONGODB_URI`, `MONGODB_DB` |
+| `pnpm -s privacy <list\|erase\|refuse> …` | the only way an account is erased: `list` shows open deletion requests, `erase --request <id> --confirm <userId>` runs the erase, `refuse --request <id> --reason legal_hold\|other` declines ([runbook](docs/dev/runbooks/handle-a-privacy-request.md)); production writes need `--confirm-production`, and `FILE_STORE=blob` with its token, or the prescription files are left to the sweep | `MONGODB_URI`, `MONGODB_DB` |
 | `pnpm images:sync`                            | rebuild `public/products/` and `data/product-images.json`    |                          |
 | `pnpm fonts:subset`                           | rebuild the `src/fonts/*.woff2` subsets from `assets/fonts/` |                          |
 | `node scripts/shoot.mjs <url> <out> [widths] [--viewport-only] [--motion] [--click <selector>] [--wait <ms>]` | screenshots for the UI plan's visual checks (`--click` clicks the first match then waits 400 ms, e.g. a banner dot; `--wait` waits after load) | Playwright Chromium      |
@@ -284,6 +285,26 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - Never log or return an OTP code, a session token, a full phone number or email, or
   prescription content. Logs record error names only. The audit log is append-only through
   `appendAudit()` and holds ids and flags only.
+
+**Privacy: what an erase keeps** (provisional until the owner's lawyer confirms it, gate G9; [erase.ts](src/server/privacy/erase.ts))
+
+- A customer asks with `POST /api/account/privacy/delete-request` (3 a day, one open request per
+  user); only the owner erases, with `pnpm privacy erase` after checking the request. Nothing in
+  the web app deletes an account.
+- An erase deletes the `users` document (identifiers, name, addresses, consents), every session,
+  the cart, the user's notifications, and every prescription **no order references**, with its
+  file. It keeps every order (lines, totals, the address snapshot: the sale record), the
+  prescriptions an order references (the dispensing record) and the audit rows (ids only).
+  `rxReferencedByOrder` ([kept.ts](src/server/privacy/kept.ts)) is the one test of "referenced":
+  never copy it. Never keep a record the law does not need, and never delete one it does.
+- It refuses `open_orders` while any order is not `delivered` or `cancelled` (or still owes a
+  refund), and `staff_account` for any non-customer role (demote with `pnpm staff` first).
+- Concurrency rule: every order placement writes the user's `carts` document in its transaction
+  (COD clears it, prepaid `markCartPlacing` marks it), and the erase writes the same document.
+  That shared write is the only thing that stops an order being committed for a user the erase
+  is deleting: a placement path that skips it breaks the erase. Delete files after the commit,
+  best effort; N8's sweep removes any left behind.
+- The same phone can sign up again afterwards, as a new account.
 
 **Content**
 
