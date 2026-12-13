@@ -44,11 +44,11 @@ import { itemsLabel } from "../orders/view.ts";
 import { executeRefund, type RefundOutcome } from "../orders/refunds.ts";
 import { ON_HOLD_TTL_MS } from "../orders/rules.ts";
 import type { TransitionErrorCode } from "../orders/status.ts";
+import { HttpError } from "../http.ts";
 import { log } from "../log.ts";
 import type { StaffContext } from "./guard.ts";
 import {
   istDayRange,
-  objectIdHex,
   ShipInput,
   STAFF_CANCEL_REASONS,
   STAFF_HOLD_REASONS,
@@ -263,11 +263,22 @@ export const StaffOrderFilter = z.strictObject({
     .string()
     .regex(/^AAR-\d{4}-\d{5,}$/)
     .optional(),
-  after: objectIdHex.optional(),
+  after: z.string().optional(),
 });
 export type StaffOrderFilter = z.infer<typeof StaffOrderFilter>;
 
 export const STAFF_PAGE_SIZE = 50;
+
+/** A page cursor: `<updatedAtMs>.<idHex>`, the sort key of the last row. Opaque to the client. */
+const CURSOR_RE = /^(\d{1,15})\.([0-9a-f]{24})$/;
+export const staffCursor = (o: Pick<OrderDoc, "updatedAt" | "_id">): string =>
+  `${o.updatedAt.getTime()}.${o._id.toHexString()}`;
+
+/** The sort key in a cursor, or null for anything that is not one. */
+export function parseStaffCursor(raw: string): { updatedAt: Date; id: ObjectId } | null {
+  const m = CURSOR_RE.exec(raw);
+  return m ? { updatedAt: new Date(Number(m[1])), id: new ObjectId(m[2]!) } : null;
+}
 
 /** The Rx status staff see, from the stored status only (an approved Rx past its end is expired). */
 function rxStatusOf(snap: RxSnapshot, now: Date): RxListItem["status"] {
@@ -325,16 +336,18 @@ function toRow(o: OrderDoc, rxStatus: RxListItem["status"] | null): StaffOrderRo
   };
 }
 
-/** A page of orders, oldest change first, 50 a page; `next` is the `after` of the following page. */
+/** A page of orders, oldest change first, 50 a page; `next` is the cursor of the following page (`after`); a malformed one is 400 `invalid_cursor`. */
 export async function listOrdersForStaff(
   filter: StaffOrderFilter,
   now: Date,
 ): Promise<{ rows: StaffOrderRow[]; next: string | null }> {
+  const after = filter.after === undefined ? null : parseStaffCursor(filter.after);
+  if (filter.after !== undefined && !after) throw new HttpError(400, "invalid_cursor");
   const docs = await listOrdersForStaffPage({
     ...(filter.status ? { status: filter.status } : {}),
     ...(filter.queue ? { queue: filter.queue } : {}),
     ...(filter.number ? { number: filter.number } : {}),
-    ...(filter.after ? { after: new ObjectId(filter.after) } : {}),
+    ...(after ? { after } : {}),
     limit: STAFF_PAGE_SIZE,
   });
   const page = docs.slice(0, STAFF_PAGE_SIZE);
@@ -344,7 +357,7 @@ export async function listOrdersForStaff(
     return toRow(o, snap ? rxStatusOf(snap, now) : null);
   });
   const last = page.at(-1);
-  return { rows, next: docs.length > STAFF_PAGE_SIZE && last ? last._id.toHexString() : null };
+  return { rows, next: docs.length > STAFF_PAGE_SIZE && last ? staffCursor(last) : null };
 }
 
 /** One of the customer's other live orders (ruling R15). */

@@ -38,6 +38,8 @@ registerIndexes(ORDERS_COLLECTION, [
   { key: { status: 1, updatedAt: 1 }, name: "status_updatedAt" },
   // The dashboard's "orders today" count (a range over the IST day).
   { key: { createdAt: -1 }, name: "createdAt_desc" },
+  // The staff list with no status: oldest change first, `_id` breaking ties (the keyset order).
+  { key: { updatedAt: 1, _id: 1 }, name: "updatedAt_id" },
   // Partial: a COD or not-yet-created gateway order has none. Lookups carry `$type: "string"`.
   {
     key: { "payment.gatewayOrderId": 1 },
@@ -198,14 +200,14 @@ export async function countPendingRx(): Promise<number> {
 
 /**
  * A staff page of orders, oldest change first (`updatedAt`, then `_id`): `status`, a `queue`
- * predicate and an exact `number` combine with AND. `after` is the last order of the previous page
- * (an unknown id is an empty page). Reads `limit + 1`, so the caller can tell whether a page follows.
+ * predicate and an exact `number` combine with AND. `after` is the sort key (`updatedAt`, `_id`) of the last order of the previous page, carried by
+ * the cursor, so a later change to that order cannot shift the page. Reads `limit + 1`, so the caller can tell whether a page follows.
  */
 export async function listOrdersForStaffPage(i: {
   status?: OrderStatus;
   queue?: StaffQueue;
   number?: string;
-  after?: ObjectId;
+  after?: { updatedAt: Date; id: ObjectId };
   limit: number;
 }): Promise<OrderDoc[]> {
   const col = await orders();
@@ -214,12 +216,10 @@ export async function listOrdersForStaffPage(i: {
   if (i.queue) and.push(QUEUE_FILTER[i.queue]);
   if (i.number) and.push({ number: i.number });
   if (i.after) {
-    const cursor = await col.findOne({ _id: i.after }, { projection: { updatedAt: 1 } });
-    if (!cursor) return [];
     and.push({
       $or: [
-        { updatedAt: { $gt: cursor.updatedAt } },
-        { updatedAt: cursor.updatedAt, _id: { $gt: i.after } },
+        { updatedAt: { $gt: i.after.updatedAt } },
+        { updatedAt: i.after.updatedAt, _id: { $gt: i.after.id } },
       ],
     });
   }

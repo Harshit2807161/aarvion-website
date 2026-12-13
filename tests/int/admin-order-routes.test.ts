@@ -130,13 +130,43 @@ describe("listOrdersForStaff and GET /api/admin/orders", () => {
     expect(first.rows).toHaveLength(50);
     expect(first.rows[0].number).toBe(made[51]!.number); // the oldest change
     expect(first.rows.at(-1).number).toBe(made[2]!.number);
-    expect(first.next).toBe(made[2]!._id.toHexString());
+    expect(first.next).toMatch(new RegExp(`^\\d+\\.${made[2]!._id.toHexString()}$`));
     const second = await (await list(cookie, `?status=placed&after=${first.next}`)).json();
     expect(second.rows.map((r: { number: string }) => r.number)).toEqual([
       made[1]!.number,
       made[0]!.number,
     ]);
     expect(second.next).toBeNull();
+  });
+
+  it("pages on the sort key: acting on page 1's last row leaves no gap (I1)", async () => {
+    const { cookie } = await seedStaff("operations");
+    const made: OrderDoc[] = [];
+    for (let i = 0; i < 53; i++) {
+      const o = await mk("placed", { rxId: null, rxRequired: false });
+      await setOrder(o, { updatedAt: new Date(1_800_000_000_000 + (52 - i) * 1000) });
+      made.push(o);
+    }
+    const first = await (await list(cookie, "?status=placed")).json();
+    expect(first.rows.at(-1).number).toBe(made[3]!.number);
+    // Staff act on the last row: its updatedAt jumps past every other order.
+    await setOrder(made[3]!, { updatedAt: new Date(1_900_000_000_000) });
+    const second = await (await list(cookie, `?status=placed&after=${first.next}`)).json();
+    expect(second.rows.map((r: { number: string }) => r.number)).toEqual([
+      made[2]!.number,
+      made[1]!.number,
+      made[0]!.number,
+      made[3]!.number, // moved to the end of the queue, seen once more at most
+    ]);
+  });
+
+  it("answers 400 invalid_cursor for a garbage cursor", async () => {
+    const { cookie } = await seedStaff("operations");
+    for (const after of ["abc", "12.zz", "1800000000000", "-1.aaaaaaaaaaaaaaaaaaaaaaaa"]) {
+      const res = await list(cookie, `?after=${after}`);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_cursor" });
+    }
   });
 
   it("filters by queue and by number, and refuses an unknown parameter", async () => {
