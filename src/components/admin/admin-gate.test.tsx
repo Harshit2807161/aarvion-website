@@ -141,25 +141,22 @@ describe("AdminGate: signed out", () => {
 });
 
 describe("AdminGate: signed in", () => {
-  it("shows a pharmacist Prescriptions and not Products, and renders the page", async () => {
+  it("lists only the pages that exist (ADMIN_LIVE_PAGES) and renders the page", async () => {
     mockApi(json(200, PHARMACIST));
     await mount();
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect([...nav.querySelectorAll("a")].map((a) => a.textContent)).toEqual([
-      "Dashboard",
-      "Prescriptions",
-      "Orders",
-    ]);
+    // Capability filtering per role is covered in admin-shell.test.tsx with its own live-page list.
+    expect([...nav.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Dashboard"]);
     expect(screen.queryByRole("link", { name: "Products" })).not.toBeInTheDocument();
     expect(screen.getByText("page body")).toBeInTheDocument();
     expect(screen.getByText("Dr Meera Rao")).toBeInTheDocument();
   });
 
-  it("shows an admin Products and Staff too", async () => {
+  it("hides unbuilt pages from an admin too", async () => {
     mockApi(json(200, ADMIN_ME));
     await mount();
-    expect(screen.getByRole("link", { name: "Products" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Staff" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Products" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Staff" })).not.toBeInTheDocument();
   });
 
   it("shows no shell for a reply that is not a staff profile", async () => {
