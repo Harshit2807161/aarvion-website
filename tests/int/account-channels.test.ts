@@ -439,3 +439,55 @@ describe("limits and guards", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("step-up for a change (ruling R16)", () => {
+  it("a change from a session older than 10 minutes is 403 reauth_required and writes nothing", async () => {
+    const a = await userWith({ channel: "phone", value: OLD_PHONE });
+    const { token: otherToken } = await createSession(a.user, clock.now());
+    clock.advance(601_000);
+    const before = await userRow(a.user._id);
+    const s = await send(a.cookie, "phone", NEW_PHONE);
+    expect(s.status).toBe(403);
+    expect(await json(s)).toEqual({ error: "reauth_required" });
+    expect(await readOutbox(NEW_PHONE)).toHaveLength(0);
+    const v = await verify(a.cookie, "phone", NEW_PHONE, "123456");
+    expect(v.status).toBe(403);
+    expect(await json(v)).toEqual({ error: "reauth_required" });
+    expect(await userRow(a.user._id)).toEqual(before);
+    expect(await auditRows()).toHaveLength(0);
+    expect((await meRoute(getReq("/api/auth/me", { cookie: cookieFor(otherToken) }))).status).toBe(
+      200,
+    );
+  });
+
+  it("a code sent while fresh cannot be used once the session has aged (nothing written)", async () => {
+    const a = await userWith({ channel: "phone", value: OLD_PHONE });
+    await send(a.cookie, "phone", NEW_PHONE);
+    const code = await lastOtpCode(NEW_PHONE);
+    clock.advance(601_000);
+    expect((await verify(a.cookie, "phone", NEW_PHONE, code)).status).toBe(403);
+    expect((await userRow(a.user._id))!.phone).toBe(OLD_PHONE);
+  });
+
+  it("a change from a fresh session (a new sign-in) succeeds", async () => {
+    const a = await userWith({ channel: "phone", value: OLD_PHONE });
+    clock.advance(601_000);
+    const { token } = await createSession(a.user, clock.now());
+    const cookie = cookieFor(token);
+    await send(cookie, "phone", NEW_PHONE);
+    const res = await verify(cookie, "phone", NEW_PHONE, await lastOtpCode(NEW_PHONE));
+    expect(res.status).toBe(200);
+    expect((await json(res)).change).toBe("changed");
+  });
+
+  it("adding a channel the account lacks needs no fresh session", async () => {
+    const a = await userWith({ channel: "phone", value: OLD_PHONE });
+    clock.advance(25 * 86_400_000);
+    // The account's other channel is absent, so this is an add. (Session still valid: sliding.)
+    const e = "late@example.com";
+    expect((await send(a.cookie, "email", e)).status).toBe(200);
+    const res = await verify(a.cookie, "email", e, await lastOtpCode(e));
+    expect(res.status).toBe(200);
+    expect((await json(res)).change).toBe("added");
+  });
+});

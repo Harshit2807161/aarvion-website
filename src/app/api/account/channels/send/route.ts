@@ -7,7 +7,7 @@ import { clientIp, ipBucket } from "@/server/security/client-ip";
 /**
  * `POST /api/account/channels/send` (`SendOtpBody`): sends a link code to a phone or email the
  * signed-in customer wants to add or switch to. 200 `{ ok, resendAfterSec: 30 }` (the same for a
- * number another account holds); 400 `invalid_identifier`; 401; 403 (Origin, or `staff_account`);
+ * number another account holds); 400 `invalid_identifier`; 401; 403 (Origin, `staff_account`, or `reauth_required`: replacing a verified channel needs a session under 10 minutes old);
  * 409 `unchanged` (it is already the verified value); 429 `resend_cooldown` or `rate_limited`
  * with `Retry-After`; 503 `delivery_failed`. Not under the shared account limit: it has its own.
  */
@@ -16,7 +16,7 @@ export const POST = withErrors((req) =>
     refuseStaff(auth);
     const body = await readJson(req, SendOtpBody);
     const result = await sendChannelCode({
-      user: auth.user,
+      auth,
       channel: body.channel,
       identifier: body.identifier,
       ipBucket: ipBucket(clientIp(req)),
@@ -28,6 +28,8 @@ export const POST = withErrors((req) =>
     switch (result.error) {
       case "invalid_identifier":
         throw new HttpError(400, "invalid_identifier");
+      case "reauth_required":
+        throw new HttpError(403, "reauth_required");
       case "unchanged":
         throw new HttpError(409, "unchanged");
       case "resend_cooldown":
