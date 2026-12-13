@@ -14,7 +14,8 @@ const UNCONFIRMED_RETRY_SEC = 5;
  * `POST /api/admin/prescriptions/[id]/decision` (`RxDecisionBody`). The guard is `rx.read`, not
  * `rx.decide` (ruling R5): a staff member without a registration number gets `decideRx`'s own 403
  * `pharmacist_reg_required`, which the page words. 200 `{ status, revoked, cascade }`; 404
- * `not_found`; 409 `already_reviewed` (another decision won, or the Rx is final); 400 with the
+ * `not_found`; 409 `decision_conflict` (the Rx is no longer in the body's `from` status: a stale screen or
+ * another decision won) or `already_reviewed` (a concurrent write beat the decision); 400 with the
  * review refusal (`rx_date_in_future`, `rx_outdated`, ...); 403 `pharmacist_reg_required`; 503
  * `decision_unconfirmed` (retryable) when the commit's outcome is unknown: the decision may have
  * landed, and a resend is safe (409 `already_reviewed` if it did). Ids only are logged.
@@ -50,7 +51,8 @@ export const POST = withErrors(async (req, { params }: { params: Promise<{ id: s
     case "not_found":
       throw new HttpError(404, "not_found");
     case "already_reviewed":
-      throw new HttpError(409, "already_reviewed");
+    case "decision_conflict":
+      throw new HttpError(409, result.error);
     case "pharmacist_reg_required":
       throw new HttpError(403, "pharmacist_reg_required");
     default:

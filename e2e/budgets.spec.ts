@@ -183,15 +183,17 @@ test.describe("home loading", () => {
 // React DOM 73, Next's client 47, the app and runtime about 50. It can only get smaller. Lowered
 // 2026-11-28 (after #245 lazy-loaded the search listbox and #252 added /cart) from 175,000 to the
 // measured 173,549 B plus about 600 B; product pages have their own ratchet below. Lower it again
-// whenever the route shrinks.
-const HOME_JS_BUDGET_BYTES = 174_150;
+// whenever the route shrinks. Recorded exception (D14 C1, docs/decisions/rulings.md): raised to 174,400
+// because CI measures about 230 B above local builds and the admin route group grew a shared
+// manifest (CI read 174,159 B). H15 must recover it and make this spec log the measured bytes.
+const HOME_JS_BUDGET_BYTES = 174_400;
 
 // Both first-load JS tests warm the server first, in a fresh context (as the LCP tests do), so the
 // measured visit is a warm one in a cold browser. The first request after `next start` can load a
 // script that later visits do not (measured 2026-11-27: the product page read 170,855 B cold and
 // 169,590 B warm, on main), which put the product ratchet over 170 kB on the first attempt and
 // left the test passing only on CI's single retry, marked flaky.
-test("first-load JS on / stays within its ratchet (174,150 B)", async ({ browser, page }) => {
+test("first-load JS on / stays within its ratchet (174,400 B)", async ({ browser, page }) => {
   await warm(browser, { width: 1280, height: 720 }, 1);
   await page.goto("/", { waitUntil: "load" });
   const { total, count } = await scriptBytes(page);
