@@ -81,6 +81,7 @@ const fileReq = (id: string, cookie?: string) =>
   FILE(getReq(`/api/admin/prescriptions/${id}/file`, cookie ? { cookie } : {}), idCtx(id));
 const APPROVE = {
   decision: "approve",
+  from: "pending",
   doctorName: "Dr Meera Iyer",
   doctorRegNo: "KMC/55555",
   rxDate: "2026-11-20",
@@ -151,6 +152,21 @@ describe("GET /api/admin/prescriptions", () => {
     const body = await (await queueReq("?status=approved", cookie)).json();
     expect(body.rows.map((r: { id: string }) => r.id)).toEqual([hex(recent._id), hex(old._id)]);
     expect(body.rows[0].orders[0]).toMatchObject({ status: "placed", needsConfirm: true });
+  });
+
+  it("keeps paging when the last row of a page was decided meanwhile", async () => {
+    const { cookie } = await seedStaff("pharmacist");
+    const [a, b] = [
+      await pending({ createdAt: new Date(1) }),
+      await pending({ createdAt: new Date(2) }),
+    ];
+    await decideReq(
+      hex(a!._id),
+      { decision: "reject", from: "pending", reason: "unreadable" },
+      cookie,
+    );
+    const page = await (await queueReq(`?status=pending&after=${hex(a!._id)}`, cookie)).json();
+    expect(page.rows.map((r: { id: string }) => r.id)).toEqual([hex(b!._id)]);
   });
 
   it("refuses a bad status or cursor with 400", async () => {
@@ -264,15 +280,21 @@ describe("POST /api/admin/prescriptions/[id]/decision", () => {
     expect(await audits("rx.approve")).toHaveLength(0);
   });
 
-  it("answers 409 already_reviewed for a second decision, 404 for an unknown Rx, 400 for a refusal", async () => {
+  it("answers 409 decision_conflict for a second decision, 404 for an unknown Rx, 400 for a refusal", async () => {
     const { cookie } = await seedStaff("pharmacist");
     const rx = await pending();
     expect(
-      (await decideReq(hex(rx._id), { decision: "reject", reason: "unreadable" }, cookie)).status,
+      (
+        await decideReq(
+          hex(rx._id),
+          { decision: "reject", from: "pending", reason: "unreadable" },
+          cookie,
+        )
+      ).status,
     ).toBe(200);
     const again = await decideReq(hex(rx._id), APPROVE, cookie);
     expect(again.status).toBe(409);
-    expect(await again.json()).toEqual({ error: "already_reviewed" });
+    expect(await again.json()).toEqual({ error: "decision_conflict" });
     expect((await decideReq(hex(new ObjectId()), APPROVE, cookie)).status).toBe(404);
     expect((await decideReq("nope", APPROVE, cookie)).status).toBe(404);
     const fresh = await pending();
@@ -286,7 +308,11 @@ describe("POST /api/admin/prescriptions/[id]/decision", () => {
     const { cookie } = await seedStaff("pharmacist");
     const rx = await pending();
     await seedOrder({ rxId: rx._id, userId: rx.userId, status: "placed" });
-    const res = await decideReq(hex(rx._id), { decision: "reject", reason: "unreadable" }, cookie);
+    const res = await decideReq(
+      hex(rx._id),
+      { decision: "reject", from: "pending", reason: "unreadable" },
+      cookie,
+    );
     expect((await res.json()).cascade.moved[0].to).toBe("on_hold");
     const o = await (await getDb()).collection(ORDERS_COLLECTION).findOne({ rxId: rx._id });
     expect(o!.statusHistory.at(-1).reason).toBe(RX_HOLD_REASON.rejected);

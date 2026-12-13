@@ -1,0 +1,107 @@
+import { expect, test, type Page } from "@playwright/test";
+import { collectConsoleErrors } from "./helpers/console";
+
+/**
+ * The admin frame under its real headers (D14): a nonce-based CSP with 'strict-dynamic', pages
+ * that hydrate under it, `X-Robots-Tag`, and a signed-out or customer visitor who gets a panel
+ * and none of the admin UI. Staff sessions are covered by the component tests and the
+ * `admin-guard` integration tests; the idle clock by `admin-gate.test.tsx`.
+ */
+async function watchViolations(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __csp: string[] };
+    w.__csp = [];
+    document.addEventListener("securitypolicyviolation", (e) =>
+      w.__csp.push(`${e.violatedDirective} ${e.blockedURI || "inline"}`),
+    );
+  });
+  return () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
+}
+
+const nonceOf = (csp: string) => /'nonce-([^']+)'/.exec(csp)?.[1];
+
+test("/admin: a per-request nonce CSP, noindex, and a page that hydrates under it", async ({
+  page,
+}) => {
+  const errors = collectConsoleErrors(page);
+  const violations = await watchViolations(page);
+  const res = await page.goto("/admin");
+  const headers = res!.headers();
+  const csp = headers["content-security-policy"] ?? "";
+  expect(csp).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'(;|$)/);
+  expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(headers["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(headers["x-frame-options"]).toBe("DENY");
+
+  // Every script Next rendered carries the nonce of this very response.
+  const nonce = nonceOf(csp)!;
+  const scripts = await page.evaluate(() =>
+    [...document.scripts].map((s) => s.getAttribute("nonce") || s.nonce),
+  );
+  expect(scripts.length).toBeGreaterThan(3);
+  expect(new Set(scripts)).toEqual(new Set([nonce]));
+
+  // Signed out: the sign-in panel, which only React can have put there (the gate loads /me).
+  const signIn = page.getByRole("link", { name: "Sign in" });
+  await expect(signIn).toHaveAttribute("href", "/login?next=%2Fadmin");
+  await expect(page.getByRole("heading", { name: "Sign in to the staff admin" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  expect(await violations()).toEqual([]);
+  expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+
+  const again = await page.request.get("/admin");
+  expect(nonceOf(again.headers()["content-security-policy"]!)).not.toBe(nonce);
+});
+
+test("a path variant the proxy does not match still gets a CSP without 'unsafe-inline'", async ({
+  request,
+}) => {
+  const csp = (await request.get("/ADMIN")).headers()["content-security-policy"] ?? "";
+  expect(csp).toContain("script-src 'self';");
+  expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
+});
+
+test("a customer session sees 'no staff access', not the admin UI", async ({ page }) => {
+  await page.goto("/");
+  const email = `e2e-admin-${Date.now()}@example.test`;
+  const ip = `198.51.100.${1 + Math.floor(Math.random() * 254)}`;
+  const post = (url: string, body: unknown) =>
+    page.evaluate(
+      async ({ url, body, ip }) => {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-real-ip": ip },
+          body: JSON.stringify(body),
+        });
+        return { status: res.status, body: await res.json() };
+      },
+      { url, body, ip },
+    );
+  expect((await post("/api/auth/otp/send", { channel: "email", identifier: email })).status).toBe(
+    200,
+  );
+  const outbox = await page.request.get(`/dev/outbox?to=${encodeURIComponent(email)}`);
+  const { messages } = (await outbox.json()) as { messages: { payload: { text: string } }[] };
+  const code = /\d{6}/.exec(messages.at(-1)!.payload.text)![0];
+  const signup = { name: "E2E Customer", adult: true, termsPrivacy: true, marketing: false };
+  const verify = await post("/api/auth/otp/verify", {
+    channel: "email",
+    identifier: email,
+    code,
+    signup,
+  });
+  expect(verify.status).toBe(200);
+
+  await page.goto("/admin");
+  await expect(
+    page.getByRole("heading", { name: "This account has no staff access." }),
+  ).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
+  await expect(page.getByText("Staff admin")).toHaveCount(0);
+  expect((await page.request.get("/api/admin/me")).status()).toBe(403);
+  expect((await page.request.get("/api/admin/me")).headers()["x-robots-tag"]).toBe(
+    "noindex, nofollow",
+  );
+});

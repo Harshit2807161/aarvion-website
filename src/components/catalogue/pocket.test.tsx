@@ -63,7 +63,7 @@ describe("Pocket", () => {
     expect(foot.querySelector(".off")?.textContent).toContain("4% off");
     expect(foot.querySelector(".stamp-price .dm")?.textContent).toBe("₹387");
     expect(foot.querySelector(".cart-ctl")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Add Sacuwin 100 to cart" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add to cart: Sacuwin 100" })).toBeInTheDocument();
   });
 
   it("never shows 0% off", () => {
