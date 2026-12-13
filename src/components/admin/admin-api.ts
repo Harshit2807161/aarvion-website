@@ -1,0 +1,74 @@
+/**
+ * Browser client for `/api/admin/**` (and the logout call). It never throws: a timeout, a
+ * transport failure or a non-JSON reply becomes `{ ok: false, status: 0, error: "network" }`
+ * (an error status with no readable body keeps its status). A 401 means the staff session is
+ * gone (idle, expired, revoked, suspended): it dispatches `ADMIN_SIGNED_OUT_EVENT` so the gate
+ * can replace the shell with the sign-in panel from wherever the call was made.
+ *
+ * Nothing here logs and nothing is cached: bodies hold customer and staff data.
+ */
+
+export const ADMIN_SIGNED_OUT_EVENT = "aarvion:admin-signed-out";
+
+/** Same budget as the login client (`components/auth/api.ts`). */
+export const ADMIN_REQUEST_TIMEOUT_MS = 15_000;
+
+export type AdminResult<T> =
+  { ok: true; data: T } | { ok: false; status: number; error: string; data?: unknown };
+
+export type AdminInit = {
+  method?: "GET" | "POST" | "PATCH" | "PUT";
+  /** Sent as JSON. */
+  body?: unknown;
+  /** Sent as is, with the blob's own type (an image upload). Wins over `body`. */
+  raw?: Blob;
+};
+
+const NETWORK = { ok: false, status: 0, error: "network" } as const;
+
+export async function adminFetch<T>(path: string, init: AdminInit = {}): Promise<AdminResult<T>> {
+  const method = init.method ?? "GET";
+  const headers: Record<string, string> = {};
+  let body: BodyInit | undefined;
+  if (init.raw) {
+    body = init.raw;
+    headers["Content-Type"] = init.raw.type || "application/octet-stream";
+  } else if (init.body !== undefined) {
+    body = JSON.stringify(init.body);
+    headers["Content-Type"] = "application/json";
+  }
+  // A hung request must settle, or a screen's busy state never clears.
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ADMIN_REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: ctl.signal,
+      ...(Object.keys(headers).length > 0 && { headers }),
+      ...(body !== undefined && { body }),
+    });
+    const text = await res.text();
+    if (res.status === 401 && typeof window !== "undefined")
+      window.dispatchEvent(new Event(ADMIN_SIGNED_OUT_EVENT));
+    let parsed: unknown;
+    try {
+      parsed = text === "" ? null : JSON.parse(text);
+    } catch {
+      return res.ok ? NETWORK : { ok: false, status: res.status, error: "network" };
+    }
+    if (res.ok) return { ok: true, data: parsed as T };
+    const error =
+      parsed &&
+      typeof parsed === "object" &&
+      typeof (parsed as { error?: unknown }).error === "string"
+        ? (parsed as { error: string }).error
+        : "network";
+    return { ok: false, status: res.status, error, ...(parsed !== null && { data: parsed }) };
+  } catch {
+    return NETWORK;
+  } finally {
+    clearTimeout(timer);
+  }
+}

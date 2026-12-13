@@ -1,7 +1,13 @@
 /**
  * The site's security headers: one table, served statically by `next.config.ts` `headers()`
- * (no nonces, no per-request proxy, so product pages stay static on the CDN). A route that no
+ * (no nonces on the storefront, so product pages stay static on the CDN). A route that no
  * class names gets the strict default: the store CSP for pages, the API policy under `/api`.
+ *
+ * The one exception is the admin document CSP (D14): it carries a per-request nonce and
+ * 'strict-dynamic', so `src/proxy.ts` sets it (built here by `buildCsp("admin", { nonce })`) and
+ * the static table carries only the nonce-less fallback. Admin pages render per request (`instant =
+ * false` plus `connection()` in `(admin)/layout.tsx`), since Next applies a nonce only while
+ * rendering a request.
  *
  * Adding to it (D14's X-Robots-Tag, D16's viewer, a new third-party host): edit this file and its
  * tests only. A new host in any CSP needs a ruling naming the feature (docs/decisions/rulings.md).
@@ -13,7 +19,7 @@
 
 export type RouteClass = "store" | "admin" | "adminViewer" | "rxFile" | "api";
 export type InlineMode = "unsafe-inline" | "hash";
-type CspOpts = { dev: boolean; onVercel: boolean; inlineMode: InlineMode };
+type CspOpts = { dev: boolean; onVercel: boolean; inlineMode: InlineMode; nonce?: string };
 export type HeaderRule = { source: string; headers: { key: string; value: string }[] };
 
 /**
@@ -36,10 +42,21 @@ const VIEWER_CSP =
 const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 /** A document CSP: store (every customer page) or admin (its strict subset). */
-function documentCsp(cls: "store" | "admin", { dev, onVercel, inlineMode }: CspOpts): string {
+function documentCsp(
+  cls: "store" | "admin",
+  { dev, onVercel, inlineMode, nonce }: CspOpts,
+): string {
   const store = cls === "store";
+  // Admin: only scripts carrying this request's nonce run, and what they load ('strict-dynamic').
+  // 'self' stays for browsers without strict-dynamic; it is ignored by those that have it.
   const inline = inlineMode === "hash" ? `'${FILM_FLAG_SHA256}'` : "'unsafe-inline'";
-  const script = ["'self'", inline, dev && "'unsafe-eval'", store && RAZORPAY_SCRIPT];
+  const script = store
+    ? ["'self'", inline, dev && "'unsafe-eval'", RAZORPAY_SCRIPT]
+    : nonce
+      ? ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", dev && "'unsafe-eval'"]
+      : // The static fallback: no nonce, so no inline script runs. Only reachable if a request
+        // somehow skips src/proxy.ts (which overrides this with the nonce policy).
+        ["'self'", dev && "'unsafe-eval'"];
   const connect = ["'self'", store && BLOB_UPLOAD, dev && "ws:"];
   const frame = ["'self'", store && RAZORPAY_FRAME];
   const list = (xs: (string | false)[]) => xs.filter(Boolean).join(" ");
@@ -80,7 +97,9 @@ const SOURCE = {
   notRxFile: `/((?!${RX_FILE}).*)`,
   // Everything outside /api, /admin, /admin-viewer and /media, including /_next/* and 404s.
   store: "/((?!(?:api|admin|admin-viewer|media)(?:/|$)).*)",
+  // The never-indexed surfaces (not /admin-viewer, which is only ever framed).
   admin: "/admin(/.*)?",
+  apiAdmin: "/api/admin(/.*)?",
   adminViewer: "/admin-viewer(/.*)?",
   // /api (but the file routes) and /media: never a document.
   api: `/((?!${RX_FILE})(?:api|media)(?:/.*)?)`,
@@ -114,9 +133,12 @@ export function securityHeaderRules(opts: { dev: boolean; onVercel: boolean }): 
         h("Referrer-Policy", "strict-origin-when-cross-origin"),
       ],
     },
-    // (4)–(7) Exactly one CSP per class; none on the file routes.
+    // (4)–(7) Exactly one CSP per class; none on the file routes. Admin gets the strict static
+    // fallback (no nonce, no inline script); src/proxy.ts replaces it with the nonce policy on
+    // every request it matches, so an admin page never goes out without a CSP. Never indexed (D14).
     { source: SOURCE.store, headers: [csp("store")] },
-    { source: SOURCE.admin, headers: [csp("admin")] },
+    { source: SOURCE.admin, headers: [csp("admin"), h("X-Robots-Tag", "noindex, nofollow")] },
+    { source: SOURCE.apiAdmin, headers: [h("X-Robots-Tag", "noindex, nofollow")] },
     {
       source: SOURCE.adminViewer,
       headers: [

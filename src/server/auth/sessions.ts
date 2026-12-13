@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { ObjectId } from "mongodb";
+import type { ClientSession, ObjectId } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
 import { STAFF_ROLES, type Role } from "./roles.ts";
@@ -143,4 +143,30 @@ export async function revokeSession(token: string): Promise<void> {
 
 export async function revokeUserSessions(userId: ObjectId): Promise<number> {
   return (await (await sessions()).deleteMany({ userId })).deletedCount;
+}
+
+/**
+ * Ends every session of the user except `keepSessionId` (the caller's own). With `session` the
+ * delete joins the caller's transaction: after a sign-in identifier changes, no session of an
+ * earlier holder can outlive the change, even across a crash.
+ */
+export async function revokeOtherSessions(
+  userId: ObjectId,
+  keepSessionId: string,
+  session?: ClientSession,
+): Promise<number> {
+  return (await (await sessions()).deleteMany({ userId, _id: { $ne: keepSessionId } }, { session }))
+    .deletedCount;
+}
+
+/**
+ * The caller's own session as stored, read in the caller's transaction, or null when it is gone
+ * (revoked, expired and swept). For a re-check that must see the world as the write sees it.
+ */
+export async function findSessionForUser(
+  userId: ObjectId,
+  sessionId: string,
+  session: ClientSession,
+): Promise<SessionDoc | null> {
+  return (await sessions()).findOne({ _id: sessionId, userId }, { session });
 }
