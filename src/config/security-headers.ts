@@ -5,7 +5,7 @@
  *
  * The one exception is the admin document CSP (D14): it carries a per-request nonce and
  * 'strict-dynamic', so `src/proxy.ts` sets it (built here by `buildCsp("admin", { nonce })`) and
- * the static table has no CSP rule for `/admin/**`. Admin pages render per request (`instant =
+ * the static table carries only the nonce-less fallback. Admin pages render per request (`instant =
  * false` plus `connection()` in `(admin)/layout.tsx`), since Next applies a nonce only while
  * rendering a request.
  *
@@ -49,11 +49,14 @@ function documentCsp(
   const store = cls === "store";
   // Admin: only scripts carrying this request's nonce run, and what they load ('strict-dynamic').
   // 'self' stays for browsers without strict-dynamic; it is ignored by those that have it.
-  if (!store && !nonce) throw new Error("the admin CSP needs a per-request nonce");
   const inline = inlineMode === "hash" ? `'${FILM_FLAG_SHA256}'` : "'unsafe-inline'";
   const script = store
     ? ["'self'", inline, dev && "'unsafe-eval'", RAZORPAY_SCRIPT]
-    : ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", dev && "'unsafe-eval'"];
+    : nonce
+      ? ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", dev && "'unsafe-eval'"]
+      : // The static fallback: no nonce, so no inline script runs. Only reachable if a request
+        // somehow skips src/proxy.ts (which overrides this with the nonce policy).
+        ["'self'", dev && "'unsafe-eval'"];
   const connect = ["'self'", store && BLOB_UPLOAD, dev && "ws:"];
   const frame = ["'self'", store && RAZORPAY_FRAME];
   const list = (xs: (string | false)[]) => xs.filter(Boolean).join(" ");
@@ -130,10 +133,11 @@ export function securityHeaderRules(opts: { dev: boolean; onVercel: boolean }): 
         h("Referrer-Policy", "strict-origin-when-cross-origin"),
       ],
     },
-    // (4)–(7) Exactly one CSP per class; none on the file routes, and none for admin here: its
-    // nonce CSP comes from src/proxy.ts. The admin surfaces are never indexed (D14).
+    // (4)–(7) Exactly one CSP per class; none on the file routes. Admin gets the strict static
+    // fallback (no nonce, no inline script); src/proxy.ts replaces it with the nonce policy on
+    // every request it matches, so an admin page never goes out without a CSP. Never indexed (D14).
     { source: SOURCE.store, headers: [csp("store")] },
-    { source: SOURCE.admin, headers: [h("X-Robots-Tag", "noindex, nofollow")] },
+    { source: SOURCE.admin, headers: [csp("admin"), h("X-Robots-Tag", "noindex, nofollow")] },
     { source: SOURCE.apiAdmin, headers: [h("X-Robots-Tag", "noindex, nofollow")] },
     {
       source: SOURCE.adminViewer,

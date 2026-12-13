@@ -81,6 +81,17 @@ describe("proxy (admin CSP)", () => {
     expect(nonces.size).toBe(20);
   });
 
+  it.each(["/ADMIN", "/Admin/orders", "/aDmIn/x"])("gives %s the nonce CSP too", (path) => {
+    setEnv({});
+    expect(csp(proxy(req(path)))).toMatch(/'nonce-[^']+' 'strict-dynamic'/);
+  });
+
+  it("leaves /administrator and /admin-viewer alone", () => {
+    setEnv({});
+    for (const path of ["/administrator", "/admin-viewer/pdf.html"])
+      expect(csp(proxy(req(path)))).toBe("");
+  });
+
   it("serves admin even where mocks are forbidden (the dev-route 404 is for /dev only)", () => {
     setEnv({ NODE_ENV: "production" });
     const res = proxy(req("/admin"));
@@ -97,7 +108,13 @@ describe("proxy (admin CSP)", () => {
     const { getPathMatch } = await import("next/dist/shared/lib/router/utils/path-match");
     const matches = (path: string) =>
       (config.matcher as string[]).some((m) => getPathMatch(m, {})(path) !== false);
-    for (const path of ["/admin", "/admin/orders", "/admin/orders/AAR-2611-00042", "/dev/outbox"])
+    for (const path of [
+      "/admin",
+      "/ADMIN",
+      "/Admin/orders",
+      "/admin/orders/AAR-2611-00042",
+      "/dev/outbox",
+    ])
       expect(matches(path), path).toBe(true);
     for (const path of ["/", "/admin-viewer/pdf.html", "/administrator", "/api/admin/me"])
       expect(matches(path), path).toBe(false);

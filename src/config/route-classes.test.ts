@@ -47,11 +47,8 @@ describe("classify", () => {
     expect(cls).toBe(expectedClass(path));
     // …and next.config's rules serve that class's CSP there (the route's own for rxFile).
     const csp = headerValues(securityHeaderRules(ENV), path).get("content-security-policy");
-    // …except admin documents, whose nonce CSP comes from src/proxy.ts (see proxy.test.ts).
     expect(csp).toEqual(
-      cls === "rxFile" || cls === "admin"
-        ? undefined
-        : [buildCsp(cls, { ...ENV, inlineMode: INLINE_MODE })],
+      cls === "rxFile" ? undefined : [buildCsp(cls, { ...ENV, inlineMode: INLINE_MODE })],
     );
   });
 
