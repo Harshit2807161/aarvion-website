@@ -6,6 +6,7 @@ import { mergeGuestCart, type CartView } from "../cart/service.ts";
 import { applyTransition, findOrderForUser, type OrderDoc } from "./orders.ts";
 import { executeRefund } from "./refunds.ts";
 import { CANCEL_NOTE_MAX, CANCEL_REASONS } from "./rules.ts";
+import { log } from "../log.ts";
 
 /**
  * What a signed-in customer does to their own orders (O11). Every lookup carries the owner in its
@@ -68,13 +69,9 @@ export async function cancelOrderByCustomer(i: {
 async function refundAfterCancel(orderId: ObjectId, now: Date): Promise<void> {
   try {
     const outcome = await executeRefund(orderId, now);
-    console.info("cancel refund", orderId.toHexString(), outcome);
+    log.info("cancel refund", { orderId: orderId.toHexString(), outcome });
   } catch (err) {
-    console.error(
-      "cancel refund error",
-      orderId.toHexString(),
-      err instanceof Error ? err.name : "unknown",
-    );
+    log.error("cancel refund error", err, { orderId: orderId.toHexString() });
   }
 }
 

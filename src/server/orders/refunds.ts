@@ -11,6 +11,7 @@ import {
   setRefundProcessed,
   type RefundFailure,
 } from "./orders.ts";
+import { log } from "../log.ts";
 
 /**
  * Refunds: full refunds only, of a cancelled order whose payment is `refund_pending`. Money
@@ -68,19 +69,19 @@ export async function executeRefund(orderId: ObjectId, now: Date): Promise<Refun
   const gateway = getDeps().payments;
 
   const fail = async (reason: RefundFailure): Promise<"failed"> => {
-    console.error("refund failed", orderId.toHexString(), reason);
+    log.error("refund failed", undefined, { orderId: orderId.toHexString(), reason });
     await releaseRefundClaim({ orderId, claimUntil, amountPaise, reason, now });
     return "failed";
   };
   const block = async (b: Parameters<typeof blockRefund>[0]): Promise<"blocked"> => {
-    console.error("refund blocked", orderId.toHexString(), b.reason);
+    log.error("refund blocked", undefined, { orderId: orderId.toHexString(), reason: b.reason });
     await blockRefund(b);
     return "blocked";
   };
   // Our keys were refused: a configuration fault, never the payment's. Block nothing and write
   // nothing; the lease expires on its own, and the cron retries once the keys are fixed.
   const misconfigured = (e: GatewayError): "failed" => {
-    console.error("refund failed", orderId.toHexString(), e.name);
+    log.error("refund failed", e, { orderId: orderId.toHexString() });
     return "failed";
   };
   const refused = (code: Exclude<GatewayError["code"], "auth">, alreadyRefunded = false) =>
@@ -130,7 +131,7 @@ export async function executeRefund(orderId: ObjectId, now: Date): Promise<Refun
     if (!(e instanceof GatewayError)) throw e;
     if (e.code === "unavailable") {
       // The refund may exist: keep the lease, and let the next attempt adopt it by receipt.
-      console.error("refund unconfirmed", orderId.toHexString(), `${e.name}:${e.code}`);
+      log.error("refund unconfirmed", e, { orderId: orderId.toHexString() });
       return "refund_unconfirmed";
     }
     if (e.code === "auth") return misconfigured(e);

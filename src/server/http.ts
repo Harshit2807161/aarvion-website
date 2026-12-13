@@ -2,6 +2,7 @@
 import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 import { EnvError } from "./env.ts";
+import { log } from "./log.ts";
 
 export class HttpError extends Error {
   constructor(
@@ -94,7 +95,7 @@ export function withErrors<A extends unknown[] = []>(
         );
       }
       // Log the error name only: messages can carry identifiers, codes or secrets.
-      console.error("route error", err instanceof Error ? err.name : "unknown");
+      log.error("route error", err);
       if (err instanceof EnvError) {
         return jsonResponse({ error: "server_misconfigured" }, { status: 500 });
       }

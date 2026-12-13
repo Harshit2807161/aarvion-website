@@ -16,7 +16,9 @@ import { nextOrderNumber } from "./order-number.ts";
 import {
   findOrderByKey,
   findOrderForUser,
+  holdForRejectedRx,
   insertOrder,
+  lockRx,
   setGatewayOrderId,
   type OrderDoc,
 } from "./orders.ts";
@@ -239,6 +241,10 @@ const isKeyReplay = (e: unknown) =>
  *    `pending`, `createdAt` = `now`, when the Rx was judged); for COD the cart clear at `cartRev`,
  *    whose miss (a cart edited since the checks) aborts it as `cart_changed`, with the fresh
  *    cart and its `rev`; and the `order.place` audit row (method, packs and payable only). An
+ *    A COD order on an Rx also reads that Rx under its lock (`lockRx`), so a pharmacist's decision
+ *    committing meanwhile conflicts with the placement: if the Rx reads rejected here (rejected
+ *    after the checks), the order is held at once (`holdForRejectedRx`, by `system`, with its
+ *    `rx_rejected` message) and returned held; otherwise the decision's cascade sees it. An
  *    E11000 on the idempotency index is a concurrent call with the same key (the index is per
  *    user, so another user's key never collides): the first order is returned as a replay. Any other
  *    error, an unknown commit result included, is rethrown; a retry with the same key replays.
@@ -289,8 +295,12 @@ export async function placeOrder(i: {
     rev: 0,
   };
 
+  let placed = order;
   try {
-    await withTransaction(async (session) => {
+    placed = await withTransaction(async (session) => {
+      // COD goes live now: judge the Rx again, under its lock (a prepaid order's capture does).
+      const rx =
+        input.method === "cod" && order.rxId !== null ? await lockRx(order.rxId, session) : null;
       await insertOrder(order, session);
       if (input.method === "cod" && !(await clearCart(userId, input.cartRev, now, session))) {
         throw new CartMoved();
@@ -313,6 +323,10 @@ export async function placeOrder(i: {
       if (input.method === "cod") {
         await enqueueOrderNotifications({ order, from: null, now, session });
       }
+      if (rx?.status === "rejected") {
+        return (await holdForRejectedRx(order, { type: "system" }, now, session)).order;
+      }
+      return order;
     });
   } catch (e) {
     if (e instanceof CartMoved) {
@@ -329,5 +343,5 @@ export async function placeOrder(i: {
     const linked = await findOrderByKey(userId, input.idempotencyKey);
     if (linked) return { ok: true, replay: false, order: linked };
   }
-  return { ok: true, replay: false, order };
+  return { ok: true, replay: false, order: placed };
 }

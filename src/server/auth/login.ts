@@ -25,6 +25,7 @@ import {
   toPublicUser,
   type PublicUser,
 } from "./users.ts";
+import { log } from "../log.ts";
 
 export const SendOtpBody = z.object({
   channel: z.enum(["phone", "email"]),
@@ -86,7 +87,7 @@ export async function sendOtp(i: {
   try {
     await delivery;
   } catch (err) {
-    console.error("otp delivery failed", err instanceof Error ? err.name : "unknown");
+    log.error("otp delivery failed", err);
     await cancelOtpChallenge(id, issued.challengeId);
     return { ok: false, error: "delivery_failed" };
   }
@@ -243,7 +244,7 @@ export async function verifyOtpAndLogin(i: {
   try {
     await resetRateLimit(failureKey);
   } catch (err) {
-    console.error("rate limit reset failed", err instanceof Error ? err.name : "unknown");
+    log.error("rate limit reset failed", err);
   }
   // F7: the audit trail must not be able to break a login that already succeeded.
   try {
@@ -254,7 +255,7 @@ export async function verifyOtpAndLogin(i: {
       meta: { channel: id.channel, isNewUser: created },
     });
   } catch (err) {
-    console.error("audit write failed", err instanceof Error ? err.name : "unknown");
+    log.error("audit write failed", err);
   }
   return {
     ok: true,
