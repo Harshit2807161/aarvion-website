@@ -70,6 +70,9 @@ add or change a file, edit only its own bullet.
 - `src/app/api/admin/prescriptions/[id]/route.ts`: `GET` one prescription's `RxStaffView` (`rx.read`; review with doctor and pharmacist, IST `rxDateDay` and last valid day `validUntilDay`, `expired`, the orders with their lines); a malformed or unknown id is 404 `not_found`
 - `src/app/api/admin/prescriptions/[id]/decision/route.ts`: `POST` `RxDecisionBody` (`assertSameOrigin`, `requireStaff(req, "rx.read")`, `limitStaff("mutate")`; ruling R5: the guard is `rx.read` so `decideRx` answers its own 403 `pharmacist_reg_required` when the staff member has no registration number): 200 `{ status, revoked, cascade }`, 404 `not_found`, 409 `already_reviewed` (another decision won, or the Rx is final), 400 with the review refusal (`rx_date_in_future`, `rx_outdated`, `valid_until_out_of_range`, `invalid_date`, ...), 503 `decision_unconfirmed` with `Retry-After` when the commit's outcome is unknown (the decision may have landed: re-read the Rx; a resend answers 409 if it did, so nothing is decided twice)
 - `src/app/api/admin/prescriptions/[id]/file/route.ts`: `GET` any customer's prescription file (`requireStaff(req, "rx.file")`, then `limitStaff("file")` `rx-file:staff:<id>` 600 an hour): the same stream and headers as the customer's file route, one 404 `not_found` for a malformed id, a missing record or a missing file (no audit row), `rx.view` appended first with the staff actor and `meta { via: "admin" }`, fail closed (500, no bytes); no refresh header; `HEAD` is 405. The header table's `rxFile` class already matches the path
+- `src/app/api/admin/products/route.ts`: `GET /api/admin/products?needsPhotoSwap=1&category=<slug>&active=0|1` (`requireStaff(req, "products.edit")`): 200 `{ products: StaffProductRow[] }` (every product, inactive ones too), 400 for an unknown filter or value
+- `src/app/api/admin/products/[slug]/route.ts`: `GET` (200 `{ product }`, 404) and `PATCH /api/admin/products/[slug]` (`products.edit`, Origin check, `limitStaff` mutate): `ProductEditBody` → `updateProduct`; 200 `{ product }`, 400, 404, 409 `stale` / `confirm_required` / `no_change`; `revalidateCatalogue()` after the commit only
+- `src/app/api/admin/categories/[slug]/route.ts`: `PATCH /api/admin/categories/[slug]` (`products.edit`): `CategoryEditBody` (`name`, `status`) → `updateCategory`; 200 `{ category }`, 400, 404, 409 `no_change`; `revalidateCatalogue()` after the commit
 - `src/app/api/auth/logout/route.ts`: `POST /api/auth/logout` (204, clears the cookie)
 - `src/app/api/auth/me/route.ts`: `GET /api/auth/me` (re-issues a sliding customer cookie through `sessionRefreshHeaders`)
 - `src/app/api/auth/otp/send/route.ts`: `POST /api/auth/otp/send`
@@ -272,6 +275,7 @@ React components, added task by task. The folders below exist today:
 - `admin/` (D14; only `src/app/(admin)/` imports it, pinned by `boundary.test.ts`): the staff admin's client plumbing
   - `admin-api.ts` (`adminFetch<T>(path, { method?, body?, raw? })` → `{ ok: true, data } | { ok: false, status, error, data? }`; never throws, 15 s timeout, `same-origin`, `no-store`; a transport failure, a timeout or a 2xx that is not JSON is `{ status: 0, error: "network" }`; a 401 dispatches `ADMIN_SIGNED_OUT_EVENT` on `window`) and `admin-api.test.ts`
   - `admin-copy.ts` (`ADMIN_COPY`: every string of the frame; strings not from the prototype or the plan are marked "awaiting owner approval")
+  - `admin-shell.tsx` (`AdminShell`: skip link, rail with the "Staff admin" brand and the nav Dashboard, Prescriptions, Orders, Queues, Products, Staff, each only when `hasCap(me, cap)` (the server's `caps` from `/api/admin/me`, which already applies the registration-number rule `can()` cannot see from a role), top bar with name, role and "Sign out", the page's single `main#main`; `useStaff(): StaffMe`; the "Still there?" idle warning with a live countdown, "Stay signed in" and "Sign out". Pages render content only; no "Example data" banner)
   - `idle-timer.ts` (`createIdleTimer({ warnMs: 1_680_000, idleMs: 1_800_000, now, onWarn(remainingMs), onExpire })` → `{ activity(), stop() }`: a 1 s tick that follows `now()`, so a slept laptop expires on the first tick; `activity()` is ignored once the warning shows). Admin pages must never poll: a background request would slide the server's idle window and the session would never idle out
   - `boundary.test.ts`: no file under `src/` outside `src/components/admin/` and `src/app/(admin)/` imports either
 - `src/components/ui/dialog.tsx`: the shadcn dialog primitives, restyled for Aarvion (generated, edited)
@@ -318,6 +322,7 @@ React components, added task by task. The folders below exist today:
 
 ported prototype CSS imported by `globals.css`.
 
+- `admin.css`: the staff admin's Shell, Controls, Status chips, Tables and Responsive sections plus the idle warning and the signed-out panel (`design/prototype/css/admin.css`). Imported by `src/app/(admin)/layout.tsx`, not `globals.css` (R9), so it is unlayered and loads on `/admin/**` only; every rule sits under `.admin-root` because the storefront sheet shares class names (`.btn`, `.field`, `.chip`, `.skip`, `.empty`, `.brand`). Later admin tasks append the Dashboard, Drawer, Forms, Prescription review and Dialog sections
 - `auth.css`: the /login page and the login card, `.auth-*`, `.otp-meta`, `.otp-timer` (flows.css v2 360-399 and its responsive auth rules); the Change link's hit area is padded to 44px
 - `banner.css`: the home banner carousel, `.hero*`, `.slide*`, `.dot-fill` and `@keyframes dot-run`
 - `banner.test.ts` (the autoplay fill equals `AUTOPLAY_MS` and pauses under a hold or the pause)
@@ -356,7 +361,7 @@ ported prototype CSS imported by `globals.css`.
 - `steps.css`: the home's ordering act, `.act-steps`, `.step*`, `.perf*`, `.doc*`, `.log*`, `.label*` (static rules only; `.film` rules come with the film wiring)
 - `toast.css`: `.toast*`, and the 96px offset above the /cart phone dock while it shows (`body:has(.dock.is-shown)`, the prototype's `dock-on`)
 - `tokens.test.ts`
-- all but `base.css` are imported `layer(components)`
+- all but `base.css` and `admin.css` are imported `layer(components)` (`admin.css` comes in through the admin layout)
 
 ### components.json
 
@@ -368,7 +373,7 @@ ported prototype CSS imported by `globals.css`.
 
 ### e2e/
 
-- `e2e/`: Playwright specs
+- `e2e/`: Playwright specs (`helpers/csp.ts` `watchCspViolations`, `helpers/rx-api.ts` sign-in and prescription upload over the API)
 
 ### scripts/
 
@@ -432,7 +437,7 @@ ported prototype CSS imported by `globals.css`.
 | `db/indexes.ts` | `registerIndexes(collection, specs)` (names mandatory), `ensureIndexes(db)` (creates missing indexes by name) |
 | `db/transaction.ts` | `withTransaction(fn)`: one transaction on a fresh session (`TRANSACTION_OPTIONS`: snapshot read concern, majority write concern), returning `fn`'s value; the driver retries `fn` on a transient error, and an unknown commit result is rethrown |
 | `db/register-all.ts` | imports every module that registers indexes, for `pnpm db:indexes` and int tests |
-| `catalogue/` | `schema.ts` (zod), `pricing.ts` (`sellingPricePaise`, `percentOff`; client-safe), `cart-totals.ts` (`cartTotals`: packs, MRP, discount, payable from each line's MRP; client-safe, its own module so the lazy cart surfaces do not add it to first-load code that imports `pricing.ts`), `categories.ts`, `collections.ts`, `seed.ts`, `search.ts`, `queries.ts` (also `getPurchasableBySlugs`: a direct, never cached read of the active products in live categories, for cart pricing), `order.ts` (pure `compareVariants`, `orderForShelf`; client-safe) |
+| `catalogue/` | `schema.ts` (zod), `pricing.ts` (`sellingPricePaise`, `percentOff`; client-safe), `cart-totals.ts` (`cartTotals`: packs, MRP, discount, payable from each line's MRP; client-safe, its own module so the lazy cart surfaces do not add it to first-load code that imports `pricing.ts`), `categories.ts`, `collections.ts`, `seed.ts` (insert-only), `admin.ts` (staff edits, the only writer of existing `products` and `categories` documents besides the seed: `listProductsForStaff`, `getProductForStaff`, `updateProduct` (`ProductEditBody`; `expectedUpdatedAt` guards against a stale screen, an MRP sets `mrpSource: "admin"`, over 25% needs `confirmLargeMrpChange`; writes `product.update` with the slug, the changed field names and for an MRP `mrpFrom`/`mrpTo`), `updateCategory` (`category.update`, field names only); one transaction each, the route revalidates after it), `search.ts`, `queries.ts` (also `getPurchasableBySlugs`: a direct, never cached read of the active products in live categories, for cart pricing), `order.ts` (pure `compareVariants`, `orderForShelf`; client-safe) |
 | `cart/rules.ts` | pure cart rules, client-safe and import-free: `CART_LIMITS` (10 per product, 20 per order), `CartLine`, `addLine`, `setLineQty`, `removeLine` (a refused or no-op change returns the same array; `product_limit` then `order_limit`), `capLines` (untrusted input to a valid cart, cut at 20 packs from the end) and `mergeLines` (max per slug, server order first, idempotent); lines are an array, so a slug like `__proto__` is ordinary |
 | `cart/carts.ts` | the `carts` collection (`CartDoc`: one document per user, lines as an array plus `rev`, never a price), `readCart` and `mutateCart`: every write is a compare-and-set on `rev`, a no-op returns the same array and writes nothing, a missing cart inserts at `rev: 1` (E11000 retries), and 25 lost races, or a 2 s total deadline (`performance.now()`, with capped exponential jitter between tries), throw `HttpError(409, "cart_conflict")`; `clearCart(userId, rev, now, session?)` empties the cart only at that `rev` (with `$inc: { rev: 1 }`), true when it cleared, and joins a transaction through `session` |
 | `cart/service.ts` | the priced cart: `getCart` and `getCartWithRev` (the same, plus the `rev` of the exact cart priced, for checkout; reprices from Mongo; retired lines are deleted in the same write and listed in `removed`; on 409 it falls back to the unpruned view), `addToCart`, `setCartQty`, `removeFromCart` (every change first drops retired lines, so a hidden product never counts toward a cap, and a refused change still writes the pruned cart; `CartResult` errors `product_not_found`, `product_limit`, `order_limit` leave the live cart untouched); `mergeGuestCart` (retired lines dropped on both sides before `mergeLines`, reports `trimmed`, writes nothing on a replay) and `quoteLines` (no write) |
@@ -487,8 +492,8 @@ ported prototype CSS imported by `globals.css`.
 
 | Collection | `_id` | Indexes (name) | Written by |
 | --- | --- | --- | --- |
-| `products` | ObjectId | `slug_unique`, `category_active_sortOrder`, `familySlug_active` | seed |
-| `categories` | ObjectId | `slug_unique` | seed |
+| `products` | ObjectId | `slug_unique`, `category_active_sortOrder`, `familySlug_active` | seed (insert-only), `catalogue/admin.ts` (staff edits) |
+| `categories` | ObjectId | `slug_unique` | seed (insert-only), `catalogue/admin.ts` (name, status) |
 | `rate_limits` | the limiter key | `expiresAt_ttl` | `hitRateLimit` |
 | `otp_challenges` | `challengeKey`: login `<channel>:<value>`, link `link:<userIdHex>:<channel>:<value>` (one live challenge per identifier and scope; a code finds no challenge in another scope) | `expiresAt_ttl` | `issueOtpChallenge`, `verifyOtpChallenge`, `checkOtpChallenge` (refunds a matching check's attempt) |
 | `users` | ObjectId | `phone_unique`, `email_unique` (both partial) | `findOrCreateUserByIdentifier` (sign-up `name` and `consents` on insert only), `setUserRole`, `setUserStatus` (`status`: `active` or `suspended`, absent means active; a suspension revokes every session, or with a transaction session the caller revokes after the commit, R6), `addAddress`, `updateAddress`, `deleteAddress`, `setDefaultAddress` (the `addresses` array, at most 10, exactly one default when not empty); lookups filter `{ $eq, $type: "string" }` so the partial indexes apply; `staff { displayName, pharmacistRegNo }` (the staff profile) is written by hand or `pnpm staff` (`upsertUserByIdentifier`: an unknown identifier is inserted as a customer with no `*VerifiedAt` and no `lastLoginAt`; `setUserStaffProfile`) |
@@ -671,8 +676,8 @@ AVIF/WebP, `images.qualities` 70/75/85). Every GET handler's first statement is
 - Catalogue reads go through `'use cache'` wrappers in
   `src/lib/catalogue/cached.ts`, tagged `catalogue` (plus `catalogue:<kind>:<slug>` for a valid slug), with `cacheLife("hours")` as a backstop.
 - `revalidateCatalogue()` calls `revalidateTag("catalogue", { expire: 0 })`, so the next request
-  after an MRP, photo, active or category write shows the new value. Phase D's admin writes must
-  call it; so does the dev-only `POST /dev/catalogue/revalidate`. A direct DB edit needs a redeploy.
+  after an MRP, photo, active or category write shows the new value. The staff product and category edits
+  (`catalogue/admin.ts` routes) call it after the commit; so does the dev-only `POST /dev/catalogue/revalidate`. A direct DB edit needs a redeploy.
 - Pages prerender from the DB at build time, so every Vercel scope needs a reachable, seeded
   database at build; an empty catalogue throws `CatalogueEmptyError` and fails the build.
 

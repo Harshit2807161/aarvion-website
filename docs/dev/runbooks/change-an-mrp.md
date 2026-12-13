@@ -34,10 +34,17 @@ a reference artefact and does not need regenerating for a price change.
 
 ## B. Change the MRP in a database
 
-- **After phase D (planned):** use the admin product editor. It shows "selling price = MRP − ₹20"
-  live, stores `mrpSource: "admin"`, writes the audit log, asks for confirmation on a change over
-  25 %, and calls `revalidateCatalogue()` so the next page view shows the new price.
-- **Before phase D: a targeted update** (not verified here). On a shared database (Preview or
+- **Admin API (use this first):** `PATCH /api/admin/products/<slug>` as a staff user with
+  `products.edit` (the admin role), same-origin, body
+  `{ "expectedUpdatedAt": "<the product's updatedAt>", "mrpPaise": <paise> }` (get `updatedAt` from
+  `GET /api/admin/products/<slug>`). The selling price follows as MRP − ₹20, `mrpSource` becomes
+  `"admin"`, a `product.update` audit row records the old and new MRP, and the route calls
+  `revalidateCatalogue()` so the next page view shows the new price. A change of more than 25 %
+  answers 409 `confirm_required`; resend with `"confirmLargeMrpChange": true` once you have checked
+  the number. 409 `stale` means someone else edited first: reload and retry. The MRP must be 2100 to
+  10,000,000 paise. Placed orders keep the MRP they were placed at. The admin screens that call
+  this land later in phase D.
+- **Without the admin API: a targeted update** (not verified here). On a shared database (Preview or
   Production) only with the owner's OK, because it bypasses the audit log:
 
   ```js
