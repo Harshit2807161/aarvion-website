@@ -1,7 +1,7 @@
 import { MongoClient } from "mongodb";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/server/db/client";
-import { ensureIndexes, findIndexDrift } from "@/server/db/indexes";
+import { ensureIndexes, findIndexDrift, registerIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetEnvForTests } from "@/server/env";
 import { startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
@@ -104,6 +104,65 @@ describe("findIndexDrift", () => {
     vi.unstubAllEnvs();
     resetEnvForTests();
     await ensureIndexes(db);
+  });
+});
+
+describe("findIndexDrift: options", () => {
+  // The registry has no sparse index and few partial ones, so register a probe collection. Each
+  // case builds the live index with other options, then drops the collection so the afterEach's
+  // ensureIndexes recreates it as registered.
+  const PROBE = "drift_probe";
+  registerIndexes(PROBE, [
+    { key: { u: 1 }, name: "u_unique", unique: true },
+    { key: { s: 1 }, name: "s_sparse", sparse: true },
+    {
+      key: { p: 1 },
+      name: "p_partial",
+      partialFilterExpression: { p: { $type: "string" } },
+    },
+    {
+      key: { q: 1 },
+      name: "q_partial",
+      partialFilterExpression: { q: { $exists: true }, r: { $exists: true } },
+    },
+  ]);
+
+  type Live = [Record<string, 1>, Record<string, unknown> & { name: string }];
+  async function liveWith(...specs: Live[]) {
+    const db = await getDb();
+    await db.dropCollection(PROBE).catch(() => undefined);
+    for (const [key, options] of specs) await db.collection(PROBE).createIndex(key, options);
+    return db;
+  }
+
+  it("reports unique, sparse and partial-filter differences as options_differ", async () => {
+    const db = await liveWith(
+      [{ u: 1 }, { name: "u_unique" }],
+      [{ s: 1 }, { name: "s_sparse" }],
+      [{ p: 1 }, { name: "p_partial", partialFilterExpression: { p: { $type: "number" } } }],
+      [
+        { q: 1 },
+        // The same filter with its keys in the other order is not drift.
+        {
+          name: "q_partial",
+          partialFilterExpression: { r: { $exists: true }, q: { $exists: true } },
+        },
+      ],
+    );
+    try {
+      const drift = await findIndexDrift(db);
+      expect(drift.map((d) => `${d.name}:${d.problem}`)).toEqual([
+        "u_unique:options_differ",
+        "s_sparse:options_differ",
+        "p_partial:options_differ",
+      ]);
+      const detail = (name: string) => drift.find((d) => d.name === name)!.detail;
+      expect(detail("u_unique")).toContain("unique");
+      expect(detail("s_sparse")).toContain("sparse");
+      expect(detail("p_partial")).toContain("partialFilterExpression");
+    } finally {
+      await db.dropCollection(PROBE);
+    }
   });
 });
 
