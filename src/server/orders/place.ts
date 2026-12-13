@@ -240,8 +240,8 @@ const isKeyReplay = (e: unknown) =>
  * 4. One transaction: the order insert (at `initialStatus(method)`, empty history, payment
  *    `pending`, `createdAt` = `now`, when the Rx was judged); for COD the cart clear at `cartRev`,
  *    whose miss (a cart edited since the checks) aborts it as `cart_changed`, with the fresh
- *    cart and its `rev`; and the `order.place` audit row (method, packs and payable only). An
- *    A COD order on an Rx also reads that Rx under its lock (`lockRx`), so a pharmacist's decision
+ *    cart and its `rev`; and the `order.place` audit row (method, packs and payable only). A
+ *    COD order on an Rx also reads that Rx under its lock (`lockRx`), so a pharmacist's decision
  *    committing meanwhile conflicts with the placement: if the Rx reads rejected here (rejected
  *    after the checks), the order is held at once (`holdForRejectedRx`, by `system`, with its
  *    `rx_rejected` message) and returned held; otherwise the decision's cascade sees it. An
