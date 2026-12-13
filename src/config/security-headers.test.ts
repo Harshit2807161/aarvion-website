@@ -17,6 +17,7 @@ const NONCE = "dGVzdC1ub25jZQ==";
 const ADMIN =
   // built per request by src/proxy.ts: a nonce and 'strict-dynamic', no 'unsafe-inline'
   `default-src 'self'; script-src 'self' 'nonce-${NONCE}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'`;
+const ADMIN_FALLBACK = ADMIN.replace(` 'nonce-${NONCE}' 'strict-dynamic'`, "");
 const VIEWER = // D16's ruling, byte for byte.
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src blob: data:; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const API = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
@@ -50,8 +51,11 @@ describe("buildCsp", () => {
     expect(other).not.toContain(NONCE);
   });
 
-  it("admin without a nonce is refused, never served with a weaker policy", () => {
-    expect(() => buildCsp("admin", PROD)).toThrow(/nonce/);
+  it("admin without a nonce is the strict fallback: scripts 'self' only, never 'unsafe-inline'", () => {
+    const csp = buildCsp("admin", { ...PROD, onVercel: false });
+    expect(csp).toBe(ADMIN_FALLBACK);
+    expect(directive(csp, "script-src")).toBe("script-src 'self'");
+    expect(directive(csp, "script-src")).not.toMatch(/unsafe-inline|nonce|strict-dynamic/);
   });
 
   it("the storefront CSP has no nonce and no 'strict-dynamic' (its pages stay static)", () => {
@@ -131,8 +135,8 @@ const PATHS = {
     "/api/prescriptions/x1/file/",
   ],
 } as const;
-// The admin document CSP is per request (nonce): the static table carries none for it.
-const CSP_BY_CLASS = { store: STORE, admin: undefined, adminViewer: VIEWER, api: API };
+// The static table serves admin the nonce-less fallback; src/proxy.ts overrides it per request.
+const CSP_BY_CLASS = { store: STORE, admin: ADMIN_FALLBACK, adminViewer: VIEWER, api: API };
 
 describe("securityHeaderRules", () => {
   const rules = securityHeaderRules({ dev: false, onVercel: false });
@@ -194,9 +198,12 @@ describe("securityHeaderRules", () => {
       expect(headerValues(rules, path).has("x-robots-tag")).toBe(false);
   });
 
-  it("no static rule sets a CSP for /admin/** (src/proxy.ts does, with a nonce)", () => {
-    for (const path of ["/admin", "/admin/", "/admin/orders/AAR-2611-00042"])
-      expect(headerValues(rules, path).has("content-security-policy")).toBe(false);
+  it("the admin class always has a static CSP, with no 'unsafe-inline' in script-src", () => {
+    for (const path of ["/admin", "/admin/", "/ADMIN/orders", "/admin/orders/AAR-2611-00042"]) {
+      const csp = headerValues(rules, path).get("content-security-policy");
+      expect(csp).toEqual([ADMIN_FALLBACK]);
+      expect(directive(csp![0]!, "script-src")).not.toContain("unsafe-inline");
+    }
   });
 
   it("no rule binds a named param, so Next never rewrites a header value", () => {

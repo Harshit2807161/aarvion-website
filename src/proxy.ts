@@ -25,7 +25,8 @@ export function proxy(req: NextRequest): NextResponse {
   return NextResponse.next();
 }
 
-const isAdminPath = (path: string) => path === "/admin" || path.startsWith("/admin/");
+// Case-insensitive like Next's own route matching, so /ADMIN cannot dodge the nonce policy.
+const isAdminPath = (path: string) => /^\/admin(?:\/|$)/i.test(path);
 
 function withAdminCsp(req: NextRequest): NextResponse {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
