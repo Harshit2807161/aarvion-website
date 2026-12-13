@@ -218,7 +218,38 @@ describe("GET /api/account/privacy/export", () => {
       idempotencyKey: new ObjectId().toHexString(),
     }));
     await db.collection(ORDERS_COLLECTION).insertMany(docs as never[]);
-    await expect(buildExport(user._id, clock.now())).rejects.toThrow("export_too_large");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(buildExport(user._id, clock.now())).rejects.toMatchObject({
+      status: 409,
+      code: "export_too_large",
+    });
+    expect(warn.mock.calls.join()).toContain("export too large");
+    expect(warn.mock.calls.join()).not.toContain(user.phone!);
+  });
+
+  it("refuses a cross-site navigation before it spends an export; same-site, same-origin and none work", async () => {
+    const { cookie, user } = await seedMember();
+    const withSite = (site: string) =>
+      GET(
+        new Request(new URL(URL_PATH, "http://localhost:3000"), {
+          headers: { cookie, "sec-fetch-site": site, "x-real-ip": "203.0.113.10" },
+        }),
+      );
+    for (let i = 0; i < 6; i++) {
+      const res = await withSite("cross-site");
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "cross_site" });
+    }
+    for (const site of ["same-origin", "same-site", "none"]) {
+      expect((await withSite(site)).status).toBe(200);
+    }
+    const db = await getDb();
+    expect(await db.collection("audit_logs").countDocuments({ action: "privacy.export" })).toBe(3);
+    expect(
+      await db
+        .collection(RATE_LIMITS_COLLECTION)
+        .countDocuments({ _id: `privacy:export:${user._id.toHexString()}` as never }),
+    ).toBe(1);
   });
 
   it("fails closed when the audit row cannot be written: 500 and no data", async () => {

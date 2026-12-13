@@ -21,8 +21,8 @@ registerIndexes("audit_logs", [
 
 /**
  * Every audit action, as a runtime list (the admin audit filter validates against it). The staff
- * actions from `staff.role` to `notify.resend` are Phase D's, the `account.*` ones Phase P's, the `privacy.*` and `retention.run` ones Phase H's; a new
- * action joins this list.
+ * actions from `staff.role` to `notify.resend` are Phase D's, `account.*` Phase P's, and
+ * `privacy.*` and `retention.run` Phase H's; a new action joins this list.
  */
 export const AUDIT_ACTIONS = [
   "auth.login",

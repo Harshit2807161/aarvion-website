@@ -4,6 +4,8 @@ import { findUserById } from "../auth/users.ts";
 import { readCart } from "../cart/carts.ts";
 import type { CartTotals } from "../catalogue/cart-totals.ts";
 import { getDb } from "../db/client.ts";
+import { HttpError } from "../http.ts";
+import { log } from "../log.ts";
 import { NOTIFICATIONS_COLLECTION, type NotificationDoc } from "../notifications/outbox.ts";
 import { listOrdersForUser, type OrderDoc } from "../orders/orders.ts";
 import { listRxForUser, type RxDoc } from "../prescriptions/prescriptions.ts";
@@ -18,7 +20,7 @@ export const EXPORT_FORMAT = "aarvion-export-v1";
 /**
  * The most orders, prescriptions or notifications one export reads of each kind. A customer's
  * history is far below it (orders are rate limited, notifications expire after 90 days); one
- * above it fails (`export_too_large`) rather than hand over a file that silently stops.
+ * above it is refused (409 `export_too_large`) rather than hand over a file that silently stops.
  */
 export const EXPORT_MAX_RECORDS = 5000;
 
@@ -107,10 +109,12 @@ function exportRx(r: RxDoc): PersonalExport["prescriptions"][number] {
   };
 }
 
-/** At most `EXPORT_MAX_RECORDS` of a list read with one extra row; more throws. */
-function within<T>(rows: T[]): T[] {
-  if (rows.length > EXPORT_MAX_RECORDS) throw new Error("export_too_large");
-  return rows;
+/** Over the cap is a 409, never a truncated file; the counts (no content) are logged. */
+function assertWithinCap(counts: { orders: number; prescriptions: number; notifications: number }) {
+  if (Object.values(counts).some((n) => n > EXPORT_MAX_RECORDS)) {
+    log.warn("export too large", counts);
+    throw new HttpError(409, "export_too_large");
+  }
 }
 
 async function listNotifications(userId: ObjectId): Promise<NotificationDoc[]> {
@@ -133,6 +137,11 @@ export async function buildExport(userId: ObjectId, now: Date): Promise<Personal
     readCart(userId),
     listNotifications(userId),
   ]);
+  assertWithinCap({
+    orders: orders.length,
+    prescriptions: prescriptions.length,
+    notifications: notifications.length,
+  });
   const c = user.consents;
   return {
     format: EXPORT_FORMAT,
@@ -157,10 +166,10 @@ export async function buildExport(userId: ObjectId, now: Date): Promise<Personal
         : null,
     },
     addresses,
-    orders: within(orders).map(exportOrder),
-    prescriptions: within(prescriptions).map(exportRx),
+    orders: orders.map(exportOrder),
+    prescriptions: prescriptions.map(exportRx),
     cart: (cart?.lines ?? []).map((l) => ({ slug: l.slug, qty: l.qty })),
-    notifications: within(notifications).map((n) => ({
+    notifications: notifications.map((n) => ({
       type: n.type,
       channel: n.channel,
       status: n.status,
