@@ -31,7 +31,7 @@
 | `src/config/` | site facts and the route map |
 | `src/fonts/` | committed font subsets |
 | `src/lib/` | client-safe helpers: classes, formatting, catalogue display, cart |
-| `src/proxy.ts` | the `/dev/*` 404 guard |
+| `src/proxy.ts` | the `/dev/*` 404 guard and the `/admin/*` nonce CSP |
 | `src/instrumentation.ts` | `register()`: on the Node runtime, runs the production gate before the server serves |
 | `src/server/` | business logic (see Server modules) |
 | `src/styles/` | ported prototype CSS and its tests |
@@ -107,13 +107,13 @@ add or change a file, edit only its own bullet.
 - `global-error.tsx` (its own `<html>`, inline styles) show no chrome.
 - `src/app/globals.css`: Tailwind 4 entry: the design tokens in `@theme`, copied verbatim from the prototype (Prettier-ignored), and the plain custom properties in `:root` (durations, z-layers, `--spacing-section` (kept out of `@theme`: a `--spacing-*` token there makes Tailwind emit an `h-section` height that overrides the `.h-section` heading class; use `var(--spacing-section)`), `--sticky-top`, the shadcn roles, and the foil material `--foil-body`, `--foil-print`, `--perforation` and `--perf-v` with `/foil/…` URLs into `public/foil/`, defined once here for the pockets, rails and the ordering steps)
 - `src/app/layout.tsx`: root layout (`lang="en-IN"`, viewport, theme colour, `metadataBase` from `APP_URL`) around every route, with the `Toaster` and the page's one `LiveRegion` (exactly one may exist, so they live only here). Keep exactly one `<LiveRegion/>`, in the root layout
-- `src/app/sitemap.ts` and `src/app/robots.ts`: `/sitemap.xml` lists absolute URLs for the home page, the live categories, every public product, the six policies and contact (never `/login`, `/dev`, `/api`, cart or account); `/robots.txt` allows crawling only when `VERCEL_ENV=production` (disallowing `/api/`, `/dev/` and `/login`, and naming the sitemap) and disallows everything elsewhere. Both use `getSiteEnv()` and `siteUrl()`, so production without a valid `APP_URL` fails the build
+- `src/app/sitemap.ts` and `src/app/robots.ts`: `/sitemap.xml` lists absolute URLs for the home page, the live categories, every public product, the six policies and contact (never `/login`, `/dev`, `/api`, cart or account); `/robots.txt` allows crawling only when `VERCEL_ENV=production` (disallowing `/api/`, `/dev/`, `/login` and `/admin`, and naming the sitemap) and disallows everything elsewhere. Both use `getSiteEnv()` and `siteUrl()`, so production without a valid `APP_URL` fails the build
 - The root `src/app/not-found.tsx` (URLs that match no route) sits outside `(store)` but calls `withStoreChrome()` itself, so a shopper who lands on a dead link still gets the search and the footer
 - A `usePathname` caller in the store chrome is wrapped in its own Suspense with a static fallback (`SkipLink` falls back to the plain `<a class="skip" href="#main">`); never wrap layout children. `HeaderSearch` reads `window.location.pathname` at click instead of the hook, since a boundary delays its hydration.
 
 ### src/proxy.ts
 
-- `src/proxy.ts`: answers a real HTTP 404 for every `/dev/*` request wherever `isMockForbidden()` is true, before anything renders
+- `src/proxy.ts`: answers a real HTTP 404 for every `/dev/*` request wherever `isMockForbidden()` is true, before anything renders. For `/admin` and `/admin/*` (matcher `["/dev/:path*", "/admin", "/admin/:path*"]`; not `/admin-viewer`) it makes a fresh nonce, builds the admin document CSP with `buildCsp("admin", { …, nonce })` (`script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'`) and sets it on the request (Next reads the nonce there and stamps every script) and on the response. The static header table has no CSP rule for `/admin/**`. `proxy.test.ts` pins the nonce, its freshness and the matcher
 
 ### src/components/
 
@@ -271,7 +271,7 @@ React components, added task by task. The folders below exist today:
 
 - `routes.ts` (`ROUTES`, the one map of store links, including `checkout` (`/checkout`, built in phase O; the cart's Checkout links there) and `order(number)` (`/order/<number>`, O18), and `PENDING_ROUTES`, the linked pages that must still 404 until built; each page's task deletes its entry)
 - `site.ts` (`SITE_CONFIG`: legal name, address, and the pending legal facts, all `null` until the owner supplies them; `legalValue()`, `pendingLegalFields()`, and `assertLegalConfigComplete()`, the H4 production gate; `resolveSiteMetadataBase()`)
-- `security-headers.ts` (the security header table, served statically by `next.config.ts` `headers()`: `securityHeaderRules({ dev, onVercel })`, `buildCsp(class, …)`, `classify(path)` (`store`, `admin`, `adminViewer`, `rxFile`, `api`) and `INLINE_MODE` (`unsafe-inline`, H1 spike); D14 and D16 add their entries here; guarded by `security-headers.test.ts`, `route-classes.test.ts` (every page and route maps to a class) and `inline-scripts.test.ts` (the three allowed `dangerouslySetInnerHTML` sites))
+- `security-headers.ts` (the security header table, served statically by `next.config.ts` `headers()`: `securityHeaderRules({ dev, onVercel })`, `buildCsp(class, …)`, `classify(path)` (`store`, `admin`, `adminViewer`, `rxFile`, `api`) and `INLINE_MODE` (`unsafe-inline`, H1 spike); the `admin` CSP needs a per-request `nonce` (`buildCsp` throws without one) and is served by `src/proxy.ts`, so the static table has no CSP for `/admin/**` but does send `X-Robots-Tag: noindex, nofollow` on `/admin/**` and `/api/admin/**` (D14); D16 adds its entries here; guarded by `security-headers.test.ts`, `route-classes.test.ts` (every page and route maps to a class) and `inline-scripts.test.ts` (the three allowed `dangerouslySetInnerHTML` sites))
 
 ### src/fonts/
 

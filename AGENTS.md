@@ -330,7 +330,10 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - Security headers come only from `src/config/security-headers.ts` (served by `next.config.ts`
   `headers()`); never set a CSP or framing header elsewhere, except the prescription file routes'
   own. A new third-party host in a CSP, or a new `dangerouslySetInnerHTML`, needs a ruling first
-  (`inline-scripts.test.ts` allows three).
+  (`inline-scripts.test.ts` allows three). The one document CSP the table does not serve is
+  `/admin/**`: it has a per-request nonce and `'strict-dynamic'`, built by `buildCsp("admin", …)`
+  and set by `src/proxy.ts`, so admin pages render per request (`instant = false` and
+  `await connection()` in `src/app/(admin)/layout.tsx`).
 - `/dev/*` answers a real 404 where mocks are forbidden, decided by `src/proxy.ts` before anything
   renders. Every dev-only route under `src/app/dev/` also calls `requireDevRoute()` before any
   work (right after `await connection()` in a GET), outside `withErrors`.
