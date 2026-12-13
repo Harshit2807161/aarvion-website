@@ -368,11 +368,14 @@ describe("Review Focus 3: parallel writes", () => {
         deleteAddress(user._id, b, now),
       ]);
       const book = await stored(user._id);
-      expect(defaults(book)).toHaveLength(1);
-      // What the retry reports is in the book, and it is the default.
+      // Invariant: a non-empty book has exactly one default. The delete may legally land after
+      // all of the add's writes, so the reported address can be gone; if it is still there, the
+      // retry made it the default.
+      if (book.length > 0) expect(defaults(book)).toHaveLength(1);
       expect(retry.ok).toBe(true);
       if (retry.ok) {
-        expect(book.find((x) => x.id === retry.address.id)?.isDefault).toBe(true);
+        const reported = book.find((x) => x.id === retry.address.id);
+        if (reported) expect(reported.isDefault).toBe(true);
       }
     }
   });
@@ -390,8 +393,26 @@ describe("Review Focus 3: parallel writes", () => {
       await deleteAddress(user._id, b, clock.now());
       return doc;
     } as never);
+    // Passthrough guard: no write may return a non-empty book without exactly one default (a
+    // concurrent checkout read could see it). Fails if the default write loses its
+    // "addresses.id" filter and clears the default the delete handed on.
+    const findOneAndUpdate = Collection.prototype.findOneAndUpdate;
+    const bad: unknown[] = [];
+    const writeSpy = vi
+      .spyOn(Collection.prototype, "findOneAndUpdate")
+      .mockImplementation(async function (this: Collection, ...args: unknown[]) {
+        const doc = (await (findOneAndUpdate as (...a: unknown[]) => Promise<unknown>).apply(
+          this,
+          args,
+        )) as { addresses?: { isDefault?: boolean }[] } | null;
+        const list = doc?.addresses ?? [];
+        if (list.length > 0 && list.filter((x) => x.isDefault).length !== 1) bad.push(list);
+        return doc;
+      } as never);
     const retry = await addAddress(user._id, addr(2, true), clock.now());
     spy.mockRestore();
+    writeSpy.mockRestore();
+    expect(bad).toEqual([]);
     const book = await stored(user._id);
     expect(book).toHaveLength(3);
     expect(defaults(book)).toHaveLength(1);
