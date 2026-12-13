@@ -245,3 +245,16 @@ export async function listForOrder(orderId: ObjectId): Promise<NotificationDoc[]
     .sort({ createdAt: 1, channel: -1, _id: 1 })
     .toArray();
 }
+
+/**
+ * Deletes every message of `userId` (the privacy erase), in the caller's transaction, and returns
+ * how many. Reads `userId_createdAt`. A message holds no phone or email, only the user's id, an
+ * order and the type, but it is personal data of that user.
+ */
+export async function deleteNotificationsForUser(
+  userId: ObjectId,
+  session: ClientSession,
+): Promise<number> {
+  const res = await (await notifications()).deleteMany({ userId }, { session });
+  return res.deletedCount;
+}

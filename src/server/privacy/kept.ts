@@ -1,0 +1,26 @@
+import type { ClientSession, ObjectId } from "mongodb";
+import { getDb } from "../db/client.ts";
+import { ORDERS_COLLECTION, type OrderDoc } from "../orders/orders.ts";
+
+/**
+ * What a privacy erase and the retention run must keep (DPDP s.8(7): what other law requires).
+ * Provisional until the owner's lawyer confirms it (owner gate G9): orders are the sale record
+ * (GST), and a prescription an order references is the dispensing record (Drugs Rules).
+ *
+ * The one place the "referenced by an order" rule lives, so the erase and retention cannot drift
+ * apart. Any order counts, whatever its status. Uses `rxId_status`.
+ */
+export async function rxReferencedByOrder(
+  rxId: ObjectId,
+  session?: ClientSession,
+): Promise<boolean> {
+  const order = await (
+    await getDb()
+  )
+    .collection<OrderDoc>(ORDERS_COLLECTION)
+    .findOne({ rxId }, { session, projection: { _id: 1 } });
+  return order !== null;
+}
+
+/** Orders in these states are finished: nothing more can happen to them or to the customer's money. */
+export const FINISHED_ORDER_STATUSES = ["delivered", "cancelled"] as const;
