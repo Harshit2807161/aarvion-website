@@ -313,7 +313,7 @@ describe("roles and the dashboard route", () => {
 });
 
 describe("POST /api/admin/orders/[number]/actions", () => {
-  it("answers 409 stale with the fresh order for an old expectedRev", async () => {
+  it("answers 409 stale with the order brief for an old expectedRev", async () => {
     const { cookie } = await seedStaff("operations");
     const o = await mk("packed");
     await setOrder(o, { rev: 3 });
@@ -338,16 +338,41 @@ describe("POST /api/admin/orders/[number]/actions", () => {
     }
   });
 
-  it("ships with a 200 order view, and a body error is 400 with no read", async () => {
+  it("answers a malformed body 400 without reading the orders collection", async () => {
     const { cookie } = await seedStaff("operations");
     const o = await mk("packed");
-    const bad = await act(cookie, o.number, {
-      action: "ship",
-      courier: "O'Neil",
-      awb: "7743",
-      expectedRev: 0,
-    });
-    expect(bad.status).toBe(400);
+    const { Collection } = await import("mongodb");
+    const touched: string[] = [];
+    for (const m of ["findOne", "find", "countDocuments", "aggregate"] as const) {
+      const real = Collection.prototype[m] as (...a: unknown[]) => unknown;
+      vi.spyOn(Collection.prototype, m).mockImplementation(function (
+        this: InstanceType<typeof Collection>,
+        ...args: unknown[]
+      ) {
+        if (this.collectionName === ORDERS_COLLECTION) touched.push(m);
+        return real.apply(this, args);
+      } as never);
+    }
+    for (const body of [
+      { action: "ship", courier: "O'Neil", awb: "7743", expectedRev: 0 },
+      { action: "confirm" },
+      { action: "confirm", expectedRev: 0, extra: 1 },
+    ]) {
+      expect((await act(cookie, o.number, body)).status).toBe(400);
+    }
+    expect(touched).toEqual([]);
+    vi.restoreAllMocks();
+    const fresh = await (
+      await db()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .findOne({ _id: o._id });
+    expect(fresh!.status).toBe("packed");
+  });
+
+  it("ships with a 200 order brief", async () => {
+    const { cookie } = await seedStaff("operations");
+    const o = await mk("packed");
     const ok = await act(cookie, o.number, {
       action: "ship",
       courier: "Blue Dart",

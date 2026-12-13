@@ -34,8 +34,9 @@ registerIndexes(ORDERS_COLLECTION, [
   // A replayed placement (a double tap, a retry) finds the order its key made.
   { key: { userId: 1, idempotencyKey: 1 }, name: "userId_idempotencyKey_unique", unique: true },
   { key: { userId: 1, createdAt: -1 }, name: "userId_createdAt_desc" },
-  // The cron's and the staff queue's scans by status, oldest change first.
-  { key: { status: 1, updatedAt: 1 }, name: "status_updatedAt" },
+  // The cron's and the staff list's scans by status, oldest change first (`_id` breaks ties, the
+  // keyset order). Replaces `status_updatedAt` (same keys without `_id`): drop that one by hand.
+  { key: { status: 1, updatedAt: 1, _id: 1 }, name: "status_updatedAt_id" },
   // The dashboard's "orders today" count (a range over the IST day).
   { key: { createdAt: -1 }, name: "createdAt_desc" },
   // The staff list with no status: oldest change first, `_id` breaking ties (the keyset order).
