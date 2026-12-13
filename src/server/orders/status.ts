@@ -84,8 +84,8 @@ export function initialStatus(method: PaymentMethod): OrderStatus {
  *
  * Actors: `payment_captured` is `system` only; `confirm`, `pack`, `ship` and `deliver` are
  * `staff` only; `hold` is `staff` or `system` (the store holds an order that goes live on a
- * rejected Rx: a capture or a COD placement, `orders.ts` `RX_NOT_APPROVED_HOLD_REASON`); `cancel` is open to any actor (the customer-facing "cancel until packed"
- * window is the cancel edges themselves). The actor is checked after the edge and before the
+ * rejected Rx: a capture or a COD placement, `orders.ts` `RX_NOT_APPROVED_HOLD_REASON`); `cancel` is open to any
+ * actor (the customer-facing "cancel until packed" window is the cancel edges themselves). The actor is checked after the edge and before the
  * guards.
  *
  * Refund deferral (replaces F16): `hold` on a paid order returns `flag_refund`, so the caller

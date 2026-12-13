@@ -135,6 +135,21 @@ export async function listOrdersForUser(userId: ObjectId, limit = 50): Promise<O
   return (await orders()).find({ userId }).sort({ createdAt: -1 }).limit(limit).toArray();
 }
 
+/**
+ * The orders attached to Rx `rxId` in one of `statuses`, oldest first (`rxId_status`), read in
+ * `session`'s transaction: the pharmacist's decision cascades onto them (`admin/rx-review.ts`).
+ */
+export async function listOrdersForRx(
+  rxId: ObjectId,
+  statuses: readonly OrderStatus[],
+  session: ClientSession,
+): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({ rxId, status: { $in: [...statuses] } }, { session })
+    .sort({ createdAt: 1, _id: 1 })
+    .toArray();
+}
+
 const MISSING_RX: RxSnapshot = Object.freeze({
   status: "rejected",
   rxDate: null,
