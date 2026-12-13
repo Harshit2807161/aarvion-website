@@ -24,3 +24,25 @@ export async function rxReferencedByOrder(
 
 /** Orders in these states are finished: nothing more can happen to them or to the customer's money. */
 export const FINISHED_ORDER_STATUSES = ["delivered", "cancelled"] as const;
+
+/**
+ * Whether the user has an order that is not finished: any status but `delivered` or `cancelled`,
+ * or a cancelled one whose refund is still owed (the customer's account is still needed to settle
+ * it). The erase refuses `open_orders` on it. Uses `userId_createdAt_desc`.
+ */
+export async function hasUnfinishedOrder(
+  userId: ObjectId,
+  session?: ClientSession,
+): Promise<boolean> {
+  const order = await (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).findOne(
+    {
+      userId,
+      $or: [
+        { status: { $nin: [...FINISHED_ORDER_STATUSES] } },
+        { "payment.status": "refund_pending" },
+      ],
+    },
+    { session, projection: { _id: 1 } },
+  );
+  return order !== null;
+}

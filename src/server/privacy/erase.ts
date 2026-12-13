@@ -8,9 +8,8 @@ import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
 import { log } from "../log.ts";
 import { deleteNotificationsForUser } from "../notifications/outbox.ts";
-import { ORDERS_COLLECTION, type OrderDoc } from "../orders/orders.ts";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
-import { FINISHED_ORDER_STATUSES, rxReferencedByOrder } from "./kept.ts";
+import { hasUnfinishedOrder, rxReferencedByOrder } from "./kept.ts";
 import { privacyRequests, type PrivacyRefusalReason, type PrivacyRequestDoc } from "./requests.ts";
 
 /**
@@ -64,21 +63,6 @@ async function close(
   );
   // Read as open a moment ago in this transaction: a miss is a bug or a conflict, never a no-op.
   if (res.modifiedCount !== 1) throw new Error("privacy_request_not_open");
-}
-
-async function hasOpenOrder(userId: ObjectId, session: ClientSession): Promise<boolean> {
-  const order = await (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).findOne(
-    {
-      userId,
-      $or: [
-        { status: { $nin: [...FINISHED_ORDER_STATUSES] } },
-        // A cancelled order whose refund has not finished still needs the customer's account.
-        { "payment.status": "refund_pending" },
-      ],
-    },
-    { session, projection: { _id: 1 } },
-  );
-  return order !== null;
 }
 
 /** The user's prescriptions no order references: [id, file key]. */
@@ -144,7 +128,7 @@ export async function eraseUser(i: { requestId: ObjectId; now: Date }): Promise<
     const refusal =
       user.role !== "customer"
         ? "staff_account"
-        : (await hasOpenOrder(userId, session))
+        : (await hasUnfinishedOrder(userId, session))
           ? "open_orders"
           : null;
     if (refusal) {
