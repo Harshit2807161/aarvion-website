@@ -91,11 +91,10 @@ export function CartPill() {
         <span
           ref={countRef}
           className="cart-count"
+          data-count={count}
           aria-hidden="true"
           onAnimationEnd={(e) => e.currentTarget.classList.remove("bump")}
-        >
-          {count}
-        </span>
+        />
       </Link>
       {open != null && (
         <Suspense fallback={<Opening />}>

@@ -20,7 +20,9 @@ export function Gallery({
 }) {
   return (
     <div className="gallery">
-      <div className="gallery-track" role="group" aria-label={`${name} photos`}>
+      {/* A scroll container with no focusable child must itself be focusable, or a keyboard user cannot
+            scroll it (axe scrollable-region-focusable). */}
+      <div className="gallery-track" role="group" aria-label={`${name} photos`} tabIndex={0}>
         {images.map((image, i) => (
           <figure key={image.src} id={`photo-${i + 1}`}>
             <Image
