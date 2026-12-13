@@ -22,7 +22,11 @@ import {
 describe("reason lists", () => {
   it("has the Business values verbatim", () => {
     expect(STAFF_HOLD_REASONS).toEqual(["rx_query"]);
-    expect(RX_HOLD_REASON).toEqual({ rejected: "rx_rejected", revoked: "rx_revoked" });
+    expect(RX_HOLD_REASON).toEqual({
+      rejected: "rx_rejected",
+      revoked: "rx_revoked",
+      notApproved: "prescription_not_approved",
+    });
     expect(STAFF_CANCEL_CODES).toEqual(["customer_request", "out_of_stock", "undeliverable"]);
     expect(STAFF_CANCEL_REASONS).toEqual([
       "customer_request",

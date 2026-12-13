@@ -93,7 +93,7 @@ Details: [docs/dev/architecture.md](docs/dev/architecture.md).
 | `pnpm test:int`                               | Vitest `int` project                                         | downloads mongod once    |
 | `pnpm test:e2e`                               | Playwright against `pnpm build && pnpm start` on :3100       | Mongo (`pnpm db:up`)     |
 | `pnpm db:up` / `pnpm db:down`                 | start / stop the local replica set                           | Docker (colima on macOS) |
-| `pnpm db:indexes`                             | create missing indexes                                       | `MONGODB_URI`            |
+| `pnpm db:indexes`                             | create missing indexes; `--check` writes nothing and exits 1 on drift from the registry | `MONGODB_URI`            |
 | `pnpm seed`                                   | insert-only catalogue seed                                   | `MONGODB_URI`            |
 | `pnpm -s staff <grant\|suspend\|reinstate\|profile\|list> …` | the only way to change staff roles, status and profiles ([runbook](docs/dev/runbooks/manage-staff.md)); never edit `users.role` by hand; production writes need `--confirm-production` | `MONGODB_URI`, `MONGODB_DB` |
 | `pnpm images:sync`                            | rebuild `public/products/` and `data/product-images.json`    |                          |
