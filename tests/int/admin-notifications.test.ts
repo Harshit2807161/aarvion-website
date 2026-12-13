@@ -20,6 +20,7 @@ import { sendDueNotifications } from "@/server/notifications/send";
 import { ORDERS_COLLECTION } from "@/server/orders/orders";
 import { OUTBOX_COLLECTION } from "@/server/providers/outbox";
 import type { EmailProvider, SmsProvider } from "@/server/providers/types";
+import { maskPhone } from "@/server/security/mask";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { installClock } from "../helpers/clock";
 import { getReq, jsonPost } from "../helpers/http";
@@ -186,6 +187,7 @@ describe("POST /api/admin/notifications/[id]/resend", () => {
     const res = await resend(n._id, { confirmUnknownSms: false }, cookie);
     expect(res.status).toBe(200);
     const { newId } = await res.json();
+    expect(newId).toEqual(expect.any(String));
     expect((await get(new ObjectId(newId))).dedupeKey).toBe(`${n.dedupeKey}:r1`);
     expect(await audits()).toEqual([
       expect.objectContaining({
@@ -196,6 +198,7 @@ describe("POST /api/admin/notifications/[id]/resend", () => {
           type: n.type,
           channel: "email",
           confirmedUnknown: false,
+          copyId: newId,
         },
       }),
     ]);
@@ -252,6 +255,63 @@ describe("POST /api/admin/notifications/[id]/resend", () => {
     expect((await resend(first.newId, { confirmUnknownSms: false }, cookie)).status).toBe(409);
   });
 
+  it("refuses a row whose original is 48 h old or more as stale, even if its error is not stale", async () => {
+    const { cookie } = await seedStaff("operations");
+    const H = 3_600_000;
+    const { n: old } = await dead({ createdAt: new Date(clock.now().getTime() - 48 * H) });
+    const res = await resend(old._id, { confirmUnknownSms: true }, cookie);
+    expect([res.status, await res.json()]).toEqual([409, { error: "stale" }]);
+    const rows = (await (await list("?status=dead", cookie)).json()).rows;
+    expect(rows[0]).toMatchObject({ canResend: false });
+    // A copy keeps its original's age, so a chain cannot extend the window.
+    const { n } = await dead({ createdAt: new Date(clock.now().getTime() - 47 * H) });
+    const copy = await (await resend(n._id, { confirmUnknownSms: false }, cookie)).json();
+    await (
+      await col()
+    ).updateOne(
+      { _id: new ObjectId(copy.newId) },
+      { $set: { status: "dead", lastError: "permanent" } },
+    );
+    clock.advance(2 * H);
+    const fresh = await seedStaff("operations"); // the first session idled out
+    const late = await resend(copy.newId, { confirmUnknownSms: false }, fresh.cookie);
+    expect([late.status, await late.json()]).toEqual([409, { error: "stale" }]);
+  });
+
+  it("allows three resends per original and refuses the fourth with resend_limit", async () => {
+    const { n } = await dead();
+    const { cookie } = await seedStaff("operations");
+    let id: ObjectId | string = n._id;
+    for (let i = 1; i <= 3; i++) {
+      const res = await resend(id, { confirmUnknownSms: false }, cookie);
+      expect(res.status).toBe(200);
+      id = (await res.json()).newId as string;
+      await (
+        await col()
+      ).updateOne({ _id: new ObjectId(id) }, { $set: { status: "dead", lastError: "permanent" } });
+    }
+    const fourth = await resend(id, { confirmUnknownSms: false }, cookie);
+    expect([fourth.status, await fourth.json()]).toEqual([409, { error: "resend_limit" }]);
+    expect(await get(n._id)).toMatchObject({ resends: 3 });
+  });
+
+  it("answers not_found, not a 500, for a copy whose original the TTL removed", async () => {
+    const { n } = await dead();
+    const { cookie } = await seedStaff("operations");
+    const copy = await (await resend(n._id, { confirmUnknownSms: false }, cookie)).json();
+    await (
+      await col()
+    ).updateOne(
+      { _id: new ObjectId(copy.newId) },
+      { $set: { status: "dead", lastError: "permanent" } },
+    );
+    await (await col()).deleteOne({ _id: n._id });
+    const res = await resend(copy.newId, { confirmUnknownSms: false }, cookie);
+    expect([res.status, await res.json()]).toEqual([404, { error: "not_found" }]);
+    expect(await audits()).toHaveLength(1);
+    expect((await get(new ObjectId(copy.newId))).resentAs).toBeUndefined();
+  });
+
   it("lets only one of two parallel resends win", async () => {
     const { n } = await dead();
     const { cookie } = await seedStaff("operations");
@@ -281,7 +341,7 @@ describe("POST /api/admin/notifications/[id]/resend", () => {
 describe("GET /api/admin/notifications and the per-order view", () => {
   it("lists dead rows newest first with the order number, masked destination and no vars, link or contact", async () => {
     const { cookie } = await seedStaff("operations");
-    const { n: a, order } = await dead({ toMasked: "+91 ••••• ••678" });
+    const { n: a, order } = await dead({ toMasked: maskPhone(PHONE) });
     const { n: b } = await dead({ channel: "sms", lastError: "outcome_unknown" });
     await dead({ status: "sent" });
     const res = await list("?status=dead", cookie);
@@ -304,7 +364,7 @@ describe("GET /api/admin/notifications and the per-order view", () => {
       status: "dead",
       attempts: 3,
       lastError: "permanent",
-      toMasked: "+91 ••••• ••678",
+      toMasked: maskPhone(PHONE),
       createdAt: clock.now().toISOString(),
       sentAt: null,
       resentAs: null,
@@ -346,7 +406,7 @@ describe("GET /api/admin/notifications and the per-order view", () => {
       orderId: order._id,
       channel: "sms",
       status: "sent",
-      toMasked: "+91 ••••• ••678",
+      toMasked: maskPhone(PHONE),
       sentAt: clock.now(),
     });
     const get1 = (number: string) =>

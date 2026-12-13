@@ -2,7 +2,8 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { requireStaff } from "@/server/admin/guard";
 import { HttpError, jsonResponse, withErrors } from "@/server/http";
-import { listForStaff } from "@/server/notifications/outbox";
+import { getDeps } from "@/server/deps";
+import { listForStaff } from "@/server/notifications/staff";
 
 const Query = z.strictObject({
   status: z.literal("dead"),
@@ -28,5 +29,5 @@ export const GET = withErrors(async (req) => {
     limit: url.searchParams.get("limit") ?? undefined,
   });
   if (!parsed.success) throw new HttpError(400, "invalid_request");
-  return jsonResponse(await listForStaff(parsed.data));
+  return jsonResponse(await listForStaff({ ...parsed.data, now: getDeps().now() }));
 });

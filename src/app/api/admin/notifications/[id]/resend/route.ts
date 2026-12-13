@@ -19,7 +19,7 @@ const Body = z.strictObject({ confirmUnknownSms: z.boolean() });
 /**
  * `POST /api/admin/notifications/[id]/resend` (capability `notify.act`: operations and admin):
  * `requeueNotification`. 200 `{ newId }`; 404 `not_found`; 409 `not_dead` | `stale` |
- * `already_resent` | `confirm_required`; 503 `resend_unconfirmed` (retryable) when the commit's
+ * `already_resent` | `resend_limit` | `confirm_required`; 503 `resend_unconfirmed` (retryable) when the commit's
  * outcome is unknown: the copy may exist, and a resend then answers 409 `already_resent`.
  */
 export const POST = withErrors(async (req, { params }: { params: Promise<{ id: string }> }) => {
