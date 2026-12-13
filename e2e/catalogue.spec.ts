@@ -82,7 +82,7 @@ test.describe("category pages", () => {
     const res = await page.goto("/category/cardiology");
     expect(res?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1, name: "Heart care" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Add .* to cart$/ })).toHaveCount(5);
+    await expect(page.getByRole("button", { name: /^Add to cart: / })).toHaveCount(5);
     await expect(page.locator("nav.catbar a[aria-current='page']")).toHaveText("Heart care");
     expect(errors()).toEqual([]);
   });

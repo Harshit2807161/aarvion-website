@@ -54,4 +54,11 @@ describe("storefront dependency policy", () => {
     const radix = keys.filter((k) => k === "radix-ui" || k.startsWith("@radix-ui/"));
     expect(radix.filter((k) => !RADIX_ALLOWED.includes(k))).toEqual([]);
   });
+
+  // The axe gate runs in CI against live pages, so a floating range could change what a PR
+  // is held to. Pin them exactly, and only at a release at least 14 days old (add the date to
+  // the PR that bumps one).
+  it.each([["@axe-core/playwright"]])("pins %s exactly", (name) => {
+    expect(pkg.devDependencies?.[name]).toMatch(/^\d+\.\d+\.\d+$/);
+  });
 });

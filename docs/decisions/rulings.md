@@ -740,3 +740,4 @@ Copied from the Phase P plan's "Decisions taken in this plan" (`docs/superpowers
 
 **Budgets**
 - Ruling (D14 C1, controller): Home ratchet raised 250 B, from 174,150 to 174,400, as a temporary exception. CI measures about 230 B above local builds, and the admin route group grew a shared manifest (CI read 174,159 B with C1). Admin code stays out of store first load, as `boundary.test.ts` enforces. H15 must recover the 250 B and make the budget spec log the measured bytes. Cost if wrong: the home page may carry up to 250 B more first-load JS than the old ratchet allowed.
+- Ruling (O18 A, coordinator): Product ratchet raised 250 B, from 169,900 to 170,150, as a temporary exception. CI measures about 240 B above local builds, and `ROUTES.orders` adds 14 B of first-load code (CI read 169,912 B). H15 must recover it. Cost if wrong: the product page may carry up to 250 B more first-load JS than the old ratchet allowed.
