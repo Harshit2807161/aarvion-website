@@ -3,22 +3,27 @@
 /**
  * The order page (prototype order.html): the band with the headline for the order's state and the
  * order slip, then the status timeline and the items beside the payment, address and prescription
- * boxes. The order loads after hydration from `GET /api/orders/[number]` (it is
+ * boxes and the actions. The order loads after hydration from `GET /api/orders/[number]` (it is
  * per-user, so nothing here is on the server), and the status, payment and what can be done all
  * come from the API's view: nothing is derived from a clock or guessed from the URL.
  *
  * The order page is the source of truth for a payment. After Checkout.js reports a success the
  * server could not confirm, `payOnline` leaves a note in this tab (`pay-attempt.ts`): while the
  * order is still `pending_payment` the page says "Confirming your payment", offers no "Pay now"
- * and never says the payment failed, because the webhook or the reconcile job applies the payment.
- * Without that note an unpaid online order is "Awaiting payment". Cash-on-delivery orders never
- * show payment or refund wording. Re-reading a confirming order, and the actions (Cancel order,
- * Re-order, Pay now), follow in the next part.
+ * and never says the payment failed, re-reading the order every few seconds for two minutes (then
+ * "Check again"), because the webhook or the reconcile job applies the payment. Without that note
+ * an unpaid online order is "Awaiting payment" with "Pay now", which reuses the order's stored
+ * gateway order. Cash-on-delivery orders never show payment or refund wording.
+ *
+ * Cancel opens `CancelDialog`; closing it without cancelling returns focus to the Cancel order button,
+ * and a cancelled order replaces the page's order and moves focus to the headline. Re-order puts
+ * the lines in the cart and says what did not fit. The notes under the actions are spoken through
+ * `announce()` once; none of them is a live region (live-region.tsx owns the page's one).
  */
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RxBadge, StatusTag, type StatusTone } from "@/components/base/badge";
 import { buttonClass } from "@/components/base/button-class";
 import { Button } from "@/components/base/button.client";
@@ -27,15 +32,19 @@ import { Rupees } from "@/components/base/rupees";
 import { formatMobile } from "@/components/auth/phone";
 import { CartSummary } from "@/components/cart/cart-summary";
 import { PinIcon } from "@/components/checkout/checkout-glyphs";
+import { payOnline } from "@/components/checkout/pay-online";
 import { RxTag } from "@/components/checkout/rx-option";
+import { announce } from "@/components/feedback/live-region";
 import { RX_REJECT_REASONS } from "@/components/rx/rx-page-copy";
 import { ROUTES } from "@/config/routes";
+import { cartStore } from "@/lib/cart/store";
 import { formatRupees } from "@/lib/format/rupees";
 import type { OrderView } from "@/server/orders/view";
+import { CancelDialog } from "./cancel-dialog";
 import { ORDER_COPY as C } from "./order-copy";
 import { formatIstDate } from "./order-time";
 import { OrderTimeline } from "./order-timeline";
-import { getOrder } from "./orders-api";
+import { getOrder, payOrder, reorder } from "./orders-api";
 import { clearConfirming, isConfirming } from "./pay-attempt";
 
 type Load =
@@ -44,6 +53,10 @@ type Load =
   | { kind: "not_found" }
   | { kind: "signed_out" }
   | { kind: "failed" };
+
+/** How often a confirming payment is re-read, and how many times before "Check again". */
+export const POLL_MS = 5_000;
+export const POLL_MAX = 24;
 
 type Head = { title: string; sub: string };
 
@@ -223,7 +236,24 @@ export function OrderDetail() {
   const raw = params?.number;
   const number = Array.isArray(raw) ? raw[0] : raw;
   const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const [polls, setPolls] = useState(0);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [busy, setBusy] = useState<"pay" | "reorder" | null>(null);
+  const [note, setNote] = useState<{ text: string; cart?: boolean } | null>(null);
   const headline = useRef<HTMLHeadingElement>(null);
+  // Where focus goes when the cancel dialog closes: back to the Cancel order button that opened it
+  // (a click does not focus a button in Safari and Firefox, so the dialog is told where), or to the
+  // headline when that button is gone (the order was cancelled, or can no longer be).
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const afterDialog = useMemo(
+    () =>
+      ({
+        get current() {
+          return cancelButton.current ?? headline.current;
+        },
+      }) as RefObject<HTMLElement | null>,
+    [],
+  );
 
   const reading = useRef({ n: 0 });
   const fetchOrder = useCallback(
@@ -253,6 +283,41 @@ export function OrderDetail() {
       gen.n++;
     };
   }, [fetchOrder]);
+
+  // A payment that is being confirmed: look again every few seconds, for a while. A hidden tab does
+  // not look (and does not use up the tries); it looks once as soon as it is visible again.
+  const confirming = load.kind === "ready" && load.confirming;
+  useEffect(() => {
+    if (!confirming || polls >= POLL_MAX || !number) return;
+    let live = true;
+    let looking = false;
+    async function look() {
+      if (looking || !number) return;
+      looking = true;
+      const r = await getOrder(number);
+      looking = false;
+      if (!live) return;
+      if (r.ok && r.order.status !== "pending_payment") {
+        clearConfirming(number);
+        setLoad({ kind: "ready", order: r.order, confirming: false });
+        if (r.order.status === "placed") announce(C.paid);
+      } else setPolls((p) => p + 1);
+    }
+    const timer = setTimeout(() => {
+      if (!document.hidden) void look();
+    }, POLL_MS);
+    const onVisible = () => {
+      if (document.hidden) return;
+      clearTimeout(timer);
+      void look();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [confirming, polls, number]);
 
   const view: Load = number ? load : { kind: "not_found" };
   if (view.kind === "loading") {
@@ -324,6 +389,45 @@ export function OrderDetail() {
   const hold = order.status === "on_hold";
   const amount = formatRupees(order.totals.payablePaise);
 
+  /** A note under the actions, spoken once through the page's one live region (not a live region itself). */
+  function say(text: string, cart = false) {
+    setNote({ text, cart });
+    announce(text);
+  }
+
+  async function startPay() {
+    if (busy) return;
+    setBusy("pay");
+    setNote(null);
+    const r = await payOrder(order.number);
+    if (r.ok) {
+      // payOnline lands on this page again whatever happens; the button stays busy until then.
+      void Promise.resolve()
+        .then(() => payOnline(r.payment, { number: order.number }))
+        .catch(() => setBusy(null));
+      return;
+    }
+    setBusy(null);
+    if (r.error === "not_payable") {
+      say(C.actions.notPayable);
+      fetchOrder(true);
+    } else say(C.actions.payFailed);
+  }
+
+  async function startReorder() {
+    if (busy) return;
+    setBusy("reorder");
+    setNote(null);
+    const r = await reorder(order.number);
+    setBusy(null);
+    if (!r.ok) return say(C.actions.reorderFailed);
+    void cartStore.signIn();
+    const parts: string[] = [C.actions.reordered];
+    if (r.trimmed) parts.push(C.actions.reorderTrimmed);
+    if (r.cart.removed.length > 0) parts.push(C.actions.reorderRemoved);
+    say(parts.join(" "), true);
+  }
+
   return (
     <>
       <section className="band" data-ground="forest" aria-labelledby="ord-title">
@@ -372,6 +476,17 @@ export function OrderDetail() {
                       >
                         {C.actions.uploadRx}
                       </Link>
+                      {order.canCancel ? (
+                        <Button
+                          ref={cancelButton}
+                          variant="quiet"
+                          size="sm"
+                          aria-haspopup="dialog"
+                          onClick={() => setCancelOpen(true)}
+                        >
+                          {C.actions.cancel}
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -428,12 +543,86 @@ export function OrderDetail() {
               </div>
               <RxBox order={order} />
               <div className="actions-list">
+                {order.canPay && !view.confirming ? (
+                  <Button
+                    variant="forest"
+                    block
+                    busy={busy === "pay" && C.actions.paying}
+                    onClick={() => void startPay()}
+                  >
+                    {C.actions.pay}
+                  </Button>
+                ) : null}
+                {view.confirming && polls >= POLL_MAX ? (
+                  <Button
+                    variant="quiet"
+                    block
+                    onClick={() => {
+                      setPolls(0);
+                      fetchOrder(true);
+                    }}
+                  >
+                    {C.actions.checkAgain}
+                  </Button>
+                ) : null}
+                <Button
+                  variant="quiet"
+                  block
+                  busy={busy === "reorder" && C.actions.reordering}
+                  onClick={() => void startReorder()}
+                >
+                  {C.actions.reorder}
+                </Button>
+                {order.canCancel && !hold ? (
+                  <>
+                    <Button
+                      ref={cancelButton}
+                      variant="danger-quiet"
+                      block
+                      aria-haspopup="dialog"
+                      onClick={() => setCancelOpen(true)}
+                    >
+                      {C.actions.cancel}
+                    </Button>
+                    <p className="why">{C.actions.cancelWhy}</p>
+                  </>
+                ) : null}
                 {shipped ? <p className="why">{C.actions.shippedWhy}</p> : null}
+                {note ? (
+                  <p className="why">
+                    {note.text}{" "}
+                    {note.cart ? (
+                      <Link className="link" href={ROUTES.cart}>
+                        {C.actions.viewCart}
+                      </Link>
+                    ) : null}
+                  </p>
+                ) : null}
               </div>
             </div>
           </div>
         </div>
       </div>
+      {order.canCancel || cancelOpen ? (
+        <CancelDialog
+          order={order}
+          open={cancelOpen}
+          onOpenChange={setCancelOpen}
+          returnFocusTo={afterDialog}
+          onCancelled={(o) => {
+            setLoad({ kind: "ready", order: o, confirming: false });
+            clearConfirming(o.number);
+            announce(
+              C.cancel.done +
+                (o.payment.method === "prepaid" && o.payment.status !== "pending"
+                  ? C.cancel.doneRefund
+                  : ""),
+            );
+            requestAnimationFrame(() => headline.current?.focus());
+          }}
+          onRefused={() => fetchOrder(true)}
+        />
+      ) : null}
     </>
   );
 }
