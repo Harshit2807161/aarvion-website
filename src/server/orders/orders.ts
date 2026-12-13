@@ -1,4 +1,4 @@
-import type { ClientSession, ObjectId } from "mongodb";
+import type { ClientSession, Filter, ObjectId } from "mongodb";
 import { z } from "zod";
 import { plainText, type AddressSnapshot } from "../account/addresses.ts";
 import { appendAudit, type AuditEntry } from "../audit.ts";
@@ -36,6 +36,8 @@ registerIndexes(ORDERS_COLLECTION, [
   { key: { userId: 1, createdAt: -1 }, name: "userId_createdAt_desc" },
   // The cron's and the staff queue's scans by status, oldest change first.
   { key: { status: 1, updatedAt: 1 }, name: "status_updatedAt" },
+  // The dashboard's "orders today" count (a range over the IST day).
+  { key: { createdAt: -1 }, name: "createdAt_desc" },
   // Partial: a COD or not-yet-created gateway order has none. Lookups carry `$type: "string"`.
   {
     key: { "payment.gatewayOrderId": 1 },
@@ -138,6 +140,127 @@ export async function findOrderByGatewayOrderId(id: string): Promise<OrderDoc | 
 /** The user's orders, newest first. */
 export async function listOrdersForUser(userId: ObjectId, limit = 50): Promise<OrderDoc[]> {
   return (await orders()).find({ userId }).sort({ createdAt: -1 }).limit(limit).toArray();
+}
+
+/** The staff queues (`admin/orders.ts`): each is one predicate over the stored order. */
+export const STAFF_QUEUES = [
+  "check_blocked",
+  "refund_blocked",
+  "refund_pending",
+  "cod_to_collect",
+  "return_open",
+] as const;
+export type StaffQueue = (typeof STAFF_QUEUES)[number];
+
+/**
+ * The predicate of each queue. `check_blocked` needs `pending_payment` (ruling R17: a placed order
+ * must not sit in it). `return.status` is written by the returns task; until then no order
+ * matches `return_open`.
+ */
+const QUEUE_FILTER: Record<StaffQueue, Filter<OrderDoc>> = {
+  check_blocked: { status: "pending_payment", "payment.checkBlocked": true },
+  refund_blocked: { "payment.refund.blocked": { $type: "string" } },
+  refund_pending: { "payment.status": "refund_pending" },
+  cod_to_collect: { status: "delivered", "payment.method": "cod", "payment.codCollectedAt": null },
+  return_open: { status: "delivered", "return.status": "open" } as Filter<OrderDoc>,
+};
+
+/** How many orders are in `queue`. */
+export async function countStaffQueue(queue: StaffQueue): Promise<number> {
+  return (await orders()).countDocuments(QUEUE_FILTER[queue]);
+}
+
+/** How many orders are in `status`. */
+export async function countOrdersInStatus(status: OrderStatus): Promise<number> {
+  return (await orders()).countDocuments({ status });
+}
+
+/** The orders created in `[start, end)`, by payment method (`createdAt_desc`). */
+export async function countOrdersCreatedBetween(
+  start: Date,
+  end: Date,
+): Promise<{ total: number; cod: number; prepaid: number }> {
+  const col = await orders();
+  const range = { createdAt: { $gte: start, $lt: end } };
+  const [cod, prepaid] = await Promise.all([
+    col.countDocuments({ ...range, "payment.method": "cod" }),
+    col.countDocuments({ ...range, "payment.method": "prepaid" }),
+  ]);
+  return { total: cod + prepaid, cod, prepaid };
+}
+
+/** How many prescriptions wait for a pharmacist. */
+export async function countPendingRx(): Promise<number> {
+  return (await getDb())
+    .collection<RxDoc>(PRESCRIPTIONS_COLLECTION)
+    .countDocuments({ status: "pending" });
+}
+
+/**
+ * A staff page of orders, oldest change first (`updatedAt`, then `_id`): `status`, a `queue`
+ * predicate and an exact `number` combine with AND. `after` is the last order of the previous page
+ * (an unknown id is an empty page). Reads `limit + 1`, so the caller can tell whether a page follows.
+ */
+export async function listOrdersForStaffPage(i: {
+  status?: OrderStatus;
+  queue?: StaffQueue;
+  number?: string;
+  after?: ObjectId;
+  limit: number;
+}): Promise<OrderDoc[]> {
+  const col = await orders();
+  const and: Filter<OrderDoc>[] = [];
+  if (i.status) and.push({ status: i.status });
+  if (i.queue) and.push(QUEUE_FILTER[i.queue]);
+  if (i.number) and.push({ number: i.number });
+  if (i.after) {
+    const cursor = await col.findOne({ _id: i.after }, { projection: { updatedAt: 1 } });
+    if (!cursor) return [];
+    and.push({
+      $or: [
+        { updatedAt: { $gt: cursor.updatedAt } },
+        { updatedAt: cursor.updatedAt, _id: { $gt: i.after } },
+      ],
+    });
+  }
+  return col
+    .find(and.length ? { $and: and } : {})
+    .sort({ updatedAt: 1, _id: 1 })
+    .limit(i.limit + 1)
+    .toArray();
+}
+
+/**
+ * The user's other orders that were not cancelled, newest first (`userId_createdAt_desc`): the
+ * staff detail's duplicate check (ruling R15).
+ */
+export async function listOtherLiveOrdersForUser(
+  userId: ObjectId,
+  exceptId: ObjectId,
+  limit = 20,
+): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({ userId, _id: { $ne: exceptId }, status: { $ne: "cancelled" } })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .toArray();
+}
+
+/** The validity fields of each Rx in `ids` (a missing record reads as rejected), keyed by id hex. */
+export async function getRxSnapshots(ids: readonly ObjectId[]): Promise<Map<string, RxSnapshot>> {
+  const out = new Map<string, RxSnapshot>();
+  if (ids.length === 0) return out;
+  const docs = await (
+    await getDb()
+  )
+    .collection<RxDoc>(PRESCRIPTIONS_COLLECTION)
+    .find({ _id: { $in: [...ids] } }, { projection: { status: 1, rxDate: 1, validUntil: 1 } })
+    .toArray();
+  for (const d of docs) {
+    out.set(d._id.toHexString(), { status: d.status, rxDate: d.rxDate, validUntil: d.validUntil });
+  }
+  for (const id of ids) if (!out.has(id.toHexString())) out.set(id.toHexString(), MISSING_RX);
+  return out;
 }
 
 /**
