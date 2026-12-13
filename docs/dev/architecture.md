@@ -358,7 +358,7 @@ ported prototype CSS imported by `globals.css`.
 
 ### e2e/
 
-- `e2e/`: Playwright specs
+- `e2e/`: Playwright specs (`helpers/csp.ts` `watchCspViolations`, `helpers/rx-api.ts` sign-in and prescription upload over the API)
 
 ### scripts/
 
