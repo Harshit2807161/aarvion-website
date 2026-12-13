@@ -5,7 +5,8 @@ export const PRODUCTION_DB_NAME = "aarvion_prod";
 
 const URI_DB_PATH = /^mongodb(?:\+srv)?:\/\/[^/]*\/([^?]*)/;
 
-function uriDatabase(uri: string | undefined): string | undefined {
+/** The database named in a `mongodb://` or `mongodb+srv://` URI's path, decoded; undefined when none. */
+export function uriDatabase(uri: string | undefined): string | undefined {
   const raw = uri ? URI_DB_PATH.exec(uri)?.[1] : undefined;
   if (!raw) return undefined;
   try {
