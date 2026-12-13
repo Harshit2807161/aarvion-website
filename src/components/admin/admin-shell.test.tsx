@@ -1,7 +1,14 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
-import { AdminShell, formatClock, hasCap, useStaff, type StaffMe } from "./admin-shell";
+import {
+  ADMIN_LIVE_PAGES,
+  AdminShell,
+  formatClock,
+  hasCap,
+  useStaff,
+  type StaffMe,
+} from "./admin-shell";
 import type { StaffCap } from "@/server/admin/permissions";
 
 const PHARMACIST: StaffMe = {
@@ -26,11 +33,27 @@ const ADMIN_ME: StaffMe = {
   ] satisfies StaffCap[],
 };
 
+const ALL_PAGES = [
+  "/admin",
+  "/admin/prescriptions",
+  "/admin/orders",
+  "/admin/queues",
+  "/admin/products",
+  "/admin/staff",
+];
+
 function shell(me: StaffMe, extra: Partial<Parameters<typeof AdminShell>[0]> = {}) {
   const onSignOut = vi.fn();
   const onStay = vi.fn();
   render(
-    <AdminShell me={me} warning={null} onSignOut={onSignOut} onStay={onStay} {...extra}>
+    <AdminShell
+      me={me}
+      warning={null}
+      onSignOut={onSignOut}
+      onStay={onStay}
+      livePages={ALL_PAGES}
+      {...extra}
+    >
       <p>page body</p>
     </AdminShell>,
   );
@@ -109,6 +132,36 @@ describe("AdminShell", () => {
     }
     expect(() => render(<Who />)).toThrow(/AdminGate/);
     quiet.mockRestore();
+  });
+});
+
+describe("pages that do not exist yet", () => {
+  it("are hidden from the nav until a task lists them in ADMIN_LIVE_PAGES", () => {
+    expect(ADMIN_LIVE_PAGES).toEqual(["/admin"]);
+    const { onSignOut } = shell(ADMIN_ME, { livePages: undefined });
+    expect(navNames()).toEqual(["Dashboard"]);
+    expect(onSignOut).not.toHaveBeenCalled();
+  });
+
+  it("show only when live and allowed: a live page the role lacks stays hidden", () => {
+    shell(PHARMACIST, { livePages: ["/admin", "/admin/products", "/admin/orders"] });
+    expect(navNames()).toEqual(["Dashboard", "Orders"]);
+  });
+});
+
+describe("a failed sign-out", () => {
+  it("shows an alert with Try again, which signs out again; the button is disabled while in flight", () => {
+    const { onSignOut } = shell(PHARMACIST, { signOutFailed: true });
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("still signed in");
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no alert otherwise, and disables Sign out while signing out", () => {
+    shell(PHARMACIST, { signingOut: true });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeDisabled();
   });
 });
 

@@ -25,11 +25,11 @@
 .admin-root .rail { background: var(--color-forest-900); color: var(--color-text-on-dark); position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 1.25rem 0.75rem 1rem; grid-column: 1; grid-row: 1 }
 .admin-root .rail :focus-visible { outline-color: var(--color-focus-dark) }
 .admin-root .rail a { color: inherit }
-.admin-root .brand { display: grid; gap: 0.5rem; padding: 0 0.5rem 1.125rem; text-decoration: none }
+.admin-root .brand { align-items: normal; min-height: 0; height: auto; display: grid; gap: 0.5rem; padding: 0 0.5rem 1.125rem; text-decoration: none }
 .admin-root .brand-logo { display: block; height: 2.5rem; width: auto }
 .admin-root .brand-mark { display: none; width: 2.5rem; height: auto }
 .admin-root .brand-role { font-size: 0.6875rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-on-dark-muted) }
-.admin-root .perf { border: 0; height: 0; margin: 0.25rem 0.5rem 0.75rem; border-top: 1.5px dashed rgb(149 187 162 / 0.4) }
+.admin-root .perf { align-self: stretch; width: auto; position: static; grid-area: auto; border: 0; height: 0; margin: 0.25rem 0.5rem 0.75rem; border-top: 1.5px dashed rgb(149 187 162 / 0.4) }
 .admin-root .nav { display: grid; gap: 0.125rem; margin: 0; padding: 0; list-style: none }
 .admin-root .nav a { display: flex; align-items: center; gap: 0.75rem; min-height: 2.5rem; padding: 0 0.75rem; border-radius: var(--radius-xs); text-decoration: none; color: var(--color-text-on-dark-muted); font-weight: 500; transition: background-color var(--duration-press), color var(--duration-press), transform var(--duration-press) var(--ease-out) }
 .admin-root .nav a:hover { background: var(--color-forest-800); color: var(--color-white) }
@@ -149,6 +149,7 @@
 .admin-root .me-text { display: grid; line-height: 1.2; text-align: left }
 .admin-root .me-name { font-weight: 600; font-size: 0.8125rem }
 .admin-root .me-role { font-size: 0.75rem; color: var(--color-text-muted) }
+.admin-root .signout-error { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1.75rem; background: var(--adm-danger-bg); color: var(--adm-danger-fg); font-weight: 500 }
 .admin-root [tabindex="-1"]:focus { outline: none }
 .admin-root fieldset.bare { border: 0; margin: 0; padding: 0; min-width: 0 }
 .admin-root fieldset.bare:disabled .input, .admin-root fieldset.bare:disabled .select { background: var(--color-neutral-100) }
