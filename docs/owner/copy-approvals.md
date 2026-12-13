@@ -130,3 +130,20 @@ Added late (the O16 review noticed the address step's new strings were never lis
 **Owner decisions pending (not new strings; the code keeps the brief's wording until you decide)**
 - [ ] The place button says "Place order" (the brief). The prototype's script says "Pay ₹X and place order" (online) or "Place order, pay on delivery" (COD). Which one?
 - [ ] The pharmacist note ("We confirm your order once a pharmacist has checked your prescription against this order." and, with online payments on, " If it can’t be approved, we cancel the order and refund anything you paid.") is shown only when the order needs a prescription. Keep it that way?
+
+## Phase D: staff admin frame (D14)
+
+Staff-facing, not customer-facing; listed here so the owner approves them with the rest.
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.gate`)**
+- [ ] `loading`: "Loading the staff admin…"
+- [ ] `loadFailed`: "The staff admin could not be loaded. Check your connection and try again."
+- [ ] `retry`: "Try again"
+- [ ] `signInHelp`: "Use the phone number or email on your staff account."
+- [ ] `signIn`: "Sign in"
+- [ ] `noAccess`: "This account has no staff access." (the plan's wording)
+- [ ] `noAccessHelp`: "If you should have access, ask an administrator to add you, then sign in again."
+- [ ] `backToStore`: "Back to the store"
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.idle`)**
+- [ ] `expired`: "You were signed out after 30 minutes without activity." (the plan's wording)

@@ -211,8 +211,8 @@ film flag's hash, Next 16.4's inline RSC bootstrap is blocked and no page hydrat
 adds `'unsafe-eval'` and `ws:`; a Vercel build adds `upgrade-insecure-requests`.
 
 - `/admin/**` and `/api/admin/**` also send `X-Robots-Tag: noindex, nofollow` (and `robots.txt` disallows `/admin`).
-  Admin documents render per request (`instant = false`, `connection()` in `src/app/(admin)/layout.tsx`)
-  because the nonce exists only for a request-time render; they are never served from the CDN cache.
+  Admin documents must render per request, because the nonce exists only for a request-time render;
+  they are never served from the CDN cache.
 - Check: `curl -sI https://<host>/ | grep -i -E 'content-security|strict-transport|x-frame'`; for the admin,
   `curl -sI https://<host>/admin | grep -i -E 'content-security|x-robots'` shows a different nonce on every call.
 - A blocked resource shows as a `securitypolicyviolation` console error; there is no report

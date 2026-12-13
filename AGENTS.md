@@ -332,13 +332,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   own. A new third-party host in a CSP, or a new `dangerouslySetInnerHTML`, needs a ruling first
   (`inline-scripts.test.ts` allows three). The one document CSP the table does not serve is
   `/admin/**`: it has a per-request nonce and `'strict-dynamic'`, built by `buildCsp("admin", …)`
-  and set by `src/proxy.ts`, so admin pages render per request (`instant = false` and
-  `await connection()` in `src/app/(admin)/layout.tsx`).
-- The staff admin (`src/app/(admin)/`, `src/components/admin/`, `src/styles/admin.css`) is walled off:
-  nothing else imports it (`boundary.test.ts`), and `admin.css` is imported by the admin layout
-  only, every rule under `.admin-root`. Admin pages render content inside `AdminShell`'s
-  `main#main` and read the staff member with `useStaff()`; they load data after hydration with
-  `adminFetch` and never poll (a background request would slide the staff session's idle window).
+  and set by `src/proxy.ts`, so admin pages must render per request (a nonce exists only for a request-time render). A path
+  variant the case-sensitive proxy matcher misses (`/ADMIN`) keeps the table's nonce-less fallback.
+- The staff admin (`src/app/(admin)/`, `src/components/admin/`) is walled off: nothing else
+  imports it (`boundary.test.ts`). Admin client code calls the API with `adminFetch` and never
+  polls (a background request would slide the staff session's idle window).
 - `/dev/*` answers a real 404 where mocks are forbidden, decided by `src/proxy.ts` before anything
   renders. Every dev-only route under `src/app/dev/` also calls `requireDevRoute()` before any
   work (right after `await connection()` in a GET), outside `withErrors`.

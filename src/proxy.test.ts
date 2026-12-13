@@ -104,18 +104,19 @@ describe("proxy (admin CSP)", () => {
     expect(csp(proxy(req("/admin")))).toContain("'unsafe-eval'");
   });
 
-  it("matches /admin and everything under it, and not /admin-viewer or the storefront", async () => {
+  // Next's middleware matcher is case-sensitive (a built server confirmed it: /ADMIN reaches the
+  // app without the proxy), so a case variant is NOT matched here and relies on the static
+  // fallback CSP in the header table (security-headers.test.ts pins that).
+  it("matches /admin and everything under it, and not case variants, /admin-viewer or the storefront", async () => {
     const { getPathMatch } = await import("next/dist/shared/lib/router/utils/path-match");
     const matches = (path: string) =>
-      (config.matcher as string[]).some((m) => getPathMatch(m, {})(path) !== false);
-    for (const path of [
-      "/admin",
-      "/ADMIN",
-      "/Admin/orders",
-      "/admin/orders/AAR-2611-00042",
-      "/dev/outbox",
-    ])
+      (config.matcher as string[]).some(
+        (m) => getPathMatch(m, { sensitive: true })(path) !== false,
+      );
+    for (const path of ["/admin", "/admin/orders", "/admin/orders/AAR-2611-00042", "/dev/outbox"])
       expect(matches(path), path).toBe(true);
+    for (const path of ["/ADMIN", "/Admin/orders", "/aDmIn"])
+      expect(matches(path), path).toBe(false);
     for (const path of ["/", "/admin-viewer/pdf.html", "/administrator", "/api/admin/me"])
       expect(matches(path), path).toBe(false);
   });
