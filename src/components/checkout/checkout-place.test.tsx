@@ -135,20 +135,22 @@ describe("payment and review in the page", () => {
     expect(signIn).toHaveBeenCalled();
   });
 
-  it("a changed price updates the summary's total and says so", async () => {
+  it("a changed price updates the summary's total and says so, before any re-read answers", async () => {
     const lines = [pricedLine(2, { mrpPaise: 50_000 })];
     const cart = { lines, totals: cartTotals(lines), removed: [] };
     place.mockResolvedValue({ ok: false, error: "price_changed", cart, cartRev: 4 });
     await toReview(viewOf(), "Cash on delivery");
-    get.mockResolvedValue({ ok: true, view: viewOf({ cart, cartRev: 4 }) });
+    // The re-read never answers: only the refusal's own cart can have changed the summary.
+    get.mockReturnValue(new Promise(() => {}));
     await click("Place order");
     await screen.findByText(/The total changed to/);
-    const total = document.querySelector(
-      ".co-aside .sum-total, .co-aside [data-total], .co-aside",
-    )!;
+    const total = document.querySelector(".co-aside .sum-total")!;
+    const old = cartTotals(LINES).payablePaise;
+    expect(cart.totals.payablePaise).not.toBe(old);
     expect(total.textContent).toContain(
       `₹${(cart.totals.payablePaise / 100).toLocaleString("en-IN")}`,
     );
+    expect(total.textContent).not.toContain(`₹${(old / 100).toLocaleString("en-IN")}`);
   });
 
   it("a prescription refused at placing goes back to step 2 with the reason, focused", async () => {
@@ -166,6 +168,31 @@ describe("payment and review in the page", () => {
     );
     await waitFor(() => expect(document.activeElement).toBe(note.closest("p")));
     expect(document.querySelector(".cstep.is-current")?.getAttribute("data-cstep")).toBe("2");
+  });
+
+  it("changing the address after a refused prescription clears the refusal's note", async () => {
+    const other = addressView({ id: "b".repeat(24), name: "Rakesh Sharma", isDefault: false });
+    const view = viewOf({
+      addresses: [PRIYA, other],
+      rx: { needed: true, saved: [APPROVED], past: [] },
+    });
+    get.mockResolvedValue({ ok: true, view });
+    render(<CheckoutRoute />);
+    await screen.findByText("Total payable");
+    await click("Deliver to this address");
+    await click("Use this prescription");
+    await click("Continue to review");
+    place.mockResolvedValue({ ok: false, error: "rx_expired" });
+    await click("Place order");
+    const note =
+      "The prescription you chose can’t be used for this order. Choose another or upload a new one.";
+    await screen.findByText(note);
+    await click("Change delivery address");
+    await waitFor(() => expect(document.activeElement?.id).toBe("s1-h"));
+    await userEvent.click(within(step(1)).getByRole("radio", { name: /Rakesh Sharma/ }));
+    await click("Deliver to this address");
+    await waitFor(() => expect(document.activeElement?.id).toBe("s2-h"));
+    expect(screen.queryByText(note)).toBeNull();
   });
 
   it("says when a medicine was dropped from the cart because it is no longer sold", async () => {
