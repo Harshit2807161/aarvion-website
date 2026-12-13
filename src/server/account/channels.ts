@@ -38,10 +38,13 @@ export const LINK_LIMITS = {
 } as const;
 
 /**
- * Step-up for a CHANGE (ruling R16): replacing a verified phone or email needs a session created
- * within this window, so a stolen older session cannot move the sign-in to the thief. Adding a
- * channel the account does not have needs none. The client's way out of `reauth_required` is to
- * sign in again through the normal OTP login (a new session) and retry (P7).
+ * Step-up (ruling R16): adding or replacing a phone or email needs a session created within this
+ * window, else 403 `reauth_required` and nothing is written. It covers an add too: otherwise a
+ * stolen old session could add the thief's own channel, sign in through it for a fresh session
+ * and then change the verified one. Every account has a verified channel, so a fresh session
+ * always means an OTP to a channel the owner controls. The client's way out is to sign in again
+ * through the normal OTP login (a new session) and retry (P7). Residual risk: a session stolen
+ * within its first 10 minutes.
  */
 export const CHANNEL_CHANGE_REAUTH_MS = 600_000;
 
@@ -94,12 +97,9 @@ export async function sendChannelCode(i: {
   const { user } = i.auth;
   const id = normalizeIdentifier(i.channel, i.identifier);
   if (!id) return { ok: false, error: "invalid_identifier" };
-  const current = verifiedValue(user, i.channel);
-  if (current === id.value) return { ok: false, error: "unchanged" };
-  // A change needs a fresh session; refuse before a code is sent or any budget is spent.
-  if (current !== null && !sessionIsFresh(i.auth, i.now)) {
-    return { ok: false, error: "reauth_required" };
-  }
+  // A stale session is refused before a code is sent or any budget is spent.
+  if (!sessionIsFresh(i.auth, i.now)) return { ok: false, error: "reauth_required" };
+  if (verifiedValue(user, i.channel) === id.value) return { ok: false, error: "unchanged" };
 
   const scope = linkScope(user);
   const wait = await resendCooldownSec(id, i.now, scope);
@@ -163,8 +163,8 @@ export async function verifyChannelCode(i: {
   if (!id) return { ok: false, error: "invalid_code" };
   const { user, session } = i.auth;
 
-  // Before any limit or code check: a stale session changing a verified channel spends nothing.
-  if (verifiedValue(user, id.channel) !== null && !sessionIsFresh(i.auth, i.now)) {
+  // Before any limit or code check: a stale session spends nothing.
+  if (!sessionIsFresh(i.auth, i.now)) {
     return { ok: false, error: "reauth_required" };
   }
 
@@ -196,7 +196,7 @@ export async function verifyChannelCode(i: {
       if ("error" in set) throw new IdentifierTaken();
       const wasVerified = verifiedValue(set.before, id.channel) !== null;
       // The write is already in this transaction: throwing rolls it back.
-      if (wasVerified && !sessionIsFresh(i.auth, i.now)) throw new ReauthRequired();
+      if (!sessionIsFresh(i.auth, i.now)) throw new ReauthRequired();
       await revokeOtherSessions(user._id, session._id, tx);
       const result = wasVerified ? "changed" : "added";
       await appendAudit(

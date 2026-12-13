@@ -381,7 +381,6 @@ describe("limits and guards", () => {
       }
       clock.advance(31_000);
     }
-    clock.advance(600_000);
     await send(a.cookie, "phone", NEW_PHONE);
     const res = await verify(a.cookie, "phone", NEW_PHONE, await lastOtpCode(NEW_PHONE));
     expect(res.status).toBe(429);
@@ -440,7 +439,7 @@ describe("limits and guards", () => {
   });
 });
 
-describe("step-up for a change (ruling R16)", () => {
+describe("step-up for an add or a change (ruling R16)", () => {
   it("a change from a session older than 10 minutes is 403 reauth_required and writes nothing", async () => {
     const a = await userWith({ channel: "phone", value: OLD_PHONE });
     const { token: otherToken } = await createSession(a.user, clock.now());
@@ -480,14 +479,17 @@ describe("step-up for a change (ruling R16)", () => {
     expect((await json(res)).change).toBe("changed");
   });
 
-  it("adding a channel the account lacks needs no fresh session", async () => {
+  it("an add from an old session is 403 reauth_required too, and nothing is written", async () => {
     const a = await userWith({ channel: "phone", value: OLD_PHONE });
     clock.advance(25 * 86_400_000);
-    // The account's other channel is absent, so this is an add. (Session still valid: sliding.)
     const e = "late@example.com";
-    expect((await send(a.cookie, "email", e)).status).toBe(200);
-    const res = await verify(a.cookie, "email", e, await lastOtpCode(e));
-    expect(res.status).toBe(200);
-    expect((await json(res)).change).toBe("added");
+    const s = await send(a.cookie, "email", e);
+    expect(s.status).toBe(403);
+    expect(await json(s)).toEqual({ error: "reauth_required" });
+    expect(await readOutbox(e)).toHaveLength(0);
+    const v = await verify(a.cookie, "email", e, "123456");
+    expect(v.status).toBe(403);
+    expect((await userRow(a.user._id))!.email).toBeUndefined();
+    expect(await auditRows()).toHaveLength(0);
   });
 });
