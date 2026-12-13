@@ -622,6 +622,8 @@ Copied from the Phase D plan's "Decisions taken in this plan" (`docs/superpowers
 - Ruling: D's new order writes go in `src/server/orders/staff-writes.ts`, which joins the `order-writers.test.ts` allowlist, and every write there `$inc`s `rev` — the O2 ruling allows a reviewed writer, and `orders.ts` is already near 1,000 lines — cost: one allowlist entry.
 - Ruling: tasks D4, D6, D8 and D9 change money or medical state and run on Opus; D2 (auth) and D16 (the viewer) do too. Everything else runs on Sonnet (the owner's model split) — cost: none.
 
+- Ruling (D5 review I2, refines R5): `RxDecisionBody` carries a required `from` (`pending` or `approved`), the status the pharmacist's screen showed. `decideRx` compares it with the Rx's status inside its transaction (so the write-conflict retry re-checks it) and answers 409 `decision_conflict` on a mismatch, writing nothing; a reject on an approved Rx (a revoke) needs `from: "approved"`, so a stale tab can never revoke an approval — cost: the page must send the status it shows, and two pharmacists racing get one `decision_conflict` where they used to get `already_reviewed`.
+
 ## Phase H plan (provisional)
 Copied from the Phase H plan's "Decisions taken in this plan" (`docs/superpowers/plans/2026-11-30-phase-h-hardening.md`, 2026-11-30). Each line is "Ruling: what — why — cost if wrong". All are provisional and await the owner; each can be overridden. Two lines settle earlier carries: the K+R "PDF metadata … listed for phase H" line (kept, with reasons) and KR8 M1 (stays accepted). H owns the Sign out action because no P1 plan exists. Owner gates G1–G14 are in the plan's "Owner gates" table.
 

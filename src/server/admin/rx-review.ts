@@ -28,10 +28,20 @@ import type { StaffContext } from "./guard.ts";
 import { can } from "./permissions.ts";
 import { RX_HOLD_REASON } from "./rules.ts";
 
+/**
+ * The status the pharmacist's screen showed: the decision applies only if the Rx still has it, so
+ * a stale screen can never revoke an approval (a reject is a revoke only with `from: "approved"`).
+ */
+const RX_FROM = z.enum(["pending", "approved"]);
+
 /** The decision route's body: an approval carries the pharmacist's attestation, a rejection a reason. */
 export const RxDecisionBody = z.discriminatedUnion("decision", [
-  RxApproveInput.extend({ decision: z.literal("approve"), attested: z.literal(true) }),
-  RxRejectInput.extend({ decision: z.literal("reject") }),
+  RxApproveInput.extend({
+    decision: z.literal("approve"),
+    attested: z.literal(true),
+    from: RX_FROM,
+  }),
+  RxRejectInput.extend({ decision: z.literal("reject"), from: RX_FROM }),
 ]);
 export type RxDecisionBody = z.infer<typeof RxDecisionBody>;
 
@@ -45,7 +55,12 @@ export type DecideRxResult =
   | { ok: true; status: "approved" | "rejected"; revoked: boolean; cascade: CascadeReport }
   | {
       ok: false;
-      error: RxReviewError | "not_found" | "already_reviewed" | "pharmacist_reg_required";
+      error:
+        | RxReviewError
+        | "not_found"
+        | "already_reviewed"
+        | "decision_conflict"
+        | "pharmacist_reg_required";
     };
 
 /** The statuses each decision moves: an approval confirms, a rejection or revoke holds. */
@@ -68,7 +83,9 @@ class AlreadyReviewed extends Error {}
  * refused before any read: `pharmacist_reg_required` (ruling R5; the route lets them in on
  * `rx.read`). Then, inside one `withTransaction`:
  *
- * 1. read the Rx (missing: `not_found`);
+ * 1. read the Rx (missing: `not_found`); its status must be the body's `from` (else
+ *    `decision_conflict`, nothing written: ruling R5's refinement). The check is inside the
+ *    transaction, so the driver's write-conflict retry re-checks it against the winner;
  * 2. `reviewRx` with the pharmacist recorded; `not_pending` and `final` are `already_reviewed`
  *    (R5), any other refusal is returned as it is; nothing is written on a refusal;
  * 3. `applyRxReview` conditional on the status read; a miss throws, aborting: `already_reviewed`;
@@ -125,6 +142,7 @@ export async function decideRx(i: {
     return await withTransaction(async (session): Promise<DecideRxResult> => {
       const rx = await getRxById(rxId, session);
       if (!rx) return { ok: false, error: "not_found" };
+      if (rx.status !== body.from) return { ok: false, error: "decision_conflict" };
 
       const reviewed = reviewRx(rx, action, {
         at: now,

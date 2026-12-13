@@ -9,7 +9,13 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests } from "@/server/deps";
 import { NOTIFICATIONS_COLLECTION, type NotificationDoc } from "@/server/notifications/outbox";
-import { applyTransition, ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { RX_HOLD_REASON } from "@/server/admin/rules";
+import {
+  applyTransition,
+  ORDERS_COLLECTION,
+  RX_NOT_APPROVED_HOLD_REASON,
+  type OrderDoc,
+} from "@/server/orders/orders";
 import { placeOrder } from "@/server/orders/place";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "@/server/prescriptions/prescriptions";
 import { installClock } from "../helpers/clock";
@@ -61,6 +67,7 @@ afterEach(() => {
 
 const approve = (o: Partial<RxDecisionBody & { decision: "approve" }> = {}): RxDecisionBody => ({
   decision: "approve",
+  from: "pending",
   doctorName: DOCTOR,
   doctorRegNo: DOCTOR_REG,
   rxDate: "2026-11-20",
@@ -69,8 +76,10 @@ const approve = (o: Partial<RxDecisionBody & { decision: "approve" }> = {}): RxD
 });
 const reject = (
   reason: "patient_mismatch" | "unreadable" = "patient_mismatch",
+  from: "pending" | "approved" = "pending",
 ): RxDecisionBody => ({
   decision: "reject",
+  from,
   reason,
 });
 
@@ -210,7 +219,7 @@ describe("approve", () => {
     expect(await outbox(unpaid)).toEqual([]);
   });
 
-  it("lets one of two parallel approvals through; the other is already_reviewed", async () => {
+  it("lets one of two parallel approvals through; the other is a decision_conflict", async () => {
     const r = await pendingRx();
     const o = await seedOrder({ userId: r.userId, rxId: r._id });
     const [a, b] = [await staffCtx(), await staffCtx()];
@@ -219,7 +228,7 @@ describe("approve", () => {
       decideRx({ rxId: r._id, body: approve(), staff: b, now: clock.now() }),
     ]);
     expect(results.filter((x) => x.ok)).toHaveLength(1);
-    expect(results.filter((x) => !x.ok)).toEqual([{ ok: false, error: "already_reviewed" }]);
+    expect(results.filter((x) => !x.ok)).toEqual([{ ok: false, error: "decision_conflict" }]);
     expect(await audits("rx.approve")).toHaveLength(1);
     expect(await audits("order.status")).toHaveLength(1);
     expect(await order(o)).toMatchObject({ status: "confirmed", rev: 1 });
@@ -319,7 +328,12 @@ describe("reject", () => {
       shipment: { courier: "Delhivery", awb: "77432209187", trackingUrl: null },
     });
 
-    const res = await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() });
+    const res = await decideRx({
+      rxId: r._id,
+      body: reject("patient_mismatch", "approved"),
+      staff,
+      now: clock.now(),
+    });
 
     expect(res).toMatchObject({ ok: true, status: "rejected", revoked: true });
     expect(res.ok && res.cascade.moved).toEqual(
@@ -363,8 +377,58 @@ describe("reject", () => {
   });
 });
 
+describe("the expected status (ruling R5 refinement)", () => {
+  it("needs `from`, and ties the notApproved hold label to the orders.ts constant", () => {
+    const { from: _from, ...noFrom } = approve() as RxDecisionBody & { from: string };
+    expect(RxDecisionBody.safeParse(noFrom).success).toBe(false);
+    expect(RxDecisionBody.safeParse({ ...reject(), from: "rejected" }).success).toBe(false);
+    expect(RX_HOLD_REASON.notApproved).toBe(RX_NOT_APPROVED_HOLD_REASON);
+  });
+
+  it("refuses a reject from an old tab after an approval: decision_conflict, nothing held or written", async () => {
+    const staff = await staffCtx();
+    const r = await pendingRx();
+    const o = await seedOrder({ userId: r.userId, rxId: r._id });
+    expect((await decideRx({ rxId: r._id, body: approve(), staff, now: clock.now() })).ok).toBe(
+      true,
+    );
+    const audit = await (await db()).collection(AUDIT).countDocuments();
+    const stale = await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() });
+    expect(stale).toEqual({ ok: false, error: "decision_conflict" });
+    expect(await rx(r._id)).toMatchObject({ status: "approved" });
+    expect(await order(o)).toMatchObject({ status: "confirmed", rev: 1 });
+    expect(await (await db()).collection(AUDIT).countDocuments()).toBe(audit);
+    // The same pharmacist who now sees "approved" can revoke on purpose.
+    const revoke = await decideRx({
+      rxId: r._id,
+      body: reject("unreadable", "approved"),
+      staff,
+      now: clock.now(),
+    });
+    expect(revoke).toMatchObject({ ok: true, revoked: true });
+    expect(await order(o)).toMatchObject({ status: "on_hold" });
+  });
+
+  it("lets only one of two pharmacists racing approve against reject decide", async () => {
+    const [a, b] = [await staffCtx(), await staffCtx()];
+    for (let i = 0; i < 10; i++) {
+      const r = await pendingRx();
+      const o = await seedOrder({ userId: r.userId, rxId: r._id });
+      const [x, y] = await Promise.all([
+        decideRx({ rxId: r._id, body: approve(), staff: a, now: clock.now() }),
+        decideRx({ rxId: r._id, body: reject(), staff: b, now: clock.now() }),
+      ]);
+      expect([x.ok, y.ok].sort()).toEqual([false, true]);
+      expect([x, y].find((z) => !z.ok)).toEqual({ ok: false, error: "decision_conflict" });
+      const approved = x.ok;
+      expect(await rx(r._id)).toMatchObject({ status: approved ? "approved" : "rejected" });
+      expect(await order(o)).toMatchObject({ status: approved ? "confirmed" : "on_hold" });
+    }
+  });
+});
+
 describe("refusals", () => {
-  it("answers not_found, already_reviewed and pharmacist_reg_required without writing", async () => {
+  it("answers not_found, decision_conflict and pharmacist_reg_required without writing", async () => {
     const staff = await staffCtx();
     const now = clock.now();
     expect(await decideRx({ rxId: new ObjectId(), body: reject(), staff, now })).toEqual({
@@ -372,16 +436,16 @@ describe("refusals", () => {
       error: "not_found",
     });
 
-    // R5: reviewRx's not_pending and final are both already_reviewed (409).
+    // R5 refinement: a status other than the body's `from` is a decision_conflict (409).
     const approved = await seedRx(new ObjectId());
     expect(await decideRx({ rxId: approved._id, body: approve(), staff, now })).toEqual({
       ok: false,
-      error: "already_reviewed",
+      error: "decision_conflict",
     });
     const rejected = await seedRx(new ObjectId(), { status: "rejected" });
     expect(await decideRx({ rxId: rejected._id, body: reject(), staff, now })).toEqual({
       ok: false,
-      error: "already_reviewed",
+      error: "decision_conflict",
     });
 
     // R5: the route lets pharmacists and admins in on rx.read; deciding needs a registration number.
@@ -410,7 +474,9 @@ describe("Review Focus 1: a decision racing an order action", () => {
   /** Runs one round and returns both results. */
   const race = <A>(i: number, rxId: ObjectId, staff: StaffContext, act: () => Promise<A>) =>
     Promise.all([
-      stagger(i, "decision", () => decideRx({ rxId, body: reject(), staff, now: clock.now() })),
+      stagger(i, "decision", () =>
+        decideRx({ rxId, body: reject("patient_mismatch", "approved"), staff, now: clock.now() }),
+      ),
       stagger(i, "action", act),
     ]);
   const OPS: AuditEntry["actor"] = { type: "user", userId: new ObjectId(), role: "operations" };
@@ -551,7 +617,12 @@ describe("an order that goes live after the rejection (review I1)", () => {
       const head = [0, 1, 3, 8, 25][Math.floor(i / 2) % 5]!;
       const [decided, captured] = await Promise.all([
         delay(i % 2 === 1 ? head : 0).then(() =>
-          decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() }),
+          decideRx({
+            rxId: r._id,
+            body: reject(),
+            staff,
+            now: clock.now(),
+          }),
         ),
         delay(i % 2 === 0 ? head : 0).then(() => capture(o)),
       ]);
@@ -574,7 +645,12 @@ describe("an order that goes live after the rejection (review I1)", () => {
     for (let i = 0; i < 12; i++) {
       const shopper = await seedShopper();
       const decide = () =>
-        decideRx({ rxId: shopper.rx._id, body: reject(), staff, now: clock.now() });
+        decideRx({
+          rxId: shopper.rx._id,
+          body: reject("patient_mismatch", "approved"),
+          staff,
+          now: clock.now(),
+        });
       const place = async () =>
         placeOrder({ user: shopper.user, input: await placeInput(shopper), now: clock.now() });
       let placed: Awaited<ReturnType<typeof place>>;
@@ -622,9 +698,16 @@ describe("logs", () => {
     expect((await decideRx({ rxId: r._id, body: approve(), staff, now: clock.now() })).ok).toBe(
       true,
     );
-    expect((await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() })).ok).toBe(
-      true,
-    );
+    expect(
+      (
+        await decideRx({
+          rxId: r._id,
+          body: reject("patient_mismatch", "approved"),
+          staff,
+          now: clock.now(),
+        })
+      ).ok,
+    ).toBe(true);
     const printed = JSON.stringify(spies.flatMap((s) => s.mock.calls));
     for (const secret of [PATIENT, DOCTOR, DOCTOR_REG, staff.user.staff!.pharmacistRegNo!]) {
       expect(printed).not.toContain(secret);
