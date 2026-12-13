@@ -53,7 +53,11 @@ const MOVES = {
   approve: ["placed", "on_hold"],
   reject: ["placed", "confirmed", "packed"],
 } as const satisfies Record<RxDecisionBody["decision"], readonly OrderStatus[]>;
-/** Read only for the report: no edge to move them (`no_edge`). Cancelled orders are not read. */
+/**
+ * Read only for the report: no edge to move them (`no_edge`). Cancelled orders are not read. A
+ * `pending_payment` order left here is held by its capture if that comes later (`applyTransition`
+ * reads the Rx under its lock), so no order goes live on a rejected Rx.
+ */
 const REPORTED: readonly OrderStatus[] = ["pending_payment", "shipped", "delivered"];
 
 /** Aborts the transaction: the Rx left the status it was read in (another decision won). */
@@ -80,7 +84,12 @@ class AlreadyReviewed extends Error {}
  * Write conflicts are never caught: the Rx is in the write set of every order transition that
  * judges it (`applyTransition`'s Rx lock), so a pack or ship racing this decision conflicts with
  * it and the driver retries the loser from the start. Every order on the Rx lands either moved by
- * the cascade or past its reach (shipped before the decision committed).
+ * the cascade or past its reach (shipped before the decision committed). A COD placement and a
+ * capture take the same lock, and hold an order whose Rx they find rejected.
+ *
+ * An unknown commit result is rethrown like any error: the decision may have landed. The caller
+ * must not answer it as a refusal; a retry then reads `already_reviewed`, so read the Rx back to
+ * tell the two apart.
  *
  * Only orders that need an Rx carry an `rxId` (`orders/place.ts`), so the cascade's holds are
  * always on `rxRequired` orders (ruling R8: the 7-day auto-cancel with refund applies to them).

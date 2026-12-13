@@ -10,11 +10,25 @@ import "@/server/db/register-all.ts";
 import { resetDepsForTests } from "@/server/deps";
 import { NOTIFICATIONS_COLLECTION, type NotificationDoc } from "@/server/notifications/outbox";
 import { applyTransition, ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { placeOrder } from "@/server/orders/place";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "@/server/prescriptions/prescriptions";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
-import { seedOrder, seedRx } from "../helpers/orders";
+import { placeInput, seedOrder, seedRx, seedShopper } from "../helpers/orders";
 import { seedStaff } from "../helpers/staff";
+
+/** `hooks.beforeNumber` runs as a placement takes its number: after its checks, before its transaction. */
+const hooks = vi.hoisted(() => ({ beforeNumber: null as null | (() => Promise<void>) }));
+vi.mock("@/server/orders/order-number", async (orig) => {
+  const real = await orig<typeof import("@/server/orders/order-number")>();
+  return {
+    ...real,
+    nextOrderNumber: async (now: Date) => {
+      await hooks.beforeNumber?.();
+      return real.nextOrderNumber(now);
+    },
+  };
+});
 
 /** The pharmacist's decision (Task D4): the review, its audit row and the order cascade, in one transaction. */
 const AUDIT = "audit_logs";
@@ -33,6 +47,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   clock = installClock("2026-11-29T05:00:00Z"); // 10:30 IST on 2026-11-29
+  hooks.beforeNumber = null;
   await clearCollections(
     ORDERS_COLLECTION,
     PRESCRIPTIONS_COLLECTION,
@@ -384,35 +399,51 @@ describe("refusals", () => {
 
 describe("Review Focus 1: a decision racing an order action", () => {
   const ROUNDS = 20;
-  /**
-   * Round `i`'s head start: even rounds delay the order action, odd rounds the decision, by 0 to
-   * 4 ms, so both commit orders occur across the rounds (unstaggered, the action always won).
-   */
+  /** Head starts in ms, so both commit orders occur (unstaggered, the order action always won). */
+  const LADDER = [0, 1, 3, 8, 25];
+  /** Round `i` delays the action on even rounds and the decision on odd ones, up the ladder. */
   const stagger = <T>(i: number, side: "decision" | "action", run: () => Promise<T>) => {
-    const ms = (side === "action") === (i % 2 === 0) ? Math.floor(i / 2) % 5 : 0;
+    const ms =
+      (side === "action") === (i % 2 === 0) ? LADDER[Math.floor(i / 2) % LADDER.length]! : 0;
     return new Promise((r) => setTimeout(r, ms)).then(run);
   };
+  /** Runs one round and returns both results. */
+  const race = <A>(i: number, rxId: ObjectId, staff: StaffContext, act: () => Promise<A>) =>
+    Promise.all([
+      stagger(i, "decision", () => decideRx({ rxId, body: reject(), staff, now: clock.now() })),
+      stagger(i, "action", act),
+    ]);
+  const OPS: AuditEntry["actor"] = { type: "user", userId: new ObjectId(), role: "operations" };
+  const act = (o: OrderDoc, event: Parameters<typeof applyTransition>[0]["event"]) =>
+    applyTransition({ order: o, event, by: "staff", actor: OPS, now: clock.now() });
+
+  it("a revocation racing confirm never leaves a confirmed order on a rejected Rx", async () => {
+    const staff = await staffCtx();
+    const seen = { actionFirst: 0, decisionFirst: 0 };
+    for (let i = 0; i < ROUNDS; i++) {
+      const r = await seedRx(new ObjectId());
+      const o = await seedOrder({ userId: r.userId, rxId: r._id });
+      const [decided, confirmed] = await race(i, r._id, staff, () => act(o, { type: "confirm" }));
+      expect(decided).toMatchObject({ ok: true, status: "rejected", revoked: true });
+      const after = await order(o);
+      expect(after.status).toBe("on_hold");
+      expect(lastReason(after)).toBe("rx_revoked");
+      const viaConfirmed = after.statusHistory.some((h) => h.to === "confirmed");
+      expect(confirmed.ok).toBe(viaConfirmed);
+      if (!confirmed.ok) expect(confirmed.error).toBe("rx_not_valid");
+      seen[viaConfirmed ? "actionFirst" : "decisionFirst"] += 1;
+    }
+    expect(seen.actionFirst).toBeGreaterThan(0);
+    expect(seen.decisionFirst).toBeGreaterThan(0);
+  }, 60_000);
 
   it("a revocation racing pack never leaves a packed or confirmed order on a rejected Rx", async () => {
     const staff = await staffCtx();
-    const actor: AuditEntry["actor"] = { type: "user", userId: new ObjectId(), role: "operations" };
+    const seen = { actionFirst: 0, decisionFirst: 0 };
     for (let i = 0; i < ROUNDS; i++) {
       const r = await seedRx(new ObjectId());
       const o = await seedOrder({ userId: r.userId, rxId: r._id, status: "confirmed" });
-      const [decided, packed] = await Promise.all([
-        stagger(i, "decision", () =>
-          decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() }),
-        ),
-        stagger(i, "action", () =>
-          applyTransition({
-            order: o,
-            event: { type: "pack" },
-            by: "staff",
-            actor,
-            now: clock.now(),
-          }),
-        ),
-      ]);
+      const [decided, packed] = await race(i, r._id, staff, () => act(o, { type: "pack" }));
       expect(decided).toMatchObject({ ok: true, status: "rejected", revoked: true });
       const after = await order(o);
       expect((await rx(r._id)).status).toBe("rejected");
@@ -423,28 +454,21 @@ describe("Review Focus 1: a decision racing an order action", () => {
       const viaPacked = after.statusHistory.some((h) => h.to === "packed");
       expect(packed.ok).toBe(viaPacked);
       expect(after.rev).toBe(viaPacked ? 2 : 1);
+      seen[viaPacked ? "actionFirst" : "decisionFirst"] += 1;
     }
+    expect(seen.actionFirst).toBeGreaterThan(0);
+    expect(seen.decisionFirst).toBeGreaterThan(0);
   }, 60_000);
 
   it("a revocation racing ship leaves a shipped order only when the ship committed first", async () => {
     const staff = await staffCtx();
+    const seen = { actionFirst: 0, decisionFirst: 0 };
     for (let i = 0; i < ROUNDS; i++) {
       const r = await seedRx(new ObjectId());
       const o = await seedOrder({ userId: r.userId, rxId: r._id, status: "packed" });
-      const [decided, shipped] = await Promise.all([
-        stagger(i, "decision", () =>
-          decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() }),
-        ),
-        stagger(i, "action", () =>
-          applyTransition({
-            order: o,
-            event: { type: "ship", courier: "Delhivery", awb: "77432209187" },
-            by: "staff",
-            actor: staff.actor,
-            now: clock.now(),
-          }),
-        ),
-      ]);
+      const [decided, shipped] = await race(i, r._id, staff, () =>
+        act(o, { type: "ship", courier: "Delhivery", awb: "77432209187" }),
+      );
       if (!decided.ok) throw new Error(decided.error);
       const after = await order(o);
       if (after.status === "shipped") {
@@ -454,14 +478,137 @@ describe("Review Focus 1: a decision racing an order action", () => {
         expect(decided.cascade.untouched).toEqual([
           { number: o.number, status: "shipped", why: "no_edge" },
         ]);
+        seen.actionFirst += 1;
       } else {
         expect(after.status).toBe("on_hold");
         expect(shipped.ok).toBe(false);
         expect(decided.cascade.moved).toEqual([{ number: o.number, to: "on_hold" }]);
         expect(lastReason(after)).toBe("rx_revoked");
+        seen.decisionFirst += 1;
       }
     }
+    expect(seen.actionFirst).toBeGreaterThan(0);
+    expect(seen.decisionFirst).toBeGreaterThan(0);
   }, 60_000);
+});
+
+describe("an order that goes live after the rejection (review I1)", () => {
+  const SYSTEM: AuditEntry["actor"] = { type: "system" };
+  /** A prepaid order waiting for its payment on a pending Rx (usable at placement). */
+  async function unpaidOnPendingRx() {
+    const r = await pendingRx();
+    const o = await seedOrder({
+      userId: r.userId,
+      rxId: r._id,
+      status: "pending_payment",
+      payment: { ...paid(), status: "pending", paymentId: null, paidAt: null },
+    });
+    return { r, o };
+  }
+  const capture = (o: OrderDoc) =>
+    applyTransition({
+      order: o,
+      event: {
+        type: "payment_captured",
+        paymentId: `pay_live${o.number.slice(-5)}`,
+        paidAt: clock.now(),
+      },
+      by: "system",
+      actor: SYSTEM,
+      now: clock.now(),
+    });
+
+  it("a payment captured after a rejection holds the order and flags the refund", async () => {
+    const staff = await staffCtx();
+    const { r, o } = await unpaidOnPendingRx();
+    const res = await decideRx({
+      rxId: r._id,
+      body: reject("unreadable"),
+      staff,
+      now: clock.now(),
+    });
+    expect(res.ok && res.cascade.untouched).toEqual([
+      { number: o.number, status: "pending_payment", why: "no_edge" },
+    ]);
+    expect((await capture(o)).ok).toBe(true);
+    const after = await order(o);
+    expect(after).toMatchObject({ status: "on_hold", payment: { status: "refund_pending" } });
+    expect(lastReason(after)).toBe("prescription_not_approved");
+    expect(await outbox(o)).toEqual([
+      "order_placed:email",
+      "order_placed:sms",
+      "rx_rejected:email",
+      "rx_rejected:sms",
+    ]);
+  });
+
+  it("a rejection racing a capture never leaves the paid order placed", async () => {
+    const staff = await staffCtx();
+    const seen = { captureFirst: 0, decisionFirst: 0 };
+    for (let i = 0; i < 20; i++) {
+      const { r, o } = await unpaidOnPendingRx();
+      const delay = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+      const head = [0, 1, 3, 8, 25][Math.floor(i / 2) % 5]!;
+      const [decided, captured] = await Promise.all([
+        delay(i % 2 === 1 ? head : 0).then(() =>
+          decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() }),
+        ),
+        delay(i % 2 === 0 ? head : 0).then(() => capture(o)),
+      ]);
+      expect(decided.ok && captured.ok).toBe(true);
+      const after = await order(o);
+      expect(after).toMatchObject({ status: "on_hold", payment: { status: "refund_pending" } });
+      // The capture first: the cascade held the placed order. The decision first: the capture
+      // read the rejected Rx under its lock and held the order itself.
+      const reason = lastReason(after);
+      expect(["rx_rejected", "prescription_not_approved"]).toContain(reason);
+      seen[reason === "rx_rejected" ? "captureFirst" : "decisionFirst"] += 1;
+    }
+    expect(seen.captureFirst).toBeGreaterThan(0);
+    expect(seen.decisionFirst).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("a rejection racing a COD placement, in both commit orders, never leaves it placed", async () => {
+    const staff = await staffCtx();
+    const outcomes: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const shopper = await seedShopper();
+      const decide = () =>
+        decideRx({ rxId: shopper.rx._id, body: reject(), staff, now: clock.now() });
+      const place = async () =>
+        placeOrder({ user: shopper.user, input: await placeInput(shopper), now: clock.now() });
+      let placed: Awaited<ReturnType<typeof place>>;
+      if (i % 3 === 0) {
+        // The decision commits after the placement's checks, before its transaction.
+        hooks.beforeNumber = async () => {
+          hooks.beforeNumber = null;
+          expect((await decide()).ok).toBe(true);
+        };
+        placed = await place();
+      } else if (i % 3 === 1) {
+        // The placement commits first; the decision's cascade holds it.
+        placed = await place();
+        expect((await decide()).ok).toBe(true);
+      } else {
+        const [p, d] = await Promise.all([place(), decide()]);
+        expect(d.ok).toBe(true);
+        placed = p;
+      }
+      expect((await rx(shopper.rx._id)).status).toBe("rejected");
+      if (!placed.ok) {
+        // The decision committed before the placement's checks read the Rx.
+        expect(placed.error).toBe("rx_rejected");
+        outcomes.push("refused");
+        continue;
+      }
+      const after = await order(placed.order);
+      expect(after.status).toBe("on_hold");
+      outcomes.push(lastReason(after)!);
+    }
+    // Both commit orders occurred: the placement's own hold and the cascade's.
+    expect(outcomes).toContain("prescription_not_approved");
+    expect(outcomes).toContain("rx_revoked");
+  }, 90_000);
 });
 
 describe("logs", () => {
