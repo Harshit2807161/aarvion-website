@@ -97,6 +97,12 @@ function AdminIcon({ name, small }: { name: keyof typeof ICONS; small?: boolean 
   );
 }
 
+/**
+ * The admin pages that exist. A nav item whose page is not listed here is hidden, so staff are
+ * never sent to a 404. D15 to D21 each add their page's href when they build it.
+ */
+export const ADMIN_LIVE_PAGES: readonly string[] = ["/admin"];
+
 const NAV = [
   { key: "dashboard", href: "/admin", cap: "dashboard.read", icon: "dash" },
   { key: "prescriptions", href: "/admin/prescriptions", cap: "rx.read", icon: "rx" },
@@ -195,6 +201,9 @@ export function AdminShell({
   warning,
   onSignOut,
   onStay,
+  signingOut = false,
+  signOutFailed = false,
+  livePages = ADMIN_LIVE_PAGES,
   children,
 }: {
   me: StaffMe;
@@ -202,6 +211,12 @@ export function AdminShell({
   warning: number | null;
   onSignOut: () => void;
   onStay: () => void;
+  /** A sign-out request is in flight. */
+  signingOut?: boolean;
+  /** The last sign-out request failed: the session is still live. */
+  signOutFailed?: boolean;
+  /** Pages that exist; nav items for any other are hidden. */
+  livePages?: readonly string[];
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -227,19 +242,21 @@ export function AdminShell({
           <hr className="perf" />
           <nav aria-label={ADMIN_COPY.navLabel}>
             <ul className="nav">
-              {NAV.filter((item) => hasCap(me, item.cap)).map((item) => (
-                <li key={item.key}>
-                  <Link
-                    href={item.href}
-                    prefetch={false}
-                    title={ADMIN_COPY.nav[item.key]}
-                    aria-current={isCurrent(pathname, item.href) ? "page" : undefined}
-                  >
-                    <AdminIcon name={item.icon} />
-                    <span className="label">{ADMIN_COPY.nav[item.key]}</span>
-                  </Link>
-                </li>
-              ))}
+              {NAV.filter((item) => livePages.includes(item.href) && hasCap(me, item.cap)).map(
+                (item) => (
+                  <li key={item.key}>
+                    <Link
+                      href={item.href}
+                      prefetch={false}
+                      title={ADMIN_COPY.nav[item.key]}
+                      aria-current={isCurrent(pathname, item.href) ? "page" : undefined}
+                    >
+                      <AdminIcon name={item.icon} />
+                      <span className="label">{ADMIN_COPY.nav[item.key]}</span>
+                    </Link>
+                  </li>
+                ),
+              )}
             </ul>
           </nav>
         </aside>
@@ -254,12 +271,20 @@ export function AdminShell({
                 <span className="me-name">{me.displayName}</span>
                 <span className="me-role">{ADMIN_COPY.roles[me.role]}</span>
               </span>
-              <button type="button" className="btn sm" onClick={onSignOut}>
+              <button type="button" className="btn sm" onClick={onSignOut} disabled={signingOut}>
                 <AdminIcon name="out" small />
                 {ADMIN_COPY.signOut}
               </button>
             </div>
           </header>
+          {signOutFailed && (
+            <div className="signout-error" role="alert">
+              <span>{ADMIN_COPY.signOutFailed}</span>
+              <button type="button" className="btn sm" onClick={onSignOut} disabled={signingOut}>
+                {ADMIN_COPY.retry}
+              </button>
+            </div>
+          )}
           <main id="main" className="page" tabIndex={-1}>
             {children}
           </main>
