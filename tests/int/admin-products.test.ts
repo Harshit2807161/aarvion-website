@@ -1,0 +1,398 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { PATCH as PATCH_CATEGORY } from "@/app/api/admin/categories/[slug]/route";
+import { GET as LIST } from "@/app/api/admin/products/route";
+import { GET as GET_ONE, PATCH as PATCH_ONE } from "@/app/api/admin/products/[slug]/route";
+import { CATEGORY_LIST } from "@/server/catalogue/categories";
+import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/collections";
+import { getProductBySlug } from "@/server/catalogue/queries";
+import type { Category, Product } from "@/server/catalogue/schema";
+import { seedCatalogue } from "@/server/catalogue/seed";
+import { getDb } from "@/server/db/client";
+import { resetDepsForTests } from "@/server/deps";
+import "@/server/db/register-all.ts";
+import { ORDERS_COLLECTION } from "@/server/orders/orders";
+import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
+import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
+import { USERS_COLLECTION } from "@/server/auth/users";
+import { catalogueDocs } from "../helpers/catalogue";
+import { installClock } from "../helpers/clock";
+import { getReq, jsonReq } from "../helpers/http";
+import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
+import { nextCache } from "../helpers/next-mocks";
+import { seedOrder } from "../helpers/orders";
+import { seedStaff } from "../helpers/staff";
+
+/** Staff product and category edits (Task D10). */
+const AUDIT = "audit_logs";
+const SEEDED_AT = "2026-11-17T00:00:00.000Z";
+let clock: ReturnType<typeof installClock>;
+let admin: Awaited<ReturnType<typeof seedStaff>>;
+
+beforeAll(async () => {
+  await startMemoryReplSet();
+}, 120_000);
+afterAll(async () => {
+  resetDepsForTests();
+  await stopMemoryReplSet();
+});
+beforeEach(async () => {
+  resetDepsForTests();
+  clock = installClock("2026-12-12T05:00:00Z");
+  await clearCollections(
+    PRODUCTS_COLLECTION,
+    CATEGORIES_COLLECTION,
+    ORDERS_COLLECTION,
+    USERS_COLLECTION,
+    SESSIONS_COLLECTION,
+    RATE_LIMITS_COLLECTION,
+    AUDIT,
+  );
+  await seedCatalogue(
+    await getDb(),
+    { categories: CATEGORY_LIST, products: catalogueDocs() },
+    clock.now(),
+  );
+  admin = await seedStaff("admin");
+});
+
+const ctx = (slug: string) => ({ params: Promise.resolve({ slug }) });
+const patch = (
+  slug: string,
+  body: unknown,
+  opts: { cookie?: string; origin?: string | null } = {},
+) =>
+  PATCH_ONE(
+    jsonReq("PATCH", `/api/admin/products/${slug}`, body, {
+      cookie: opts.cookie ?? admin.cookie,
+      ...(opts.origin !== undefined ? { origin: opts.origin } : {}),
+    }),
+    ctx(slug),
+  );
+const patchCategory = (slug: string, body: unknown, cookie = admin.cookie) =>
+  PATCH_CATEGORY(jsonReq("PATCH", `/api/admin/categories/${slug}`, body, { cookie }), ctx(slug));
+const list = (query = "", cookie = admin.cookie) =>
+  LIST(getReq(`/api/admin/products${query}`, { cookie }));
+const auditOf = async (action: string) =>
+  (await getDb()).collection(AUDIT).find({ action }).toArray();
+const productDoc = async (slug: string) =>
+  (await getDb()).collection<Product>(PRODUCTS_COLLECTION).findOne({ slug });
+
+describe("GET /api/admin/products", () => {
+  it("lists every product with price, source and the photo-swap flag", async () => {
+    const res = await list();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const { products } = await res.json();
+    expect(products).toHaveLength(11);
+    const row = products.find((p: { slug: string }) => p.slug === "bemptor-r40");
+    expect(row).toMatchObject({
+      slug: "bemptor-r40",
+      category: "cardiology",
+      mrpPaise: 63000,
+      sellingPaise: 61000,
+      imageSource: "win2age",
+      needsPhotoSwap: true,
+      active: true,
+      updatedAt: SEEDED_AT,
+    });
+    expect(row.thumb.src).toMatch(/^\/products\/bemptor-r40\//);
+  });
+
+  it("needsPhotoSwap=1 lists exactly the 8 products whose photos are not Aarvion's", async () => {
+    const { products } = await (await list("?needsPhotoSwap=1")).json();
+    expect(products.map((p: { slug: string }) => p.slug).toSorted()).toEqual(
+      [
+        "bemptor-180",
+        "bemptor-r40",
+        "caftop",
+        "hyloage",
+        "mucohelp",
+        "oloage-kt",
+        "sysnet-ultra",
+        "vildage-m-50-500",
+      ].toSorted(),
+    );
+    expect(products.some((p: { slug: string }) => p.slug.startsWith("sacuwin"))).toBe(false);
+  });
+
+  it("filters by category and by active, and includes inactive products", async () => {
+    const eye = await (await list("?category=ophthalmology")).json();
+    expect(eye.products.map((p: { slug: string }) => p.slug).toSorted()).toEqual(
+      ["caftop", "hyloage", "oloage-kt", "sysnet-ultra"].toSorted(),
+    );
+    await patch("caftop", { expectedUpdatedAt: SEEDED_AT, active: false });
+    const inactive = await (await list("?active=0")).json();
+    expect(inactive.products.map((p: { slug: string }) => p.slug)).toEqual(["caftop"]);
+    expect((await (await list("?active=1")).json()).products).toHaveLength(10);
+    expect((await (await list()).json()).products).toHaveLength(11);
+  });
+
+  it("answers a malformed filter with 400", async () => {
+    expect((await list("?category=nope")).status).toBe(400);
+    expect((await list("?active=maybe")).status).toBe(400);
+    expect((await list("?needsPhotoSwap=2")).status).toBe(400);
+  });
+});
+
+describe("GET /api/admin/products/[slug]", () => {
+  it("answers the row with the editable copy, 404 for an unknown slug, 400 for a bad one", async () => {
+    const res = await GET_ONE(
+      getReq("/api/admin/products/bemptor-r40", { cookie: admin.cookie }),
+      ctx("bemptor-r40"),
+    );
+    expect(res.status).toBe(200);
+    const { product } = await res.json();
+    expect(product).toMatchObject({ slug: "bemptor-r40", mrpPaise: 63000, updatedAt: SEEDED_AT });
+    expect(product.composition.length).toBeGreaterThan(0);
+    expect(typeof product.dosageForm).toBe("string");
+    expect(
+      (await GET_ONE(getReq("/api/admin/products/nope", { cookie: admin.cookie }), ctx("nope")))
+        .status,
+    ).toBe(404);
+    expect(
+      (
+        await GET_ONE(
+          getReq("/api/admin/products/Bad_Slug", { cookie: admin.cookie }),
+          ctx("Bad_Slug"),
+        )
+      ).status,
+    ).toBe(400);
+  });
+});
+
+describe("PATCH /api/admin/products/[slug]", () => {
+  it("changes an MRP: source admin, price MRP - 20, audit with from/to, one revalidation", async () => {
+    const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 65000 });
+    expect(res.status).toBe(200);
+    const { product } = await res.json();
+    expect(product).toMatchObject({ mrpPaise: 65000, mrpSource: "admin", sellingPaise: 63000 });
+    expect(product.updatedAt).toBe(clock.now().toISOString());
+    expect((await productDoc("bemptor-r40"))!.mrpSource).toBe("admin");
+    const rows = await auditOf("product.update");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      actor: { type: "user", userId: admin.user._id, role: "admin" },
+      target: { type: "product", id: "bemptor-r40" },
+      meta: { slug: "bemptor-r40", fields: "mrpPaise", mrpFrom: 63000, mrpTo: 65000 },
+    });
+    // Two arguments: `expire: 0` serves no stale page.
+    expect(nextCache.revalidateTag.mock.calls).toEqual([["catalogue", { expire: 0 }]]);
+  });
+
+  it("asks for confirmation on a change over 25%, then accepts it with the flag", async () => {
+    const body = { expectedUpdatedAt: SEEDED_AT, mrpPaise: 90000 };
+    const res = await patch("bemptor-r40", body);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "confirm_required" });
+    expect((await productDoc("bemptor-r40"))!.mrpPaise).toBe(63000);
+    expect(await auditOf("product.update")).toHaveLength(0);
+    expect(nextCache.revalidateTag).not.toHaveBeenCalled();
+
+    const ok = await patch("bemptor-r40", { ...body, confirmLargeMrpChange: true });
+    expect(ok.status).toBe(200);
+    expect((await productDoc("bemptor-r40"))!.mrpPaise).toBe(90000);
+    expect(nextCache.revalidateTag).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask for confirmation at exactly 25%", async () => {
+    // 63000 * 1.25 = 78750
+    const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 78750 });
+    expect(res.status).toBe(200);
+  });
+
+  it("refuses an MRP below ₹21 or above ₹1,00,000 with 400 and writes nothing", async () => {
+    for (const mrpPaise of [2099, 10_000_001, 650.5, "65000"]) {
+      const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise });
+      expect(res.status).toBe(400);
+    }
+    expect(
+      (await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 2100 })).status,
+    ).toBe(409); // 2100 is allowed but is a >25% change
+    expect(await auditOf("product.update")).toHaveLength(0);
+    expect(nextCache.revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("answers a stale expectedUpdatedAt with 409 stale and writes nothing", async () => {
+    const first = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 65000 });
+    expect(first.status).toBe(200);
+    nextCache.revalidateTag.mockClear();
+    const second = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, name: "Other" });
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ error: "stale" });
+    expect((await productDoc("bemptor-r40"))!.name).not.toBe("Other");
+    expect(await auditOf("product.update")).toHaveLength(1);
+    expect(nextCache.revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("lets only one of two edits from the same screen win", async () => {
+    const results = await Promise.all([
+      patch("caftop", { expectedUpdatedAt: SEEDED_AT, name: "Caftop A" }),
+      patch("caftop", { expectedUpdatedAt: SEEDED_AT, name: "Caftop B" }),
+    ]);
+    expect(results.map((r) => r.status).toSorted()).toEqual([200, 409]);
+    expect(await auditOf("product.update")).toHaveLength(1);
+  });
+
+  it("hides a product from the public read once it is made inactive, after one revalidation", async () => {
+    expect(await getProductBySlug("caftop")).not.toBeNull();
+    const res = await patch("caftop", { expectedUpdatedAt: SEEDED_AT, active: false });
+    expect(res.status).toBe(200);
+    expect(await getProductBySlug("caftop")).toBeNull();
+    expect(nextCache.revalidateTag.mock.calls).toEqual([["catalogue", { expire: 0 }]]);
+    const rows = await auditOf("product.update");
+    expect(rows[0]!.meta).toEqual({ slug: "caftop", fields: "active" });
+  });
+
+  it("edits copy fields and lists them by name only in the audit row", async () => {
+    const res = await patch("bemptor-r40", {
+      expectedUpdatedAt: SEEDED_AT,
+      name: "Bemptor R40 tablets",
+      packLabel: "Strip of 10",
+      dosageForm: "Tablet",
+      composition: [{ ingredient: "Example ingredient", strength: "40 mg" }],
+      category: "diabetology",
+    });
+    expect(res.status).toBe(200);
+    const doc = (await productDoc("bemptor-r40"))!;
+    expect(doc).toMatchObject({
+      name: "Bemptor R40 tablets",
+      packLabel: "Strip of 10",
+      dosageForm: "Tablet",
+      category: "diabetology",
+      mrpPaise: 63000,
+      mrpSource: "pack-back-panel",
+    });
+    const [row] = await auditOf("product.update");
+    expect(row!.meta).toEqual({
+      slug: "bemptor-r40",
+      fields: "name,composition,dosageForm,packLabel,category",
+    });
+    expect(JSON.stringify(row)).not.toContain("Bemptor R40 tablets");
+  });
+
+  it("answers 409 no_change when nothing differs, and 400 for unknown or oversized fields", async () => {
+    const same = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 63000 });
+    expect(same.status).toBe(409);
+    expect(await same.json()).toEqual({ error: "no_change" });
+    expect((await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT })).status).toBe(409);
+    for (const body of [
+      { expectedUpdatedAt: SEEDED_AT, sortOrder: 3 },
+      { expectedUpdatedAt: SEEDED_AT, name: "" },
+      { expectedUpdatedAt: SEEDED_AT, name: "x".repeat(81) },
+      { expectedUpdatedAt: SEEDED_AT, composition: [] },
+      { expectedUpdatedAt: SEEDED_AT, category: "nope" },
+      { name: "No token" },
+      { expectedUpdatedAt: "yesterday", name: "Bad token" },
+    ]) {
+      expect((await patch("bemptor-r40", body)).status).toBe(400);
+    }
+    expect(await auditOf("product.update")).toHaveLength(0);
+    expect(nextCache.revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for an unknown product and 400 for a malformed slug", async () => {
+    expect((await patch("nope", { expectedUpdatedAt: SEEDED_AT, active: false })).status).toBe(404);
+    expect((await patch("Bad_Slug", { expectedUpdatedAt: SEEDED_AT, active: false })).status).toBe(
+      400,
+    );
+  });
+
+  it("refuses operations and pharmacist staff, customers and a missing Origin", async () => {
+    const ops = await seedStaff("operations");
+    const pharmacist = await seedStaff("pharmacist");
+    const body = { expectedUpdatedAt: SEEDED_AT, active: false };
+    expect((await patch("caftop", body, { cookie: ops.cookie })).status).toBe(403);
+    expect((await patch("caftop", body, { cookie: pharmacist.cookie })).status).toBe(403);
+    expect((await list("", ops.cookie)).status).toBe(403);
+    expect((await patch("caftop", body, { origin: null })).status).toBe(403);
+    expect((await patch("caftop", body, { origin: "https://evil.example" })).status).toBe(403);
+    expect(
+      (await PATCH_ONE(jsonReq("PATCH", "/api/admin/products/caftop", body), ctx("caftop"))).status,
+    ).toBe(401);
+    expect((await productDoc("caftop"))!.active).toBe(true);
+    expect(await auditOf("product.update")).toHaveLength(0);
+    expect(nextCache.revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("keeps a placed order's line as it was when the MRP is edited", async () => {
+    const order = await seedOrder();
+    const before = order.lines[0]!;
+    expect(before.slug).toBe("sacuwin-100");
+    const res = await patch("sacuwin-100", {
+      expectedUpdatedAt: SEEDED_AT,
+      mrpPaise: 45000,
+      name: "Sacuwin 100 renamed",
+    });
+    expect(res.status).toBe(200);
+    const stored = await (await getDb()).collection(ORDERS_COLLECTION).findOne({ _id: order._id });
+    expect(stored!.lines[0]).toEqual(before);
+    expect(stored!.lines[0].mrpPaise).toBe(40700);
+    expect(stored!.lines[0].unitPaise).toBe(38700);
+    expect(stored!.totals).toEqual(order.totals);
+  });
+});
+
+describe("PATCH /api/admin/categories/[slug]", () => {
+  it("takes a coming-soon category live, audits the field names and revalidates once", async () => {
+    const res = await patchCategory("gastroenterology", { status: "live" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).category).toMatchObject({
+      slug: "gastroenterology",
+      status: "live",
+    });
+    const doc = await (
+      await getDb()
+    )
+      .collection<Category>(CATEGORIES_COLLECTION)
+      .findOne({ slug: "gastroenterology" });
+    expect(doc!.status).toBe("live");
+    const [row] = await auditOf("category.update");
+    expect(row).toMatchObject({
+      actor: { type: "user", userId: admin.user._id, role: "admin" },
+      target: { type: "category", id: "gastroenterology" },
+      meta: { slug: "gastroenterology", fields: "status" },
+    });
+    expect(nextCache.revalidateTag.mock.calls).toEqual([["catalogue", { expire: 0 }]]);
+  });
+
+  it("renames a category", async () => {
+    const res = await patchCategory("urology", { name: "Kidney and urinary care" });
+    expect(res.status).toBe(200);
+    expect((await auditOf("category.update"))[0]!.meta).toEqual({
+      slug: "urology",
+      fields: "name",
+    });
+  });
+
+  it("answers no_change, 404 and 400 without writing or revalidating", async () => {
+    expect(await (await patchCategory("cardiology", { status: "live" })).json()).toEqual({
+      error: "no_change",
+    });
+    expect((await patchCategory("cardiology", {})).status).toBe(409);
+    expect((await patchCategory("nope", { status: "live" })).status).toBe(404);
+    expect((await patchCategory("cardiology", { status: "open" })).status).toBe(400);
+    expect((await patchCategory("cardiology", { name: "x" })).status).toBe(400);
+    expect((await patchCategory("cardiology", { sortOrder: 3 })).status).toBe(400);
+    expect(await auditOf("category.update")).toHaveLength(0);
+    expect(nextCache.revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("refuses operations staff and a missing Origin", async () => {
+    const ops = await seedStaff("operations");
+    expect((await patchCategory("urology", { status: "live" }, ops.cookie)).status).toBe(403);
+    const noOrigin = await PATCH_CATEGORY(
+      jsonReq(
+        "PATCH",
+        "/api/admin/categories/urology",
+        { status: "live" },
+        {
+          cookie: admin.cookie,
+          origin: null,
+        },
+      ),
+      ctx("urology"),
+    );
+    expect(noOrigin.status).toBe(403);
+    expect(await auditOf("category.update")).toHaveLength(0);
+  });
+});
