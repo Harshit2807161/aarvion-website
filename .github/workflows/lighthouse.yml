@@ -1,0 +1,80 @@
+name: Lighthouse
+
+# Step 2 of 2: Lighthouse (mobile preset, 3 runs, median) against the Preview that
+# lighthouse-preview.yml recorded. Inert until the owner sets up Vercel (gates G3 and G4); see
+# docs/dev/ci.md.
+#
+# Why `workflow_run` (ruling R18 and its follow-up): `workflow_run` always runs THIS file from the
+# default branch, so a pull request cannot change what runs with the secret. The job
+#   - checks out the default branch, never the deployed commit; only Chrome fetches the Preview;
+#   - treats the recorded URL as untrusted: scripts/lighthouse-target.ts accepts only https://<host>
+#     where the host matches the repository variable LIGHTHOUSE_PREVIEW_HOST_REGEX;
+#   - gives the dedicated LHCI_BYPASS_SECRET to the collect step only, as an env var, masked;
+#   - uses no dependency cache (nothing a deployed branch wrote is restored here);
+#   - uploads no report and no artifact: a public repo's artifacts are downloadable by anyone.
+# Actions are pinned by commit SHA because this job holds a secret.
+
+on:
+  workflow_run:
+    workflows: ["Lighthouse preview"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  statuses: write
+
+jobs:
+  lighthouse:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'deployment_status'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - name: Fetch the recorded Preview URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
+        run: gh run download "$RUN_ID" --repo "$REPO" --name lighthouse-preview --dir recorded
+      - name: Check the Preview URL
+        id: target
+        env:
+          PREVIEW_HOST_REGEX: ${{ vars.LIGHTHOUSE_PREVIEW_HOST_REGEX }}
+        run: node --experimental-strip-types --no-warnings scripts/lighthouse-target-run.ts recorded/preview.json
+      - name: Collect (3 runs per URL)
+        env:
+          TARGET_URL: ${{ steps.target.outputs.url }}
+          LHCI_BYPASS_SECRET: ${{ secrets.LHCI_BYPASS_SECRET }}
+        run: |
+          if [ -z "$LHCI_BYPASS_SECRET" ]; then
+            echo "::error::LHCI_BYPASS_SECRET is not set (owner gate G3)"
+            exit 1
+          fi
+          echo "::add-mask::$LHCI_BYPASS_SECRET"
+          URL_ARGS=()
+          while IFS= read -r path; do URL_ARGS+=("--url=${TARGET_URL}${path}"); done < <(
+            node -e 'for (const p of require("./lighthouserc.json").ci.collect.url) console.log(p)'
+          )
+          pnpm exec lhci collect "${URL_ARGS[@]}" --numberOfRuns=3 --chromePath="$(command -v google-chrome)"
+      - name: Assert the budgets
+        run: pnpm exec lhci assert
+      - name: Report the result on the deployed commit
+        if: ${{ always() && steps.target.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh api "repos/$REPO/statuses/$SHA" -f state="$STATE" -f context=lighthouse -f description="Lighthouse mobile budgets" -f target_url="$RUN_URL"
