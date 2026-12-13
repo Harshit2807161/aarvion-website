@@ -29,6 +29,7 @@ import { Icon } from "@/components/base/icon";
 import type { RxListItem } from "@/components/rx/rx-api";
 import { EmptyState } from "@/components/shell/empty-state";
 import { ROUTES } from "@/config/routes";
+import { cartStore } from "@/lib/cart/store";
 import { cn } from "@/lib/cn";
 import type { CheckoutRxOption, CheckoutView } from "@/server/orders/checkout";
 import { AddressStep, addressSummary } from "./address-step";
@@ -261,8 +262,7 @@ export function CheckoutPage() {
       // The review step opens Razorpay itself (and `payOnline` lands on the order page); this is
       // the other way out: a COD order, or a prepaid one that is not being paid now. The server
       // emptied the cart for COD (a kept prepaid cart is just re-read): the store re-reads it.
-      // Loaded here, so the store stays out of this page's first load.
-      void import("@/lib/cart/store").then((m) => m.cartStore.signIn());
+      void cartStore.signIn();
       router.push(ROUTES.order(order.number));
     },
     [router],
