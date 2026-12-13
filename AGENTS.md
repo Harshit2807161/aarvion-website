@@ -182,6 +182,13 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   pharmacist's valid-until is entered as the last valid day and stored as the next IST midnight.
   Review transitions ([review.ts](src/server/prescriptions/review.ts), `reviewRx`): pending →
   approved or rejected; approved → rejected (a revoke, dates kept); rejected is final.
+- A decision moves its linked orders in the same transaction
+  ([rx-review.ts](src/server/admin/rx-review.ts), `decideRx`): approve confirms `placed` and
+  `on_hold` orders; reject or revoke holds `placed`, `confirmed` and `packed` ones (`rx_rejected`
+  / `rx_revoked`). Never write a review without its cascade, and never catch a write conflict in
+  it: the driver retries the whole decision. Each review records the pharmacist (`by`, `byName`,
+  `pharmacistRegNo`); an approval needs `attested: true`. Never log or audit the patient, the
+  doctor or either registration number.
 
 **Order state machine** ([status.ts](src/server/orders/status.ts), pure, no DB, no clock)
 
