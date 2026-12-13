@@ -6,11 +6,11 @@ afterEach(() => vi.unstubAllGlobals());
 describe("createActivityChannel with BroadcastChannel", () => {
   it("posts a bare kind and delivers only known kinds", () => {
     const sent: unknown[] = [];
-    let instance: { onmessage: ((e: { data: unknown }) => void) | null } | undefined;
     class Fake {
+      static last: Fake | undefined;
       onmessage: ((e: { data: unknown }) => void) | null = null;
       constructor(public name: string) {
-        instance = this;
+        Fake.last = this;
       }
       postMessage(m: unknown) {
         sent.push([this.name, m]);
@@ -23,9 +23,9 @@ describe("createActivityChannel with BroadcastChannel", () => {
     const got = vi.fn();
     const ch = createActivityChannel(got);
     ch.post("activity");
-    instance!.onmessage!({ data: "stay" });
-    instance!.onmessage!({ data: "bogus" });
-    instance!.onmessage!({ data: { kind: "activity" } });
+    Fake.last!.onmessage!({ data: "stay" });
+    Fake.last!.onmessage!({ data: "bogus" });
+    Fake.last!.onmessage!({ data: { kind: "activity" } });
     ch.close();
     expect(sent).toEqual([["aarvion-admin-activity", "activity"], "closed"]);
     expect(got.mock.calls).toEqual([["stay"]]);

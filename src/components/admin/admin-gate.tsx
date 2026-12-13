@@ -81,7 +81,9 @@ export function AdminGate({
   const [signingOut, setSigningOut] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const warnRef = useRef<number | null>(null);
-  warnRef.current = warnUntil;
+  useEffect(() => {
+    warnRef.current = warnUntil;
+  }, [warnUntil]);
   const me = phase.kind === "ok" ? phase.me : null;
 
   useEffect(() => {
