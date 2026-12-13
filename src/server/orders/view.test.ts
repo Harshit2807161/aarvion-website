@@ -172,6 +172,14 @@ describe("orderTimeline", () => {
 describe("toOrderView", () => {
   const view = (o: OrderDoc, online = true) => toOrderView(o, null, NOW, online);
 
+  it("a cancel says who made it, whatever the reason code: staff and the system can use `other` too", () => {
+    for (const by of ["customer", "staff", "system"] as const) {
+      const v = view(order({ status: "cancelled", cancel: { reason: "other", note: null, by } }));
+      expect(v.cancel).toEqual({ reason: "other", note: null, by });
+    }
+    expect(view(order()).cancel).toBeNull();
+  });
+
   it("canCancel follows the customer cancel edges", () => {
     expect(view(order({ status: "confirmed" })).canCancel).toBe(true);
     expect(view(order({ status: "packed" })).canCancel).toBe(false);
@@ -196,7 +204,7 @@ describe("toOrderView", () => {
     expect(v.lines).toEqual(o.lines);
     expect(v.totals).toEqual(o.totals);
     expect(v.placedAt).toBe(T0.toISOString());
-    expect(v.cancel).toEqual({ reason: "other", note: "n" });
+    expect(v.cancel).toEqual({ reason: "other", note: "n", by: "customer" });
     expect(v.payment).toEqual({ method: "cod", status: "pending" });
     const s = JSON.stringify(v);
     for (const leak of ["SECRET1", String(o.userId), String(o.rxId), "idempotency"]) {
