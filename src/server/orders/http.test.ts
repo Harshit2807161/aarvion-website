@@ -39,7 +39,7 @@ describe("orderErrorResponse", () => {
     const res = orderErrorResponse(new TypeError("secret address 1 Test Street"), new Headers());
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "internal_error" });
-    expect(spy.mock.calls).toEqual([["route error", "TypeError"]]);
+    expect(spy.mock.calls).toEqual([['{"level":"error","event":"route error","err":"TypeError"}']]);
     spy.mockRestore();
   });
 

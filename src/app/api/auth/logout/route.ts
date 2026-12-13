@@ -5,6 +5,7 @@ import { revokeSession } from "@/server/auth/sessions";
 import { getDeps } from "@/server/deps";
 import { withErrors } from "@/server/http";
 import { assertSameOrigin } from "@/server/security/origin";
+import { log } from "@/server/log";
 
 export const POST = withErrors(async (req) => {
   assertSameOrigin(req);
@@ -22,7 +23,7 @@ export const POST = withErrors(async (req) => {
         actor: { type: "user", userId: auth.user._id, role: auth.user.role },
       });
     } catch (err) {
-      console.error("audit write failed", err instanceof Error ? err.name : "unknown");
+      log.error("audit write failed", err);
     }
   }
   return new Response(null, {

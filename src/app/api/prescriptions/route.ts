@@ -10,6 +10,7 @@ import {
 import { rxView } from "@/server/prescriptions/review";
 import { finishRxUpload, isUnknownCommit } from "@/server/prescriptions/upload";
 import { assertSameOrigin } from "@/server/security/origin";
+import { log } from "@/server/log";
 
 /**
  * Finalising decodes and re-encodes an image (5 s cap) or scans a PDF (1 s cap, queued) and writes
@@ -53,7 +54,7 @@ export const POST = withErrors(async (req) => {
   } catch (e) {
     if (!isUnknownCommit(e)) throw e;
     // The error name only (no ids, no Rx content); the database and audit carry the user.
-    console.error("rx finalise commit unknown", e instanceof Error ? e.name : "error");
+    log.error("rx finalise commit unknown", e);
     const retryAfterSec = RX_CLAIM_LEASE_MS / 1000;
     headers.set("Retry-After", String(retryAfterSec));
     return jsonResponse(

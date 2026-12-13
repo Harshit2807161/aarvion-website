@@ -193,8 +193,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   `awb_required → rx_not_valid → payment_required`). `confirm` and `ship` need COD or a paid
   order (one exception: `confirm` from `on_hold` also accepts `refund_pending`, below); `pack` checks the Rx only. `hold` and `cancel` need a 1–500 character reason.
 - Actors, checked after the edge and before the guards (else `forbidden_actor`):
-  `payment_captured` is `system` only; `confirm`, `hold`, `pack`, `ship` and `deliver` are `staff`
-  only; `cancel` is open to any actor. The customer may cancel only until packed: that is the
+  `payment_captured` is `system` only; `confirm`, `pack`, `ship` and `deliver` are `staff` only;
+  `hold` is `staff` or `system`; `cancel` is open to any actor. The store's `system` hold is
+  `prescription_not_approved`: a payment captured, or a COD placement committed, on an Rx that
+  reads rejected under its lock is held in the same transaction, so no order goes live on a
+  rejected Rx. The customer may cancel only until packed: that is the
   cancel edges (`CUSTOMER_CANCELLABLE` in [rules.ts](src/server/orders/rules.ts)).
 - `OrderForTransition.rx` is `null` when no line needs a prescription; the Rx guard is then
   skipped. `transition` returns `effects`, which the caller applies in the same write as the
@@ -336,8 +339,9 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   upserts with one E11000 retry). Never read-then-write.
 - Server code logs only through `log` (`src/server/log.ts`): an event is a string literal and
   fields are ids, codes, numbers, booleans or error names. `src/server/log-guard.test.ts` fails on
-  `console.` anywhere else under `src/` (client modules aside); the files still on the
-  `RAW_CONSOLE_RATCHET` move to `log` in H7, and the list only shrinks.
+  any use of `console` anywhere else under `src/` (client modules aside), with no exemption list.
+  Ops strings go under neutral keys: a key with a personal word (`fileName`, `jobName`,
+  `storageKey`, `messageId`) redacts a code-shaped value, so prefer `step`, `label`, `prefix`.
 - Never throw on missing env at import time; `getEnv()` is the only env authority (`getSiteEnv()` in `src/server/env.ts` is its narrow sibling for `APP_URL` and `VERCEL_ENV`, used by the SEO routes; the root layout's raw `APP_URL` read is the one documented exception).
 - Every index has an explicit `name`; to change one, rename it, never change it in place
   ([docs/decisions/db.md](docs/decisions/db.md)); every module that calls `registerIndexes` is
@@ -408,8 +412,8 @@ A change is done only when all of these hold:
   `- 2000` in UI code.
 - Do not let mocks, `/dev/*` routes or `ALLOW_MOCKS_IN_PROD_BUILD` reach production.
 - Do not log codes, tokens, phone numbers, emails or prescription content, and do not call
-  `console` in server code: use `log`, which redacts by shape. Never add a file to
-  `RAW_CONSOLE_RATCHET` or an `eslint-disable no-console`.
+  `console` in server code: use `log`, which redacts by shape. Never add a `no-console`
+  exemption to `eslint.config.mjs` or an `eslint-disable no-console`.
 - Do not invent ratings, reviews, counts, badges, certifications or medical claims.
 - Do not hand-edit `public/products/` or `data/product-images.json`; run `pnpm images:sync`.
   Files in `public/foil/` and `public/banners/` are copied unchanged from

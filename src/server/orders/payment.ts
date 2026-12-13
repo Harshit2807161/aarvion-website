@@ -13,6 +13,7 @@ import {
   type OrderDoc,
 } from "./orders.ts";
 import { executeRefund } from "./refunds.ts";
+import { log } from "../log.ts";
 
 /**
  * Payment capture (O10): the one path that marks a prepaid order paid, shared by the checkout
@@ -53,7 +54,7 @@ async function recordMismatch(
     },
     dedupeKey: `payment.mismatch:${orderId}:${payment.id}`,
   });
-  if (written) console.error("payment mismatch", orderId, reason);
+  if (written) log.error("payment mismatch", undefined, { orderId, reason });
   return "mismatch";
 }
 
@@ -127,13 +128,9 @@ export async function capturePayment(i: {
         // `blocked` is final for staff, and a thrown error is logged by name, never answered 500.
         try {
           const outcome = await executeRefund(orderId, now);
-          console.info("late payment refund", orderId.toHexString(), outcome);
+          log.info("late payment refund", { orderId: orderId.toHexString(), outcome });
         } catch (e) {
-          console.error(
-            "late payment refund",
-            orderId.toHexString(),
-            e instanceof Error ? e.name : "unknown",
-          );
+          log.error("late payment refund", e, { orderId: orderId.toHexString() });
         }
         return "refunding";
       }

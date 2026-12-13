@@ -181,7 +181,7 @@ describe("withErrors", () => {
     expect(JSON.parse(text)).toEqual({ error: "internal_error" });
     expect(text).not.toContain("secret detail");
     expect(JSON.stringify(spy.mock.calls)).not.toContain("secret detail");
-    expect(spy).toHaveBeenCalledWith("route error", "Error");
+    expect(spy.mock.calls).toEqual([['{"level":"error","event":"route error","err":"Error"}']]);
     spy.mockRestore();
   });
 

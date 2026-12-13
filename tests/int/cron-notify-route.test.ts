@@ -25,7 +25,7 @@ afterAll(async () => {
 beforeEach(async () => {
   resetDepsForTests();
   vi.restoreAllMocks();
-  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   installClock("2026-12-01T05:00:00Z");
   secret = randomBytes(32).toString("hex");

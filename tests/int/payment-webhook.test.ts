@@ -306,7 +306,9 @@ describe("POST /api/payments/webhook: malformed signed events (review I1, m1, m2
     expect(await send(delivery(raw))).toEqual({ status: 200, json: { ok: true, rejected: true } });
     expect(await events()).toMatchObject([{ _id: "evt_test_1", status: "rejected" }]);
     expect(await reread(order)).toMatchObject({ status: "pending_payment", rev: order.rev });
-    expect(logged()).toContainEqual(["webhook event rejected", "evt_test_1"]);
+    expect(logged()).toContainEqual([
+      '{"level":"error","event":"webhook event rejected","eventId":"evt_test_1","eventIdKind":"header"}',
+    ]);
     expect(JSON.stringify(logged())).not.toContain("pay_$ne");
     clock.advance(10 * MIN);
     expect(await send(delivery(raw))).toEqual({
@@ -323,6 +325,11 @@ describe("POST /api/payments/webhook: malformed signed events (review I1, m1, m2
       json: { ok: true, rejected: true },
     });
     expect(await events()).toMatchObject([{ _id: hash, event: "unknown", status: "rejected" }]);
+    // The body hash is redacted in the log; the line says which kind of id it was.
+    expect(logged()).toContainEqual([
+      '{"level":"error","event":"webhook event rejected","eventId":"[redacted]","eventIdKind":"hash"}',
+    ]);
+    expect(JSON.stringify(logged())).not.toContain(hash);
     expect(await send(delivery(raw, { eventId: null }))).toMatchObject({
       json: { ok: true, duplicate: true },
     });
