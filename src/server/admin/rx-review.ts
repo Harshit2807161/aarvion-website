@@ -75,7 +75,10 @@ const MOVES = {
  */
 const REPORTED: readonly OrderStatus[] = ["pending_payment", "shipped", "delivered"];
 
-/** Aborts the transaction: the Rx left the status it was read in (another decision won). */
+/**
+ * Aborts the transaction: the Rx left the status it was read in between the read and the write
+ * (another decision won); the answer is `already_reviewed`, and a retry reads `decision_conflict`.
+ */
 class AlreadyReviewed extends Error {}
 
 /**
@@ -86,8 +89,9 @@ class AlreadyReviewed extends Error {}
  * 1. read the Rx (missing: `not_found`); its status must be the body's `from` (else
  *    `decision_conflict`, nothing written: ruling R5's refinement). The check is inside the
  *    transaction, so the driver's write-conflict retry re-checks it against the winner;
- * 2. `reviewRx` with the pharmacist recorded; `not_pending` and `final` are `already_reviewed`
- *    (R5), any other refusal is returned as it is; nothing is written on a refusal;
+ * 2. `reviewRx` with the pharmacist recorded; `not_pending` and `final` stay `already_reviewed`
+ *    (R5; with `from` checked first they are out of reach), any other refusal is returned as it is;
+ *    nothing is written on a refusal;
  * 3. `applyRxReview` conditional on the status read; a miss throws, aborting: `already_reviewed`;
  * 4. the cascade: an approval `confirm`s every `placed` or `on_hold` order on the Rx, a rejection
  *    `hold`s every `placed`, `confirmed` or `packed` one with `RX_HOLD_REASON.rejected` (from
@@ -105,8 +109,8 @@ class AlreadyReviewed extends Error {}
  * capture take the same lock, and hold an order whose Rx they find rejected.
  *
  * An unknown commit result is rethrown like any error: the decision may have landed. The caller
- * must not answer it as a refusal; a retry then reads `already_reviewed`, so read the Rx back to
- * tell the two apart.
+ * must not answer it as a refusal; a retry then reads `decision_conflict` (the Rx is no longer in
+ * `from`), so read the Rx back to tell the two apart.
  *
  * Only orders that need an Rx carry an `rxId` (`orders/place.ts`), so the cascade's holds are
  * always on `rxRequired` orders (ruling R8: the 7-day auto-cancel with refund applies to them).
