@@ -1,0 +1,323 @@
+import { ObjectId } from "mongodb";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as DASHBOARD } from "@/app/api/admin/dashboard/route";
+import { GET as LIST } from "@/app/api/admin/orders/route";
+import { GET as DETAIL } from "@/app/api/admin/orders/[number]/route";
+import { dashboardCounts, listOrdersForStaff } from "@/server/admin/orders";
+import type { AuditEntry } from "@/server/audit";
+import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
+import { USERS_COLLECTION } from "@/server/auth/users";
+import { getDb } from "@/server/db/client";
+import { ensureIndexes } from "@/server/db/indexes";
+import "@/server/db/register-all.ts";
+import { resetDepsForTests } from "@/server/deps";
+import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
+import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
+import { installClock } from "../helpers/clock";
+import { getReq } from "../helpers/http";
+import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
+import { seedOrder, seedRx } from "../helpers/orders";
+import { seedStaff } from "../helpers/staff";
+
+/** Staff order reads, the dashboard counts and the order routes (Task D7). */
+const AUDIT = "audit_logs";
+const HOUR = 3_600_000;
+let clock: ReturnType<typeof installClock>;
+
+beforeAll(async () => {
+  resetDepsForTests();
+  await startMemoryReplSet();
+  await ensureIndexes(await getDb());
+}, 120_000);
+afterAll(async () => {
+  resetDepsForTests();
+  await stopMemoryReplSet();
+});
+beforeEach(async () => {
+  clock = installClock("2026-11-29T05:00:00Z"); // 10:30 IST
+  await clearCollections(
+    ORDERS_COLLECTION,
+    PRESCRIPTIONS_COLLECTION,
+    AUDIT,
+    USERS_COLLECTION,
+    SESSIONS_COLLECTION,
+    RATE_LIMITS_COLLECTION,
+  );
+});
+afterEach(() => vi.restoreAllMocks());
+
+const db = async () => getDb();
+const audits = async (action: AuditEntry["action"]) =>
+  (await db()).collection<AuditEntry>(AUDIT).find({ action }).toArray();
+const ctx = (number: string) => ({ params: Promise.resolve({ number }) });
+const setOrder = async (o: OrderDoc, set: Record<string, unknown>) =>
+  (await db()).collection<OrderDoc>(ORDERS_COLLECTION).updateOne({ _id: o._id }, { $set: set });
+const mk = async (status: OrderDoc["status"], extra: Partial<OrderDoc> = {}) =>
+  seedOrder({ status, ...extra });
+const list = async (cookie: string, qs = "") => LIST(getReq(`/api/admin/orders${qs}`, { cookie }));
+const detail = async (cookie: string, number: string) =>
+  DETAIL(getReq(`/api/admin/orders/${number}`, { cookie }), ctx(number));
+
+describe("dashboardCounts", () => {
+  it("counts pending Rx, confirmed, packed and today's orders by the IST day", async () => {
+    const uid = new ObjectId();
+    await seedRx(uid, { status: "pending" });
+    await seedRx(uid, { status: "pending" });
+    await seedRx(uid, { status: "approved" });
+    const old = new Date(clock.now().getTime() - 2 * 24 * HOUR);
+    await mk("confirmed", { createdAt: old });
+    await mk("packed", { createdAt: old });
+    // 00:10 IST today is 18:40Z on the previous UTC day; 23:50 IST yesterday is not today.
+    await mk("placed", { createdAt: new Date("2026-11-28T18:40:00Z") });
+    await mk("placed", { createdAt: new Date("2026-11-29T04:00:00Z") });
+    await mk("placed", {
+      createdAt: new Date("2026-11-29T04:30:00Z"),
+      payment: {
+        method: "prepaid",
+        status: "pending",
+        gatewayOrderId: null,
+        paymentId: null,
+        paidAt: null,
+        codCollectedAt: null,
+        refund: null,
+      },
+    });
+    await mk("placed", { createdAt: new Date("2026-11-28T18:20:00Z") });
+    const c = await dashboardCounts(clock.now());
+    expect(c).toMatchObject({
+      rxPending: 2,
+      toPack: 1,
+      toShip: 1,
+      today: { total: 3, cod: 2, prepaid: 1 },
+    });
+  });
+
+  it("counts the queues and leaves D8's and D13's counts at 0 and null", async () => {
+    const base = { rxId: null, rxRequired: false } as const;
+    await mk("pending_payment", { ...base }).then((o) =>
+      setOrder(o, { "payment.checkBlocked": true }),
+    );
+    // A placed order with the flag set is not in the check-blocked queue (ruling R17).
+    await mk("placed", { ...base }).then((o) => setOrder(o, { "payment.checkBlocked": true }));
+    await mk("cancelled", { ...base }).then((o) =>
+      setOrder(o, { "payment.refund": { id: null, blocked: "rejected" } }),
+    );
+    await mk("delivered", { ...base });
+    const c = await dashboardCounts(clock.now());
+    expect(c.queues).toEqual({
+      mismatches: 0,
+      checkBlocked: 1,
+      refundsBlocked: 1,
+      codToCollect: 1,
+      returnsOpen: 0,
+      deadNotifications: null,
+    });
+  });
+});
+
+describe("listOrdersForStaff and GET /api/admin/orders", () => {
+  it("lists a status oldest change first, 50 a page, with a cursor", async () => {
+    const { cookie } = await seedStaff("operations");
+    const made: OrderDoc[] = [];
+    for (let i = 0; i < 52; i++) {
+      const o = await mk("placed", { rxId: null, rxRequired: false });
+      await setOrder(o, { updatedAt: new Date(1_800_000_000_000 + (51 - i) * 1000) });
+      made.push(o);
+    }
+    await mk("confirmed");
+    const first = await (await list(cookie, "?status=placed")).json();
+    expect(first.rows).toHaveLength(50);
+    expect(first.rows[0].number).toBe(made[51]!.number); // the oldest change
+    expect(first.rows.at(-1).number).toBe(made[2]!.number);
+    expect(first.next).toMatch(new RegExp(`^\\d+\\.${made[2]!._id.toHexString()}$`));
+    const second = await (await list(cookie, `?status=placed&after=${first.next}`)).json();
+    expect(second.rows.map((r: { number: string }) => r.number)).toEqual([
+      made[1]!.number,
+      made[0]!.number,
+    ]);
+    expect(second.next).toBeNull();
+  });
+
+  it("pages on the sort key: acting on page 1's last row leaves no gap (I1)", async () => {
+    const { cookie } = await seedStaff("operations");
+    const made: OrderDoc[] = [];
+    for (let i = 0; i < 53; i++) {
+      const o = await mk("placed", { rxId: null, rxRequired: false });
+      await setOrder(o, { updatedAt: new Date(1_800_000_000_000 + (52 - i) * 1000) });
+      made.push(o);
+    }
+    const first = await (await list(cookie, "?status=placed")).json();
+    expect(first.rows.at(-1).number).toBe(made[3]!.number);
+    // Staff act on the last row: its updatedAt jumps past every other order.
+    await setOrder(made[3]!, { updatedAt: new Date(1_900_000_000_000) });
+    const second = await (await list(cookie, `?status=placed&after=${first.next}`)).json();
+    expect(second.rows.map((r: { number: string }) => r.number)).toEqual([
+      made[2]!.number,
+      made[1]!.number,
+      made[0]!.number,
+      made[3]!.number, // moved to the end of the queue, seen once more at most
+    ]);
+  });
+
+  it("answers 400 invalid_cursor for a garbage cursor", async () => {
+    const { cookie } = await seedStaff("operations");
+    for (const after of ["abc", "12.zz", "1800000000000", "-1.aaaaaaaaaaaaaaaaaaaaaaaa"]) {
+      const res = await list(cookie, `?after=${after}`);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_cursor" });
+    }
+  });
+
+  it("filters by queue and by number, and refuses an unknown parameter", async () => {
+    const { cookie } = await seedStaff("operations");
+    const blocked = await mk("cancelled");
+    await setOrder(blocked, { "payment.refund": { id: null, blocked: "already_refunded" } });
+    await mk("cancelled", { rxId: null });
+    const q = await (await list(cookie, "?queue=refund_blocked")).json();
+    expect(q.rows.map((r: { number: string }) => r.number)).toEqual([blocked.number]);
+    expect(q.rows[0].flags.refundBlocked).toBe("already_refunded");
+    const one = await (await list(cookie, `?number=${blocked.number}`)).json();
+    expect(one.rows).toHaveLength(1);
+    expect((await list(cookie, "?bogus=1")).status).toBe(400);
+    expect((await list(cookie, "?status=nope")).status).toBe(400);
+    expect((await list(cookie, "?number=AAR-1")).status).toBe(400);
+  });
+
+  it("shows the Rx as a status only, expired derived, and no patient name", async () => {
+    const { cookie } = await seedStaff("operations");
+    const uid = new ObjectId();
+    const rx = await seedRx(uid, {
+      rxDate: new Date("2026-01-01T00:00:00Z"),
+      patientName: "Patient Zed",
+    });
+    const o = await mk("placed", { userId: uid, rxId: rx._id });
+    const res = await list(cookie, `?number=${o.number}`);
+    const text = await res.text();
+    expect(JSON.parse(text).rows[0].rxStatus).toBe("expired");
+    expect(text).not.toContain("Patient Zed");
+    const rows = await listOrdersForStaff({ number: o.number }, clock.now());
+    expect(rows.rows[0]).toMatchObject({ customerName: "Test Customer", method: "cod" });
+  });
+});
+
+describe("GET /api/admin/orders/[number]", () => {
+  it("answers actions for a packed order and writes one order.view row per GET", async () => {
+    const { cookie, user } = await seedStaff("operations");
+    const o = await mk("packed");
+    const body = await (await detail(cookie, o.number)).json();
+    expect(body.order.actions).toEqual(["ship", "hold"]);
+    expect(body.order.address.line1).toBe("1 Test Street");
+    expect(body.order.rx).toEqual({ id: o.rxId!.toHexString(), status: "approved" });
+    await detail(cookie, o.number);
+    const rows = await audits("order.view");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      actor: { type: "user", userId: user._id, role: "operations" },
+      target: { type: "order", id: o._id.toHexString() },
+    });
+    expect(rows[0]!.meta).toBeUndefined();
+  });
+
+  it("never carries the patient name or the review, and 404s a bad or unknown number", async () => {
+    const { cookie } = await seedStaff("operations");
+    const uid = new ObjectId();
+    const rx = await seedRx(uid, { patientName: "Patient Zed" });
+    const o = await mk("placed", { userId: uid, rxId: rx._id });
+    const text = await (await detail(cookie, o.number)).text();
+    expect(text).not.toContain("Patient Zed");
+    expect(Object.keys(JSON.parse(text).order.rx).sort()).toEqual(["id", "status"]);
+    for (const n of ["nope", "AAR-2611-99999"]) {
+      const res = await detail(cookie, n);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "not_found" });
+    }
+    expect(await audits("order.view")).toHaveLength(1);
+  });
+
+  it("fails closed with a 500 and no order when the audit row cannot be written", async () => {
+    const { cookie } = await seedStaff("operations");
+    const o = await mk("placed");
+    const { Collection } = await import("mongodb");
+    const real = Collection.prototype.insertOne;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(Collection.prototype, "insertOne").mockImplementation(function (
+      this: InstanceType<typeof Collection>,
+      ...args: Parameters<typeof real>
+    ) {
+      if (this.collectionName === AUDIT) return Promise.reject(new Error("audit down"));
+      return real.apply(this, args);
+    } as typeof real);
+    const res = await detail(cookie, o.number);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "internal_error" });
+  });
+
+  it("lists the customer's other live orders and flags a shared cart revision (R15)", async () => {
+    const { cookie } = await seedStaff("operations");
+    const uid = new ObjectId();
+    const rx = await seedRx(uid);
+    const a = await mk("placed", { userId: uid, rxId: rx._id, cartRev: 7 });
+    const dup = await mk("placed", { userId: uid, rxId: rx._id, cartRev: 7 });
+    const other = await mk("confirmed", { userId: uid, rxId: rx._id, cartRev: 8 });
+    await mk("cancelled", { userId: uid, rxId: rx._id, cartRev: 7 });
+    await mk("placed"); // another customer
+    const view = (await (await detail(cookie, a.number)).json()).order;
+    const byNumber = Object.fromEntries(
+      view.otherOrders.map((o: { number: string }) => [o.number, o]),
+    );
+    expect(Object.keys(byNumber).sort()).toEqual([dup.number, other.number].sort());
+    expect(byNumber[dup.number]).toMatchObject({ possibleDuplicate: true, status: "placed" });
+    expect(byNumber[other.number].possibleDuplicate).toBe(false);
+  });
+
+  it("gives an on-hold order its auto-cancel date (R8)", async () => {
+    const { cookie } = await seedStaff("operations");
+    const o = await mk("on_hold", {
+      statusHistory: [{ from: "placed", to: "on_hold", at: clock.now(), by: "staff" }],
+    });
+    const order = (await (await detail(cookie, o.number)).json()).order;
+    expect(order.holdAutoCancelAt).toBe(
+      new Date(clock.now().getTime() + 7 * 24 * HOUR).toISOString(),
+    );
+  });
+});
+
+describe("roles and the dashboard route", () => {
+  it("lets a pharmacist and operations read the list and the detail", async () => {
+    const ph = await seedStaff("pharmacist");
+    const ops = await seedStaff("operations");
+    const o = await mk("placed");
+    for (const { cookie } of [ph, ops]) {
+      expect((await detail(cookie, o.number)).status).toBe(200);
+      expect((await list(cookie)).status).toBe(200);
+    }
+  });
+
+  it("answers 401 without a session and serves the counts to a pharmacist", async () => {
+    expect((await LIST(getReq("/api/admin/orders"))).status).toBe(401);
+    expect((await DASHBOARD(getReq("/api/admin/dashboard"))).status).toBe(401);
+    const { cookie } = await seedStaff("pharmacist");
+    const res = await DASHBOARD(getReq("/api/admin/dashboard", { cookie }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect((await res.json()).queues.deadNotifications).toBeNull();
+  });
+});
+
+describe("logs", () => {
+  it("writes no customer name or address to the console on a read route", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation(() => {}),
+    );
+    const { cookie } = await seedStaff("operations");
+    const o = await mk("placed");
+    await list(cookie);
+    await detail(cookie, o.number);
+    await DASHBOARD(getReq("/api/admin/dashboard", { cookie }));
+    const out = spies.flatMap((s) => s.mock.calls.map((c) => String(c[0]))).join("\n");
+    for (const secret of ["Test Customer", "1 Test Street", "Test Area", "9876543210", "400001"]) {
+      expect(out).not.toContain(secret);
+    }
+  });
+});

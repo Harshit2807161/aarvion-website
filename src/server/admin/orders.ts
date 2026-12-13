@@ -6,24 +6,49 @@
  * only writer of `orders`). Server only. Logs ids and error names only, never an AWB, link, note
  * or address.
  */
-import type { ClientSession } from "mongodb";
+import { ObjectId, type ClientSession } from "mongodb";
 import { z } from "zod";
 import { plainText } from "../account/addresses.ts";
 import { appendAudit } from "../audit.ts";
 import { withTransaction } from "../db/transaction.ts";
+import type { AddressSnapshot } from "../account/addresses.ts";
+import type { CartTotals } from "../catalogue/cart-totals.ts";
 import {
   applyTransition,
+  countOrdersCreatedBetween,
+  countOrdersInStatus,
+  countPendingRx,
+  countStaffQueue,
   findOrderByNumber,
+  getRxSnapshots,
+  listOrdersForStaffPage,
+  listOtherLiveOrdersForUser,
   recordCodCollected,
+  STAFF_QUEUES,
   type OrderDoc,
+  type OrderRefund,
   type OrderStoreEvent,
+  type RefundBlock,
 } from "../orders/orders.ts";
+import { isRxValidOn, type RxSnapshot } from "../prescriptions/validity.ts";
+import type { RxListItem } from "../prescriptions/review.ts";
+import type { OrderLine } from "../orders/rules.ts";
+import {
+  ORDER_STATUSES,
+  type OrderStatus,
+  type PaymentMethod,
+  type PaymentStatus,
+  type StatusHistoryEntry,
+} from "../orders/status.ts";
+import { itemsLabel } from "../orders/view.ts";
 import { executeRefund, type RefundOutcome } from "../orders/refunds.ts";
 import { ON_HOLD_TTL_MS } from "../orders/rules.ts";
 import type { TransitionErrorCode } from "../orders/status.ts";
+import { HttpError } from "../http.ts";
 import { log } from "../log.ts";
 import type { StaffContext } from "./guard.ts";
 import {
+  istDayRange,
   ShipInput,
   STAFF_CANCEL_REASONS,
   STAFF_HOLD_REASONS,
@@ -226,4 +251,262 @@ async function refundAfterCommit(order: OrderDoc, now: Date): Promise<RefundOutc
     log.error("staff cancel refund threw", e, { orderId: order._id.toHexString() });
     return "failed";
   }
+}
+
+// --- Staff reads (Task D7) ---------------------------------------------------------------------
+
+/** The orders list query (`GET /api/admin/orders`): every key optional; they combine with AND. */
+export const StaffOrderFilter = z.strictObject({
+  status: z.enum(ORDER_STATUSES).optional(),
+  queue: z.enum(STAFF_QUEUES).optional(),
+  number: z
+    .string()
+    .regex(/^AAR-\d{4}-\d{5,}$/)
+    .optional(),
+  after: z.string().optional(),
+});
+export type StaffOrderFilter = z.infer<typeof StaffOrderFilter>;
+
+export const STAFF_PAGE_SIZE = 50;
+
+/** A page cursor: `<updatedAtMs>.<idHex>`, the sort key of the last row. Opaque to the client. */
+const CURSOR_RE = /^(\d{1,15})\.([0-9a-f]{24})$/;
+export const staffCursor = (o: Pick<OrderDoc, "updatedAt" | "_id">): string =>
+  `${o.updatedAt.getTime()}.${o._id.toHexString()}`;
+
+/** The sort key in a cursor, or null for anything that is not one. */
+export function parseStaffCursor(raw: string): { updatedAt: Date; id: ObjectId } | null {
+  const m = CURSOR_RE.exec(raw);
+  return m ? { updatedAt: new Date(Number(m[1])), id: new ObjectId(m[2]!) } : null;
+}
+
+/** The Rx status staff see, from the stored status only (an approved Rx past its end is expired). */
+function rxStatusOf(snap: RxSnapshot, now: Date): RxListItem["status"] {
+  if (snap.status === "pending") return "under_review";
+  if (snap.status === "rejected") return "rejected";
+  return isRxValidOn(snap, now) ? "approved" : "expired";
+}
+
+export type StaffOrderRow = {
+  number: string;
+  status: OrderStatus;
+  placedAt: string;
+  customerName: string;
+  itemsLabel: string;
+  packs: number;
+  payablePaise: number;
+  method: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  rxStatus: RxListItem["status"] | null;
+  flags: {
+    checkBlocked: boolean;
+    refundBlocked: RefundBlock | null;
+    codToCollect: boolean;
+    returnOpen: boolean;
+  };
+  updatedAt: string;
+  rev: number;
+};
+
+/** `return` belongs to the returns task (D9); until it lands on `OrderDoc` this reads it loosely. */
+type WithReturn = OrderDoc & { return?: { status?: string } | null };
+const returnOf = (o: OrderDoc) => (o as WithReturn).return ?? null;
+
+function toRow(o: OrderDoc, rxStatus: RxListItem["status"] | null): StaffOrderRow {
+  return {
+    number: o.number,
+    status: o.status,
+    placedAt: o.createdAt.toISOString(),
+    customerName: o.address.name,
+    itemsLabel: itemsLabel(o.lines),
+    packs: o.totals.packs,
+    payablePaise: o.totals.payablePaise,
+    method: o.payment.method,
+    paymentStatus: o.payment.status,
+    rxStatus,
+    flags: {
+      checkBlocked: o.status === "pending_payment" && o.payment.checkBlocked === true,
+      refundBlocked: o.payment.refund?.blocked ?? null,
+      codToCollect:
+        o.status === "delivered" && o.payment.method === "cod" && o.payment.codCollectedAt === null,
+      returnOpen: o.status === "delivered" && returnOf(o)?.status === "open",
+    },
+    updatedAt: o.updatedAt.toISOString(),
+    rev: o.rev,
+  };
+}
+
+/** A page of orders, oldest change first, 50 a page; `next` is the cursor of the following page (`after`); a malformed one is 400 `invalid_cursor`. */
+export async function listOrdersForStaff(
+  filter: StaffOrderFilter,
+  now: Date,
+): Promise<{ rows: StaffOrderRow[]; next: string | null }> {
+  const after = filter.after === undefined ? null : parseStaffCursor(filter.after);
+  if (filter.after !== undefined && !after) throw new HttpError(400, "invalid_cursor");
+  const docs = await listOrdersForStaffPage({
+    ...(filter.status ? { status: filter.status } : {}),
+    ...(filter.queue ? { queue: filter.queue } : {}),
+    ...(filter.number ? { number: filter.number } : {}),
+    ...(after ? { after } : {}),
+    limit: STAFF_PAGE_SIZE,
+  });
+  const page = docs.slice(0, STAFF_PAGE_SIZE);
+  const snaps = await getRxSnapshots(page.flatMap((o) => (o.rxId ? [o.rxId] : [])));
+  const rows = page.map((o) => {
+    const snap = o.rxId ? snaps.get(o.rxId.toHexString()) : undefined;
+    return toRow(o, snap ? rxStatusOf(snap, now) : null);
+  });
+  const last = page.at(-1);
+  return { rows, next: docs.length > STAFF_PAGE_SIZE && last ? staffCursor(last) : null };
+}
+
+/** One of the customer's other live orders (ruling R15). */
+export type StaffOtherOrder = {
+  number: string;
+  status: OrderStatus;
+  method: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  placedAt: string;
+  /** Two orders of one cart revision: a double tap that slipped through, probably. */
+  possibleDuplicate: boolean;
+};
+
+export type StaffOrderView = StaffOrderRow & {
+  lines: OrderLine[];
+  totals: CartTotals;
+  address: AddressSnapshot;
+  payment: {
+    method: PaymentMethod;
+    status: PaymentStatus;
+    paidAt: string | null;
+    codCollectedAt: string | null;
+    refund: OrderRefund | null;
+    checkBlocked: boolean;
+  };
+  shipment: NonNullable<OrderDoc["shipment"]> | null;
+  cancel: OrderDoc["cancel"];
+  return: unknown;
+  history: (Omit<StatusHistoryEntry, "at"> & { at: string })[];
+  /** The Rx as ops may see it: its id and status, never the patient or the file (ruling R16). */
+  rx: { id: string; status: RxListItem["status"] } | null;
+  actions: StaffAction[];
+  /** When reconcile auto-cancels an order on hold (ISO), else null (ruling R8). */
+  holdAutoCancelAt: string | null;
+  otherOrders: StaffOtherOrder[];
+};
+
+/** The staff view of `order` at `now` (reads the Rx status and the customer's other orders). */
+export async function buildStaffOrderView(order: OrderDoc, now: Date): Promise<StaffOrderView> {
+  const [snaps, others] = await Promise.all([
+    getRxSnapshots(order.rxId ? [order.rxId] : []),
+    listOtherLiveOrdersForUser(order.userId, order._id),
+  ]);
+  const snap = order.rxId ? snaps.get(order.rxId.toHexString()) : undefined;
+  const rxStatus = snap ? rxStatusOf(snap, now) : null;
+  const cancelAt = holdAutoCancelAt(order);
+  return {
+    ...toRow(order, rxStatus),
+    lines: order.lines,
+    totals: order.totals,
+    address: order.address,
+    payment: {
+      method: order.payment.method,
+      status: order.payment.status,
+      paidAt: order.payment.paidAt?.toISOString() ?? null,
+      codCollectedAt: order.payment.codCollectedAt?.toISOString() ?? null,
+      refund: order.payment.refund,
+      checkBlocked: order.payment.checkBlocked === true,
+    },
+    shipment: order.shipment,
+    cancel: order.cancel,
+    return: returnOf(order),
+    history: order.statusHistory.map((h) => ({ ...h, at: h.at.toISOString() })),
+    rx: order.rxId && rxStatus ? { id: order.rxId.toHexString(), status: rxStatus } : null,
+    actions: offeredActions(order),
+    holdAutoCancelAt: cancelAt?.toISOString() ?? null,
+    otherOrders: others.map((o) => ({
+      number: o.number,
+      status: o.status,
+      method: o.payment.method,
+      paymentStatus: o.payment.status,
+      placedAt: o.createdAt.toISOString(),
+      possibleDuplicate: o.cartRev === order.cartRev,
+    })),
+  };
+}
+
+/**
+ * The detail of order `number` for `staff`, or null for an unknown number. The `order.view` audit
+ * row (actor, order id; no contact detail) is written before anything is returned: if it fails,
+ * this throws and nothing is shown (fail closed).
+ */
+export async function getOrderForStaff(
+  number: string,
+  staff: StaffContext,
+  now: Date,
+): Promise<StaffOrderView | null> {
+  const order = await findOrderByNumber(number);
+  if (!order) return null;
+  await appendAudit({
+    at: now,
+    action: "order.view",
+    actor: staff.actor,
+    target: { type: "order", id: order._id.toHexString() },
+  });
+  return buildStaffOrderView(order, now);
+}
+
+export type DashboardCounts = {
+  rxPending: number;
+  toPack: number;
+  toShip: number;
+  today: { total: number; cod: number; prepaid: number };
+  queues: {
+    /** From D8; 0 until then. */
+    mismatches: number;
+    checkBlocked: number;
+    refundsBlocked: number;
+    codToCollect: number;
+    returnsOpen: number;
+    /** From D13 (`countDeadNotifications`); null until that task fills it. */
+    deadNotifications: number | null;
+  };
+};
+
+/** The counts on the staff dashboard; "today" is the IST calendar day containing `now`. */
+export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
+  const { start, end } = istDayRange(now);
+  const [
+    rxPending,
+    toPack,
+    toShip,
+    today,
+    checkBlocked,
+    refundsBlocked,
+    codToCollect,
+    returnsOpen,
+  ] = await Promise.all([
+    countPendingRx(),
+    countOrdersInStatus("confirmed"),
+    countOrdersInStatus("packed"),
+    countOrdersCreatedBetween(start, end),
+    countStaffQueue("check_blocked"),
+    countStaffQueue("refund_blocked"),
+    countStaffQueue("cod_to_collect"),
+    countStaffQueue("return_open"),
+  ]);
+  return {
+    rxPending,
+    toPack,
+    toShip,
+    today,
+    queues: {
+      mismatches: 0,
+      checkBlocked,
+      refundsBlocked,
+      codToCollect,
+      returnsOpen,
+      deadNotifications: null,
+    },
+  };
 }
