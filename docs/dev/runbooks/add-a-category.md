@@ -3,7 +3,7 @@
 Categories are fixed in code: the slug is a zod enum (`CATEGORY_SLUGS` in
 `src/server/catalogue/schema.ts`) and the list with names, statuses and order is `CATEGORY_LIST`
 in `src/server/catalogue/categories.ts`. There are 8 today ([data.md](../data.md#categories)).
-Making categories admin-editable is planned for phase D.
+Staff can change a category's name and status through the admin API (section B); the slug list stays in code.
 
 Naming rule: shoppers read plain "… care" names (Heart care, Eye care, Digestive care), never
 therapy-area words (Cardiology, Ophthalmology) or the word "therapy". Slugs never change once
@@ -49,7 +49,12 @@ old document until you change it:
   which is safe because nothing references a category document, then per-slug `updateOne` of
   product `sortOrder` if the shelf order changed. Never `db.products.deleteMany({})` outside a
   fresh or local database with no admin edits, orders or carts;
-- **after phase D:** the admin (planned).
+- **admin API (use this first):** `PATCH /api/admin/categories/<slug>` as an admin, same-origin,
+  body `{ "status": "live" }` and/or `{ "name": "…" }` (name 2 to 40 characters; status `live`,
+  `coming_soon` or `hidden`). It writes a `category.update` audit row (field names only) and calls
+  `revalidateCatalogue()`. 409 `no_change` when nothing differs. `sortOrder` and the slug are not
+  editable there. Product moves between categories go through `PATCH /api/admin/products/<slug>`
+  (`category`).
 
 To take a `coming_soon` category live it also needs active products with photos
 ([add-a-product.md](add-a-product.md)). CHANGELOG → Changed:

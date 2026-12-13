@@ -1,0 +1,264 @@
+/**
+ * Staff edits of products and categories (Phase D, task D10). With `catalogue/seed.ts`, which only
+ * inserts documents that are missing (ruling R20), this is the one writer of `products` and
+ * `categories`. Each edit and its audit row commit in one transaction. The route calls
+ * `revalidateCatalogue()` after an `ok` result, never before (`src/server/**` stays framework-free).
+ * A placed order keeps its own line snapshot, so no edit here reaches an order. Server only.
+ */
+import { isDeepStrictEqual } from "node:util";
+import type { Filter } from "mongodb";
+import { z } from "zod";
+import { MAX_MRP_PAISE, mrpNeedsConfirm } from "../admin/rules.ts";
+import type { StaffContext } from "../admin/guard.ts";
+import { appendAudit } from "../audit.ts";
+import { getDb } from "../db/client.ts";
+import { withTransaction } from "../db/transaction.ts";
+import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "./collections.ts";
+import { MIN_MRP_PAISE, sellingPricePaise } from "./pricing.ts";
+import {
+  CATEGORY_SLUGS,
+  CategoryStatus,
+  CompositionItem,
+  type Category,
+  type CategorySlug,
+  type ImageSource,
+  type Product,
+  type ProductImage,
+} from "./schema.ts";
+
+const products = async () => (await getDb()).collection<Product>(PRODUCTS_COLLECTION);
+const categories = async () => (await getDb()).collection<Category>(CATEGORIES_COLLECTION);
+
+/** One line of the staff product list. `thumb` is the cutout, else the first photo. */
+export type StaffProductRow = {
+  slug: string;
+  name: string;
+  packLabel: string;
+  category: CategorySlug;
+  mrpPaise: number;
+  mrpSource: Product["mrpSource"];
+  sellingPaise: number;
+  imageSource: ImageSource;
+  /** True while the photos are not Aarvion's own (`imageSource !== "aarvion"`). */
+  needsPhotoSwap: boolean;
+  active: boolean;
+  thumb: ProductImage;
+  /** ISO time; the edit form sends it back as `expectedUpdatedAt`. */
+  updatedAt: string;
+};
+
+/** The row plus what the edit form shows. */
+export type StaffProductDetail = StaffProductRow & {
+  composition: Product["composition"];
+  dosageForm: string;
+  schedule: Product["schedule"];
+  rxRequired: boolean;
+  images: ProductImage[];
+};
+
+function toRow(p: Product): StaffProductRow {
+  return {
+    slug: p.slug,
+    name: p.name,
+    packLabel: p.packLabel,
+    category: p.category,
+    mrpPaise: p.mrpPaise,
+    mrpSource: p.mrpSource,
+    sellingPaise: sellingPricePaise(p.mrpPaise),
+    imageSource: p.imageSource,
+    needsPhotoSwap: p.imageSource !== "aarvion",
+    active: p.active,
+    thumb: p.cutout ?? p.images[0]!,
+    updatedAt: p.updatedAt.toISOString(),
+  };
+}
+
+function toDetail(p: Product): StaffProductDetail {
+  return {
+    ...toRow(p),
+    composition: p.composition,
+    dosageForm: p.dosageForm,
+    schedule: p.schedule,
+    rxRequired: p.rxRequired,
+    images: p.images,
+  };
+}
+
+const flag = z.enum(["1", "0"]).transform((v) => v === "1");
+/** The list's query string: `needsPhotoSwap=1`, `category=<slug>`, `active=0|1`; each optional. */
+export const ProductListQuery = z.strictObject({
+  needsPhotoSwap: flag.optional(),
+  category: z.enum(CATEGORY_SLUGS).optional(),
+  active: flag.optional(),
+});
+export type ProductListQuery = z.infer<typeof ProductListQuery>;
+
+/** Every product, inactive ones included, in shelf order (`sortOrder`, then name). */
+export async function listProductsForStaff(
+  f: { needsPhotoSwap?: boolean; category?: CategorySlug; active?: boolean } = {},
+): Promise<StaffProductRow[]> {
+  const filter: Filter<Product> = {};
+  if (f.needsPhotoSwap !== undefined) {
+    filter.imageSource = f.needsPhotoSwap ? { $ne: "aarvion" } : "aarvion";
+  }
+  if (f.category !== undefined) filter.category = f.category;
+  if (f.active !== undefined) filter.active = f.active;
+  const docs = await (await products()).find(filter).sort({ sortOrder: 1, name: 1 }).toArray();
+  return docs.map(toRow);
+}
+
+export async function getProductForStaff(slug: string): Promise<StaffProductDetail | null> {
+  const doc = await (await products()).findOne({ slug });
+  return doc ? toDetail(doc) : null;
+}
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+
+/**
+ * Strict: any other field (photos, slug, schedule, sortOrder) is a 400. `expectedUpdatedAt` is the
+ * `updatedAt` the screen was showing; an MRP change of more than 25% also needs
+ * `confirmLargeMrpChange`. The key order is the order `fields` lists changes in the audit row.
+ */
+export const ProductEditBody = z.strictObject({
+  expectedUpdatedAt: z.iso.datetime(),
+  name: text(80).optional(),
+  composition: z.array(CompositionItem).min(1).max(6).optional(),
+  dosageForm: text(40).optional(),
+  packLabel: text(40).optional(),
+  mrpPaise: z.int().min(MIN_MRP_PAISE).max(MAX_MRP_PAISE).optional(),
+  category: z.enum(CATEGORY_SLUGS).optional(),
+  active: z.boolean().optional(),
+  confirmLargeMrpChange: z.boolean().optional(),
+});
+export type ProductEditBody = z.infer<typeof ProductEditBody>;
+
+const EDITABLE = [
+  "name",
+  "composition",
+  "dosageForm",
+  "packLabel",
+  "mrpPaise",
+  "category",
+  "active",
+] as const;
+
+export type UpdateProductResult =
+  | { ok: true; row: StaffProductDetail }
+  | { ok: false; error: "not_found" | "stale" | "confirm_required" | "no_change" };
+
+/**
+ * Applies the fields of `body` that differ from the stored product. An MRP sets `mrpSource:
+ * "admin"`. The write matches `{ slug, updatedAt: expectedUpdatedAt }`, so an edit from a stale
+ * screen (or the loser of two at once) is `stale`; nothing is written or audited for a refusal.
+ * The audit row `product.update` carries the slug, the changed field names, and for an MRP its old
+ * and new value (paise); never the copy itself.
+ */
+export async function updateProduct(i: {
+  slug: string;
+  body: ProductEditBody;
+  staff: StaffContext;
+  now: Date;
+}): Promise<UpdateProductResult> {
+  const { body } = i;
+  const expected = new Date(body.expectedUpdatedAt);
+  const col = await products();
+  const current = await col.findOne({ slug: i.slug });
+  if (!current) return { ok: false, error: "not_found" };
+  if (current.updatedAt.getTime() !== expected.getTime()) return { ok: false, error: "stale" };
+
+  const changed = EDITABLE.filter(
+    (k) => body[k] !== undefined && !isDeepStrictEqual(body[k], current[k]),
+  );
+  if (changed.length === 0) return { ok: false, error: "no_change" };
+
+  const mrpChanged = changed.includes("mrpPaise");
+  if (
+    mrpChanged &&
+    mrpNeedsConfirm(current.mrpPaise, body.mrpPaise!) &&
+    !body.confirmLargeMrpChange
+  ) {
+    return { ok: false, error: "confirm_required" };
+  }
+
+  // A new `updatedAt` that always differs from the one the screen holds.
+  const updatedAt =
+    i.now.getTime() > current.updatedAt.getTime()
+      ? i.now
+      : new Date(current.updatedAt.getTime() + 1);
+  const set: Partial<Product> = { updatedAt };
+  for (const k of changed) Object.assign(set, { [k]: body[k] });
+  if (mrpChanged) set.mrpSource = "admin";
+
+  const written = await withTransaction(async (session) => {
+    const res = await col.updateOne(
+      { slug: i.slug, updatedAt: expected },
+      { $set: set },
+      { session },
+    );
+    if (res.matchedCount === 0) return false;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "product.update",
+        actor: i.staff.actor,
+        target: { type: "product", id: i.slug },
+        meta: {
+          slug: i.slug,
+          fields: changed.join(","),
+          ...(mrpChanged ? { mrpFrom: current.mrpPaise, mrpTo: body.mrpPaise! } : {}),
+        },
+      },
+      { session },
+    );
+    return true;
+  });
+  if (!written) return { ok: false, error: "stale" };
+  return { ok: true, row: toDetail({ ...current, ...set }) };
+}
+
+/** Name and status of a category (its slug, and so its URL, never changes). */
+export const CategoryEditBody = z.strictObject({
+  name: z.string().trim().min(2).max(40).optional(),
+  status: CategoryStatus.optional(),
+});
+export type CategoryEditBody = z.infer<typeof CategoryEditBody>;
+
+export type UpdateCategoryResult =
+  { ok: true; category: Category } | { ok: false; error: "not_found" | "no_change" };
+
+/** Applies the fields that differ; `category.update` lists their names only. */
+export async function updateCategory(i: {
+  slug: string;
+  body: CategoryEditBody;
+  staff: StaffContext;
+  now: Date;
+}): Promise<UpdateCategoryResult> {
+  const col = await categories();
+  const current = await col.findOne({ slug: i.slug as CategorySlug });
+  if (!current) return { ok: false, error: "not_found" };
+  const changed = (["name", "status"] as const).filter(
+    (k) => i.body[k] !== undefined && i.body[k] !== current[k],
+  );
+  if (changed.length === 0) return { ok: false, error: "no_change" };
+  const set: Partial<Category> = {};
+  for (const k of changed) Object.assign(set, { [k]: i.body[k] });
+
+  const written = await withTransaction(async (session) => {
+    const res = await col.updateOne({ slug: current.slug }, { $set: set }, { session });
+    if (res.matchedCount === 0) return false;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "category.update",
+        actor: i.staff.actor,
+        target: { type: "category", id: current.slug },
+        meta: { slug: current.slug, fields: changed.join(",") },
+      },
+      { session },
+    );
+    return true;
+  });
+  if (!written) return { ok: false, error: "not_found" };
+  const { slug, name, status, sortOrder } = { ...current, ...set };
+  return { ok: true, category: { slug, name, status, sortOrder } };
+}
