@@ -158,3 +158,15 @@ export async function revokeOtherSessions(
   return (await (await sessions()).deleteMany({ userId, _id: { $ne: keepSessionId } }, { session }))
     .deletedCount;
 }
+
+/**
+ * The caller's own session as stored, read in the caller's transaction, or null when it is gone
+ * (revoked, expired and swept). For a re-check that must see the world as the write sees it.
+ */
+export async function findSessionForUser(
+  userId: ObjectId,
+  sessionId: string,
+  session: ClientSession,
+): Promise<SessionDoc | null> {
+  return (await sessions()).findOne({ _id: sessionId, userId }, { session });
+}
