@@ -198,7 +198,7 @@ test("/login cannot be framed from another origin", async ({ page, baseURL }) =>
 
 // ── The first document's CSP governs every client navigation (Review Focus 1) ──────────────
 
-const ADD = { name: "Add Sacuwin 100 to cart" };
+const ADD = { name: "Add to cart: Sacuwin 100" };
 const injectScript = (page: Page, src: string) =>
   page.evaluate(
     (url) =>

@@ -21,7 +21,7 @@ function setup() {
     </>,
   );
 }
-const add = () => screen.getByRole("button", { name: `Add ${NAME} to cart`, hidden: true });
+const add = () => screen.getByRole("button", { name: `Add to cart: ${NAME}`, hidden: true });
 const incBtn = () => document.querySelector<HTMLElement>("[data-inc]")!;
 const decBtn = () => document.querySelector<HTMLElement>("[data-dec]")!;
 const live = () => document.getElementById("live")!;
@@ -155,7 +155,7 @@ describe("CartPill", () => {
     fireEvent.click(incBtn());
     expect(pill().getAttribute("aria-label")).toBe("Cart, 2 packs");
     expect(pill().querySelector(".cart-count")?.getAttribute("aria-hidden")).toBe("true");
-    expect(pill().querySelector(".cart-count")?.textContent).toBe("2");
+    expect(pill().querySelector(".cart-count")?.getAttribute("data-count")).toBe("2");
   });
 
   it("bumps the count on a change, not on first render", () => {

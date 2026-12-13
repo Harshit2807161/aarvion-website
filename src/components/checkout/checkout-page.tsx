@@ -99,10 +99,10 @@ function Steps({
   onUploaded(item: RxListItem): void;
   onPlaced(placed: Placed): void;
   onRefused(refused: Refused): void;
-  /** A prescription was chosen (clears a refused one's reason). */
+  /** A prescription was chosen, or an address change cleared it (clears a refused one's reason). */
   onRxChosen(): void;
 }) {
-  const { send } = useCheckoutFlow();
+  const { send, placement } = useCheckoutFlow();
   const { addresses, rx } = view;
   const rxLines = view.cart.lines.filter((l) => l.rxRequired);
   const chosen = addresses.find((a) => a.id === state.addressId);
@@ -136,6 +136,7 @@ function Steps({
                 <button
                   className="link"
                   type="button"
+                  disabled={placement.locked}
                   onClick={() => send({ type: "goto", step: n })}
                 >
                   {C.address.change}
@@ -152,6 +153,8 @@ function Steps({
                 addresses={addresses}
                 chosenId={state.addressId}
                 onChosen={(id) => {
+                  // Choosing another address clears the prescription, and with it a refusal's reason.
+                  if (id !== state.addressId) onRxChosen();
                   send({ type: "choose_address", id });
                   send({ type: "next" });
                 }}
