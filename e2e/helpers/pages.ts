@@ -11,4 +11,5 @@ export const START_PAGES: string[] = [
   ROUTES.product("sacuwin-100"),
   ROUTES.cart,
   ROUTES.uploadRx,
+  ROUTES.checkout,
 ];
