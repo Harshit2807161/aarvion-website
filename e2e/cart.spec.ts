@@ -7,7 +7,7 @@ import { collectConsoleErrors } from "./helpers/console";
  * survives a client navigation and a reload, and a cart already in sessionStorage hydrates without
  * console errors (the plan names cart quantities from storage as a hydration risk).
  */
-const ADD = { name: "Add Sacuwin 100 to cart" };
+const ADD = { name: "Add to cart: Sacuwin 100" };
 const pill = (page: import("@playwright/test").Page) => page.locator(".sh-cart");
 
 test("Add becomes a stepper, the pill counts, and the quantity survives navigation and reload", async ({
@@ -23,7 +23,7 @@ test("Add becomes a stepper, the pill counts, and the quantity survives navigati
   await expect(ctl.locator(".qty")).toHaveText("1");
   await expect(page.locator("#live")).toHaveText("Sacuwin 100: 1 in cart");
   await expect(pill(page)).toHaveAttribute("aria-label", "Cart, 1 pack");
-  await expect(pill(page).locator(".cart-count")).toHaveText("1");
+  await expect(pill(page).locator(".cart-count")).toHaveAttribute("data-count", "1");
 
   // The stepper goes both ways.
   await ctl.getByRole("button", { name: "Add one more Sacuwin 100" }).click();
@@ -36,7 +36,7 @@ test("Add becomes a stepper, the pill counts, and the quantity survives navigati
   await expect(page).toHaveURL(/\/product\/sacuwin-100$/);
   const buyBox = page.locator("main .cart-ctl").first();
   await expect(buyBox.locator(".qty")).toHaveText("1");
-  await expect(pill(page).locator(".cart-count")).toHaveText("1");
+  await expect(pill(page).locator(".cart-count")).toHaveAttribute("data-count", "1");
 
   // So does a reload, with no hydration or other console errors.
   await page.reload();

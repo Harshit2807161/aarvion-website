@@ -60,7 +60,7 @@ export function CartControl({ slug, name }: { slug: string; name: string }) {
         className="btn-add"
         type="button"
         data-add
-        aria-label={`Add ${name} to cart`}
+        aria-label={`Add to cart: ${name}`}
         aria-disabled={full || undefined}
         onClick={() => step("inc")}
       >
