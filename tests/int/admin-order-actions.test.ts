@@ -192,6 +192,13 @@ describe("the COD happy path", () => {
       trackingUrl: "https://www.bluedart.com/t?awb=77432209187",
     });
     expect(stored.payment.codCollectedAt).toEqual(clock.now());
+    // M2: cash taken at delivery leaves the same trail as the explicit action.
+    const cash = await audits("order.cod_collected");
+    expect(cash).toHaveLength(1);
+    expect(cash[0]).toMatchObject({
+      actor: staff.actor,
+      target: { type: "order", id: stored._id.toHexString() },
+    });
     expect(stored.statusHistory.map((h) => `${h.to}:${h.by}`)).toEqual([
       "confirmed:staff",
       "packed:staff",
@@ -234,6 +241,7 @@ describe("the COD happy path", () => {
     });
     expect(res.ok).toBe(true);
     expect((await reread(o)).payment.codCollectedAt).toBeNull();
+    expect(await audits("order.cod_collected")).toEqual([]);
   });
 });
 
@@ -388,6 +396,17 @@ describe("hold", () => {
     expect(holdAutoCancelAt(held)).toEqual(new Date(at.getTime() + ON_HOLD_TTL_MS));
   });
 
+  it("offers cod_collected for a delivered, uncollected COD order only", async () => {
+    const cod = await seedOrder({ status: "delivered" });
+    expect(offeredActions(cod)).toEqual(["cod_collected"]);
+    const collected = await seedOrder({
+      status: "delivered",
+      payment: { ...cod.payment, codCollectedAt: clock.now() },
+    });
+    expect(offeredActions(collected)).toEqual([]);
+    expect(offeredActions(await seedPaid("delivered"))).toEqual([]);
+  });
+
   it("lets staff confirm or cancel an order the store held on an unapproved Rx", async () => {
     const staff = await staffCtx();
     const at = clock.now();
@@ -448,7 +467,7 @@ describe("cancel", () => {
     });
     expect(res).toMatchObject({ ok: true });
     expect(await fakeRefunds()).toHaveLength(1);
-    expect((await reread(o)).payment.status).toMatch(/refund/);
+    expect((await reread(o)).payment.status).toBe("refunded");
   });
 
   it("cancels an unpaid COD order with no refund, storing the note", async () => {

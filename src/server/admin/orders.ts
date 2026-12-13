@@ -6,8 +6,11 @@
  * only writer of `orders`). Server only. Logs ids and error names only, never an AWB, link, note
  * or address.
  */
+import type { ClientSession } from "mongodb";
 import { z } from "zod";
 import { plainText } from "../account/addresses.ts";
+import { appendAudit } from "../audit.ts";
+import { withTransaction } from "../db/transaction.ts";
 import {
   applyTransition,
   findOrderByNumber,
@@ -166,13 +169,35 @@ export async function actOnOrder(i: {
   const event = eventFor(order, body, now);
   if (event === "not_cod") return { ok: false, error: "not_cod", order };
 
-  const res = await applyTransition({
-    order,
-    event,
-    by: "staff",
-    actor: staff.actor,
-    now,
-  });
+  // Cash taken at delivery leaves the same trail as `cod_collected`: its audit row commits with
+  // the delivery.
+  const withCash = event.type === "deliver" && event.codCollectedAt !== undefined;
+  const run = (session?: ClientSession) =>
+    applyTransition({
+      order,
+      event,
+      by: "staff",
+      actor: staff.actor,
+      now,
+      ...(session ? { session } : {}),
+    });
+  const res = withCash
+    ? await withTransaction(async (session) => {
+        const r = await run(session);
+        if (r.ok) {
+          await appendAudit(
+            {
+              at: now,
+              action: "order.cod_collected",
+              actor: staff.actor,
+              target: { type: "order", id: order._id.toHexString() },
+            },
+            { session },
+          );
+        }
+        return r;
+      })
+    : await run();
   if (!res.ok) {
     if (res.error === "conflict") return lost(order, "conflict");
     return { ok: false, error: res.error, order };
