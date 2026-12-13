@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GatewayHandoff } from "@/server/orders/place";
+import { isConfirming } from "@/components/orders/pay-attempt";
 import { verifyPayment } from "./checkout-api";
 import { CHECKOUT_JS, payOnline, resetPayOnlineForTests } from "./pay-online";
 
@@ -37,6 +38,7 @@ const scriptsLoad = (ok: boolean) => {
 
 beforeEach(() => {
   scriptsLoad(true);
+  sessionStorage.clear();
   resetPayOnlineForTests(go, wait);
   opened = [];
   vi.stubGlobal(
@@ -122,8 +124,22 @@ describe("payOnline", () => {
       expect(verify).toHaveBeenCalledTimes(1);
       expect(wait).not.toHaveBeenCalled();
       expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
+      // The order page reads this: "confirming your payment", never "Pay now".
+      expect(isConfirming(NUMBER)).toBe(true);
     },
   );
+
+  it("a paid or dismissed payment leaves no confirming note", async () => {
+    verify.mockResolvedValue({ ok: true, order: {} as never });
+    await paidByRazorpay();
+    expect(isConfirming(NUMBER)).toBe(false);
+    opened = [];
+    const dismissed = payOnline(handoff("rzp_test_x"), ORDER);
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    opened[0]!.modal.ondismiss();
+    await expect(dismissed).resolves.toBe("dismissed");
+    expect(isConfirming(NUMBER)).toBe(false);
+  });
 
   describe("a verify that cannot confirm after Razorpay's success (money probably taken)", () => {
     it("503 gateway_unavailable waits its retryAfterSec, retries once, and is paid if that works", async () => {

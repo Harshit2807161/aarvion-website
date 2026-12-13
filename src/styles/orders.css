@@ -1,0 +1,77 @@
+/*
+  Orders: port of design/prototype/css/flows.css 653-709 (the Order block: the slip, the grid, the
+  boxes, the timeline, the cancel reasons) and its 880px part, for src/components/orders/ and
+  src/app/(store)/order/. .band*, .tag*, .receipt, .lines, .note--hold and the form fields are
+  shell.css's, stamp.css's, cart.css's, notes.css's and forms.css's. Additions the prototype does
+  not have: .ord-msg (a message with no order to show) and .track-url (a tracking address that is
+  not an https link, shown as text). The old --line-strong is --color-line-strong [C13].
+  Ignored by Prettier (see .prettierignore); imported by globals.css inside @layer components.
+*/
+
+.band-order { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px 48px; }
+.slip {
+  display: grid; gap: 8px; padding: 16px 20px 18px; border-radius: var(--radius-md); background: var(--color-sand-50); color: var(--color-ink);
+  box-shadow: 0 18px 30px -18px rgb(5 15 10 / 0.6);
+}
+.slip-label { font-size: var(--text-xs); color: var(--color-text-muted); display: flex; justify-content: space-between; gap: 16px; }
+.slip-no { font: 600 clamp(1.75rem, 1.2rem + 1.6vw, 2.375rem)/1 var(--font-mono); letter-spacing: -0.01em; color: var(--color-ink); white-space: nowrap; }
+.slip-no .dm { --pitch: 2.2px; display: inline-block; }
+.slip-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 10px; border-top: 1px dashed var(--color-sand-400); font-size: var(--text-sm); color: var(--color-neutral-700); }
+@media (prefers-reduced-motion: no-preference) {
+  .slip .slip-no .dm { animation: slip-stamp var(--duration-stamp) var(--ease-out) 240ms both; }
+}
+@keyframes slip-stamp { from { opacity: 0; transform: scale(1.16); } }
+
+.ord-grid { display: grid; grid-template-columns: minmax(0, 1fr) 384px; gap: 48px; align-items: start; }
+.ord-main { display: grid; gap: 40px; }
+.ord-aside { display: grid; gap: 16px; }
+.ord-msg { display: grid; justify-items: start; gap: 16px; min-height: 16rem; padding: 48px 0; }
+.panel { display: grid; gap: 18px; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+.box { display: grid; gap: 10px; padding: 20px; border-radius: var(--radius-lg); box-shadow: inset 0 0 0 1px var(--color-neutral-200); }
+.box h3 { display: flex; align-items: center; gap: 10px; font: 600 1.125rem/1.3 var(--font-display); color: var(--color-ink); }
+.box h3 .i { width: 20px; height: 20px; color: var(--color-forest-700); }
+.box p, .box address { font-size: 0.9375rem; line-height: 1.5; color: var(--color-neutral-700); font-style: normal; }
+.box p b, .box address b { color: var(--color-ink); font-weight: 600; }
+.actions-list { display: grid; gap: 10px; }
+.actions-list .why { font-size: var(--text-sm); color: var(--color-text-muted); margin-top: -2px; padding-left: 4px; }
+
+/* Timeline: perforated rail that turns solid as the order moves */
+.tl { position: relative; display: grid; }
+.tl-item { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 16px; padding: 0 0 22px; }
+.tl-item::before { content: ""; position: absolute; left: 15px; top: 34px; bottom: 4px; border-left: 2px dashed var(--color-foil-400); }
+.tl-item:last-child::before { display: none; }
+.tl-item.is-done::before { border-left-style: solid; border-left-color: var(--color-forest-600); }
+.tl-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--color-white); box-shadow: inset 0 0 0 1.5px var(--color-neutral-300); color: var(--color-neutral-500); }
+.tl-dot .i { width: 16px; height: 16px; stroke-width: 2.4; }
+.tl-dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--color-neutral-300); }
+.tl-dot:has(.i)::after { display: none; }
+.tl-item.is-done .tl-dot { background: var(--color-forest-700); color: var(--color-white); box-shadow: none; }
+.tl-item.is-current .tl-dot { background: var(--color-white); box-shadow: inset 0 0 0 2px var(--color-forest-700), 0 0 0 5px var(--color-forest-100); }
+.tl-item.is-current .tl-dot::after { background: var(--color-forest-700); }
+.tl-item.is-hold .tl-dot { background: var(--color-hold-50); color: var(--color-hold-ink); box-shadow: inset 0 0 0 2px var(--color-hold-300); }
+.tl-item.is-cancel .tl-dot { background: var(--color-neutral-700); color: var(--color-white); box-shadow: none; }
+.tl-body { display: grid; gap: 2px; padding-top: 5px; min-width: 0; }
+.tl-title { font-weight: 600; color: var(--color-ink); line-height: 1.35; }
+.tl-item.is-todo .tl-title { font-weight: 500; color: var(--color-neutral-600); }
+.tl-meta { font-size: var(--text-sm); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.tl-text { margin-top: 4px; font-size: 0.9375rem; line-height: 1.5; color: var(--color-neutral-700); text-wrap: pretty; }
+.tl-item.is-current .tl-body { padding: 10px 14px 12px; margin: -5px 0 0 -4px; border-radius: 14px; background: var(--color-forest-50); }
+.tl-item.is-hold .tl-body { padding: 10px 14px 12px; margin: -5px 0 0 -4px; border-radius: 14px; background: var(--color-hold-50); }
+.tl-item.is-hold .tl-title { color: var(--color-hold-ink); }
+.track { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 8px; font-size: var(--text-sm); color: var(--color-neutral-700); }
+.track .mono { color: var(--color-ink); font-weight: 600; }
+.track-url { overflow-wrap: anywhere; }
+
+/* Cancel reasons */
+.reasons { display: grid; gap: 8px; }
+.reasons .opt { padding: 14px 16px 14px 14px; }
+.reasons .opt-title { font: 500 1rem/1.35 var(--font-sans); letter-spacing: 0; }
+
+@media (max-width: 960px) {
+  .ord-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+@media (max-width: 880px) {
+  .band-order { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .slip { justify-self: start; }
+}

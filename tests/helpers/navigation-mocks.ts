@@ -7,6 +7,8 @@ import { vi } from "vitest";
  */
 export const mockPathname = { value: "/" };
 export const mockSearchParams = { value: new URLSearchParams() };
+/** The route params `useParams()` returns (a dynamic page under test). */
+export const mockParams = { value: {} as Record<string, string> };
 export const routerSpies = {
   push: vi.fn(),
   replace: vi.fn(),
