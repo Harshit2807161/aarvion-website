@@ -198,7 +198,7 @@ statically by `next.config.ts` `headers()` (`poweredByHeader: false`, so no `X-P
 | Paths | Class | CSP | Framing |
 |---|---|---|---|
 | every page outside `/admin`, `/admin-viewer`, `/api`, `/media` (404s and `/_next/*` included) | `store` | the customer-document policy: Razorpay Checkout.js and its frame, the Blob upload API | `frame-ancestors 'none'`, `X-Frame-Options: DENY` |
-| `/admin`, `/admin/**` | `admin` | the store policy without Razorpay or Blob, `frame-src 'self'` | as store |
+| `/admin`, `/admin/**` | `admin` | the store policy without Razorpay or Blob, `frame-src 'self'`, and `script-src 'self' 'nonce-<per request>' 'strict-dynamic'` with no `'unsafe-inline'`; set by `src/proxy.ts`, not the static table | as store |
 | `/admin-viewer/**` | `adminViewer` | D16's pdf.js policy, plus ACAO `*` and CORP `cross-origin` | `frame-ancestors 'self'`, `SAMEORIGIN` |
 | `/api/**` (but the file routes), `/media/**` | `api` | `default-src 'none'` | `frame-ancestors 'none'`, `DENY` |
 | `/api/prescriptions/:id/file`, `/api/admin/prescriptions/:id/file` | `rxFile` | the route's own (`sandbox`), with its own `nosniff`, `no-referrer` and CORP | `DENY` |
@@ -209,7 +209,11 @@ response. Documents keep `'unsafe-inline'` in `script-src`: the H1 spike showed 
 film flag's hash, Next 16.4's inline RSC bootstrap is blocked and no page hydrates. `next dev`
 adds `'unsafe-eval'` and `ws:`; a Vercel build adds `upgrade-insecure-requests`.
 
-- Check: `curl -sI https://<host>/ | grep -i -E 'content-security|strict-transport|x-frame'`.
+- `/admin/**` and `/api/admin/**` also send `X-Robots-Tag: noindex, nofollow` (and `robots.txt` disallows `/admin`).
+  Admin documents render per request (`instant = false`, `connection()` in `src/app/(admin)/layout.tsx`)
+  because the nonce exists only for a request-time render; they are never served from the CDN cache.
+- Check: `curl -sI https://<host>/ | grep -i -E 'content-security|strict-transport|x-frame'`; for the admin,
+  `curl -sI https://<host>/admin | grep -i -E 'content-security|x-robots'` shows a different nonce on every call.
 - A blocked resource shows as a `securitypolicyviolation` console error; there is no report
   endpoint. A new third-party host needs a ruling naming the feature, then an edit to
   `security-headers.ts` and its test.

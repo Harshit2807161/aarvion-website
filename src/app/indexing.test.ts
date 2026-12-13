@@ -39,11 +39,11 @@ describe("sitemap", () => {
 });
 
 describe("robots", () => {
-  it("allows crawling in production except the API, dev routes and login, and names the sitemap", () => {
+  it("allows crawling in production except the API, dev routes, login and the staff admin, and names the sitemap", () => {
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("APP_URL", "https://aarvion.example");
     expect(robots()).toEqual({
-      rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/dev/", "/login"] },
+      rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/dev/", "/login", "/admin"] },
       sitemap: "https://aarvion.example/sitemap.xml",
     });
   });

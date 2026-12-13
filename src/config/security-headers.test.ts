@@ -13,13 +13,16 @@ import {
 // Business values (plan "Global Constraints"), verbatim.
 const STORE =
   "default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://vercel.com/api/blob/; frame-src 'self' https://api.razorpay.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'";
+const NONCE = "dGVzdC1ub25jZQ==";
 const ADMIN =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'";
+  // built per request by src/proxy.ts: a nonce and 'strict-dynamic', no 'unsafe-inline'
+  `default-src 'self'; script-src 'self' 'nonce-${NONCE}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'`;
 const VIEWER = // D16's ruling, byte for byte.
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src blob: data:; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const API = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 const PROD = { dev: false, onVercel: true, inlineMode: "unsafe-inline" } as const;
+const ADMIN_OPTS = { ...PROD, nonce: NONCE };
 const directive = (csp: string, name: string) =>
   csp.split("; ").find((d) => d === name || d.startsWith(`${name} `));
 
@@ -30,11 +33,29 @@ describe("buildCsp", () => {
   });
 
   it("admin: no Razorpay, no Blob, frames only itself", () => {
-    const csp = buildCsp("admin", { ...PROD, onVercel: false });
+    const csp = buildCsp("admin", { ...ADMIN_OPTS, onVercel: false });
     expect(csp).toBe(ADMIN);
     expect(csp).not.toMatch(/razorpay|vercel\.com/);
     expect(directive(csp, "frame-src")).toBe("frame-src 'self'");
-    expect(buildCsp("admin", PROD)).toBe(`${ADMIN}; upgrade-insecure-requests`);
+    expect(buildCsp("admin", ADMIN_OPTS)).toBe(`${ADMIN}; upgrade-insecure-requests`);
+  });
+
+  it("admin: scripts need the request's nonce; 'unsafe-inline' is gone in every inline mode", () => {
+    for (const inlineMode of ["unsafe-inline", "hash"] as const) {
+      const script = directive(buildCsp("admin", { ...ADMIN_OPTS, inlineMode }), "script-src");
+      expect(script).toBe(`script-src 'self' 'nonce-${NONCE}' 'strict-dynamic'`);
+    }
+    const other = buildCsp("admin", { ...ADMIN_OPTS, nonce: "b3RoZXI=" });
+    expect(other).toContain("'nonce-b3RoZXI='");
+    expect(other).not.toContain(NONCE);
+  });
+
+  it("admin without a nonce is refused, never served with a weaker policy", () => {
+    expect(() => buildCsp("admin", PROD)).toThrow(/nonce/);
+  });
+
+  it("the storefront CSP has no nonce and no 'strict-dynamic' (its pages stay static)", () => {
+    expect(buildCsp("store", { ...ADMIN_OPTS })).not.toMatch(/nonce|strict-dynamic/);
   });
 
   it("viewer and API are fixed strings", () => {
@@ -46,7 +67,7 @@ describe("buildCsp", () => {
 
   it("next dev adds 'unsafe-eval' and ws: to documents only", () => {
     for (const cls of ["store", "admin"] as const) {
-      const csp = buildCsp(cls, { ...PROD, dev: true });
+      const csp = buildCsp(cls, { ...ADMIN_OPTS, dev: true });
       expect(directive(csp, "script-src")).toContain("'unsafe-eval'");
       expect(directive(csp, "connect-src")).toContain(" ws:");
     }
@@ -56,7 +77,7 @@ describe("buildCsp", () => {
     for (const cls of ["store", "admin", "adminViewer", "api"] as const)
       for (const onVercel of [true, false])
         for (const inlineMode of ["unsafe-inline", "hash"] as const) {
-          const csp = buildCsp(cls, { dev: false, onVercel, inlineMode });
+          const csp = buildCsp(cls, { dev: false, onVercel, inlineMode, nonce: NONCE });
           expect(csp).not.toContain("'unsafe-eval'");
           expect(csp).not.toContain("*");
           expect(`${csp};`).not.toMatch(/ (https?|wss?):[; ]/);
@@ -69,8 +90,6 @@ describe("buildCsp", () => {
     expect(FILM_FLAG_SHA256).toBe(sha);
     const store = directive(buildCsp("store", { ...PROD, inlineMode: "hash" }), "script-src");
     expect(store).toBe(`script-src 'self' '${sha}' https://checkout.razorpay.com`);
-    const admin = directive(buildCsp("admin", { ...PROD, inlineMode: "hash" }), "script-src");
-    expect(admin).toBe(`script-src 'self' '${sha}'`);
   });
 });
 
@@ -112,7 +131,8 @@ const PATHS = {
     "/api/prescriptions/x1/file/",
   ],
 } as const;
-const CSP_BY_CLASS = { store: STORE, admin: ADMIN, adminViewer: VIEWER, api: API };
+// The admin document CSP is per request (nonce): the static table carries none for it.
+const CSP_BY_CLASS = { store: STORE, admin: undefined, adminViewer: VIEWER, api: API };
 
 describe("securityHeaderRules", () => {
   const rules = securityHeaderRules({ dev: false, onVercel: false });
@@ -148,13 +168,35 @@ describe("securityHeaderRules", () => {
       return;
     }
     expect(h["content-security-policy"]).toBe(CSP_BY_CLASS[cls]);
-    expect(h["content-security-policy"]).toMatch(/frame-ancestors '(none|self)'/);
+    if (cls !== "admin")
+      expect(h["content-security-policy"]).toMatch(/frame-ancestors '(none|self)'/);
+    // Never indexed: /admin/** and /api/admin/** (D14). Nothing else is told noindex here.
+    const staff = cls === "admin" || path.startsWith("/api/admin/");
+    expect(h["x-robots-tag"]).toBe(staff ? "noindex, nofollow" : undefined);
     expect(h["x-content-type-options"]).toBe("nosniff");
     expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
     const viewerOnly = cls === "adminViewer" ? ["*", "cross-origin"] : [undefined, undefined];
     expect([h["access-control-allow-origin"], h["cross-origin-resource-policy"]]).toEqual(
       viewerOnly,
     );
+  });
+
+  it("X-Robots-Tag reaches /admin/orders and /api/admin/me, not the viewer or the storefront", () => {
+    for (const path of ["/admin", "/admin/orders", "/api/admin/me", "/api/admin/orders/x1"])
+      expect(headerValues(rules, path).get("x-robots-tag")).toEqual(["noindex, nofollow"]);
+    for (const path of [
+      "/",
+      "/admin-viewer/pdf.html",
+      "/api/health",
+      "/administrator",
+      "/api/administrator",
+    ])
+      expect(headerValues(rules, path).has("x-robots-tag")).toBe(false);
+  });
+
+  it("no static rule sets a CSP for /admin/** (src/proxy.ts does, with a nonce)", () => {
+    for (const path of ["/admin", "/admin/", "/admin/orders/AAR-2611-00042"])
+      expect(headerValues(rules, path).has("content-security-policy")).toBe(false);
   });
 
   it("no rule binds a named param, so Next never rewrites a header value", () => {
