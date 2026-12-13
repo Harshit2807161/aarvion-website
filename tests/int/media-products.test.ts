@@ -57,4 +57,11 @@ describe("GET /media/products/[slug]/[file]", () => {
       expect(res.headers.get("cache-control")).toContain("no-store");
     }
   });
+
+  it("answers 404, not 500, for a stored object over the size cap", async () => {
+    const big = new Uint8Array(4 * 1024 * 1024 + 1);
+    await getDeps().files.put("products/hyloage/0a1b2c3d.webp", big, "image/webp");
+    const res = await MEDIA(getReq("/media/x"), mediaCtx("hyloage", "0a1b2c3d.webp"));
+    expect(res.status).toBe(404);
+  });
 });

@@ -3,6 +3,7 @@ import { Slug } from "@/server/catalogue/schema";
 import { getDeps } from "@/server/deps";
 import { HttpError, withErrors } from "@/server/http";
 import {
+  FileTooLargeError,
   PRODUCT_PHOTO_FILE,
   PRODUCT_PHOTO_MAX_BYTES,
   isProductPhotoKey,
@@ -26,7 +27,13 @@ export const GET = withErrors(async (_req, ctx: Ctx) => {
   }
   const key = `products/${slug}/${file}`;
   if (!isProductPhotoKey(key)) throw new HttpError(404, "not_found");
-  const hit = await getDeps().files.get(key, { maxBytes: PRODUCT_PHOTO_MAX_BYTES });
+  // An object over the cap cannot come from the pipeline; treat it as absent, not a 500.
+  const hit = await getDeps()
+    .files.get(key, { maxBytes: PRODUCT_PHOTO_MAX_BYTES })
+    .catch((e: unknown) => {
+      if (e instanceof FileTooLargeError) return null;
+      throw e;
+    });
   if (!hit) throw new HttpError(404, "not_found");
   return new Response(Buffer.from(hit.body), {
     headers: {
