@@ -64,7 +64,7 @@
     "mongodb-memory-server": "^11.3.0",
     "msw": "^3.0.8",
     "postcss": "^8.5.34",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "subset-font": "^2.9.0",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
