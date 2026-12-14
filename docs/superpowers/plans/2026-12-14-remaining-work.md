@@ -33,19 +33,19 @@
 
 | # | Store lane | Admin lane | Platform lane |
 |---|---|---|---|
-| 1 | O19 + N10 (order list; restore the "We'll text and email you" copy) | D16 sandboxed PDF viewer | H6 sign out (unblocks P5) |
-| 2 | P5 account shell (needs H6, O19) | D17 prescription queue and review pages | D8 payment and refund queues |
-| 3 | P6 profile page and name | D18 orders pages | D9 returns (also: open returns block an erase, from H9 review) |
-| 4 | P8 addresses section | D15 dashboard | H10 retention (needs H9) |
-| 5 | P7 add or change a phone or email | D20 products pages (needs D11, D12) | H12 image re-encode queue and parked minors |
-| 6 | P9 privacy section (needs H9) | D19 staff queues page (needs D8, D9, D18) | H5 production runbook, smoke script, launch checklist |
-| 7 | O20 + N11 (checkout, order and notification e2e) | D21 staff, audit trail and notifications pages | — |
-| 8 | P11 account e2e | D22 admin e2e (needs O20) | — |
-| 9 | H15 budget recovery (needs O19, N10, D14) | — | — |
+| 1 | O19 + N10 (order list; restore the "We'll text and email you" copy) | D16 sandboxed PDF viewer | D8 payment and refund queues |
+| 2 | P5 account shell and Sign out (needs O19; builds H6's sign-out, P ruling R1) | D17 prescription queue and review pages | D9 returns (also: open returns block an erase, from H9 review) |
+| 3 | P6 + P7 profile section: page, name, add or change a phone or email (P ruling R11) | D18 orders pages | H10 retention (needs H9) |
+| 4 | P8 addresses section | D15 dashboard | H12 image re-encode queue and parked minors |
+| 5 | P9 privacy section, whole (needs H9; P ruling R9's a/b split is no longer needed) | D20 products pages (needs D11, D12) | H5 production runbook, smoke script, launch checklist |
+| 6 | O20 + N11 (checkout, order and notification e2e) | D19 staff queues page (needs D8, D9, D18) | — |
+| 7 | P11 account e2e | D21 staff, audit trail and notifications pages | — |
+| 8 | H15 budget recovery (needs O19, N10, D14) | D22 admin e2e (needs O20) | — |
 
 Merged pairs, and why each is one change: O19 + N10 are both customer order surfaces and N10's copy
-appears on them; O20 + N11 are one Playwright journey (place an order, then read the notifications it
-sent). Everything else is its own PR.
+appears on them; P6 + P7 are the one profile section; O20 + N11 are one Playwright journey (place an
+order, then read the notifications it sent). Everything else is its own PR. **H6 is struck** (H
+preflight R2): P5 builds the Sign out action, under the account rail.
 
 ## Gates (whole-phase reviews, Opus, then one fix-wave PR each)
 
