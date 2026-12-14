@@ -1,10 +1,9 @@
 name: Lighthouse preview
 
-# Step 1 of 2 (the second is lighthouse.yml). This workflow ONLY records the URL of a successful
-# Vercel Preview deployment. It holds no secret and no permission, because GitHub runs the
-# workflow file of the DEPLOYED commit for `deployment_status`: a pull request can edit this file.
-# Whatever this run writes is therefore untrusted, and lighthouse.yml (which `workflow_run` always
-# takes from the default branch) validates it before it uses any secret. See docs/dev/ci.md.
+# Step 1 of 2 (the second is lighthouse.yml): a trigger and nothing else. GitHub runs the workflow
+# file of the DEPLOYED commit for `deployment_status`, so a pull request can edit this file; it
+# therefore holds no secret and no permission, and it records nothing: lighthouse.yml takes
+# everything it needs from the GitHub API, never from this run. See docs/dev/ci.md.
 
 on:
   deployment_status:
@@ -12,28 +11,11 @@ on:
 permissions: {}
 
 jobs:
-  record:
+  notify:
     if: >-
       github.event.deployment_status.state == 'success' &&
       startsWith(github.event.deployment_status.environment, 'Preview')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
-      - name: Record the Preview URL
-        env:
-          TARGET_URL: ${{ github.event.deployment_status.target_url }}
-        run: |
-          case "$TARGET_URL" in
-            https://*.vercel.app | https://*.vercel.app/) ;;
-            *)
-              echo "::notice::Not a vercel.app Preview URL; nothing recorded"
-              exit 0
-              ;;
-          esac
-          node -e 'require("fs").writeFileSync("preview.json", JSON.stringify({ url: process.env.TARGET_URL }))'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: lighthouse-preview
-          path: preview.json
-          if-no-files-found: ignore
-          retention-days: 1
+      - run: echo "A Preview deployed; lighthouse.yml runs next on the default branch's workflow file."

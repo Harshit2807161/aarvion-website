@@ -75,6 +75,10 @@ describe.each([
     ]);
     expect(rc.ci.collect?.puppeteerScript).toBe("./scripts/lighthouse-bypass.cjs");
   });
+
+  it("keeps Chrome's sandbox on", () => {
+    expect(JSON.stringify(rc)).not.toMatch(/no-sandbox|disable-setuid-sandbox|puppeteerLaunchOptions/);
+  });
 });
 
 describe("the SEO ruling", () => {
@@ -105,7 +109,7 @@ const step = (text: string, needle: string) =>
   text.split(/\n {6}- /).find((s) => s.includes(needle)) ?? "";
 const SECRET = "LHCI_BYPASS_SECRET";
 
-describe(".github/workflows/lighthouse-preview.yml (untrusted: holds nothing)", () => {
+describe(".github/workflows/lighthouse-preview.yml (untrusted: a trigger only)", () => {
   const y = code(".github/workflows/lighthouse-preview.yml");
 
   it("runs on deployment_status for a successful Preview only", () => {
@@ -114,23 +118,12 @@ describe(".github/workflows/lighthouse-preview.yml (untrusted: holds nothing)", 
     expect(y).toContain("startsWith(github.event.deployment_status.environment, 'Preview')");
   });
 
-  it("has no permission and no secret", () => {
+  it("has no permission, no secret, no variable, no checkout, no artifact and no event value in a script", () => {
     expect(y).toMatch(/^permissions: \{\}$/m);
-    expect(y).not.toMatch(/secrets\./);
-    expect(y).not.toMatch(/\bvars\./);
-    expect(y).not.toContain("checkout");
-  });
-
-  it("puts the event value into env, never into script text", () => {
+    expect(y).not.toMatch(/secrets\.|\bvars\./);
+    expect(y).not.toMatch(/checkout|upload-artifact|actions\/cache/);
     const exprLines = y.split("\n").filter((l) => l.includes("${{"));
-    for (const line of exprLines) {
-      expect(line).toMatch(/^\s*(?:- )?(?:if|TARGET_URL):|^\s+github\.event\.deployment_status/);
-    }
-  });
-
-  it("uploads only the URL file, for one day", () => {
-    expect(y).toContain("path: preview.json");
-    expect(y).toContain("retention-days: 1");
+    expect(exprLines.filter((l) => !/^\s*(?:- )?if:|^\s+github\.event\./.test(l))).toEqual([]);
   });
 });
 
@@ -149,52 +142,65 @@ describe(".github/workflows/lighthouse.yml (trusted: holds the secret)", () => {
   });
 
   it("holds the least permissions it needs (R18)", () => {
-    expect(y).toMatch(/^permissions:\n {2}contents: read\n {2}actions: read\n {2}statuses: write\n/m);
+    expect(y).toMatch(/^permissions:\n {2}contents: read\n {2}deployments: read\n {2}pull-requests: read\n {2}statuses: write\n/m);
     expect(y.replace("statuses: write", "")).not.toContain("write");
   });
 
   it("checks out the default branch, never the deployment, with no credentials or cache", () => {
     expect(y).toContain("ref: ${{ github.event.repository.default_branch }}");
     expect(y).toContain("persist-credentials: false");
-    expect(y).not.toMatch(/deployment\.sha|deployment\.ref|github\.sha|head_branch|head_sha}}.*checkout/);
+    expect(y).not.toMatch(/deployment\.sha|deployment\.ref|github\.sha|head_branch/);
     expect(y).not.toMatch(/\bcache:/);
   });
 
-  it("pins every action by commit SHA", () => {
+  it("pins every action by commit SHA, with the version in a comment", () => {
     const uses = [...y.matchAll(/^\s*- uses: (\S+)/gm)].map((m) => m[1]!);
     expect(uses.length).toBeGreaterThanOrEqual(3);
     for (const u of uses) expect(u).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
-    // And the comment next to each pin names the version it stands for.
-    for (const line of raw.split("\n").filter((l) => /- uses: /.test(l))) expect(line).toMatch(/# v\d+/);
+    for (const line of raw.split("\n").filter((l) => /- uses: /.test(l))) {
+      expect(line).toMatch(/# v\d+/);
+    }
   });
 
-  it("uploads nothing", () => {
-    expect(y).not.toMatch(/upload-artifact|temporary-public-storage|lhci upload|lhci autorun/);
+  it("uploads and downloads nothing, and never reads a recorded value", () => {
+    expect(y).not.toMatch(
+      /upload-artifact|download-artifact|gh run download|temporary-public-storage|lhci upload|lhci autorun/,
+    );
   });
 
-  it("validates the recorded URL before any secret is used", () => {
-    const iTarget = y.indexOf("id: target");
-    const iSecret = y.indexOf(`secrets.${SECRET}`);
-    expect(iTarget).toBeGreaterThan(0);
-    expect(iSecret).toBeGreaterThan(iTarget);
-    expect(y).toContain("scripts/lighthouse-target-run.ts recorded/preview.json");
-    expect(y).toContain("PREVIEW_HOST_REGEX: ${{ vars.LIGHTHOUSE_PREVIEW_HOST_REGEX }}");
+  it("gates before any secret: same repository, trusted authors, Vercel's own deployment, pinned host suffix", () => {
+    const gate = step(y, "id: gate");
+    expect(gate).toContain("HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}");
+    expect(gate).toContain("SHA: ${{ github.event.workflow_run.head_sha }}");
+    expect(gate).toContain("HOST_SUFFIX: ${{ vars.LIGHTHOUSE_PREVIEW_HOST_SUFFIX }}");
+    expect(gate).toContain("scripts/lighthouse-gate-run.ts");
+    expect(y.indexOf("id: gate")).toBeLessThan(y.indexOf(`secrets.${SECRET}`));
+    for (const needle of ["Write the bypass secret", "Collect", "Assert the budgets", "Install"]) {
+      expect(step(y, needle)).toContain("steps.gate.outputs.trusted == 'true'");
+    }
+    expect(y).toContain("TARGET_URL: ${{ steps.gate.outputs.url }}");
   });
 
-  it("hands the dedicated secret to the collect step only, as an env var, never as a header", () => {
+  it("keeps the dedicated secret out of Chrome's environment: a 0600 file, removed afterwards", () => {
     expect(y).not.toMatch(/extraHeaders/i);
     expect(y).not.toContain("VERCEL_AUTOMATION_BYPASS_SECRET");
     const uses = y.split("\n").filter((l) => l.includes(`secrets.${SECRET}`));
     expect(uses).toEqual([`          ${SECRET}: \${{ secrets.${SECRET} }}`]);
     expect(y).not.toMatch(/\$\{\{\s*secrets\.(?!LHCI_BYPASS_SECRET)/);
-    expect(step(y, "lhci collect")).toContain(`echo "::add-mask::$${SECRET}"`);
-    for (const other of ["actions/checkout", "pnpm install", "lhci assert", "gh run download", "lighthouse-target-run", "gh api"]) {
-      expect(step(y, other)).not.toContain(SECRET);
+    const write = step(y, "Write the bypass secret");
+    expect(write).toContain(`echo "::add-mask::$${SECRET}"`);
+    expect(write).toContain("umask 077");
+    const collect = step(y, "lhci collect");
+    expect(collect).toContain("LHCI_BYPASS_SECRET_FILE: ${{ steps.secret.outputs.file }}");
+    expect(collect).not.toMatch(/LHCI_BYPASS_SECRET(?!_FILE)/);
+    expect(step(y, "Remove the secret file")).toContain('"$SECRET_FILE"');
+    for (const other of ["actions/checkout", "Install", "lhci assert", "id: gate", "gh api"]) {
+      expect(step(y, other)).not.toMatch(/LHCI_BYPASS_SECRET(?!_FILE)/);
     }
     const printed = y
       .split("\n")
       .filter((l) => /\b(?:echo|printf|cat)\b/.test(l) && (l.includes(`$${SECRET}`) || l.includes(`\${${SECRET}`)))
-      .filter((l) => !l.includes("::add-mask::"));
+      .filter((l) => !l.includes("::add-mask::") && !l.includes('> "$RUNNER_TEMP'));
     expect(printed).toEqual([]);
   });
 
@@ -202,9 +208,23 @@ describe(".github/workflows/lighthouse.yml (trusted: holds the secret)", () => {
     expect(y).toContain("LHCI_BYPASS_SECRET is not set (owner gate G3)");
   });
 
+  it("does not turn Chrome's sandbox off", () => {
+    expect(y).not.toMatch(/no-sandbox|disable-setuid-sandbox/);
+    expect(y).toContain("kernel.apparmor_restrict_unprivileged_userns=0");
+  });
+
+  it("posts the status for the deployed commit only, and says when it skipped", () => {
+    const status = step(y, "Report the result");
+    expect(status).toContain("SHA: ${{ github.event.workflow_run.head_sha }}");
+    expect(status).toContain("context=lighthouse");
+    expect(status).toContain("Skipped: not a trusted source");
+  });
+
   it("puts event values into env, never into script text", () => {
     for (const line of y.split("\n").filter((l) => l.includes("${{"))) {
-      expect(line).toMatch(/^\s*(?:- )?(?:if|ref|GH_TOKEN|RUN_ID|REPO|SHA|STATE|RUN_URL|PREVIEW_HOST_REGEX|TARGET_URL|LHCI_BYPASS_SECRET):|^\s+github\.event\.workflow_run/);
+      expect(line).toMatch(
+        /^\s*(?:- )?(?:if|ref|GH_TOKEN|REPO|SHA|HEAD_REPO|HOST_SUFFIX|TARGET_URL|TRUSTED|JOB_STATUS|RUN_URL|SECRET_FILE|LHCI_BYPASS_SECRET|LHCI_BYPASS_SECRET_FILE):|^\s+github\.event\.workflow_run/,
+      );
     }
   });
 });

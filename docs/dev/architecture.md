@@ -404,8 +404,8 @@ ported prototype CSS imported by `globals.css`.
 
 - `check-rx-trace.ts` and its entry `check-rx-trace-run.ts` (`pnpm check:rx-trace`, run by CI after `pnpm build`: fails unless all five rx routes' traces ship pdf-lib, sharp, their hashed `.next/node_modules/<pkg>-<hash>` links and the PDF worker asset)
 - `db-indexes.ts` (`pnpm db:indexes`; `--check` prints `findIndexDrift` and exits 1 on any, writing nothing)
-- `lighthouse-bypass.cjs`: lhci's `puppeteerScript`; fetches the Vercel bypass cookie for one Preview host with request interception (`docs/dev/ci.md`)
-- `lighthouse-target.ts` and its entry `lighthouse-target-run.ts`: validate the recorded Preview URL against `LIGHTHOUSE_PREVIEW_HOST_REGEX` before the secret is used
+- `lighthouse-bypass.cjs` (with `lighthouse-bypass.d.cts`): lhci's `puppeteerScript`; reads and deletes the secret file, then fetches the Vercel bypass cookie for one Preview host with request interception (`docs/dev/ci.md`)
+- `lighthouse-target.ts` and its entry `lighthouse-gate-run.ts`: the trusted Lighthouse job's gate (same repository, trusted authors, Vercel's own Preview deployment, pinned host suffix)
 - `merge-gate.sh`
 - `pr-size.ts`
 - `seed.ts`

@@ -1,17 +1,19 @@
 name: Lighthouse
 
-# Step 2 of 2: Lighthouse (mobile preset, 3 runs, median) against the Preview that
-# lighthouse-preview.yml recorded. Inert until the owner sets up Vercel (gates G3 and G4); see
+# Step 2 of 2: Lighthouse (mobile preset, 3 runs, median) against a Vercel Preview. Triggered when
+# lighthouse-preview.yml completes. Inert until the owner sets up Vercel (gates G3 and G4); see
 # docs/dev/ci.md.
 #
-# Why `workflow_run` (ruling R18 and its follow-up): `workflow_run` always runs THIS file from the
-# default branch, so a pull request cannot change what runs with the secret. The job
+# Why `workflow_run` (ruling R18 and its follow-ups): it always runs THIS file from the default
+# branch, so a pull request cannot change what runs with the secret. The job
 #   - checks out the default branch, never the deployed commit; only Chrome fetches the Preview;
-#   - treats the recorded URL as untrusted: scripts/lighthouse-target.ts accepts only https://<host>
-#     where the host matches the repository variable LIGHTHOUSE_PREVIEW_HOST_REGEX;
-#   - gives the dedicated LHCI_BYPASS_SECRET to the collect step only, as an env var, masked;
-#   - uses no dependency cache (nothing a deployed branch wrote is restored here);
-#   - uploads no report and no artifact: a public repo's artifacts are downloadable by anyone.
+#   - gates first (scripts/lighthouse-gate-run.ts): the commit must be on a branch of this
+#     repository whose pull requests were opened by an OWNER, MEMBER or COLLABORATOR, and the
+#     Preview URL comes from the GitHub Deployments API (a Preview success status written by the
+#     Vercel bot), never from this run's trigger, and must match the owner's pinned host suffix;
+#   - keeps the dedicated LHCI_BYPASS_SECRET out of Chrome's environment: one small step writes it
+#     to a 0600 file, the bypass script reads and deletes it, and a last step removes it again;
+#   - uses no dependency cache and uploads nothing (artifacts of a public repo are public).
 # Actions are pinned by commit SHA because this job holds a secret.
 
 on:
@@ -21,7 +23,8 @@ on:
 
 permissions:
   contents: read
-  actions: read
+  deployments: read
+  pull-requests: read
   statuses: write
 
 jobs:
@@ -36,25 +39,27 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
-      - run: pnpm install --frozen-lockfile
-      - name: Fetch the recorded Preview URL
+      - name: Gate (trusted source, Vercel's Preview URL)
+        id: gate
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
           REPO: ${{ github.repository }}
-        run: gh run download "$RUN_ID" --repo "$REPO" --name lighthouse-preview --dir recorded
-      - name: Check the Preview URL
-        id: target
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          HOST_SUFFIX: ${{ vars.LIGHTHOUSE_PREVIEW_HOST_SUFFIX }}
+        run: node --experimental-strip-types --no-warnings scripts/lighthouse-gate-run.ts
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
+      - name: Install
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
+        run: pnpm install --frozen-lockfile
+      - name: Write the bypass secret to a private file
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
+        id: secret
         env:
-          PREVIEW_HOST_REGEX: ${{ vars.LIGHTHOUSE_PREVIEW_HOST_REGEX }}
-        run: node --experimental-strip-types --no-warnings scripts/lighthouse-target-run.ts recorded/preview.json
-      - name: Collect (3 runs per URL)
-        env:
-          TARGET_URL: ${{ steps.target.outputs.url }}
           LHCI_BYPASS_SECRET: ${{ secrets.LHCI_BYPASS_SECRET }}
         run: |
           if [ -z "$LHCI_BYPASS_SECRET" ]; then
@@ -62,19 +67,46 @@ jobs:
             exit 1
           fi
           echo "::add-mask::$LHCI_BYPASS_SECRET"
+          umask 077
+          printf '%s' "$LHCI_BYPASS_SECRET" > "$RUNNER_TEMP/lhci-bypass"
+          echo "file=$RUNNER_TEMP/lhci-bypass" >> "$GITHUB_OUTPUT"
+      - name: Allow Chrome's sandbox on the runner
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Collect (3 runs per URL)
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
+        env:
+          TARGET_URL: ${{ steps.gate.outputs.url }}
+          LHCI_BYPASS_SECRET_FILE: ${{ steps.secret.outputs.file }}
+        run: |
           URL_ARGS=()
           while IFS= read -r path; do URL_ARGS+=("--url=${TARGET_URL}${path}"); done < <(
             node -e 'for (const p of require("./lighthouserc.json").ci.collect.url) console.log(p)'
           )
           pnpm exec lhci collect "${URL_ARGS[@]}" --numberOfRuns=3 --chromePath="$(command -v google-chrome)"
+      - name: Remove the secret file
+        if: ${{ always() && steps.secret.outputs.file != '' }}
+        env:
+          SECRET_FILE: ${{ steps.secret.outputs.file }}
+        run: rm -f "$SECRET_FILE"
       - name: Assert the budgets
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
         run: pnpm exec lhci assert
       - name: Report the result on the deployed commit
-        if: ${{ always() && steps.target.outcome == 'success' }}
+        if: ${{ always() && steps.gate.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.workflow_run.head_sha }}
-          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+          TRUSTED: ${{ steps.gate.outputs.trusted }}
+          JOB_STATUS: ${{ job.status }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: gh api "repos/$REPO/statuses/$SHA" -f state="$STATE" -f context=lighthouse -f description="Lighthouse mobile budgets" -f target_url="$RUN_URL"
+        run: |
+          if [ "$TRUSTED" != "true" ]; then
+            STATE=success; DESC="Skipped: not a trusted source (fork or outside author)"
+          elif [ "$JOB_STATUS" = "success" ]; then
+            STATE=success; DESC="Lighthouse mobile budgets met"
+          else
+            STATE=failure; DESC="Lighthouse mobile budgets not met"
+          fi
+          gh api "repos/$REPO/statuses/$SHA" -f state="$STATE" -f context=lighthouse -f description="$DESC" -f target_url="$RUN_URL"
