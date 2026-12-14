@@ -10,6 +10,32 @@ export function assertSafeKey(key: string): void {
   if (!SAFE_KEY.test(key)) throw new Error("unsafe file key");
 }
 
+/**
+ * Product photos (Phase D, D11): `products/<slug>/<sha8>.webp` for a photo and
+ * `products/<slug>/cutout-<sha8>.webp` for the cutout, `<sha8>` the first 8 hex digits of the
+ * SHA-256 of the stored WebP, so a key names its content and never changes. The one prefix the
+ * public media route (`/media/products/...`) serves; `rx/` and `rx-staging/` never are.
+ */
+export type ProductPhotoKind = "photo" | "cutout";
+/** The most a product photo may be, uploaded or stored (4 MiB). Here so the media route need not load sharp. */
+export const PRODUCT_PHOTO_MAX_BYTES = 4_194_304;
+/** The file part of a product photo key; the media route checks it before building a key. */
+export const PRODUCT_PHOTO_FILE = /^(?:cutout-)?[0-9a-f]{8}\.webp$/;
+const PRODUCT_PHOTO_KEY = /^products\/[a-z0-9]+(?:-[a-z0-9]+)*\/(?:cutout-)?[0-9a-f]{8}\.webp$/;
+
+export function productPhotoKey(slug: string, sha8: string, kind: ProductPhotoKind): string {
+  return `products/${slug}/${kind === "cutout" ? "cutout-" : ""}${sha8}.webp`;
+}
+
+export function isProductPhotoKey(key: string): boolean {
+  return PRODUCT_PHOTO_KEY.test(key);
+}
+
+/** The public path of a stored product photo: `/media/<key>`. */
+export function mediaSrcFor(key: string): string {
+  return `/media/${key}`;
+}
+
 /** The only folders a store can be listed by (`FileStore.list`): never a user's own folder. */
 const LIST_PREFIXES = new Set(["rx/", "rx-staging/"]);
 

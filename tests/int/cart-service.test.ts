@@ -23,6 +23,24 @@ import type { ImageManifest } from "../../scripts/sync-product-images";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 
+// The product gives a contended write 25 attempts or 2 s of wall clock, whichever ends first
+// (`DEADLINE_MS`). The deadline is a production load-shedding rule, not what the 25-writer test
+// proves, and on a loaded machine 25 racing writers can take over 2 s and get a 409. The test
+// that proves the race outcome lifts the deadline (the attempt cap stays: 25 writers lose at
+// most 24 races, so it is exactly enough); every other test keeps the real limits.
+const limitOverride = vi.hoisted(() => ({ deadlineMs: undefined as number | undefined }));
+vi.mock("@/server/cart/carts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/server/cart/carts")>();
+  return {
+    ...real,
+    mutateCart: ((userId, now, fn, limits = {}) =>
+      real.mutateCart(userId, now, fn, {
+        ...(limitOverride.deadlineMs === undefined ? {} : { deadlineMs: limitOverride.deadlineMs }),
+        ...limits,
+      })) as typeof real.mutateCart,
+  };
+});
+
 const catalogue = CatalogueJson.parse(JSON.parse(readFileSync("data/products.json", "utf8")));
 const manifest = JSON.parse(readFileSync("data/product-images.json", "utf8")) as ImageManifest;
 const SEEDED = new Date("2026-11-17T00:00:00Z");
@@ -44,6 +62,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  limitOverride.deadlineMs = undefined;
   clock = installClock("2026-11-27T04:30:00Z");
   const db = await getDb();
   await clearCollections(PRODUCTS_COLLECTION, CATEGORIES_COLLECTION, CARTS_COLLECTION);
@@ -128,6 +147,7 @@ describe("addToCart", () => {
   });
 
   it("25 parallel adds over three slugs end at exactly 20 packs, none over 10, no write lost", async () => {
+    limitOverride.deadlineMs = Infinity;
     const pick = ["sacuwin-50", "sacuwin-100", "sacuwin-200"];
     const calls = Array.from({ length: 25 }, (_, i) => pick[i % 3]!);
     const results = await Promise.all(calls.map((s) => addToCart(uid, s, 1, clock.now())));
@@ -141,6 +161,7 @@ describe("addToCart", () => {
   });
 
   it("15 parallel adds of one slug end at 10", async () => {
+    limitOverride.deadlineMs = Infinity;
     const results = await Promise.all(
       Array.from({ length: 15 }, () => addToCart(uid, "sacuwin-100", 1, clock.now())),
     );
