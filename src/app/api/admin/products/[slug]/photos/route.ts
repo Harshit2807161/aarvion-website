@@ -21,11 +21,11 @@ const ERROR_STATUS = {
 } as const;
 
 /**
- * `POST /api/admin/products/[slug]/photos?kind=photo|cutout` (capability `products.edit`, Origin
+ * `POST /api/admin/products/[slug]/photos?kind=photo|cutout` (`kind` is required; capability `products.edit`, Origin
  * checked, 300 staff mutations an hour): the raw image bytes (JPEG, PNG or WebP, at most 4 MiB,
  * 25 MP). The file is re-encoded to WebP and stored under `products/<slug>/` (the slug need not
  * name an existing product: the add-product form uploads first). 201 `{ image: { src, width,
- * height } }`; 200 for a file that is already stored; 400 `invalid_request` (slug or kind),
+ * height } }`; 200 for a file that is already stored; 400 `invalid_request` (slug, or a missing or unknown kind),
  * `invalid_file` (empty), `too_many_pixels`, `animated`, `corrupt`; 413 `payload_too_large`
  * (checked from the declared length and the stream before any decode); 415 `unsupported_type`;
  * 409 `conflict`; 401; 403; 429. Nothing references the file until `PUT .../images` or the
@@ -37,7 +37,8 @@ export const POST = withErrors<[Ctx]>(async (req, ctx) => {
   const now = getDeps().now();
   await limitStaff(staff, "mutate", now);
   const slug = await slugParam(ctx);
-  const kind = new URL(req.url).searchParams.get("kind") ?? "photo";
+  // Required: a missing kind is a 400, never a silent "photo" (a cutout stored as a photo is wrong).
+  const kind = new URL(req.url).searchParams.get("kind");
   if (kind !== "photo" && kind !== "cutout") throw new HttpError(400, "invalid_request");
 
   const bytes = await readCappedBytes(req, PRODUCT_PHOTO_MAX_BYTES);

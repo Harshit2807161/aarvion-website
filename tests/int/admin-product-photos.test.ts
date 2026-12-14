@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PUT as PUT_IMAGES } from "@/app/api/admin/products/[slug]/images/route";
 import { POST as UPLOAD } from "@/app/api/admin/products/[slug]/photos/route";
 import { GET as MEDIA } from "@/app/media/products/[slug]/[file]/route";
@@ -22,6 +22,14 @@ import { nextCache } from "../helpers/next-mocks";
 import { jpegWithExif, png } from "../helpers/rx-fixtures";
 import { seedStaff } from "../helpers/staff";
 
+// A pass-through spy: lets a test prove the decoder was (not) reached.
+const processSpy = vi.hoisted(() => vi.fn());
+vi.mock("@/server/catalogue/photos", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/catalogue/photos")>();
+  processSpy.mockImplementation(actual.processProductPhoto);
+  return { ...actual, processProductPhoto: processSpy };
+});
+
 /** Staff product photos and the public media route (Task D11). */
 const AUDIT = "audit_logs";
 const SEEDED_AT = "2026-11-17T00:00:00.000Z";
@@ -37,6 +45,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   resetDepsForTests();
+  processSpy.mockClear();
   setDepsForTests({ files: createMemoryFiles() });
   clock = installClock("2026-12-12T05:00:00Z");
   await clearCollections(
@@ -61,7 +70,12 @@ const mediaCtx = (slug: string, file: string) => ({ params: Promise.resolve({ sl
 function uploadReq(
   slug: string,
   bytes: Uint8Array,
-  opts: { kind?: string; cookie?: string | null; origin?: string | null; length?: number } = {},
+  opts: {
+    kind?: string | null;
+    cookie?: string | null;
+    origin?: string | null;
+    length?: number;
+  } = {},
 ) {
   const headers: Record<string, string> = {
     "x-real-ip": "203.0.113.10",
@@ -71,7 +85,7 @@ function uploadReq(
   const cookie = opts.cookie === undefined ? admin.cookie : opts.cookie;
   if (cookie) headers.cookie = cookie;
   if (opts.length !== undefined) headers["content-length"] = String(opts.length);
-  const query = opts.kind === undefined ? "" : `?kind=${opts.kind}`;
+  const query = opts.kind === null ? "" : `?kind=${opts.kind ?? "photo"}`;
   return new Request(new URL(`/api/admin/products/${slug}/photos${query}`, TEST_ORIGIN), {
     method: "POST",
     headers,
@@ -135,7 +149,18 @@ describe("POST /api/admin/products/[slug]/photos", () => {
     expect(await declared.json()).toEqual({ error: "payload_too_large" });
     // Without a Content-Length the stream is still cut off at the cap.
     expect((await upload("hyloage", big)).status).toBe(413);
+    // Both were refused by the body reader: the decoder never saw a byte. (A `too_large` from
+    // `processProductPhoto` itself, the decode-time check, maps to the same 413; this pins that the
+    // cap bites first.)
+    expect(processSpy).not.toHaveBeenCalled();
     expect((await upload("hyloage", await png(900, 600), { kind: "banner" })).status).toBe(400);
+  });
+
+  it("requires an explicit kind: a missing one is a 400 and nothing is decoded", async () => {
+    const res = await upload("hyloage", await png(900, 600), { kind: null });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_request" });
+    expect(processSpy).not.toHaveBeenCalled();
   });
 
   it("maps unusable files to 4xx codes and stores nothing", async () => {

@@ -11,10 +11,10 @@ at `/media/products/<slug>/<sha8>.webp`; nothing is committed to git.
    The back panel must show the MRP and pack size; if the new pack prints a different MRP, also
    follow [change-an-mrp.md](change-an-mrp.md).
 2. For each file: `POST /api/admin/products/<slug>/photos?kind=photo` (or `kind=cutout` for the
-   transparent cutout) with the raw bytes. Answer: `{ image: { src, width, height } }`; the same
+   transparent cutout; `kind` is required) with the raw bytes. Answer: `{ image: { src, width, height } }`; the same
    file again answers 200 with the same `src`. This changes nothing on the site yet.
 3. `PUT /api/admin/products/<slug>/images` with `{ expectedUpdatedAt, images: [src, …], cutout:
-   src | null, imageSource: "aarvion", }` (`expectedUpdatedAt` is the product's `updatedAt` from
+   src | null, imageSource: "aarvion" }` (`expectedUpdatedAt` is the product's `updatedAt` from
    `GET /api/admin/products/<slug>`). The product leaves the "needs photo swap" list, one
    `product.photos` audit row is written, and the catalogue cache expires at once.
 4. A refusal is `invalid_image` (a path of another product, or a cutout among the photos),
