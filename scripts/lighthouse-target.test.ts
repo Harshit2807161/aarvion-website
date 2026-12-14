@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  isTrustedSource,
+  judgeSource,
   previewTarget,
-  pullRequestAssociations,
+  sourceTrust,
   vercelPreviewUrl,
   VERCEL_BOT,
 } from "./lighthouse-target.ts";
@@ -49,23 +49,37 @@ describe("previewTarget (the host pin)", () => {
   });
 });
 
-describe("isTrustedSource (no forks, trusted authors)", () => {
+describe("judgeSource (fail closed)", () => {
   const repo = "Harshit2807161/aarvion-website";
-  it("accepts a branch of this repository by an owner, member or collaborator, or with no PR", () => {
-    expect(isTrustedSource({ headRepo: repo, repo, associations: [] })).toBe(true);
-    expect(isTrustedSource({ headRepo: repo, repo, associations: ["OWNER", "MEMBER", "COLLABORATOR"] })).toBe(true);
+  const pr = (assoc: string, head: string | null = repo) => ({
+    author_association: assoc,
+    head: { repo: head ? { full_name: head } : null },
+  });
+  const branches = [{ name: "feat/x" }];
+  const judge = (pulls: ReturnType<typeof pr>[], b: unknown[] = branches) => judgeSource({ repo, branches: b, pulls });
+
+  it("trusts a branch head with same-repo pull requests by an owner, member or collaborator", () => {
+    expect(judge([pr("OWNER"), pr("MEMBER"), pr("COLLABORATOR")])).toBe("trusted");
+  });
+
+  it("refuses an empty pull request list", () => {
+    expect(judge([])).toBe("untrusted");
+  });
+
+  it("refuses a fork pull request even though the workflow run is in this repository", () => {
+    expect(judge([pr("OWNER", "someone/aarvion-website")])).toBe("untrusted");
+    expect(judge([pr("OWNER", null)])).toBe("untrusted");
   });
 
   it.each([["CONTRIBUTOR"], ["FIRST_TIME_CONTRIBUTOR"], ["FIRST_TIMER"], ["NONE"], ["MANNEQUIN"]])(
-    "refuses a pull request by %s",
+    "refuses a mixed set with a pull request by %s",
     (a) => {
-      expect(isTrustedSource({ headRepo: repo, repo, associations: ["OWNER", a] })).toBe(false);
+      expect(judge([pr("OWNER"), pr(a)])).toBe("untrusted");
     },
   );
 
-  it("refuses a fork or an unknown head repository", () => {
-    expect(isTrustedSource({ headRepo: "someone/aarvion-website", repo, associations: [] })).toBe(false);
-    expect(isTrustedSource({ headRepo: undefined, repo, associations: [] })).toBe(false);
+  it("refuses a commit that is not the head of any branch of this repository", () => {
+    expect(judge([pr("OWNER")], [])).toBe("untrusted");
   });
 });
 
@@ -128,13 +142,25 @@ describe("vercelPreviewUrl (the Deployments API, not the recorded URL)", () => {
   });
 });
 
-describe("pullRequestAssociations", () => {
-  it("lists each pull request's author_association, NONE when missing", async () => {
-    const routes = { "/repos/o/r/commits/abc/pulls?per_page=100": [{ author_association: "OWNER" }, {}] };
-    expect(await pullRequestAssociations(L(routes))).toEqual(["OWNER", "NONE"]);
+describe("sourceTrust", () => {
+  const BR = "/repos/o/r/commits/abc/branches-where-head";
+  const PR = "/repos/o/r/commits/abc/pulls?per_page=100";
+  const mine = [{ author_association: "OWNER", head: { repo: { full_name: "o/r" } } }];
+
+  it("is trusted for a branch head with a same-repo trusted pull request", async () => {
+    expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: mine }))).toBe("trusted");
   });
 
-  it("is undefined when the API refuses, which the gate treats as untrusted", async () => {
-    expect(await pullRequestAssociations(L({}))).toBeUndefined();
+  it("is untrusted for a fork pull request, an empty list or a non-head commit", async () => {
+    const fork = [{ author_association: "OWNER", head: { repo: { full_name: "x/r" } } }];
+    expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: fork }))).toBe("untrusted");
+    expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: [] }))).toBe("untrusted");
+    expect(await sourceTrust(L({ [BR]: [], [PR]: mine }))).toBe("untrusted");
+  });
+
+  it("is unknown (never untrusted, never trusted) when either API call fails", async () => {
+    expect(await sourceTrust(L({ [PR]: mine }))).toBe("unknown");
+    expect(await sourceTrust(L({ [BR]: [{ name: "b" }] }))).toBe("unknown");
+    expect(await sourceTrust(L({ [BR]: { message: "x" }, [PR]: mine }))).toBe("unknown");
   });
 });

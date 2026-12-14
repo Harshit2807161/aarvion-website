@@ -42,14 +42,22 @@ export function previewTarget(raw: unknown, hostSuffix: string | undefined): Pre
   return { ok: true, origin: url.origin };
 }
 
-/** Same repository (no fork) and every pull request author trusted. No pull request is fine. */
-export function isTrustedSource(input: {
-  headRepo: string | undefined;
-  repo: string;
-  associations: string[];
-}): boolean {
-  if (!input.headRepo || input.headRepo !== input.repo) return false;
-  return input.associations.every((a) => TRUSTED_ASSOCIATIONS.includes(a));
+export type Trust = "trusted" | "untrusted" | "unknown";
+type PullRequest = { author_association?: string; head?: { repo?: { full_name?: string } | null } | null };
+
+/**
+ * Fail closed: trusted only if the commit is the head of a branch of this repository AND at least
+ * one pull request contains it AND every such pull request comes from a branch of this repository
+ * (its `head.repo`, not the workflow run's repository, which is always this one for a
+ * `deployment_status` run) AND every author is an OWNER, MEMBER or COLLABORATOR.
+ */
+export function judgeSource(input: { repo: string; branches: unknown[]; pulls: PullRequest[] }): Trust {
+  if (input.branches.length === 0 || input.pulls.length === 0) return "untrusted";
+  for (const pr of input.pulls) {
+    if (pr?.head?.repo?.full_name !== input.repo) return "untrusted";
+    if (!TRUSTED_ASSOCIATIONS.includes(pr.author_association ?? "NONE")) return "untrusted";
+  }
+  return "trusted";
 }
 
 type Fetch = (url: string, init: { headers: Record<string, string> }) => Promise<{
@@ -73,13 +81,12 @@ async function getJson<T>(path: string, l: Lookup): Promise<T | undefined> {
   return res.ok ? ((await res.json()) as T) : undefined;
 }
 
-/** The `author_association` of every pull request that contains the commit. */
-export async function pullRequestAssociations(l: Lookup): Promise<string[] | undefined> {
-  const prs = await getJson<{ author_association?: string }[]>(
-    `/repos/${l.repo}/commits/${l.sha}/pulls?per_page=100`,
-    l,
-  );
-  return prs?.map((p) => p.author_association ?? "NONE");
+/** Looks up the commit's branches and pull requests. Any API error is "unknown", never "untrusted". */
+export async function sourceTrust(l: Lookup): Promise<Trust> {
+  const branches = await getJson<unknown[]>(`/repos/${l.repo}/commits/${l.sha}/branches-where-head`, l);
+  const pulls = await getJson<PullRequest[]>(`/repos/${l.repo}/commits/${l.sha}/pulls?per_page=100`, l);
+  if (!Array.isArray(branches) || !Array.isArray(pulls)) return "unknown";
+  return judgeSource({ repo: l.repo, branches, pulls });
 }
 
 /** The success `target_url` the Vercel bot recorded for a Preview deployment of the commit. */
