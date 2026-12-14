@@ -32,10 +32,12 @@ export const ORDER_COPY = {
 
   /** The headline and the line under it, by what the order is waiting for. */
   head: {
-    // Prototype (`review`), the body without its "We’ll text and email you" clause.
+    // Prototype (`review`). The prototype's "We’ll text and email you when…" sentence is
+    // `notifyClause`, said only for the channels the customer has; with none, `subNoMessage` stands.
     rx: {
       title: "We’re checking your prescription",
-      sub: "They’re checking that your prescription covers each medicine. When your order is approved, we pack your medicines.",
+      sub: "They’re checking that your prescription covers each medicine.",
+      subNoMessage: "When your order is approved, we pack your medicines.",
     },
     // NEW: placed, no prescription to check.
     placed: {
@@ -227,6 +229,16 @@ export const ORDER_COPY = {
     doneRefund: " Your refund has started.",
   },
 } as const;
+
+/**
+ * The prototype's "We’ll text and email you when your order is approved, then pack your medicines."
+ * for the channels the customer has verified (curly apostrophe, as the prototype's web copy), or
+ * `null` when they have none: then the page promises no message.
+ */
+export function notifyClause(n: { sms: boolean; email: boolean }): string | null {
+  const how = n.sms && n.email ? "text and email" : n.sms ? "text" : n.email ? "email" : null;
+  return how ? `We’ll ${how} you when your order is approved, then pack your medicines.` : null;
+}
 
 /** The five reasons in prototype order, with the prototype's labels. */
 export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {

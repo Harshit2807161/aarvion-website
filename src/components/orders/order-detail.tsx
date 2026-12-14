@@ -41,7 +41,7 @@ import { cartStore } from "@/lib/cart/store";
 import { formatRupees } from "@/lib/format/rupees";
 import type { OrderView } from "@/server/orders/view";
 import { CancelDialog } from "./cancel-dialog";
-import { ORDER_COPY as C } from "./order-copy";
+import { notifyClause, ORDER_COPY as C } from "./order-copy";
 import { formatIstDate } from "./order-time";
 import { OrderTimeline } from "./order-timeline";
 import { getOrder, payOrder, reorder } from "./orders-api";
@@ -69,8 +69,14 @@ function headOf(o: OrderView, confirming: boolean): Head {
   switch (o.status) {
     case "pending_payment":
       return confirming ? C.head.confirming : C.head.awaitingPayment;
-    case "placed":
-      return rxNeeded(o) ? C.head.rx : C.head.placed;
+    case "placed": {
+      if (!rxNeeded(o)) return C.head.placed;
+      const clause = notifyClause(o.notify);
+      return {
+        title: C.head.rx.title,
+        sub: `${C.head.rx.sub} ${clause ?? C.head.rx.subNoMessage}`,
+      };
+    }
     case "on_hold":
       return C.head.hold;
     case "confirmed":

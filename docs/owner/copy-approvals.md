@@ -151,7 +151,7 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 ## Phase O: the order page (O18)
 
 **`src/components/orders/order-copy.ts` (`ORDER_COPY`)**; prototype strings (the headlines "We’re checking your prescription", "Your order is on its way", "Delivered", "We need a new prescription", "Order cancelled", the timeline titles, the cancel dialog and its five reasons, "Order status", "Items", "Payment", "Delivery address", "Prescription") are used as written. Not in the prototype:
-- [ ] `head.rx.sub`: "They’re checking that your prescription covers each medicine. When your order is approved, we pack your medicines." (the prototype body without its "We’ll text and email you" clause, as the brief says)
+- [ ] `head.rx.sub`: the prototype's "They’re checking that your prescription covers each medicine." then, by the channels the customer has verified (N10): "We’ll text and email you when your order is approved, then pack your medicines." (both), "We’ll text you when…" (phone only), "We’ll email you when…" (email only); with neither, no message is promised and the line says "When your order is approved, we pack your medicines." (NEW). The no-prescription "placed" line below does not say how the customer will hear
 - [ ] `head.placed`: "We’ve got your order" / "We’ll confirm it shortly, then pack your medicines." (placed, no prescription to check)
 - [ ] `head.awaitingPayment`: "Waiting for your payment" / "Your order is saved. Pay to place it: an order that is not paid within 60 minutes is cancelled."
 - [ ] `head.confirming`: "Confirming your payment" / "We’re waiting for the payment to be confirmed. This can take a few minutes. You don’t need to pay again."

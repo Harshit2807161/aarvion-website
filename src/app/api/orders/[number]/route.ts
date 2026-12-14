@@ -19,7 +19,7 @@ export const GET = withErrors(async (req, ctx: { params: Promise<{ number: strin
     const now = getDeps().now();
     const order = await findOrderForUser(number, auth.user._id);
     if (!order) throw new HttpError(404, "not_found");
-    return jsonResponse({ order: await orderViewFor(order, now) }, { headers });
+    return jsonResponse({ order: await orderViewFor(order, now, auth.user) }, { headers });
   } catch (err) {
     return orderErrorResponse(err, headers);
   }

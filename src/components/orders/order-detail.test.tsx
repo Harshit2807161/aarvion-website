@@ -8,6 +8,7 @@ import { findClaims } from "../../../tests/helpers/claims";
 import { mockParams } from "../../../tests/helpers/navigation-mocks";
 import { ORDER_NUMBER, orderViewOf } from "../../../tests/helpers/order-view";
 import { OrderDetail, POLL_MAX, POLL_MS } from "./order-detail";
+import { notifyClause } from "./order-copy";
 import { cancelOrder, getOrder, payOrder, reorder } from "./orders-api";
 import { markConfirming } from "./pay-attempt";
 
@@ -55,6 +56,43 @@ describe("the order page", () => {
     expect(screen.getByRole("button", { name: "Re-order" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pay now" })).toBeNull();
     expect(get).toHaveBeenCalledWith(ORDER_NUMBER);
+  });
+
+  it("tells the customer how they will hear, by the channels they have verified", async () => {
+    const sub = () => document.querySelector(".band-sub")!.textContent;
+    await show(orderViewOf("placed", { notify: { sms: true, email: true } }));
+    expect(sub()).toBe(
+      "They’re checking that your prescription covers each medicine. We’ll text and email you when your order is approved, then pack your medicines.",
+    );
+    expect(findClaims(text())).toEqual([]);
+  });
+
+  it.each([
+    [{ sms: true, email: false }, "We’ll text you when your order is approved"],
+    [{ sms: false, email: true }, "We’ll email you when your order is approved"],
+  ])("says only the channel the customer has (%j)", async (notify, words) => {
+    await show(orderViewOf("placed", { notify }));
+    expect(document.querySelector(".band-sub")!.textContent).toContain(
+      `${words}, then pack your medicines.`,
+    );
+  });
+
+  it("with no verified channel promises no message and keeps the plain sentence", async () => {
+    await show(orderViewOf("placed", { notify: { sms: false, email: false } }));
+    const sub = document.querySelector(".band-sub")!.textContent!;
+    expect(sub).toBe(
+      "They’re checking that your prescription covers each medicine. When your order is approved, we pack your medicines.",
+    );
+    expect(sub).not.toMatch(/text|email/i);
+  });
+
+  it("builds the clause from the channels", () => {
+    expect(notifyClause({ sms: true, email: true })).toBe(
+      "We’ll text and email you when your order is approved, then pack your medicines.",
+    );
+    expect(notifyClause({ sms: true, email: false })).toMatch(/^We’ll text you when/);
+    expect(notifyClause({ sms: false, email: true })).toMatch(/^We’ll email you when/);
+    expect(notifyClause({ sms: false, email: false })).toBeNull();
   });
 
   it("a packed order has no Cancel order", async () => {
