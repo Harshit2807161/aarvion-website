@@ -1,5 +1,7 @@
-import type { ClientSession, ObjectId } from "mongodb";
+import { ObjectId, type ClientSession } from "mongodb";
+import { appendAudit, type AuditEntry } from "../audit.ts";
 import { getDb } from "../db/client.ts";
+import { withTransaction } from "../db/transaction.ts";
 import { registerIndexes } from "../db/indexes.ts";
 import { getSiteEnv } from "../env.ts";
 import { isMockForbidden } from "../providers/guard.ts";
@@ -13,6 +15,7 @@ import {
   type NotifyChannel,
   type NotifyType,
   type NotifyVars,
+  STALE_AFTER_MS,
 } from "./rules.ts";
 
 /**
@@ -74,6 +77,19 @@ export type NotificationDoc = {
   sentAt: Date | null;
   /** TTL: `createdAt` + 90 days. */
   expiresAt: Date;
+  /**
+   * Staff resends (`requeueNotification`), set on the original only: how many copies were made
+   * from it (and from its copies), which numbers the next copy's key `<dedupeKey>:r<n>`.
+   */
+  resends?: number;
+  /** Set on a dead row once staff resent it: the copy's id. A row is resent at most once. */
+  resentAs?: ObjectId;
+  /** Set on a copy: the original it was made from (the root, never another copy). */
+  resendOf?: ObjectId;
+  /** Set on a copy: which resend of the original this is (1 to `MAX_RESENDS`). */
+  resendNo?: number;
+  /** Set on a copy: the original's `createdAt`, so the copy's age is the original's (R7). */
+  originCreatedAt?: Date;
 };
 
 export type SettleOutcome =
@@ -244,4 +260,140 @@ export async function listForOrder(orderId: ObjectId): Promise<NotificationDoc[]
     .find({ orderId })
     .sort({ createdAt: 1, channel: -1, _id: 1 })
     .toArray();
+}
+
+/** How many messages are dead (the dashboard's count; `status_nextAttemptAt` serves the scan). */
+export async function countDeadNotifications(): Promise<number> {
+  return (await notifications()).countDocuments({ status: "dead" });
+}
+
+/** Resends allowed per original message (and its copies). */
+export const MAX_RESENDS = 3;
+
+export type RequeueError =
+  "not_found" | "not_dead" | "stale" | "confirm_required" | "already_resent" | "resend_limit";
+export type RequeueResult = { ok: true; newId: string } | { ok: false; error: RequeueError };
+
+/** The age basis of a message for resends: a copy counts from its original's creation. */
+export const originOf = (n: Pick<NotificationDoc, "createdAt" | "originCreatedAt">): Date =>
+  n.originCreatedAt ?? n.createdAt;
+
+/** Whether a resend of `n` is refused, and why (the order of the answers is the contract). */
+function refusal(n: NotificationDoc, confirm: boolean, now: Date): RequeueError | null {
+  if (n.status !== "dead") return "not_dead";
+  if (n.resentAs !== undefined) return "already_resent";
+  if (n.lastError === "stale" || now.getTime() - originOf(n).getTime() >= STALE_AFTER_MS) {
+    return "stale";
+  }
+  if ((n.resendNo ?? 0) >= MAX_RESENDS) return "resend_limit";
+  if (n.lastError === "outcome_unknown" && !confirm) return "confirm_required";
+  return null;
+}
+
+/** Whether staff may resend `n` now (the same rules as `requeueNotification`, confirmation aside). */
+export const canResend = (n: NotificationDoc, now: Date): boolean => refusal(n, true, now) === null;
+
+/** The transaction hit a state `requeueNotification` answers as a refusal: abort, write nothing. */
+class Refused extends Error {
+  constructor(readonly code: RequeueError) {
+    super(code);
+  }
+}
+
+/**
+ * Staff resend of a dead message (Task D13), in one transaction: claim the row, copy it, count the
+ * resend on the original and write the `notify.resend` audit row.
+ *
+ * - The claim is one conditional update on `{ _id, status: "dead", resentAs absent }`, so of
+ *   parallel resends one wins and a `sent` or already resent row is refused.
+ * - A `stale` row, or one whose original is `STALE_AFTER_MS` (48 h) old or more, is never resent
+ *   (ruling R7: a late message is worse than none; the copy's fresh `createdAt` would otherwise
+ *   dodge the sender's stale guard). A copy carries its original's age (`originCreatedAt`).
+ * - At most `MAX_RESENDS` copies per original (`resend_limit`).
+ * - A row with `lastError "outcome_unknown"`, SMS or email, may already have reached the customer
+ *   (MSG91 has no idempotency key; an email past Resend's key window can duplicate), so it needs
+ *   `confirmUnknownSms`, the caller's record that staff checked the customer did not get it.
+ * - The copy is a `pending` row due `now` with a fresh TTL and `dedupeKey` `<originalKey>:r<n>`,
+ *   `n` the original's `resends` after this one (a copy of a copy keys off the original, so keys
+ *   never collide, and Resend sees a new idempotency key). An original the TTL has removed is
+ *   `not_found`. The audit row carries the copy's id (`copyId`).
+ */
+export async function requeueNotification(i: {
+  id: ObjectId;
+  confirmUnknownSms: boolean;
+  staff: { actor: Extract<AuditEntry["actor"], { type: "user" }> };
+  now: Date;
+}): Promise<RequeueResult> {
+  const { id, confirmUnknownSms, staff, now } = i;
+  const col = await notifications();
+  try {
+    return await withTransaction(async (session): Promise<RequeueResult> => {
+      const row = await col.findOne({ _id: id }, { session });
+      if (!row) return { ok: false, error: "not_found" };
+      const why = refusal(row, confirmUnknownSms, now);
+      if (why) return { ok: false, error: why };
+      const rootId = row.resendOf ?? row._id;
+
+      const newId = new ObjectId();
+      const claimed = await col.findOneAndUpdate(
+        { _id: id, status: "dead", resentAs: { $exists: false } },
+        { $set: { resentAs: newId, updatedAt: now } },
+        { session, returnDocument: "after" },
+      );
+      if (!claimed) throw new Refused("already_resent");
+      const root = await col.findOneAndUpdate(
+        { _id: rootId },
+        { $inc: { resends: 1 }, $set: { updatedAt: now } },
+        { session, returnDocument: "after" },
+      );
+      if (!root) throw new Refused("not_found");
+      const resendNo = root.resends ?? 1;
+      const copy: NotificationDoc = {
+        _id: newId,
+        dedupeKey: `${root.dedupeKey}:r${resendNo}`,
+        type: claimed.type,
+        channel: claimed.channel,
+        userId: claimed.userId,
+        orderId: claimed.orderId,
+        vars: claimed.vars,
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: now,
+        leaseUntil: null,
+        lastError: null,
+        providerMessageId: null,
+        toMasked: null,
+        createdAt: now,
+        updatedAt: now,
+        sentAt: null,
+        expiresAt: new Date(now.getTime() + OUTBOX_TTL_MS),
+        resendOf: rootId,
+        resendNo,
+        originCreatedAt: root.createdAt,
+      };
+      await col.insertOne(copy, { session });
+      await appendAudit(
+        {
+          at: now,
+          action: "notify.resend",
+          actor: staff.actor,
+          target: { type: "notification", id: id.toHexString() },
+          meta: {
+            notificationId: id.toHexString(),
+            type: claimed.type,
+            channel: claimed.channel,
+            confirmedUnknown: claimed.lastError === "outcome_unknown" && confirmUnknownSms,
+            copyId: newId.toHexString(),
+          },
+        },
+        { session },
+      );
+      return { ok: true, newId: newId.toHexString() };
+    });
+  } catch (e) {
+    // A claim that lost a write-conflict retry reads the winner's state next time round; a state
+    // found mid-transaction aborts it (nothing commits) and is answered as the refusal it is.
+    if (e instanceof Refused) return { ok: false, error: e.code };
+    throw e;
+  }
 }

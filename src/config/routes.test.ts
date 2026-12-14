@@ -11,6 +11,7 @@ describe("ROUTES", () => {
     expect(ROUTES.uploadRx).toBe("/account/prescriptions");
     expect(ROUTES.checkout).toBe("/checkout");
     expect(ROUTES.order("AAR-2612-00042")).toBe("/order/AAR-2612-00042");
+    expect(ROUTES.orders).toBe("/account/orders");
     expect(ROUTES.category("cardiology")).toBe("/category/cardiology");
     expect(ROUTES.product("sacuwin-50")).toBe("/product/sacuwin-50");
   });
@@ -25,11 +26,13 @@ describe("ROUTES", () => {
   });
 
   it("lists the routes that must still 404", () => {
-    expect(PENDING_ROUTES).toEqual(["/account", "/order/AAR-0000-00000"]);
+    expect(PENDING_ROUTES).toEqual(["/account", "/account/orders"]);
     // O17 completed the checkout.
     expect(PENDING_ROUTES).not.toContain(ROUTES.checkout);
-    // O18 builds the order page.
-    expect(PENDING_ROUTES).toContain(ROUTES.order("AAR-0000-00000"));
+    // O18 built the order page.
+    expect(PENDING_ROUTES.some((p) => p.startsWith("/order/"))).toBe(false);
+    // O19 builds the order list.
+    expect(PENDING_ROUTES).toContain(ROUTES.orders);
     // P1 builds /account; R7 built its prescriptions page.
     expect(PENDING_ROUTES).toContain(ROUTES.account);
     expect(PENDING_ROUTES).not.toContain(ROUTES.uploadRx);

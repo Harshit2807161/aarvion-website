@@ -3,7 +3,7 @@ import type { CartTotals } from "../catalogue/cart-totals.ts";
 import type { RxListItem } from "../prescriptions/review.ts";
 import type { OrderDoc } from "./orders.ts";
 import { canCustomerCancel, type OrderLine } from "./rules.ts";
-import type { OrderStatus, PaymentMethod, PaymentStatus } from "./status.ts";
+import type { Actor, OrderStatus, PaymentMethod, PaymentStatus } from "./status.ts";
 
 /**
  * The customer's read-only views of an order (pure: no I/O, no clock, no writes). Everything comes
@@ -124,7 +124,8 @@ export type OrderView = {
   timeline: TimelineStep[];
   canCancel: boolean;
   canPay: boolean;
-  cancel: { reason: string; note: string | null } | null;
+  /** `by` says who cancelled (the stored actor), so a page never guesses it from the reason code. */
+  cancel: { reason: string; note: string | null; by: Actor } | null;
 };
 
 /**
@@ -151,7 +152,9 @@ export function toOrderView(
     canCancel: canCustomerCancel(order.status),
     canPay:
       order.payment.method === "prepaid" && order.status === "pending_payment" && onlineEnabled,
-    cancel: order.cancel ? { reason: order.cancel.reason, note: order.cancel.note } : null,
+    cancel: order.cancel
+      ? { reason: order.cancel.reason, note: order.cancel.note, by: order.cancel.by }
+      : null,
   };
 }
 

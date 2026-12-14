@@ -15,10 +15,10 @@ const UNCONFIRMED_RETRY_SEC = 5;
  * `rx.decide` (ruling R5): a staff member without a registration number gets `decideRx`'s own 403
  * `pharmacist_reg_required`, which the page words. 200 `{ status, revoked, cascade }`; 404
  * `not_found`; 409 `decision_conflict` (the Rx is no longer in the body's `from` status: a stale screen or
- * another decision won) or `already_reviewed` (a concurrent write beat the decision); 400 with the
+ * another decision won) or `already_reviewed` (the conditional write missed after the check); 400 with the
  * review refusal (`rx_date_in_future`, `rx_outdated`, ...); 403 `pharmacist_reg_required`; 503
  * `decision_unconfirmed` (retryable) when the commit's outcome is unknown: the decision may have
- * landed, and a resend is safe (409 `already_reviewed` if it did). Ids only are logged.
+ * landed, and a resend is safe (409 `decision_conflict` if it did). Ids only are logged.
  */
 export const POST = withErrors(async (req, { params }: { params: Promise<{ id: string }> }) => {
   assertSameOrigin(req);

@@ -53,8 +53,8 @@ describe("StoreHeader", () => {
     expect(href("Sign in")).toBe("/login");
     expect(href("Cart, empty")).toBe("/cart");
     expect(
-      screen.getByRole("link", { name: "Cart, empty" }).querySelector(".cart-count")?.textContent,
-    ).toBe("0");
+      screen.getByRole("link", { name: "Cart, empty" }).querySelector(".cart-count"),
+    ).toHaveAttribute("data-count", "0");
   });
 
   it("keeps the Sign in name when the visible label is hidden", () => {

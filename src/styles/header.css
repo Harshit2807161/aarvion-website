@@ -87,6 +87,9 @@
 .sh-cart[aria-busy="true"] { transform: scale(0.97); background: var(--color-neutral-100); }
 .cart-count.bump { animation: bump 260ms var(--ease-out); }
 @keyframes bump { 40% { transform: scale(1.35); } }
+/* The digits are generated content: as DOM text axe counts them as visible text ("Cart0") that the
+   name "Cart, 2 packs" does not contain (WCAG 2.5.3, label-content-name-mismatch). */
+.sh-cart .cart-count::after { content: attr(data-count); }
 .sh-cart .cart-count {
   display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--radius-pill);
   background: var(--color-forest-800); color: var(--color-white);

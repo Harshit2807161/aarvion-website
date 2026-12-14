@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ADMIN_COPY } from "@/components/admin/admin-copy";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -8,7 +9,7 @@ export default function AdminDashboardPage() {
     <div className="page-head">
       <div>
         <h1>Dashboard</h1>
-        <p>What needs doing now.</p>
+        <p>{ADMIN_COPY.dashboardSub}</p>
       </div>
     </div>
   );

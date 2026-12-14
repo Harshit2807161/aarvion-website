@@ -9,6 +9,7 @@
  * so runtime code under src/components never imports src/server/**.
  */
 import { LOGIN_COPY } from "@/components/auth/login-copy";
+import { RX_REJECT_REASONS } from "./rx-page-copy";
 
 /** The prototype's size wording (flows.js `mb`): 1.8 MB from 1 MiB up, else whole KB (at least 1). */
 export function fileSize(bytes: number): string {
@@ -69,12 +70,5 @@ export const RX_COPY = {
   // NEW: after that sign-in; focus is on Send, which the shopper presses (no automatic resend).
   signedIn: "Signed in. Press Send for review.",
   // The rejection reasons a pharmacist picks (R1 `RX_REJECT_REASONS`), as the list shows them.
-  reasons: {
-    unreadable: "We couldn’t read the prescription clearly.",
-    outdated: "The prescription is more than 6 months old.",
-    incomplete: "The doctor’s name, registration number or signature is missing.",
-    patient_mismatch: "The patient’s name doesn’t match the prescription.",
-    not_prescription: "This file isn’t a prescription.",
-    other: "A pharmacist couldn’t approve it.",
-  },
+  reasons: RX_REJECT_REASONS,
 } as const;
