@@ -17,7 +17,13 @@ import { SearchCardLink } from "./search-card-link";
  */
 export function Close() {
   return (
-    <section className="act act-close" id="close" data-act="pin" data-lead aria-labelledby="close-title">
+    <section
+      className="act act-close"
+      id="close"
+      data-act="pin"
+      data-lead
+      aria-labelledby="close-title"
+    >
       <div className="stage">
         <div className="field" aria-hidden="true"></div>
         {/* eslint-disable-next-line @next/next/no-img-element -- static SVG; next/image would not optimise it */}

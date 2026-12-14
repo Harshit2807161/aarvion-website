@@ -98,7 +98,12 @@ describe("ProductFacts", () => {
 
 describe("VariantSwitcher", () => {
   it("links 50, 100 and 200 with aria-current only on the current one", () => {
-    render(<VariantSwitcher family={[...family("sacuwin-100")].reverse()} current={bySlug("sacuwin-100")} />);
+    render(
+      <VariantSwitcher
+        family={[...family("sacuwin-100")].reverse()}
+        current={bySlug("sacuwin-100")}
+      />,
+    );
     const nav = screen.getByRole("navigation", { name: "Strengths" });
     const links = within(nav).getAllByRole("link");
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([

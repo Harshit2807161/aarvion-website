@@ -37,7 +37,16 @@ export type CarouselEvent =
   | { type: "motion"; on: boolean };
 
 export function initialCarousel(count: number, motion: boolean): CarouselState {
-  return { count, current: 0, stopped: !motion, userPaused: false, holds: [], ready: false, motion, due: false };
+  return {
+    count,
+    current: 0,
+    stopped: !motion,
+    userPaused: false,
+    holds: [],
+    ready: false,
+    motion,
+    due: false,
+  };
 }
 
 const wrap = (i: number, count: number) => (count > 0 ? ((i % count) + count) % count : 0);
@@ -81,6 +90,8 @@ function step(s: CarouselState, e: CarouselEvent): CarouselState {
       if (autoplaying(s)) return { ...s, current: wrap(s.current + 1, s.count) };
       return s.ready && s.motion && !s.due ? { ...s, due: true } : s;
     case "motion":
-      return e.on === s.motion ? s : { ...s, motion: e.on, stopped: !e.on || s.userPaused, due: e.on && s.due };
+      return e.on === s.motion
+        ? s
+        : { ...s, motion: e.on, stopped: !e.on || s.userPaused, due: e.on && s.due };
   }
 }

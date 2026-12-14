@@ -16,7 +16,7 @@ const root = resolve(fileURLToPath(import.meta.url), "../../../..");
 const NAMES_CATALOGUE =
   /(?:PRODUCTS|CATEGORIES)_COLLECTION|collection(?:<[^>]*>)?\(\s*["'`](?:products|categories)["'`]\s*\)/;
 const WRITES =
-  /\.(?:updateOne|updateMany|findOneAndUpdate|findOneAndReplace|replaceOne|insertOne|insertMany|bulkWrite|deleteOne|deleteMany|findOneAndDelete|drop)\s*\(|\$out\b|\$merge\b/;
+  /\.(?:updateOne|updateMany|findOneAndUpdate|findOneAndReplace|replaceOne|insertOne|insertMany|bulkWrite|deleteOne|deleteMany|findOneAndDelete|drop)\s*\(|\$out\b|\$merge\b|\$replaceRoot\b|\$replaceWith\b|\b(?:insertOne|insertMany|updateOne|updateMany|replaceOne|deleteOne|deleteMany)\s*:\s*\{/;
 
 const writesCatalogue = (src: string) => NAMES_CATALOGUE.test(src) && WRITES.test(src);
 
@@ -29,6 +29,17 @@ it("detects a write to products or categories by constant or by name", () => {
     writesCatalogue('db.collection("products").aggregate([{ $match: {} }, { $out: "products" }]);'),
   ).toBe(true);
   expect(writesCatalogue('db.collection(PRODUCTS_COLLECTION).aggregate([{ $merge: "x" }]);')).toBe(
+    true,
+  );
+  // bulkWrite operations written as object keys, and the aggregation stages that replace documents.
+  expect(writesCatalogue("const ops = [{ replaceOne: {} }]; // PRODUCTS_COLLECTION")).toBe(true);
+  expect(writesCatalogue("const ops = [{ deleteOne: { filter } }]; // CATEGORIES_COLLECTION")).toBe(
+    true,
+  );
+  expect(
+    writesCatalogue('db.collection("products").aggregate([{ $replaceRoot: { newRoot: "$a" } }]);'),
+  ).toBe(true);
+  expect(writesCatalogue('db.collection("products").aggregate([{ $replaceWith: "$a" }]);')).toBe(
     true,
   );
   expect(writesCatalogue('db.collection("products").find({});')).toBe(false);

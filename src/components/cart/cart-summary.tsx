@@ -42,8 +42,8 @@ export function CartSummary({
         </dl>
         {busy}
         <p className="sum-tax">
-          {S.mrp} <Rupees paise={totals.mrpPaise} /> {S.less} <Rupees paise={totals.discountPaise} />{" "}
-          {S.discount}
+          {S.mrp} <Rupees paise={totals.mrpPaise} /> {S.less}{" "}
+          <Rupees paise={totals.discountPaise} /> {S.discount}
           <br />
           {S.freeDelivery} · {S.tax}
         </p>

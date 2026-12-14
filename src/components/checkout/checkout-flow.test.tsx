@@ -171,7 +171,8 @@ describe("the flow before and after the checkout loads", () => {
     await userEvent.click(screen.getByText("begin"));
     expect(goto(1).disabled).toBe(true);
     await userEvent.click(screen.getByText("back"));
-    const current = () => document.querySelector(".prog [aria-current]")?.closest("li")?.dataset.prog;
+    const current = () =>
+      document.querySelector(".prog [aria-current]")?.closest("li")?.dataset.prog;
     expect(current()).toBe("3");
     expect(screen.getByTestId("second").textContent).toBe("true");
     await userEvent.click(screen.getByText("release"));

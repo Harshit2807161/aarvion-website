@@ -141,7 +141,6 @@ export function createFilm(root: HTMLElement, o: { film: boolean }): { destroy()
     timer = setTimeout(measure, DEBOUNCE_MS);
   };
 
-
   const io = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {

@@ -412,6 +412,61 @@ describe("PATCH /api/admin/products/[slug]: the last active product of a live ca
   });
 });
 
+describe("last active product: concurrent edits", () => {
+  it("lets one of two parallel deactivations of the last two products win, and refuses the other", async () => {
+    const col = (await getDb()).collection<Product>(PRODUCTS_COLLECTION);
+    const all = await col
+      .find({ category: "ophthalmology", active: true })
+      .sort({ slug: 1 })
+      .toArray();
+    expect(all.length).toBeGreaterThanOrEqual(2);
+    const [a, b, ...rest] = all;
+    for (const p of rest) {
+      const res = await patch(p.slug, {
+        expectedUpdatedAt: p.updatedAt.toISOString(),
+        active: false,
+      });
+      expect(res.status).toBe(200);
+    }
+    const results = await Promise.all(
+      [a!, b!].map((p) =>
+        patch(p.slug, { expectedUpdatedAt: p.updatedAt.toISOString(), active: false }),
+      ),
+    );
+    expect(results.map((r) => r.status).toSorted()).toEqual([200, 409]);
+    const loser = results.find((r) => r.status === 409)!;
+    expect(await loser.json()).toEqual({ error: "last_active_product" });
+    expect(await col.countDocuments({ category: "ophthalmology", active: true })).toBe(1);
+  });
+
+  it("does not let a category go live while its only product is deactivated at the same time", async () => {
+    const col = (await getDb()).collection<Product>(PRODUCTS_COLLECTION);
+    const p = (await col.findOne({ category: "ophthalmology", active: true }))!;
+    const others = await col
+      .find({ category: "ophthalmology", active: true, slug: { $ne: p.slug } })
+      .toArray();
+    for (const o of others) {
+      await patch(o.slug, { expectedUpdatedAt: o.updatedAt.toISOString(), active: false });
+    }
+    expect((await patchCategory("ophthalmology", { status: "coming_soon" })).status).toBe(200);
+    const fresh = (await productDoc(p.slug))!;
+    const [deactivate, live] = await Promise.all([
+      patch(p.slug, { expectedUpdatedAt: fresh.updatedAt.toISOString(), active: false }),
+      patchCategory("ophthalmology", { status: "live" }),
+    ]);
+    // Either order is consistent; what must never happen is a live category with no active product.
+    const cat = await (
+      await getDb()
+    )
+      .collection<Category>(CATEGORIES_COLLECTION)
+      .findOne({ slug: "ophthalmology" });
+    const active = await col.countDocuments({ category: "ophthalmology", active: true });
+    expect(cat!.status === "live" && active === 0, `${deactivate.status} ${live.status}`).toBe(
+      false,
+    );
+  });
+});
+
 describe("PATCH /api/admin/categories/[slug]", () => {
   it("takes a hidden category live, audits the field names and revalidates once", async () => {
     expect((await patchCategory("cardiology", { status: "hidden" })).status).toBe(200);

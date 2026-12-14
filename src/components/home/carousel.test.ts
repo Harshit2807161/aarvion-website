@@ -74,7 +74,10 @@ describe("carouselReducer autoplay", () => {
   it("applies the motion preference once read", () => {
     const off = carouselReducer(running(), { type: "motion", on: false });
     expect(off).toMatchObject({ motion: false, stopped: true });
-    expect(carouselReducer(off, { type: "motion", on: true })).toMatchObject({ motion: true, stopped: false });
+    expect(carouselReducer(off, { type: "motion", on: true })).toMatchObject({
+      motion: true,
+      stopped: false,
+    });
   });
 });
 
@@ -82,13 +85,17 @@ describe("labels", () => {
   it("liveMode is off only while autoplaying", () => {
     expect(liveMode(running())).toBe("off");
     expect(liveMode(initialCarousel(4, true))).toBe("polite");
-    expect(liveMode(carouselReducer(running(), { type: "hold", why: "hover", on: true }))).toBe("polite");
+    expect(liveMode(carouselReducer(running(), { type: "hold", why: "hover", on: true }))).toBe(
+      "polite",
+    );
     expect(liveMode(carouselReducer(running(), { type: "toggleStop" }))).toBe("polite");
   });
 
   it("playLabel strings are exact", () => {
     expect(playLabel(running())).toBe("Stop automatic slide show");
-    expect(playLabel(carouselReducer(running(), { type: "toggleStop" }))).toBe("Start automatic slide show");
+    expect(playLabel(carouselReducer(running(), { type: "toggleStop" }))).toBe(
+      "Start automatic slide show",
+    );
   });
 });
 
@@ -158,11 +165,25 @@ describe("carouselReducer due tick", () => {
   });
 
   it("drops a due tick on a manual move or when motion turns off, and never sets one before load", () => {
-    const due = carouselReducer(carouselReducer(running(), { type: "hold", why: "touch", on: true }), { type: "tickEnd" });
-    for (const e of [{ type: "next" }, { type: "prev" }, { type: "go", index: 2 }, { type: "motion", on: false }] as const) {
+    const due = carouselReducer(
+      carouselReducer(running(), { type: "hold", why: "touch", on: true }),
+      { type: "tickEnd" },
+    );
+    for (const e of [
+      { type: "next" },
+      { type: "prev" },
+      { type: "go", index: 2 },
+      { type: "motion", on: false },
+    ] as const) {
       expect(carouselReducer(due, e).due).toBe(false);
     }
-    expect(carouselReducer(carouselReducer(due, { type: "next" }), { type: "hold", why: "touch", on: false }).current).toBe(1);
+    expect(
+      carouselReducer(carouselReducer(due, { type: "next" }), {
+        type: "hold",
+        why: "touch",
+        on: false,
+      }).current,
+    ).toBe(1);
     expect(carouselReducer(initialCarousel(4, true), { type: "tickEnd" }).due).toBe(false);
   });
 });

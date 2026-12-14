@@ -62,7 +62,12 @@ describe("checkout api", () => {
 
   it("a 409 price_changed carries the fresh cart", async () => {
     fetchMock.mockResolvedValue(reply(409, { error: "price_changed", cart, cartRev: 4 }));
-    expect(await placeOrder(PLACE)).toEqual({ ok: false, error: "price_changed", cart, cartRev: 4 });
+    expect(await placeOrder(PLACE)).toEqual({
+      ok: false,
+      error: "price_changed",
+      cart,
+      cartRev: 4,
+    });
   });
 
   it("posts the placement as JSON and reports a replay", async () => {

@@ -63,9 +63,7 @@ export function CartLineItem({
   function step(type: "inc" | "dec") {
     const blocked = cartStore.dispatch({ type, slug });
     if (blocked) {
-      announce(
-        blocked === "product_limit" ? CART_COPY.productLimit(name) : CART_COPY.orderLimit,
-      );
+      announce(blocked === "product_limit" ? CART_COPY.productLimit(name) : CART_COPY.orderLimit);
       return;
     }
     announce(CART_COPY.inCart(name, cartStore.getSnapshot()[slug] ?? 0));

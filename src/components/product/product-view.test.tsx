@@ -13,7 +13,9 @@ const bySlug = (s: string) => catalogue.find((p) => p.slug === s)!;
 function view(product: PublicProduct) {
   const family = catalogue.filter((p) => p.familySlug === product.familySlug);
   const category = CATEGORY_LIST.find((c) => c.slug === product.category)!;
-  const related = catalogue.filter((p) => p.category === product.category && p.slug !== product.slug).slice(0, 4);
+  const related = catalogue
+    .filter((p) => p.category === product.category && p.slug !== product.slug)
+    .slice(0, 4);
   const { container } = render(
     <ProductView product={product} family={family} category={category} related={related} />,
   );
@@ -25,12 +27,9 @@ describe("ProductView", () => {
 
   it("reads brand, composition, pack, price in the buy box", () => {
     const c = view(sacuwin);
-    expect([...c.querySelectorAll("[data-hierarchy]")].map((e) => (e as HTMLElement).dataset.hierarchy)).toEqual([
-      "brand",
-      "composition",
-      "pack",
-      "price",
-    ]);
+    expect(
+      [...c.querySelectorAll("[data-hierarchy]")].map((e) => (e as HTMLElement).dataset.hierarchy),
+    ).toEqual(["brand", "composition", "pack", "price"]);
     const h1 = screen.getByRole("heading", { level: 1 });
     expect(h1).toHaveClass("product-name");
     expect(h1.textContent).toContain("Sacuwin 100");
@@ -86,17 +85,22 @@ describe("ProductView", () => {
   });
 
   it("shows the Rx note only when a prescription is required", () => {
-    const note = "Requires a valid prescription. You add it at checkout, and a pharmacist checks it before your order is packed.";
+    const note =
+      "Requires a valid prescription. You add it at checkout, and a pharmacist checks it before your order is packed.";
     expect(view(sacuwin).textContent).toContain(note);
     document.body.innerHTML = "";
-    expect(view({ ...sacuwin, rxRequired: false }).textContent).not.toContain("Requires a valid prescription");
+    expect(view({ ...sacuwin, rxRequired: false }).textContent).not.toContain(
+      "Requires a valid prescription",
+    );
   });
 
   it("lists the facts, with customer care, and up to 4 related packs excluding itself", () => {
     const c = view(sacuwin);
     expect(c.querySelector("dl.product-facts")).not.toBeNull();
     expect(within(c).getByText("Customer care", { selector: "dt" })).toBeInTheDocument();
-    const related = [...c.querySelectorAll(".related li.pocket")].map((li) => (li as HTMLElement).dataset.slug);
+    const related = [...c.querySelectorAll(".related li.pocket")].map(
+      (li) => (li as HTMLElement).dataset.slug,
+    );
     expect(related.length).toBeLessThanOrEqual(4);
     expect(related).not.toContain("sacuwin-100");
     expect(related).toContain("bemptor-180");
@@ -105,7 +109,9 @@ describe("ProductView", () => {
 
   it("links back to the category and adds no live region", () => {
     const c = view(sacuwin);
-    expect(screen.getByRole("link", { name: /Heart care/ , description: undefined })).toHaveAttribute("href", "/category/cardiology");
+    expect(
+      screen.getByRole("link", { name: /Heart care/, description: undefined }),
+    ).toHaveAttribute("href", "/category/cardiology");
     expect(c.querySelector("[aria-live], [role=status]")).toBeNull();
   });
 

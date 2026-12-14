@@ -599,7 +599,8 @@ describe("user mode", () => {
     cartStore.onIssue((i) => issues.push(i));
     let release: () => void = () => {};
     m.getCart.mockImplementation(
-      () => new Promise((r) => (release = () => r({ ok: false, error: "unauthenticated" } as never))),
+      () =>
+        new Promise((r) => (release = () => r({ ok: false, error: "unauthenticated" } as never))),
     );
     const signing = cartStore.signIn(); // its reload is in flight
     await vi.dynamicImportSettled();

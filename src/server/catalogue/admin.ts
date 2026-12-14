@@ -28,7 +28,14 @@ import {
 } from "./schema.ts";
 
 const products = async () => (await getDb()).collection<Product>(PRODUCTS_COLLECTION);
-const categories = async () => (await getDb()).collection<Category>(CATEGORIES_COLLECTION);
+/**
+ * `guardRev` is bumped by every write that decides whether a live shelf may be left empty (a
+ * product leaving a category, a category going live), so two of them at once write the same
+ * document, conflict, and the retry sees the other's result. Readers project the fields they
+ * need and never return it.
+ */
+type CategoryDoc = Category & { guardRev?: number };
+const categories = async () => (await getDb()).collection<CategoryDoc>(CATEGORIES_COLLECTION);
 
 /** One line of the staff product list. `thumb` is the cutout, else the first photo. */
 export type StaffProductRow = {
@@ -174,10 +181,9 @@ export type UpdateProductResult =
  * The audit row `product.update` carries the slug, the changed field names, and for an MRP its old
  * and new value (paise); never the copy itself. Deactivating a product, or moving it to another
  * category, is refused (`last_active_product`) when it is the last active product of a `live`
- * category, so a live shelf is never left empty; the check runs in the write's transaction. Two
- * staff deactivating the last two products of one category at the same moment can both pass it
- * (the category document is not written); the next read shows an empty shelf and staff
- * reactivate one.
+ * category, so a live shelf is never left empty; the check runs in the write's transaction, which
+ * also bumps the category's `guardRev`, so two such edits at once conflict and the retried loser
+ * is refused.
  */
 export async function updateProduct(i: {
   slug: string;
@@ -233,7 +239,14 @@ export async function updateProduct(i: {
   const written = await withTransaction(async (session) => {
     lastActive = false;
     if (leavesShelf) {
-      const cat = await (await categories()).findOne({ slug: current.category }, { session });
+      // Written whatever its status, so a concurrent `updateCategory` to live conflicts too.
+      const cat = await (
+        await categories()
+      ).findOneAndUpdate(
+        { slug: current.category },
+        { $inc: { guardRev: 1 } },
+        { session, returnDocument: "before" },
+      );
       if (cat?.status === "live") {
         const others = await col.countDocuments(
           { category: current.category, active: true, slug: { $ne: i.slug } },
@@ -321,7 +334,11 @@ export async function updateCategory(i: {
         return false;
       }
     }
-    const res = await col.updateOne({ slug: current.slug }, { $set: set }, { session });
+    const res = await col.updateOne(
+      { slug: current.slug },
+      { $set: set, $inc: { guardRev: 1 } },
+      { session },
+    );
     if (res.matchedCount === 0) return false;
     await appendAudit(
       {
