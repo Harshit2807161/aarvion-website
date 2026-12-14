@@ -168,6 +168,18 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `rx.none`: "No prescription needed" (the Prescription box of an order with none to show)
 - [ ] `notFound`: "We couldn’t find this order." with "See your orders" (to `/account/orders`, built in O19); `signIn`: "Sign in to see your order."; `failed`: "We couldn’t load your order. Check your connection and try again."
 
+## Phase O: the order list (O19)
+
+**`src/components/orders/order-copy.ts` (`ORDER_COPY.list`)**; the rows are the prototype's (`account.html?state=account-orders`: the number, the items, "Placed <d MMM yyyy>", the total, and the tags "Pharmacist check", "Delivered", "Cancelled"). Not in the prototype:
+- [ ] The tags "Awaiting payment", "On hold" (the order page's panel tag, as above), "Confirmed", "Packed" and "Shipped" for the statuses the prototype's three examples do not show
+- [ ] Page title "Your orders" (the brief's; the prototype's panel heading is "Orders")
+- [ ] `signInTitle`: "Sign in to see your orders" with the button "Sign in"
+- [ ] `emptyTitle`: "No orders yet" with "Browse medicines" (to the home page's medicines section)
+- [ ] `loading`: "Loading your orders…"; `failed`: "We couldn’t load your orders. Check your connection and try again." with "Try again"
+
+**`src/components/cart/cart-copy.ts` (`CART_COPY.page.reorder`)**
+- [ ] "Reorder a past order" on the empty cart, to the order list (the prototype's words; the prototype's refresh icon is left out)
+
 ## Phase D: staff admin frame, later strings (D14 parts B and C)
 
 **`src/components/admin/admin-copy.ts`**

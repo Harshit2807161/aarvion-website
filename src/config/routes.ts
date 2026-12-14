@@ -12,7 +12,7 @@ export const ROUTES = {
   checkout: "/checkout",
   /** An order's page (O18). */
   order: (number: string) => `/order/${number}`,
-  /** The order list (O19); pending until then (the order page's not-found state links here). */
+  /** The order list (O19): the footer's "Track an order", the cart's "Reorder a past order", the order page's back link. */
   orders: "/account/orders",
   account: "/account",
   uploadRx: "/account/prescriptions",
@@ -34,7 +34,7 @@ export const ROUTES = {
 } as const;
 
 /** Linked from the chrome but not built yet; each owning task deletes its entry. */
-export const PENDING_ROUTES = ["/account", "/account/orders"] as const;
+export const PENDING_ROUTES = ["/account"] as const;
 
 /**
  * Ids of home-page sections that links already point at (`ROUTES.questions`, `ROUTES.faqWin2age`)

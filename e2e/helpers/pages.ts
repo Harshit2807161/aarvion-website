@@ -12,4 +12,5 @@ export const START_PAGES: string[] = [
   ROUTES.cart,
   ROUTES.uploadRx,
   ROUTES.checkout,
+  ROUTES.orders,
 ];

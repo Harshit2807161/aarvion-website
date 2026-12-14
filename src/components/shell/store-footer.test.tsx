@@ -41,7 +41,7 @@ describe("StoreFooter", () => {
     render(<StoreFooter categories={categories} />);
     expect(href("How ordering works")).toBe("/#how");
     expect(href("Questions")).toBe("/#questions");
-    expect(href("Track an order")).toBe("/account");
+    expect(href("Track an order")).toBe("/account/orders");
     expect(href("Refunds and cancellation")).toBe("/legal/returns-cancellation");
     expect(href("Shipping")).toBe("/legal/shipping");
     expect(href("Prescription policy")).toBe("/legal/prescription-policy");
