@@ -205,9 +205,10 @@ describe("PATCH /api/admin/products/[slug]", () => {
       const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise });
       expect(res.status).toBe(400);
     }
-    expect(
-      (await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 2100 })).status,
-    ).toBe(409); // 2100 is allowed but is a >25% change
+    // 2100 is allowed but is a >25% change: it asks for confirmation instead of a 400.
+    const low = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 2100 });
+    expect(low.status).toBe(409);
+    expect(await low.json()).toEqual({ error: "confirm_required" });
     expect(await auditOf("product.update")).toHaveLength(0);
     expect(nextCache.revalidateTag).not.toHaveBeenCalled();
   });
@@ -290,6 +291,41 @@ describe("PATCH /api/admin/products/[slug]", () => {
     expect(nextCache.revalidateTag).not.toHaveBeenCalled();
   });
 
+  it("refuses copy that makes a therapeutic or other banned claim, and writes nothing", async () => {
+    for (const body of [
+      { name: "Heart cure tablets" },
+      { packLabel: "Best price strip" },
+      { dosageForm: "Certified tablet" },
+      { composition: [{ ingredient: "Example", strength: "100% effective" }] },
+    ]) {
+      const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, ...body });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "claims_not_allowed" });
+    }
+    expect((await productDoc("bemptor-r40"))!.updatedAt.toISOString()).toBe(SEEDED_AT);
+    expect(await auditOf("product.update")).toHaveLength(0);
+    expect(nextCache.revalidateTag).not.toHaveBeenCalled();
+    // An edit that leaves banned words in untouched fields is not screened for them.
+    expect(
+      (await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 65000 })).status,
+    ).toBe(200);
+  });
+
+  it("screens therapeutic wording, including text disguised with invisible characters", async () => {
+    for (const body of [
+      { name: "Reverses diabetes" },
+      { name: "Hea\u200bls the heart" },
+      { packLabel: "Pre\u00advents heart attack" },
+      { dosageForm: "Tablet, no side effects" },
+      { composition: [{ ingredient: "Metformin", strength: "Permanent relief" }] },
+    ]) {
+      const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, ...body });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(await res.json()).toEqual({ error: "claims_not_allowed" });
+    }
+    expect(await auditOf("product.update")).toHaveLength(0);
+  });
+
   it("answers 404 for an unknown product and 400 for a malformed slug", async () => {
     expect((await patch("nope", { expectedUpdatedAt: SEEDED_AT, active: false })).status).toBe(404);
     expect((await patch("Bad_Slug", { expectedUpdatedAt: SEEDED_AT, active: false })).status).toBe(
@@ -332,27 +368,173 @@ describe("PATCH /api/admin/products/[slug]", () => {
   });
 });
 
+describe("PATCH /api/admin/products/[slug]: the last active product of a live category", () => {
+  const activeIn = async (category: string) =>
+    (await getDb())
+      .collection<Product>(PRODUCTS_COLLECTION)
+      .find({ category: category as Product["category"], active: true })
+      .sort({ slug: 1 })
+      .toArray();
+
+  it("refuses to deactivate or move out the last one, and writes nothing", async () => {
+    const all = await activeIn("ophthalmology");
+    expect(all.length).toBeGreaterThan(0);
+    const [last, ...rest] = all.toReversed();
+    for (const p of rest) {
+      const res = await patch(p.slug, {
+        expectedUpdatedAt: p.updatedAt.toISOString(),
+        active: false,
+      });
+      expect(res.status).toBe(200);
+    }
+    const before = (await auditOf("product.update")).length;
+    nextCache.revalidateTag.mockClear();
+    const stamp = last!.updatedAt.toISOString();
+    for (const body of [{ active: false }, { category: "respiratory" }]) {
+      const res = await patch(last!.slug, { expectedUpdatedAt: stamp, ...body });
+      expect(res.status, JSON.stringify(body)).toBe(409);
+      expect(await res.json()).toEqual({ error: "last_active_product" });
+    }
+    expect((await productDoc(last!.slug))!.active).toBe(true);
+    expect((await productDoc(last!.slug))!.updatedAt.toISOString()).toBe(stamp);
+    expect(await auditOf("product.update")).toHaveLength(before);
+    expect(nextCache.revalidateTag).not.toHaveBeenCalled();
+    // Other edits still go through, and so does the category once it is not live.
+    expect(
+      (await patch(last!.slug, { expectedUpdatedAt: stamp, dosageForm: "Capsule" })).status,
+    ).toBe(200);
+    expect((await patchCategory("ophthalmology", { status: "hidden" })).status).toBe(200);
+    const fresh = (await productDoc(last!.slug))!;
+    expect(
+      (await patch(last!.slug, { expectedUpdatedAt: fresh.updatedAt.toISOString(), active: false }))
+        .status,
+    ).toBe(200);
+  });
+});
+
+describe("last active product: concurrent edits", () => {
+  it("lets one of two parallel deactivations of the last two products win, and refuses the other", async () => {
+    const col = (await getDb()).collection<Product>(PRODUCTS_COLLECTION);
+    const all = await col
+      .find({ category: "ophthalmology", active: true })
+      .sort({ slug: 1 })
+      .toArray();
+    expect(all.length).toBeGreaterThanOrEqual(2);
+    const [a, b, ...rest] = all;
+    for (const p of rest) {
+      const res = await patch(p.slug, {
+        expectedUpdatedAt: p.updatedAt.toISOString(),
+        active: false,
+      });
+      expect(res.status).toBe(200);
+    }
+    const results = await Promise.all(
+      [a!, b!].map((p) =>
+        patch(p.slug, { expectedUpdatedAt: p.updatedAt.toISOString(), active: false }),
+      ),
+    );
+    expect(results.map((r) => r.status).toSorted()).toEqual([200, 409]);
+    const loser = results.find((r) => r.status === 409)!;
+    expect(await loser.json()).toEqual({ error: "last_active_product" });
+    expect(await col.countDocuments({ category: "ophthalmology", active: true })).toBe(1);
+  });
+
+  it("does not let a category go live while its only product is deactivated at the same time", async () => {
+    const col = (await getDb()).collection<Product>(PRODUCTS_COLLECTION);
+    const p = (await col.findOne({ category: "ophthalmology", active: true }))!;
+    const others = await col
+      .find({ category: "ophthalmology", active: true, slug: { $ne: p.slug } })
+      .toArray();
+    for (const o of others) {
+      await patch(o.slug, { expectedUpdatedAt: o.updatedAt.toISOString(), active: false });
+    }
+    expect((await patchCategory("ophthalmology", { status: "coming_soon" })).status).toBe(200);
+    const fresh = (await productDoc(p.slug))!;
+    const [deactivate, live] = await Promise.all([
+      patch(p.slug, { expectedUpdatedAt: fresh.updatedAt.toISOString(), active: false }),
+      patchCategory("ophthalmology", { status: "live" }),
+    ]);
+    // Either order is consistent; what must never happen is a live category with no active product.
+    const cat = await (
+      await getDb()
+    )
+      .collection<Category>(CATEGORIES_COLLECTION)
+      .findOne({ slug: "ophthalmology" });
+    const active = await col.countDocuments({ category: "ophthalmology", active: true });
+    expect(cat!.status === "live" && active === 0, `${deactivate.status} ${live.status}`).toBe(
+      false,
+    );
+  });
+});
+
 describe("PATCH /api/admin/categories/[slug]", () => {
-  it("takes a coming-soon category live, audits the field names and revalidates once", async () => {
-    const res = await patchCategory("gastroenterology", { status: "live" });
+  it("takes a hidden category live, audits the field names and revalidates once", async () => {
+    expect((await patchCategory("cardiology", { status: "hidden" })).status).toBe(200);
+    nextCache.revalidateTag.mockClear();
+    const res = await patchCategory("cardiology", { status: "live" });
     expect(res.status).toBe(200);
-    expect((await res.json()).category).toMatchObject({
-      slug: "gastroenterology",
-      status: "live",
-    });
+    expect((await res.json()).category).toMatchObject({ slug: "cardiology", status: "live" });
     const doc = await (
       await getDb()
     )
       .collection<Category>(CATEGORIES_COLLECTION)
-      .findOne({ slug: "gastroenterology" });
+      .findOne({ slug: "cardiology" });
     expect(doc!.status).toBe("live");
-    const [row] = await auditOf("category.update");
-    expect(row).toMatchObject({
+    const rows = await auditOf("category.update");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({
       actor: { type: "user", userId: admin.user._id, role: "admin" },
-      target: { type: "category", id: "gastroenterology" },
-      meta: { slug: "gastroenterology", fields: "status" },
+      target: { type: "category", id: "cardiology" },
+      meta: { slug: "cardiology", fields: "status" },
     });
     expect(nextCache.revalidateTag.mock.calls).toEqual([["catalogue", { expire: 0 }]]);
+  });
+
+  it("refuses to set a category live while it has no active product", async () => {
+    const res = await patchCategory("gastroenterology", { status: "live" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "no_active_products" });
+    // An inactive product does not count either.
+    expect(
+      (
+        await patch("caftop", {
+          expectedUpdatedAt: SEEDED_AT,
+          category: "gastroenterology",
+          active: false,
+        })
+      ).status,
+    ).toBe(200);
+    nextCache.revalidateTag.mockClear();
+    expect((await patchCategory("gastroenterology", { status: "live" })).status).toBe(400);
+    expect(await auditOf("category.update")).toHaveLength(0);
+    expect(nextCache.revalidateTag).not.toHaveBeenCalled();
+    // With an active product it goes live. Hiding or "coming soon" never needs one.
+    expect(
+      (
+        await patch("hyloage", {
+          expectedUpdatedAt: SEEDED_AT,
+          category: "gastroenterology",
+        })
+      ).status,
+    ).toBe(200);
+    expect((await patchCategory("gastroenterology", { status: "live" })).status).toBe(200);
+    expect((await patchCategory("urology", { status: "hidden" })).status).toBe(200);
+  });
+
+  it("refuses a rename that makes a banned or therapeutic claim, and writes nothing", async () => {
+    for (const name of ["Cardiology", "Diabetes therapy", "Heart cure", "Heals\u200b the heart"]) {
+      const res = await patchCategory("urology", { name });
+      expect(res.status, name).toBe(400);
+      expect(await res.json()).toEqual({ error: "claims_not_allowed" });
+    }
+    const doc = await (
+      await getDb()
+    )
+      .collection<Category>(CATEGORIES_COLLECTION)
+      .findOne({ slug: "urology" });
+    expect(doc!.name).toBe("Urinary care");
+    expect(await auditOf("category.update")).toHaveLength(0);
+    expect(nextCache.revalidateTag).not.toHaveBeenCalled();
   });
 
   it("renames a category", async () => {
@@ -364,12 +546,17 @@ describe("PATCH /api/admin/categories/[slug]", () => {
     });
   });
 
-  it("answers no_change, 404 and 400 without writing or revalidating", async () => {
+  it("answers no_change and 400 without writing or revalidating", async () => {
     expect(await (await patchCategory("cardiology", { status: "live" })).json()).toEqual({
       error: "no_change",
     });
     expect((await patchCategory("cardiology", {})).status).toBe(409);
-    expect((await patchCategory("nope", { status: "live" })).status).toBe(404);
+    // Only the eight category slugs are valid: a well-formed unknown one is a 400 as well.
+    expect((await patchCategory("nope", { status: "live" })).status).toBe(400);
+    // A malformed slug is a 400 before any read.
+    for (const slug of ["Bad_Slug", "a".repeat(65), "-x"]) {
+      expect((await patchCategory(slug, { status: "live" })).status).toBe(400);
+    }
     expect((await patchCategory("cardiology", { status: "open" })).status).toBe(400);
     expect((await patchCategory("cardiology", { name: "x" })).status).toBe(400);
     expect((await patchCategory("cardiology", { sortOrder: 3 })).status).toBe(400);

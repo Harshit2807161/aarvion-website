@@ -56,6 +56,13 @@ old document until you change it:
   editable there. Product moves between categories go through `PATCH /api/admin/products/<slug>`
   (`category`).
 
+The API refuses 400 `claims_not_allowed` for a name with a banned or therapeutic claim ("cure",
+"treatment of", a therapy area) and 400 `no_active_products` to set a category `live` with no
+active product. The reverse guard is on the product: `PATCH /api/admin/products/<slug>` answers
+409 `last_active_product` when it would deactivate, or move out of its category, the last active
+product of a `live` category. Hide the category first (`status: "hidden"`), then change the
+product.
+
 To take a `coming_soon` category live it also needs active products with photos
 ([add-a-product.md](add-a-product.md)). CHANGELOG → Changed:
 `- <Name> category is now live (#<pr>).`
