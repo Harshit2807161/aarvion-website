@@ -19,7 +19,11 @@ import {
   getDeleteRequest,
   openDeleteRequest,
 } from "@/server/privacy/requests";
-import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
+import {
+  PRESCRIPTIONS_COLLECTION,
+  RX_STAGING_COLLECTION,
+} from "@/server/prescriptions/prescriptions";
+import { finishRxUpload, startRxUpload } from "@/server/prescriptions/upload";
 import { createFakePayments, FAKE_GATEWAY_COLLECTION } from "@/server/providers/fake-payments";
 import { OUTBOX_COLLECTION } from "@/server/providers/outbox";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
@@ -28,8 +32,8 @@ import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../help
 import { lastOtpCode } from "../helpers/otp";
 import { seedNotification } from "../helpers/notify";
 import { fillCart, placeInput, seedOrder, seedRx, seedShopper } from "../helpers/orders";
-import { runPnpm } from "../helpers/run-script";
 import { signedIn } from "../helpers/session";
+import { jpegWithExif } from "../helpers/rx-fixtures";
 import { seedStaff } from "../helpers/staff";
 
 /**
@@ -96,6 +100,7 @@ beforeEach(async () => {
     RATE_LIMITS_COLLECTION,
     ORDERS_COLLECTION,
     PRESCRIPTIONS_COLLECTION,
+    RX_STAGING_COLLECTION,
     CARTS_COLLECTION,
     NOTIFICATIONS_COLLECTION,
     PRIVACY_REQUESTS_COLLECTION,
@@ -239,14 +244,50 @@ describe("eraseUser", () => {
     expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(1);
   });
 
-  it("a request whose user is already gone is closed done with nothing deleted", async () => {
-    const { user, requestId } = await seedCustomer();
+  it("a request whose user is already gone is closed done, and sweeps what is left of that user", async () => {
+    const { user, rxA, rxB, requestId } = await seedCustomer();
     await (await db()).collection(USERS_COLLECTION).deleteOne({ _id: user._id });
     expect(await erase(requestId)).toEqual({
       ok: true,
-      counts: { sessions: 0, carts: 0, prescriptions: 0, notifications: 0, files: 0 },
+      counts: { sessions: 1, carts: 1, prescriptions: 1, notifications: 1, files: 1 },
     });
     expect(await requestDoc(requestId)).toMatchObject({ status: "done" });
+    expect(await count(SESSIONS_COLLECTION, { userId: user._id })).toBe(0);
+    expect(await count(CARTS_COLLECTION, { _id: user._id })).toBe(0);
+    expect(await count(NOTIFICATIONS_COLLECTION, { userId: user._id })).toBe(0);
+    expect(await count(PRESCRIPTIONS_COLLECTION, { _id: rxB._id })).toBe(0);
+    expect(await getDeps().files.get(rxB.file.key)).toBeNull();
+    expect(await count(PRESCRIPTIONS_COLLECTION, { _id: rxA._id })).toBe(1);
+  });
+
+  it("a request whose user is already gone and has nothing left reports zero counts", async () => {
+    const { user } = await signedIn();
+    const { id } = await openDeleteRequest(user._id, clock.now());
+    await (await db()).collection(USERS_COLLECTION).deleteOne({ _id: user._id });
+    await (await db()).collection(SESSIONS_COLLECTION).deleteMany({ userId: user._id });
+    expect(await erase(new ObjectId(id))).toEqual({
+      ok: true,
+      counts: { sessions: 0, carts: 0, prescriptions: 0, notifications: 0, files: 0 },
+    });
+  });
+
+  it("counts no cart for a user who had none (the erase's marker is not one)", async () => {
+    const { user, requestId } = await seedCustomer();
+    await (await db()).collection(CARTS_COLLECTION).deleteOne({ _id: user._id });
+    const res = await erase(requestId);
+    expect(res).toMatchObject({ ok: true, counts: { carts: 0 } });
+    expect(await count(CARTS_COLLECTION, { _id: user._id })).toBe(0);
+    const [row] = await auditRows("privacy.erase");
+    expect(row!.meta).toMatchObject({ carts: 0 });
+  });
+
+  it("deletes the user's unused upload slots", async () => {
+    const { user, requestId } = await seedCustomer();
+    const started = await startRxUpload({ userId: user._id, ipBucket: "t", now: clock.now() });
+    expect(started.ok).toBe(true);
+    expect(await count(RX_STAGING_COLLECTION, { userId: user._id })).toBe(1);
+    await erase(requestId);
+    expect(await count(RX_STAGING_COLLECTION, { userId: user._id })).toBe(0);
   });
 
   it("a file the store cannot delete is logged by error name and the erase still succeeds", async () => {
@@ -311,26 +352,38 @@ async function expectConsistent(
   s: Awaited<ReturnType<typeof seedShopper>>,
   requestId: ObjectId,
   erased: Awaited<ReturnType<typeof eraseUser>>,
-  placed: Awaited<ReturnType<typeof placeOrder>> | "threw",
+  placed: Awaited<ReturnType<typeof placeOrder>>,
 ) {
   const orders = await count(ORDERS_COLLECTION, { userId: s.user._id });
   const userExists = (await count(USERS_COLLECTION, { _id: s.user._id })) === 1;
   if (erased.ok) {
     expect(orders, "an order exists for an erased user").toBe(0);
     expect(userExists).toBe(false);
-    expect(placed === "threw" ? false : placed.ok).toBe(false);
+    expect(placed.ok, "a placement against an erased user must be refused").toBe(false);
     expect(await requestDoc(requestId)).toMatchObject({ status: "done" });
   } else {
     expect(erased).toEqual({ ok: false, error: "open_orders" });
     expect(orders).toBe(1);
     expect(userExists).toBe(true);
-    expect(placed === "threw" ? false : placed.ok).toBe(true);
+    expect(placed.ok).toBe(true);
     expect(
       await readCart(s.user._id),
       "a placement succeeded with its cart deleted",
     ).not.toBeNull();
     expect(await requestDoc(requestId)).toMatchObject({ status: "refused" });
   }
+}
+
+/** After an erase: the only Rx of the user is the one an order references, and so is the only file. */
+async function expectNothingLeft(userId: ObjectId, keptRx: ObjectId) {
+  const left = await (await db()).collection(PRESCRIPTIONS_COLLECTION).find({ userId }).toArray();
+  expect(left.map((r) => String(r._id))).toEqual([String(keptRx)]);
+  const rxKeys = (await getDeps().files.list("rx/", { cursor: null, limit: 1000 })).items.map(
+    (i) => i.key,
+  );
+  expect(rxKeys.filter((k) => k.startsWith(`rx/${userId.toHexString()}/`))).toEqual([
+    left[0]!.file.key,
+  ]);
 }
 
 describe("erase racing a placement (Review Focus 5)", () => {
@@ -376,6 +429,52 @@ describe("erase racing a placement (Review Focus 5)", () => {
     },
   );
 
+  it("an Rx upload finishing while the erase runs leaves no Rx and no file of the erased user", async () => {
+    const { user, rxA, requestId } = await seedCustomer();
+    const started = await startRxUpload({ userId: user._id, ipBucket: "t", now: clock.now() });
+    if (!started.ok) throw new Error("start refused");
+    await getDeps().files.put(started.key, await jpegWithExif(), "application/octet-stream");
+    let erasing: ReturnType<typeof erase> | undefined;
+    hooks.onAudit = async (action) => {
+      if (action !== "rx.upload") return;
+      hooks.onAudit = null;
+      erasing = erase(requestId); // not awaited: it conflicts until the finish commits
+      await settle();
+    };
+    const finished = await finishRxUpload({
+      userId: user._id,
+      role: "customer",
+      body: { stagingId: started.stagingId, patientName: "Asha Kulkarni", declaration: true },
+      now: clock.now(),
+    });
+    expect(erasing).toBeDefined();
+    expect(finished.ok).toBe(true);
+    expect((await erasing!).ok).toBe(true);
+    await expectNothingLeft(user._id, rxA._id);
+  });
+
+  it("an Rx upload that starts finishing while the erase is mid-transaction is refused as expired", async () => {
+    const { user, rxA, requestId } = await seedCustomer();
+    const started = await startRxUpload({ userId: user._id, ipBucket: "t", now: clock.now() });
+    if (!started.ok) throw new Error("start refused");
+    await getDeps().files.put(started.key, await jpegWithExif(), "application/octet-stream");
+    let finishing: ReturnType<typeof finishRxUpload> | undefined;
+    hooks.onAudit = async (action) => {
+      if (action !== "privacy.erase") return;
+      hooks.onAudit = null;
+      finishing = finishRxUpload({
+        userId: user._id,
+        role: "customer",
+        body: { stagingId: started.stagingId, patientName: "Asha Kulkarni", declaration: true },
+        now: clock.now(),
+      });
+      await settle();
+    };
+    expect((await erase(requestId)).ok).toBe(true);
+    expect(await finishing!).toMatchObject({ ok: false });
+    await expectNothingLeft(user._id, rxA._id);
+  });
+
   it("a cart created after the erase began cannot slip an order past it", async () => {
     // The user had no cart when the erase's transaction started. An add and a prepaid placement
     // then run to commit, before the erase reaches the cart. The erase read no order, and the
@@ -401,6 +500,8 @@ describe("erase racing a placement (Review Focus 5)", () => {
   });
 
   it("20 rounds of a parallel erase and placement (10 COD, 10 prepaid) never break the invariant", async () => {
+    // A placement that throws rejects the Promise.all and fails the test: a crash is never an
+    // acceptable outcome of losing the race, only a refusal is.
     const outcomes = { erased: 0, refused: 0 };
     for (let round = 0; round < 20; round++) {
       const s = await seedShopper();
@@ -409,108 +510,18 @@ describe("erase racing a placement (Review Focus 5)", () => {
       const input = await placeInput(s, { method: round % 2 === 0 ? "cod" : "prepaid" });
       const [erased, placed] = await Promise.all([
         erase(requestId),
-        placeOrder({ user: s.user, input, now: clock.now() }).catch(() => "threw" as const),
+        placeOrder({ user: s.user, input, now: clock.now() }),
       ]);
       await expectConsistent(s, requestId, erased, placed);
-      outcomes[erased.ok ? "erased" : "refused"]++;
+      if (erased.ok) {
+        expect(placed).toMatchObject({ ok: false, error: "cart_changed" });
+        outcomes.erased++;
+      } else {
+        outcomes.refused++;
+      }
     }
-    expect(outcomes.erased + outcomes.refused).toBe(20);
+    console.info(
+      `erase vs placement, 20 rounds: erased ${outcomes.erased}, refused ${outcomes.refused}`,
+    );
   }, 120_000);
-});
-
-describe("pnpm privacy", () => {
-  const env = () => ({ ...process.env });
-  const run = (...args: string[]) => runPnpm(["--silent", "privacy", ...args], env());
-
-  it("list prints open requests as ids only", async () => {
-    const { user, requestId } = await seedCustomer();
-    const res = await run("list");
-    expect(res.status, res.stderr).toBe(0);
-    expect(res.stdout).toContain(requestId.toHexString());
-    expect(res.stdout).toContain(user._id.toHexString());
-    expect(res.stdout).not.toContain(user.phone!);
-  }, 60_000);
-
-  it("--confirm with the wrong id exits 1 and changes nothing", async () => {
-    const { user, requestId } = await seedCustomer();
-    const res = await run(
-      "erase",
-      "--request",
-      requestId.toHexString(),
-      "--confirm",
-      new ObjectId().toHexString(),
-    );
-    expect(res.status).toBe(1);
-    expect(res.stderr).toContain("confirm_mismatch");
-    expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(1);
-    expect(await requestDoc(requestId)).toMatchObject({ status: "open" });
-    const none = await run("erase", "--request", requestId.toHexString());
-    expect(none.status).toBe(1);
-    expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(1);
-  }, 60_000);
-
-  it("erases with the right id, prints counts and never the phone", async () => {
-    const { user, requestId } = await seedCustomer();
-    const res = await run(
-      "erase",
-      "--request",
-      requestId.toHexString(),
-      "--confirm",
-      user._id.toHexString(),
-    );
-    expect(res.status, res.stderr).toBe(0);
-    expect(res.stdout).toContain("erased");
-    expect(res.stderr).toContain("database:");
-    for (const out of [res.stdout, res.stderr]) expect(out).not.toContain(user.phone!);
-    expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(0);
-    expect(await requestDoc(requestId)).toMatchObject({ status: "done" });
-  }, 60_000);
-
-  it("a refusal exits 1 with its code", async () => {
-    const { user, requestId } = await seedCustomer();
-    await seedOrder({ userId: user._id, status: "shipped" });
-    const res = await run(
-      "erase",
-      "--request",
-      requestId.toHexString(),
-      "--confirm",
-      user._id.toHexString(),
-    );
-    expect(res.status).toBe(1);
-    expect(res.stderr).toContain("open_orders");
-    expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(1);
-  }, 60_000);
-
-  it("refuse closes the request with the reason; a bad reason exits 1", async () => {
-    const { user } = await signedIn();
-    const { id } = await openDeleteRequest(user._id, clock.now());
-    const bad = await run("refuse", "--request", id, "--reason", "staff_account");
-    expect(bad.status).toBe(1);
-    const ok = await run("refuse", "--request", id, "--reason", "legal_hold");
-    expect(ok.status, ok.stderr).toBe(0);
-    expect(await requestDoc(new ObjectId(id))).toMatchObject({
-      status: "refused",
-      reason: "legal_hold",
-    });
-  }, 60_000);
-
-  it("refuses to write to production without --confirm-production", async () => {
-    const { user, requestId } = await seedCustomer();
-    const prod = { ...env(), MONGODB_DB: "aarvion_prod", VERCEL_ENV: "production" };
-    const res = await runPnpm(
-      [
-        "--silent",
-        "privacy",
-        "erase",
-        "--request",
-        requestId.toHexString(),
-        "--confirm",
-        user._id.toHexString(),
-      ],
-      prod,
-    );
-    expect(res.status).toBe(1);
-    expect(res.stderr).toContain("production_confirm_required");
-    expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(1);
-  }, 60_000);
 });

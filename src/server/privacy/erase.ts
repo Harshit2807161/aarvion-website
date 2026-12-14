@@ -8,7 +8,11 @@ import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
 import { log } from "../log.ts";
 import { deleteNotificationsForUser } from "../notifications/outbox.ts";
-import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
+import {
+  PRESCRIPTIONS_COLLECTION,
+  RX_STAGING_COLLECTION,
+  type RxDoc,
+} from "../prescriptions/prescriptions.ts";
 import { hasUnfinishedOrder, rxReferencedByOrder } from "./kept.ts";
 import { privacyRequests, type PrivacyRefusalReason, type PrivacyRequestDoc } from "./requests.ts";
 
@@ -17,7 +21,8 @@ import { privacyRequests, type PrivacyRefusalReason, type PrivacyRequestDoc } fr
  * is provisional until the owner's lawyer confirms it (gate G9):
  *
  * - Deleted: the `users` document (identifiers, name, addresses, consents), every session, the
- *   cart, the user's notifications, and every prescription no order references, with its file.
+ *   cart, the user's notifications, their unused upload slots (`rx_staging`) and every
+ *   prescription no order references, with its file.
  * - Kept: every order (the sale record: lines, totals, the address snapshot), the prescriptions an
  *   order references (the dispensing record), and the audit rows (ids only).
  * - Refused: `open_orders` while any order is not `delivered` or `cancelled`, or still owes a
@@ -29,6 +34,14 @@ import { privacyRequests, type PrivacyRefusalReason, type PrivacyRequestDoc } fr
  * erase and a placement running together cannot both commit: the driver retries the loser, which
  * then sees the other's result (an order, or no cart). A cart that did not exist when the erase
  * read it is created by an upsert here, so even that interleaving conflicts.
+ *
+ * An Rx upload finishing at the same time is fenced the same way: its transaction takes the
+ * user's staging slot (a delete) and inserts the record, so the erase deletes the user's slots in
+ * its own transaction. The two then conflict, and whichever commits second sees the other: the
+ * erase finds and deletes the new record, or the finish finds no slot and drops its file.
+ *
+ * Left to their TTL, not erased: OTP challenges and OTP rate-limit rows (they carry the phone,
+ * minutes to hours) and the dev outbox (phone and email, development and Preview only, 24 h).
  */
 
 export type EraseCounts = {
@@ -87,6 +100,49 @@ async function unreferencedRx(
 }
 
 /**
+ * Deletes everything of `userId` except the `users` document and the request, in the caller's
+ * transaction. The erase runs it for a live user; for a request whose user is already gone it
+ * sweeps whatever a crash or a late write left behind, so `done` means done.
+ */
+async function sweepUser(
+  userId: ObjectId,
+  now: Date,
+  session: ClientSession,
+): Promise<{ counts: Omit<EraseCounts, "files">; keys: string[]; kept: number }> {
+  const db = await getDb();
+  const rx = await unreferencedRx(userId, session);
+  const prescriptions =
+    rx.ids.length === 0
+      ? 0
+      : (
+          await db
+            .collection<RxDoc>(PRESCRIPTIONS_COLLECTION)
+            .deleteMany({ _id: { $in: rx.ids } }, { session })
+        ).deletedCount;
+  // An upload finishing now takes its slot and inserts a record: deleting the slots makes that
+  // conflict with this transaction instead of committing a record for an erased user.
+  await db.collection(RX_STAGING_COLLECTION).deleteMany({ userId }, { session });
+  // The cart is the write a concurrent placement also makes. Upserting a marker first makes a
+  // cart that appeared after this transaction's snapshot conflict too, instead of surviving.
+  const cart = db.collection(CARTS_COLLECTION);
+  const marker = await cart.updateOne(
+    { _id: userId },
+    { $set: { erasing: now } },
+    { upsert: true, session },
+  );
+  const deleted = (await cart.deleteOne({ _id: userId }, { session })).deletedCount;
+  // A cart the marker created did not exist before: it is not one the user had.
+  const carts = marker.upsertedCount === 1 ? 0 : deleted;
+  const sessions = await revokeUserSessions(userId, { session });
+  const notifications = await deleteNotificationsForUser(userId, session);
+  return {
+    counts: { sessions, carts, prescriptions, notifications },
+    keys: rx.keys,
+    kept: rx.kept,
+  };
+}
+
+/**
  * Erases one customer for the open request `requestId`, in one transaction (the driver retries it
  * on a `TransientTransactionError`), then deletes the collected files one by one, best effort:
  * a failed delete is logged by error name and N8's sweep removes the orphan later. A refusal
@@ -107,6 +163,7 @@ export async function eraseUser(i: { requestId: ObjectId; now: Date }): Promise<
       .collection<UserDoc>(USERS_COLLECTION)
       .findOne({ _id: userId }, { session });
     if (!user) {
+      const swept = await sweepUser(userId, now, session);
       await close(requestId, "done", null, now, session);
       await appendAudit(
         {
@@ -114,15 +171,11 @@ export async function eraseUser(i: { requestId: ObjectId; now: Date }): Promise<
           action: "privacy.erase",
           actor: { type: "system" },
           target,
-          meta: { sessions: 0, carts: 0, prescriptions: 0, notifications: 0, prescriptionsKept: 0 },
+          meta: { ...swept.counts, prescriptionsKept: swept.kept },
         },
         { session },
       );
-      return {
-        kind: "done",
-        counts: { sessions: 0, carts: 0, prescriptions: 0, notifications: 0 },
-        keys: [],
-      };
+      return { kind: "done", counts: swept.counts, keys: swept.keys };
     }
 
     const refusal =
@@ -146,36 +199,20 @@ export async function eraseUser(i: { requestId: ObjectId; now: Date }): Promise<
       return { kind: "refused", error: refusal };
     }
 
-    const rx = await unreferencedRx(userId, session);
-    const prescriptions =
-      rx.ids.length === 0
-        ? 0
-        : (
-            await db
-              .collection<RxDoc>(PRESCRIPTIONS_COLLECTION)
-              .deleteMany({ _id: { $in: rx.ids } }, { session })
-          ).deletedCount;
+    const swept = await sweepUser(userId, now, session);
     await db.collection<UserDoc>(USERS_COLLECTION).deleteOne({ _id: userId }, { session });
-    // The cart is the write a concurrent placement also makes. Upserting a marker first makes a
-    // cart that appeared after this transaction's snapshot conflict too, instead of surviving.
-    const carts = db.collection(CARTS_COLLECTION);
-    await carts.updateOne({ _id: userId }, { $set: { erasing: now } }, { upsert: true, session });
-    const cartsDeleted = (await carts.deleteOne({ _id: userId }, { session })).deletedCount;
-    const sessions = await revokeUserSessions(userId, { session });
-    const notifications = await deleteNotificationsForUser(userId, session);
     await close(requestId, "done", null, now, session);
-    const counts = { sessions, carts: cartsDeleted, prescriptions, notifications };
     await appendAudit(
       {
         at: now,
         action: "privacy.erase",
         actor: { type: "system" },
         target,
-        meta: { ...counts, prescriptionsKept: rx.kept },
+        meta: { ...swept.counts, prescriptionsKept: swept.kept },
       },
       { session },
     );
-    return { kind: "done", counts, keys: rx.keys };
+    return { kind: "done", counts: swept.counts, keys: swept.keys };
   });
 
   if (outcome.kind !== "done") return { ok: false, error: outcome.error };
