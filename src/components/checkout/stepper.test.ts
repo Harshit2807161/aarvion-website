@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  checkoutReducer,
-  initialCheckout,
-  type CheckoutAction,
-  type CheckoutState,
-} from "./stepper";
+import { checkoutReducer, initialCheckout, type CheckoutAction, type CheckoutState } from "./stepper";
 
 const run = (actions: CheckoutAction[], from: CheckoutState = initialCheckout()) =>
   actions.reduce(checkoutReducer, from);
@@ -32,26 +27,12 @@ describe("checkoutReducer", () => {
 
   it("will not leave a step without its choice", () => {
     expect(run([{ type: "next", ...NEEDS }]).step).toBe(1);
-    expect(
-      run([
-        { type: "choose_address", id: "a1", ...NEEDS },
-        { type: "next", ...NEEDS },
-      ]).step,
-    ).toBe(2);
-    expect(
-      run([
-        { type: "choose_address", id: "a1", ...NEEDS },
-        { type: "next", ...NEEDS },
-        { type: "next", ...NEEDS },
-      ]).step,
-    ).toBe(2);
+    expect(run([{ type: "choose_address", id: "a1", ...NEEDS }, { type: "next", ...NEEDS }]).step).toBe(2);
+    expect(run([{ type: "choose_address", id: "a1", ...NEEDS }, { type: "next", ...NEEDS }, { type: "next", ...NEEDS }]).step).toBe(2);
   });
 
   it("ignores goto to a step that is not done yet, allows the current and done ones", () => {
-    const s = run([
-      { type: "choose_address", id: "a1", ...NEEDS },
-      { type: "next", ...NEEDS },
-    ]);
+    const s = run([{ type: "choose_address", id: "a1", ...NEEDS }, { type: "next", ...NEEDS }]);
     expect(checkoutReducer(s, { type: "goto", step: 3, ...NEEDS })).toBe(s);
     expect(checkoutReducer(s, { type: "goto", step: 1, ...NEEDS }).step).toBe(1);
     expect(checkoutReducer(s, { type: "goto", step: 2, ...NEEDS }).step).toBe(2);
@@ -65,11 +46,10 @@ describe("checkoutReducer", () => {
   });
 
   it("clears the later choices and returns to step 2 when the address changes at the review", () => {
-    const s = checkoutReducer(checkoutReducer(to4(), { type: "goto", step: 1, ...NEEDS }), {
-      type: "choose_address",
-      id: "a2",
-      ...NEEDS,
-    });
+    const s = checkoutReducer(
+      checkoutReducer(to4(), { type: "goto", step: 1, ...NEEDS }),
+      { type: "choose_address", id: "a2", ...NEEDS },
+    );
     expect(s).toMatchObject({ step: 2, addressId: "a2", rxId: null, method: null });
     expect([...s.done]).toEqual([1]);
   });
@@ -126,11 +106,10 @@ describe("checkoutReducer", () => {
     expect(s.rxId).toBeNull();
     expect(s.done.has(2)).toBe(true);
     expect(checkoutReducer(s, { type: "goto", step: 2, ...skip })).toBe(s);
-    const changed = checkoutReducer(checkoutReducer(s, { type: "goto", step: 1, ...skip }), {
-      type: "choose_address",
-      id: "a2",
-      ...skip,
-    });
+    const changed = checkoutReducer(
+      checkoutReducer(s, { type: "goto", step: 1, ...skip }),
+      { type: "choose_address", id: "a2", ...skip },
+    );
     expect(changed.step).toBe(3);
   });
   describe("reconcile (a re-read of the checkout changed what the state refers to)", () => {
@@ -159,10 +138,7 @@ describe("checkoutReducer", () => {
     });
 
     it("moves off step 2 when the cart stops needing a prescription, and counts step 2 done", () => {
-      const at2 = run([
-        { type: "choose_address", id: "a1", ...NEEDS },
-        { type: "next", ...NEEDS },
-      ]);
+      const at2 = run([{ type: "choose_address", id: "a1", ...NEEDS }, { type: "next", ...NEEDS }]);
       const s = reconcile(at2, ["a1"], false);
       expect(s.step).toBe(3);
       expect(s.done).toEqual(new Set([1, 2]));

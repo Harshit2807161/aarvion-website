@@ -75,9 +75,7 @@ export function checkoutReducer(s: CheckoutState, a: CheckoutAction): CheckoutSt
       if (a.id === s.addressId) return s;
       const later = s.done.has(2) || s.done.has(3) || s.rxId !== null || s.method !== null;
       const next = { ...s, addressId: a.id };
-      return later
-        ? resetAfter({ ...next, done: new Set([...s.done, 1 as Step]) }, 1, rxNeeded)
-        : next;
+      return later ? resetAfter({ ...next, done: new Set([...s.done, 1 as Step]) }, 1, rxNeeded) : next;
     }
     case "choose_rx": {
       if (a.id === s.rxId) return s;

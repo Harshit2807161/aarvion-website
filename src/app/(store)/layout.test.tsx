@@ -38,9 +38,12 @@ describe("store layout", () => {
 
   it("puts the skip link, announcement and header before the page", async () => {
     const { container } = await renderStorePage();
-    const order = ["a.skip", "[data-announce]", "header[data-store-head]", "[data-page]"].map(
-      (sel) => container.querySelector(sel)!,
-    );
+    const order = [
+      "a.skip",
+      "[data-announce]",
+      "header[data-store-head]",
+      "[data-page]",
+    ].map((sel) => container.querySelector(sel)!);
     order.forEach((el) => expect(el).not.toBeNull());
     for (let i = 1; i < order.length; i++) {
       expect(order[i - 1]!.compareDocumentPosition(order[i]!)).toBe(

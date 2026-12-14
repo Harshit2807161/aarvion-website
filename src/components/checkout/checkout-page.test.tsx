@@ -106,12 +106,7 @@ describe("CheckoutPage", () => {
     page();
     await screen.findByText("Total payable");
     const heads = [...document.querySelectorAll(".co-steps h2")].map((h) => h.textContent);
-    expect(heads).toEqual([
-      "Delivery address",
-      "Prescription",
-      "Payment",
-      "Review and place order",
-    ]);
+    expect(heads).toEqual(["Delivery address", "Prescription", "Payment", "Review and place order"]);
     expect(document.querySelectorAll(".co-steps h2[tabindex='-1']")).toHaveLength(4);
     expect(document.querySelector(".cstep.is-current")?.getAttribute("data-cstep")).toBe("1");
     expect(document.querySelectorAll(".co-steps section[aria-labelledby]")).toHaveLength(0);
@@ -142,21 +137,13 @@ describe("CheckoutPage", () => {
 
 describe("the address step in the page", () => {
   const PRIYA = addressView({ id: "a1" });
-  const deliver = () =>
-    userEvent.click(screen.getByRole("button", { name: "Deliver to this address" }));
+  const deliver = () => userEvent.click(screen.getByRole("button", { name: "Deliver to this address" }));
 
   it("step 1 shows the saved addresses with the default checked; the other steps have no body yet", async () => {
-    loaded(
-      viewOf({
-        addresses: [PRIYA, addressView({ id: "a2", name: "Rakesh Sharma", isDefault: false })],
-      }),
-    );
+    loaded(viewOf({ addresses: [PRIYA, addressView({ id: "a2", name: "Rakesh Sharma", isDefault: false })] }));
     page();
     await screen.findByText("Total payable");
-    expect(screen.getAllByRole("radio").map((r) => (r as HTMLInputElement).checked)).toEqual([
-      true,
-      false,
-    ]);
+    expect(screen.getAllByRole("radio").map((r) => (r as HTMLInputElement).checked)).toEqual([true, false]);
     expect(document.querySelectorAll(".cstep:not(.is-current) .cstep-body")).toHaveLength(0);
   });
 
@@ -179,21 +166,14 @@ describe("the address step in the page", () => {
       "Priya Sharma, Flat 302, Sunrise Apartments, New Delhi 110075",
     );
     expect(one.querySelector(".cstep-body")).toBeNull();
-    await userEvent.click(
-      within(one as HTMLElement).getByRole("button", { name: "Change delivery address" }),
-    );
+    await userEvent.click(within(one as HTMLElement).getByRole("button", { name: "Change delivery address" }));
     await waitFor(() => expect(document.activeElement?.id).toBe("s1-h"));
     expect(screen.getByRole("radio", { name: /Priya Sharma/ })).toBeChecked();
     expect(one.querySelector(".cstep-summary")).toBeNull();
   });
 
   it("a saved address joins the list the step keeps and is the one delivered to", async () => {
-    const created = addressView({
-      id: "n1",
-      name: "Asha Verma",
-      isDefault: false,
-      line1: "B-12, Green Park",
-    });
+    const created = addressView({ id: "n1", name: "Asha Verma", isDefault: false, line1: "B-12, Green Park" });
     loaded();
     add.mockResolvedValue({ ok: true, address: created, addresses: [created] });
     page();
@@ -230,9 +210,7 @@ describe("the address step in the page", () => {
   });
 
   it("a full address book re-reads the checkout without a loading state, so the missing card appears and the typed form stays", async () => {
-    const nine = Array.from({ length: 9 }, (_, i) =>
-      addressView({ id: `x${i}`, isDefault: i === 0 }),
-    );
+    const nine = Array.from({ length: 9 }, (_, i) => addressView({ id: `x${i}`, isDefault: i === 0 }));
     loaded(viewOf({ addresses: nine }));
     add.mockResolvedValue({ ok: false, error: "address_limit" });
     page();
@@ -310,10 +288,7 @@ describe("the prescription step in the page", () => {
     rx: { ...APPROVED, id: "000000000000000000000009", patientName: "Rakesh Sharma" },
   };
   // Only Sacuwin 100 needs a prescription; Win2Age does not.
-  const MIXED = [
-    pricedLine(2),
-    pricedLine(1, { slug: "win2age", name: "Win2Age", rxRequired: false }),
-  ];
+  const MIXED = [pricedLine(2), pricedLine(1, { slug: "win2age", name: "Win2Age", rxRequired: false })];
   const withRx = (saved = [APPROVED, PENDING], past: (typeof PAST)[] = []) =>
     viewOf({
       addresses: [PRIYA],
@@ -335,11 +310,7 @@ describe("the prescription step in the page", () => {
     expect(step(2).querySelector(".cstep-lede")?.textContent).toBe(
       "Your order has 1 prescription medicine: Sacuwin 100. A pharmacist checks that the prescription covers each one before we pack.",
     );
-    expect(
-      within(step(2))
-        .getAllByRole("radio")
-        .filter((r) => (r as HTMLInputElement).name === "rx"),
-    ).toHaveLength(2);
+    expect(within(step(2)).getAllByRole("radio").filter((r) => (r as HTMLInputElement).name === "rx")).toHaveLength(2);
     expect(step(3).querySelector(".cstep-body")).toBeNull();
     expect(step(1).querySelector(".cstep-body")).toBeNull();
   });
@@ -373,9 +344,7 @@ describe("the prescription step in the page", () => {
     await toStep2(withRx([APPROVED]));
     await userEvent.click(screen.getByLabelText("Upload new"));
     await userEvent.click(await screen.findByRole("button", { name: "stub send" }));
-    const radios = within(step(2))
-      .getAllByRole("radio")
-      .filter((r) => (r as HTMLInputElement).name === "rx");
+    const radios = within(step(2)).getAllByRole("radio").filter((r) => (r as HTMLInputElement).name === "rx");
     expect(radios.map((r) => (r as HTMLInputElement).checked)).toEqual([true, false]);
     await use();
     await waitFor(() => expect(document.activeElement?.id).toBe("s3-h"));
@@ -414,9 +383,7 @@ describe("the prescription step in the page", () => {
 
   it("adds no live region and makes no claim", async () => {
     await toStep2(withRx([APPROVED, PENDING], [PAST]));
-    expect(
-      document.querySelectorAll("output, [aria-live], [role=status], [role=alert]"),
-    ).toHaveLength(0);
+    expect(document.querySelectorAll("output, [aria-live], [role=status], [role=alert]")).toHaveLength(0);
     expect(findClaims(text())).toEqual([]);
   });
 });

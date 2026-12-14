@@ -42,9 +42,7 @@ describe("Faq (static composition, C3)", () => {
   });
 
   it("[C25] says every medicine is Rx only when the catalogue is all Rx", () => {
-    expect(answers(faq(true))[0]).toMatch(
-      /^Yes\. Every medicine here is a prescription medicine\. /,
-    );
+    expect(answers(faq(true))[0]).toMatch(/^Yes\. Every medicine here is a prescription medicine\. /);
     const mixed = answers(faq(false))[0] ?? "";
     expect(mixed).toMatch(/^Medicines marked Rx need one\. Upload a photo or PDF/);
     expect(mixed).not.toMatch(/every medicine/i);
@@ -70,12 +68,7 @@ describe("Faq (static composition, C3)", () => {
   });
 
   it("makes no invented claims in any state", () => {
-    for (const [rx, pay] of [
-      [true, true],
-      [true, false],
-      [false, true],
-      [false, false],
-    ] as const) {
+    for (const [rx, pay] of [[true, true], [true, false], [false, true], [false, false]] as const) {
       expect(findClaims(faq(rx, pay).textContent ?? "", { allRx: rx })).toEqual([]);
     }
   });
@@ -145,9 +138,7 @@ describe("Close (static composition, C3)", () => {
     expect(search?.textContent).toBe("Search medicines");
     expect(search?.getAttribute("href")).toBe("#q");
     expect(search?.hasAttribute("data-search")).toBe(true);
-    expect(search?.classList.contains("btn-ghost") && search.classList.contains("btn-lg")).toBe(
-      true,
-    );
+    expect(search?.classList.contains("btn-ghost") && search.classList.contains("btn-lg")).toBe(true);
   });
 
   it("makes no invented claims", () => {

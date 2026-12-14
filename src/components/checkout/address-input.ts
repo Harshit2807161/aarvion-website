@@ -11,22 +11,12 @@ import { CHECKOUT_COPY } from "./checkout-copy";
 
 const C = CHECKOUT_COPY.address;
 
-export type Field =
-  "name" | "mobile" | "line1" | "line2" | "landmark" | "pincode" | "city" | "state";
+export type Field = "name" | "mobile" | "line1" | "line2" | "landmark" | "pincode" | "city" | "state";
 export type Values = Record<Field, string>;
 export type Errors = Partial<Record<Field, string>>;
 
 /** The order the fields appear in, which is the order of the summary. */
-export const ORDER: Field[] = [
-  "name",
-  "mobile",
-  "line1",
-  "line2",
-  "landmark",
-  "pincode",
-  "city",
-  "state",
-];
+export const ORDER: Field[] = ["name", "mobile", "line1", "line2", "landmark", "pincode", "city", "state"];
 export const EMPTY: Values = Object.fromEntries(ORDER.map((f) => [f, ""])) as Values;
 
 const NO_HIDDEN =

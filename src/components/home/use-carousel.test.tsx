@@ -8,9 +8,7 @@ type Api = ReturnType<typeof useCarousel>;
 const holder: { current: Api | null } = { current: null };
 /** Latest hook value, captured in an effect so render stays pure. */
 const live = {
-  get state() {
-    return holder.current!.state;
-  },
+  get state() { return holder.current!.state; },
   go: (i: number) => holder.current!.go(i),
   toggleStop: () => holder.current!.toggleStop(),
 };
@@ -19,9 +17,7 @@ function Fixture() {
   const rootRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const value = useCarousel({ count: 4, rootRef, trackRef });
-  useEffect(() => {
-    holder.current = value;
-  });
+  useEffect(() => { holder.current = value; });
   return (
     <div ref={rootRef} data-testid="root">
       <div ref={trackRef} className="hero-track" data-testid="track">
@@ -33,12 +29,7 @@ function Fixture() {
             ) : (
               <picture>
                 <source data-srcset={`/s${i}-m.webp 840w`} />
-                <img
-                  alt=""
-                  data-src={`/s${i}.webp`}
-                  data-srcset={`/s${i}.webp 1792w`}
-                  loading="lazy"
-                />
+                <img alt="" data-src={`/s${i}.webp`} data-srcset={`/s${i}.webp 1792w`} loading="lazy" />
               </picture>
             )}
           </section>
@@ -76,10 +67,7 @@ function flipMedia(query: string, matches: boolean) {
 }
 
 /** A stand-in IntersectionObserver whose callback the test drives. */
-const io = {
-  cb: null as ((entries: { isIntersecting: boolean }[]) => void) | null,
-  disconnect: vi.fn(),
-};
+const io = { cb: null as ((entries: { isIntersecting: boolean }[]) => void) | null, disconnect: vi.fn() };
 function mockIntersection() {
   io.cb = null;
   io.disconnect.mockClear();
@@ -277,9 +265,7 @@ describe("useCarousel DOM", () => {
 
   it("phone: a settled scroll sets current to the nearest slide, the last at the end", () => {
     const m = mount({ reduced: false, phone: true });
-    [0, 1, 2, 3].forEach((i) =>
-      Object.defineProperty(m.slide(i), "offsetLeft", { configurable: true, value: i * 300 }),
-    );
+    [0, 1, 2, 3].forEach((i) => Object.defineProperty(m.slide(i), "offsetLeft", { configurable: true, value: i * 300 }));
     Object.defineProperty(m.track, "clientWidth", { configurable: true, value: 400 });
     Object.defineProperty(m.track, "scrollWidth", { configurable: true, value: 1200 });
     m.track.scrollLeft = 330;
@@ -332,9 +318,7 @@ describe("useCarousel media changes", () => {
 
   it("re-marks the slides when the phone query flips", () => {
     const m = mount({ reduced: false, phone: false });
-    [0, 1, 2, 3].forEach((i) =>
-      Object.defineProperty(m.slide(i), "offsetLeft", { configurable: true, value: i * 300 }),
-    );
+    [0, 1, 2, 3].forEach((i) => Object.defineProperty(m.slide(i), "offsetLeft", { configurable: true, value: i * 300 }));
     act(() => live.go(2));
     flipMedia(PHONE, true);
     for (const i of [0, 1, 2, 3]) expect(m.slide(i)).not.toHaveAttribute("inert");
@@ -360,8 +344,7 @@ describe("useCarousel unmount", () => {
     expect(vi.getTimerCount()).toBe(0);
     expect(io.disconnect).toHaveBeenCalledTimes(1);
     for (const mq of mqls.values()) expect(mq.fns.size).toBe(0);
-    const visibility = (spy: typeof added) =>
-      spy.mock.calls.filter(([type]) => type === "visibilitychange");
+    const visibility = (spy: typeof added) => spy.mock.calls.filter(([type]) => type === "visibilitychange");
     expect(visibility(removed)).toHaveLength(visibility(added).length);
     added.mockRestore();
     removed.mockRestore();

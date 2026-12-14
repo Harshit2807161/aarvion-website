@@ -28,13 +28,7 @@ function setup(addresses = SAVED, chosenId: string | null = null) {
   const onChosen = vi.fn();
   const onAdded = vi.fn();
   const view = render(
-    <AddressStep
-      addresses={addresses}
-      chosenId={chosenId}
-      onChosen={onChosen}
-      onAdded={onAdded}
-      onLimit={vi.fn()}
-    />,
+    <AddressStep addresses={addresses} chosenId={chosenId} onChosen={onChosen} onAdded={onAdded} onLimit={vi.fn()} />,
   );
   return { onChosen, onAdded, ...view };
 }
@@ -54,6 +48,7 @@ describe("no saved address", () => {
     expect(toggle.hidden).toBe(true);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
   });
+
 
   it("saving the form reports the saved address and the new list, then chooses the new address", async () => {
     const created = addressView({ id: "new1", name: "Asha Verma", isDefault: false });
@@ -117,9 +112,7 @@ describe("saved addresses", () => {
   });
 
   it("summarises an address as name, first line, city and pincode", () => {
-    expect(addressSummary(SAVED[0]!)).toBe(
-      "Priya Sharma, Flat 302, Sunrise Apartments, New Delhi 110075",
-    );
+    expect(addressSummary(SAVED[0]!)).toBe("Priya Sharma, Flat 302, Sunrise Apartments, New Delhi 110075");
   });
 
   it("makes no claims and adds no live region of its own", () => {

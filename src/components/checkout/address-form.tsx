@@ -98,8 +98,10 @@ export function AddressForm({
     setValues((v) => ({ ...v, [f]: value }));
     if (errors[f]) setErrors((e) => ({ ...e, [f]: checkAddressField(f, value) }));
   };
-  const on = (f: Field) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    set(f, f === "pincode" ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value);
+  const on =
+    (f: Field) =>
+    (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+      set(f, f === "pincode" ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value);
   const common = (f: Field) => ({
     id: ID[f],
     name: f,
@@ -175,7 +177,11 @@ export function AddressForm({
           autoComplete="postal-code"
         />
         <TextField {...common("city")} label={C.label.city} autoComplete="address-level2" />
-        <SelectField {...common("state")} label={C.label.state} autoComplete="address-level1">
+        <SelectField
+          {...common("state")}
+          label={C.label.state}
+          autoComplete="address-level1"
+        >
           <option value="">{C.choose}</option>
           <optgroup label={C.states}>
             {STATES.map((s) => (
