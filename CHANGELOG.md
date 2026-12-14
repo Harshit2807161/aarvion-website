@@ -151,6 +151,7 @@ bottom use commit SHAs.
 - `/account/prescriptions` (static shell, `noindex`) mounts `RxPageLoader`; the route leaves `PENDING_ROUTES` and joins the e2e `START_PAGES`; `e2e/prescriptions.spec.ts` covers the signed-out panel, sign-in through the header dialog, an upload through the real form, View (200 `image/webp`, `nosniff`), another shopper's 404, the server's refusal of text bytes named `.jpg`, and the form's 401 → sign-in → focus back on Send (R6 E-M1); `docs/handoff.md` records the K+R state (#268)
 
 ### Changed
+- The remaining-work order (`docs/superpowers/plans/2026-12-14-remaining-work.md`) drops H6, which was struck at Phase H's start (P5 builds Sign out), pairs P6 with P7 as the P plan already ruled, and builds P9 whole now that H9 is landing.
 - The PR size cap (`scripts/pr-size.ts`, `MAX_CHANGED_LINES`) is 1000 changed lines, up from 800 (owner, 2026-12-14). It is a ceiling: PRs aim for about 800, tasks merge only where they naturally belong together, and a task splits only past 1000. Ruling in `docs/decisions/rulings.md`.
 - The product page's first-load JS ratchet in `e2e/budgets.spec.ts` is raised from 169,900 B to 170,150 B as a recorded temporary exception (O18 A): CI measures about 240 B above local builds and `ROUTES.orders` adds 14 B of first-load code. H15 recovers it (#410)
 - Address race tests (P2 follow-up): the retried-POST ‖ delete race asserts the one-default invariant only, and a passthrough spy on `findOneAndUpdate` in the deterministic test fails if the default write loses its address filter (#391)
