@@ -9,6 +9,13 @@ import { addAddress } from "./checkout-api";
 vi.mock("./checkout-api", () => ({ addAddress: vi.fn() }));
 const add = vi.mocked(addAddress);
 
+// `userEvent.type` waits one macrotask per keystroke by default. Each test types about 70
+// characters, so on a loaded machine the typing alone outran the 5 s default timeout. With
+// `delay: null` the keystrokes are still dispatched one by one, in order, with the same events;
+// only the idle waits between them go. A fresh instance per test keeps pointer and keyboard
+// state from leaking across tests.
+let user: ReturnType<typeof userEvent.setup>;
+
 const SAVED = [
   addressView({ id: "a1", isDefault: true }),
   addressView({
@@ -47,16 +54,17 @@ function setup() {
 }
 const fill = async (values: Record<string, string>) => {
   for (const [label, value] of Object.entries(values)) {
-    await userEvent.type(screen.getByLabelText(label), value);
+    await user.type(screen.getByLabelText(label), value);
   }
 };
 const fillAll = async () => {
   await fill(FILLED);
-  await userEvent.selectOptions(screen.getByLabelText("State or union territory"), "Delhi");
+  await user.selectOptions(screen.getByLabelText("State or union territory"), "Delhi");
 };
-const save = () => userEvent.click(screen.getByRole("button", { name: "Save and deliver here" }));
+const save = () => user.click(screen.getByRole("button", { name: "Save and deliver here" }));
 
 beforeEach(() => {
+  user = userEvent.setup({ delay: null });
   vi.resetAllMocks();
 });
 
@@ -66,7 +74,7 @@ describe("saving an address", () => {
     add.mockResolvedValue({ ok: true, address: created, addresses: [...SAVED, created] });
     const { onSaved } = setup();
     await fillAll();
-    await userEvent.click(screen.getByLabelText("Make this my default address"));
+    await user.click(screen.getByLabelText("Make this my default address"));
     await save();
     expect(add).toHaveBeenCalledWith({
       name: "Asha Verma",
@@ -86,7 +94,7 @@ describe("saving an address", () => {
     add.mockResolvedValue({ ok: true, address: SAVED[0]!, addresses: SAVED });
     setup();
     await fillAll();
-    await userEvent.type(screen.getByLabelText("Landmark (optional)"), "  Metro gate 2 ");
+    await user.type(screen.getByLabelText("Landmark (optional)"), "  Metro gate 2 ");
     await save();
     expect(add.mock.calls[0]![0]).toMatchObject({ landmark: "Metro gate 2" });
   });
@@ -99,8 +107,8 @@ describe("saving an address", () => {
     await save();
     const busy = screen.getByRole("button", { name: "Saving…" });
     expect(busy).toHaveAttribute("aria-busy", "true");
-    await userEvent.click(busy);
-    await userEvent.type(screen.getByLabelText("City or town"), "{Enter}");
+    await user.click(busy);
+    await user.type(screen.getByLabelText("City or town"), "{Enter}");
     expect(add).toHaveBeenCalledTimes(1);
     resolve({ ok: true, address: SAVED[0]!, addresses: SAVED });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull());
