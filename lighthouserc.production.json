@@ -4,8 +4,7 @@
       "url": ["/", "/category/cardiology", "/product/sacuwin-100", "/login", "/cart", "/legal/privacy"],
       "numberOfRuns": 3,
       "settings": { "blockedUrlPatterns": ["https://checkout.razorpay.com/*", "https://api.razorpay.com/*", "https://vercel.com/*", "https://vercel.live/*"] },
-      "puppeteerScript": "./scripts/lighthouse-bypass.cjs",
-      "puppeteerLaunchOptions": {"args": ["--no-sandbox", "--disable-setuid-sandbox"]}
+      "puppeteerScript": "./scripts/lighthouse-bypass.cjs"
     },
     "assert": {
       "assertMatrix": [

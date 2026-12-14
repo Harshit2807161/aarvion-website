@@ -1,24 +1,41 @@
 /**
  * lhci `collect.puppeteerScript`: gets the Vercel Deployment Protection bypass cookie for ONE
- * Preview host before Lighthouse runs on it (H14, ruling R18 and its follow-up).
+ * Preview host before Lighthouse runs (H14, ruling R18 and its follow-ups).
  *
- * The secret is sent as headers on exactly one request: the first navigation to the Preview's
- * `/robots.txt` (plain text, so no pull-request script runs while the secret is in play). Every
- * request to another host is aborted, and later requests to the Preview carry no secret. Vercel
- * answers with `Set-Cookie: _vercel_jwt`, scoped to that host; Lighthouse then runs in the same
- * browser carrying only that cookie. The secret is never a query parameter (it would sit in the
- * URL and the request logs) and never `extraHeaders` (that would go to every request).
+ * - The secret is NOT in this process's environment, so Chrome does not inherit it. It is read
+ *   once from the 0600 file named by LHCI_BYPASS_SECRET_FILE, and the file is deleted right away.
+ * - It is sent as headers on exactly one request: the first navigation to the Preview's
+ *   `/robots.txt` (plain text, so no pull-request script runs while the secret is in play). Every
+ *   request to another host is aborted; later requests carry no secret. Never a query parameter,
+ *   never `extraHeaders`.
+ * - Vercel answers with `_vercel_jwt`, a cookie for that host only. lhci keeps one browser for
+ *   every URL, so the cookie is fetched on the first call and the later calls return at once.
  *
- * LHCI_BYPASS_SECRET is set on the collect step only. Without it the script does nothing, so the
- * same config runs against a local `pnpm start`. It never logs, and its errors never include the
- * URL.
+ * Without the file (a local run) the script does nothing. It never logs, and its errors never
+ * include the URL.
  *
  * @param {import('puppeteer-core').Browser} browser
  * @param {{ url: string }} context
  */
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const fs = require("node:fs");
+
+let done = false;
+
 module.exports = async (browser, context) => {
-  const secret = process.env.LHCI_BYPASS_SECRET;
-  if (!secret) return;
+  const file = process.env.LHCI_BYPASS_SECRET_FILE;
+  if (!file || done) return;
+
+  let secret;
+  try {
+    secret = fs.readFileSync(file, "utf8").trim();
+  } catch {
+    throw new Error("Could not read the Lighthouse bypass secret file");
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+  if (!secret) throw new Error("The Lighthouse bypass secret file is empty");
+  done = true;
 
   const origin = new URL(context.url).origin;
   const page = await browser.newPage();
