@@ -62,23 +62,25 @@ describe("judgeSource (fail closed)", () => {
     expect(judge([pr("OWNER"), pr("MEMBER"), pr("COLLABORATOR")])).toBe("trusted");
   });
 
-  it("refuses an empty pull request list", () => {
-    expect(judge([])).toBe("untrusted");
+  it("calls a push before any pull request no_pr, whether or not it is a branch head", () => {
+    expect(judge([])).toBe("no_pr");
+    expect(judge([], [])).toBe("no_pr");
   });
 
-  it("refuses a fork pull request even though the workflow run is in this repository", () => {
-    expect(judge([pr("OWNER", "someone/aarvion-website")])).toBe("untrusted");
-    expect(judge([pr("OWNER", null)])).toBe("untrusted");
+  it("calls a pull request from another repository, or a deleted one, a fork", () => {
+    expect(judge([pr("OWNER", "someone/aarvion-website")])).toBe("fork");
+    expect(judge([pr("OWNER", null)])).toBe("fork");
+    expect(judge([pr("OWNER"), pr("OWNER", "someone/aarvion-website")], [])).toBe("fork");
   });
 
   it.each([["CONTRIBUTOR"], ["FIRST_TIME_CONTRIBUTOR"], ["FIRST_TIMER"], ["NONE"], ["MANNEQUIN"]])(
-    "refuses a mixed set with a pull request by %s",
+    "calls an outside author on a same-repo branch (%s) untrusted, not a fork",
     (a) => {
       expect(judge([pr("OWNER"), pr(a)])).toBe("untrusted");
     },
   );
 
-  it("refuses a commit that is not the head of any branch of this repository", () => {
+  it("calls a commit that is no longer a branch head untrusted, not a fork of any branch of this repository", () => {
     expect(judge([pr("OWNER")], [])).toBe("untrusted");
   });
 });
@@ -151,11 +153,13 @@ describe("sourceTrust", () => {
     expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: mine }))).toBe("trusted");
   });
 
-  it("is untrusted for a fork pull request, an empty list or a non-head commit", async () => {
+  it("names the case: fork, no_pr, stale head, outsider on a same-repo branch", async () => {
     const fork = [{ author_association: "OWNER", head: { repo: { full_name: "x/r" } } }];
-    expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: fork }))).toBe("untrusted");
-    expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: [] }))).toBe("untrusted");
+    const outsider = [{ author_association: "NONE", head: { repo: { full_name: "o/r" } } }];
+    expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: fork }))).toBe("fork");
+    expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: [] }))).toBe("no_pr");
     expect(await sourceTrust(L({ [BR]: [], [PR]: mine }))).toBe("untrusted");
+    expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: outsider }))).toBe("untrusted");
   });
 
   it("is unknown (never untrusted, never trusted) when either API call fails", async () => {

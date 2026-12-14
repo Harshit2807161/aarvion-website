@@ -48,9 +48,14 @@ change the second one. It never reads anything the first run produced:
    (`commits/<sha>/pulls`); every one of them has `head.repo.full_name` equal to this repository
    (`workflow_run.head_repository` is **not** used: for a `deployment_status` run it is always this
    repository); and every `author_association` is OWNER, MEMBER or COLLABORATOR. **Fork pull
-   requests get no Lighthouse run**: the job posts `lighthouse` = success "Skipped: not a trusted
-   source" and stops before any secret is used (it never overwrites an earlier failure or error
-   status on the commit). A failed API lookup, or a gate failure, posts `error`, never success.
+   requests get no Lighthouse run**: the job posts `lighthouse` = success "Skipped: fork pull request"
+   only for a confirmed fork (a pull request whose head repository is another repository or
+   deleted) and stops before any secret is used; it never overwrites an earlier failure or error
+   status (it reads the combined `commits/<sha>/status`). Every other refusal posts `error` with a
+   fixed hint: "Open a PR, then re-run Lighthouse" (a push before its pull request),
+   "Needs a maintainer re-run" (an outside author on a same-repo branch, or a commit that is no
+   longer a branch head). A failed API lookup or gate failure also posts `error`, never success.
+   Re-running the workflow re-evaluates against the live API.
    Runs are serialized per commit (`concurrency`).
 2. **The Preview URL comes from the GitHub Deployments API** (`vercelPreviewUrl`): a `Preview*`
    deployment of the commit whose newest success status was written by `vercel[bot]`; that status'
@@ -99,8 +104,12 @@ required `e2e` job).
 2. G3: in the project's "Protection Bypass for Automation" create a **separate** secret for
    Lighthouse (note "Lighthouse CI") and make sure it is **not** the one exposed to deployments as
    `VERCEL_AUTOMATION_BYPASS_SECRET` (Vercel exposes one secret per project to every deployment's
-   code). Create the GitHub Environment `lighthouse` (Settings, Environments), set its
-   **deployment branches to the default branch only**, and store the secret there as
+   code). Create the GitHub Environment `lighthouse` (Settings, Environments); it may already
+   exist, because GitHub auto-creates a referenced Environment **with no branch policy** on the
+   first run, so either way set its **deployment branches to the default branch only BEFORE adding
+   the secret**. Confirm that no repository or organization secret named `LHCI_BYPASS_SECRET`
+   exists (a fork's `deployment_status` workflow could read one without any Environment). Store
+   the secret in the Environment as
    `LHCI_BYPASS_SECRET`, **not** as a repository secret: then a fork commit's own
    `deployment_status` workflow cannot read it. (`lighthouse.yml` declares `environment: lighthouse`;
    agents do not create it, it is a repository setting.)

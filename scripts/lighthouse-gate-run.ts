@@ -1,4 +1,4 @@
-// Entry for the trusted `lighthouse` workflow (see lighthouse-target.ts). Writes `trusted=true|false` (false only when the source is confirmed untrusted; a lookup error exits non-zero) and,
+// Entry for the trusted `lighthouse` workflow (see lighthouse-target.ts). Writes `trusted=true|false` and, when false, `reason=fork|no_pr|untrusted` ( a lookup error exits non-zero) and,
 // when trusted, `url=<origin>` to $GITHUB_OUTPUT. Messages are fixed strings: never a looked-up
 // value.
 import { appendFileSync } from "node:fs";
@@ -20,9 +20,10 @@ const lookup = { token: GH_TOKEN!, repo: REPO!, sha: SHA! };
 
 const trust = await sourceTrust(lookup);
 if (trust === "unknown") fail("source_lookup_failed");
-if (trust === "untrusted") {
-  console.log("::notice::Lighthouse skipped: not a trusted source (a fork, an untrusted author, or no branch head)");
+if (trust !== "trusted") {
+  console.log(`::notice::Lighthouse not run: source is ${trust}`);
   out("trusted=false");
+  out(`reason=${trust}`);
   process.exit(0);
 }
 

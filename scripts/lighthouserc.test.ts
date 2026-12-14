@@ -217,7 +217,7 @@ describe(".github/workflows/lighthouse.yml (trusted: holds the secret)", () => {
     const status = step(y, "Report the result");
     expect(status).toContain("SHA: ${{ github.event.workflow_run.head_sha }}");
     expect(status).toContain("context=lighthouse");
-    expect(status).toContain("Skipped: not a trusted source");
+    expect(status).toContain("Skipped: fork pull request");
     expect(status.match(/statuses\/\$SHA/g)).toHaveLength(1);
   });
 
@@ -226,13 +226,18 @@ describe(".github/workflows/lighthouse.yml (trusted: holds the secret)", () => {
     expect(status).toContain("if: ${{ always() }}");
     expect(status).toContain("GATE_OUTCOME: ${{ steps.gate.outcome }}");
     expect(status).toMatch(/GATE_OUTCOME" != "success" \]; then\n\s+post error /);
-    expect(status).toMatch(/TRUSTED" != "true" \]; then[\s\S]*post success "Skipped/);
+    expect(status).toMatch(/REASON" = "fork" \]; then[\s\S]*post success "Skipped/);
+    expect(status).toMatch(/REASON" = "no_pr" \]; then\n\s+post error "Open a PR, then re-run Lighthouse"/);
+    expect(status).toMatch(/TRUSTED" != "true" \]; then\n\s+post error "Needs a maintainer re-run"/);
+    expect(status.match(/post success/g)).toHaveLength(2);
+    expect(status.indexOf("Skipped")).toBeGreaterThan(status.indexOf('REASON" = "fork"'));
   });
 
   it("does not overwrite an earlier failure or error with a skip", () => {
     const status = step(y, "Report the result");
     expect(status).toContain("failure|error) echo \"Keeping");
-    expect(status).toContain("commits/$SHA/statuses");
+    expect(status).toContain('commits/$SHA/status"');
+    expect(status).not.toContain("commits/$SHA/statuses");
   });
 
   it("serializes per commit and reads the secret from the lighthouse Environment", () => {
@@ -243,7 +248,7 @@ describe(".github/workflows/lighthouse.yml (trusted: holds the secret)", () => {
   it("puts event values into env, never into script text", () => {
     for (const line of y.split("\n").filter((l) => l.includes("${{"))) {
       expect(line).toMatch(
-        /^\s*(?:- )?(?:if|ref|group|GATE_OUTCOME|GH_TOKEN|REPO|SHA|HOST_SUFFIX|TARGET_URL|TRUSTED|JOB_STATUS|RUN_URL|SECRET_FILE|LHCI_BYPASS_SECRET|LHCI_BYPASS_SECRET_FILE):|^\s+github\.event\.workflow_run/,
+        /^\s*(?:- )?(?:if|ref|group|GATE_OUTCOME|REASON|GH_TOKEN|REPO|SHA|HOST_SUFFIX|TARGET_URL|TRUSTED|JOB_STATUS|RUN_URL|SECRET_FILE|LHCI_BYPASS_SECRET|LHCI_BYPASS_SECRET_FILE):|^\s+github\.event\.workflow_run/,
       );
     }
   });

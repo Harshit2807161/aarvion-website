@@ -107,6 +107,7 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
           GATE_OUTCOME: ${{ steps.gate.outcome }}
           TRUSTED: ${{ steps.gate.outputs.trusted }}
+          REASON: ${{ steps.gate.outputs.reason }}
           JOB_STATUS: ${{ job.status }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -115,14 +116,19 @@ jobs:
           }
           if [ "$GATE_OUTCOME" != "success" ]; then
             post error "Lighthouse gate could not decide (lookup or gate error)"
-          elif [ "$TRUSTED" != "true" ]; then
-            # Skipped is only for a confirmed fork or outside author, and never hides an earlier
-            # failure or error that a trusted run left on this commit.
-            CURRENT=$(gh api "repos/$REPO/commits/$SHA/statuses" --jq '[.[] | select(.context == "lighthouse")][0].state' || echo error)
+          elif [ "$TRUSTED" != "true" ] && [ "$REASON" = "fork" ]; then
+            # Skipped success is only for a confirmed fork, and never hides an earlier failure or
+            # error on this commit (combined status: one entry per context).
+            CURRENT=$(gh api "repos/$REPO/commits/$SHA/status" --jq '[.statuses[] | select(.context == "lighthouse")][0].state // "none"') || CURRENT=lookup_failed
             case "$CURRENT" in
               failure|error) echo "Keeping the existing $CURRENT status" ;;
-              *) post success "Skipped: not a trusted source (fork or outside author)" ;;
+              lookup_failed) post error "Lighthouse status lookup failed" ;;
+              *) post success "Skipped: fork pull request (no Lighthouse run)" ;;
             esac
+          elif [ "$TRUSTED" != "true" ] && [ "$REASON" = "no_pr" ]; then
+            post error "Open a PR, then re-run Lighthouse"
+          elif [ "$TRUSTED" != "true" ]; then
+            post error "Needs a maintainer re-run"
           elif [ "$JOB_STATUS" = "success" ]; then
             post success "Lighthouse mobile budgets met"
           else
