@@ -207,7 +207,9 @@ Helpers in `tests/helpers/`:
 | Test | Fails when |
 | --- | --- |
 | `src/server/notifications/notification-writers.test.ts` | a file other than `notifications/outbox.ts` in `src/` or `scripts/` names the `notifications` collection and calls a write method |
-| `scripts/deps-policy.test.ts` | also: `@axe-core/playwright` stops being an exact pin |
+| `scripts/deps-policy.test.ts` | also: `@axe-core/playwright` and `@lhci/cli` stop being exact pins |
+| `scripts/lighthouserc.test.ts` | the Lighthouse budgets, six URLs, SEO rule (warn on a Preview; error only on indexable URLs in `lighthouserc.production.json`) or blocked hosts change; a config gains an upload target, `extraHeaders`, a desktop preset or Chrome sandbox flags; `lighthouse-preview.yml` gains a secret, variable, permission, checkout or artifact; `lighthouse.yml` loses its gate before the secret, gains a cache, an artifact, an unpinned action, a checkout of the deployed commit, the secret in Chrome's step or an echo of it, or turns the sandbox off (rulings R18) |
+| `scripts/lighthouse-bypass.test.ts` | the bypass script keeps the secret after reading it, sends it on more than the first Preview request, to another host or in a URL, or fetches the cookie more than once |
 | `src/server/db/register-all.test.ts` | a module calls `registerIndexes` but `register-all.ts` does not import it |
 | `src/components/shell/error-pages.test.tsx` | the 404, `error.tsx` (retry once, no message or stack shown or logged), `global-error.tsx` and `EmptyState` |
 | `scripts/e2e-console.test.ts` | `isExpectedNotFound` in `e2e/helpers/console.ts`: only a 404 on the page's own URL or a pending route's `_rsc` prefetch is ignored |
