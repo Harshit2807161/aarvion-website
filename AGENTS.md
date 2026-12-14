@@ -285,6 +285,30 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   prescription content. Logs record error names only. The audit log is append-only through
   `appendAudit()` and holds ids and flags only.
 
+**Privacy: what an erase keeps** (provisional until the owner's lawyer confirms it, gate G9; [erase.ts](src/server/privacy/erase.ts))
+
+- A customer asks with `POST /api/account/privacy/delete-request` (3 a day, one open request per
+  user); only the owner erases, after checking the request. Nothing in the web app deletes an
+  account.
+- An erase deletes the `users` document (identifiers, name, addresses, consents), every session,
+  the cart, the user's notifications, their unused upload slots and every prescription **no order
+  references**, with its file. It keeps every order (lines, totals, the address snapshot: the sale
+  record), the prescriptions an order references (the dispensing record) and the audit rows (ids
+  only). `rxReferencedByOrder` ([kept.ts](src/server/privacy/kept.ts)) is the one test of
+  "referenced": never copy it. Never keep a record the law does not need, and never delete one it
+  does. OTP challenges, OTP rate-limit rows and the dev outbox hold a phone number (the outbox also
+  an email) and are left to their TTL (minutes to hours; 24 h for the dev outbox, development and
+  Preview only).
+- It refuses `open_orders` while any order is not `delivered` or `cancelled` (or still owes a
+  refund), and `staff_account` for any non-customer role (demote with `pnpm staff` first).
+- Concurrency rule: every order placement writes the user's `carts` document in its transaction
+  (COD clears it, prepaid `markCartPlacing` marks it), and the erase writes the same document.
+  That shared write is the only thing that stops an order being committed for a user the erase
+  is deleting: a placement path that skips it breaks the erase. The same holds for Rx uploads: the
+  erase deletes the user's `rx_staging` slots, which an upload finishing in flight takes in its
+  own transaction. Delete files after the commit, best effort; N8's sweep removes any left behind.
+- The same phone can sign up again afterwards, as a new account.
+
 **Content**
 
 - No invented claims: no ratings, reviews, customer or order counts, "bestseller", "trending",
