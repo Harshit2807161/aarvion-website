@@ -34,7 +34,7 @@ is **inert until the owner sets up Vercel** (owner steps below).
 | Workflow | Trigger | Holds | Does |
 | --- | --- | --- | --- |
 | `lighthouse-preview.yml` (job `notify`) | `deployment_status`, state `success`, environment starts with `Preview` | nothing: no secret, no variable, no permission | nothing but trigger the second workflow |
-| `lighthouse.yml` (job `lighthouse`) | `workflow_run` of "Lighthouse preview", successful, started by `deployment_status` | `LHCI_BYPASS_SECRET`; `contents: read`, `deployments: read`, `pull-requests: read`, `statuses: write` | gates, then `lhci collect` and `lhci assert`, then posts a commit status `lighthouse` on the deployed commit |
+| `lighthouse.yml` (job `lighthouse`) | `workflow_run` of "Lighthouse preview", successful, started by `deployment_status` | `LHCI_BYPASS_SECRET` (from the `lighthouse` Environment); `contents: read`, `deployments: read`, `pull-requests: read`, `statuses: write` | gates, then `lhci collect` and `lhci assert`, then posts a commit status `lighthouse` on the deployed commit |
 
 **Why two workflows (rulings R18 and its follow-ups).** For `deployment_status`, GitHub runs the
 workflow file **of the deployed commit**, so a pull request can edit it, and it runs with whatever
@@ -42,12 +42,16 @@ secrets GitHub gives that event. The first workflow therefore holds nothing and 
 `workflow_run` always runs the workflow file from the **default branch**, so a pull request cannot
 change the second one. It never reads anything the first run produced:
 
-1. **Trusted source only** (`scripts/lighthouse-gate-run.ts`, `isTrustedSource`). The commit must be
-   on a branch of **this repository** (`workflow_run.head_repository.full_name`), and every pull
-   request on it (GitHub API, `commits/<sha>/pulls`) must have an `author_association` of OWNER,
-   MEMBER or COLLABORATOR. **Fork pull requests get no Lighthouse run**: the job posts a
-   `lighthouse` status "Skipped: not a trusted source" and stops before any secret is used. An API
-   failure counts as untrusted.
+1. **Trusted source only, fail closed** (`scripts/lighthouse-gate-run.ts`, `judgeSource`). All of
+   these must hold: the commit is the head of at least one branch of **this repository**
+   (`commits/<sha>/branches-where-head`); at least one pull request contains it
+   (`commits/<sha>/pulls`); every one of them has `head.repo.full_name` equal to this repository
+   (`workflow_run.head_repository` is **not** used: for a `deployment_status` run it is always this
+   repository); and every `author_association` is OWNER, MEMBER or COLLABORATOR. **Fork pull
+   requests get no Lighthouse run**: the job posts `lighthouse` = success "Skipped: not a trusted
+   source" and stops before any secret is used (it never overwrites an earlier failure or error
+   status on the commit). A failed API lookup, or a gate failure, posts `error`, never success.
+   Runs are serialized per commit (`concurrency`).
 2. **The Preview URL comes from the GitHub Deployments API** (`vercelPreviewUrl`): a `Preview*`
    deployment of the commit whose newest success status was written by `vercel[bot]`; that status'
    `target_url` is used. The URL must be `https://<one label>` plus the owner's pinned suffix
@@ -95,7 +99,11 @@ required `e2e` job).
 2. G3: in the project's "Protection Bypass for Automation" create a **separate** secret for
    Lighthouse (note "Lighthouse CI") and make sure it is **not** the one exposed to deployments as
    `VERCEL_AUTOMATION_BYPASS_SECRET` (Vercel exposes one secret per project to every deployment's
-   code). Add it as the Actions secret `LHCI_BYPASS_SECRET`.
+   code). Create the GitHub Environment `lighthouse` (Settings, Environments), set its
+   **deployment branches to the default branch only**, and store the secret there as
+   `LHCI_BYPASS_SECRET`, **not** as a repository secret: then a fork commit's own
+   `deployment_status` workflow cannot read it. (`lighthouse.yml` declares `environment: lighthouse`;
+   agents do not create it, it is a repository setting.)
 3. G3: set the repository variable `LIGHTHOUSE_PREVIEW_HOST_SUFFIX` (Settings, Secrets and
    variables, Actions, Variables) to `-<team-slug>.vercel.app`, the suffix of this team's Preview
    hosts.
@@ -105,7 +113,7 @@ required `e2e` job).
 5. G4: the Preview database is seeded and indexed.
 6. G12: add `lighthouse` to branch protection's required checks (it is a commit status written by
    the job) and to `scripts/merge-gate.sh` in the same change.
-7. Rotate `LHCI_BYPASS_SECRET` periodically (Vercel, then the Actions secret), and at once if a
+7. Rotate `LHCI_BYPASS_SECRET` periodically (Vercel, then the Environment secret), and at once if a
    Preview ran code you did not trust.
 
 To debug a failure, run Lighthouse locally against a build (no secret needed: the script does

@@ -7,8 +7,9 @@ name: Lighthouse
 # Why `workflow_run` (ruling R18 and its follow-ups): it always runs THIS file from the default
 # branch, so a pull request cannot change what runs with the secret. The job
 #   - checks out the default branch, never the deployed commit; only Chrome fetches the Preview;
-#   - gates first (scripts/lighthouse-gate-run.ts): the commit must be on a branch of this
-#     repository whose pull requests were opened by an OWNER, MEMBER or COLLABORATOR, and the
+#   - gates first (scripts/lighthouse-gate-run.ts): the commit must be the head of a branch of this
+#     repository, with pull requests from this repository by an OWNER, MEMBER or COLLABORATOR
+#     (fail closed; an API error posts `error`), and the
 #     Preview URL comes from the GitHub Deployments API (a Preview success status written by the
 #     Vercel bot), never from this run's trigger, and must match the owner's pinned host suffix;
 #   - keeps the dedicated LHCI_BYPASS_SECRET out of Chrome's environment: one small step writes it
@@ -34,6 +35,13 @@ jobs:
       github.event.workflow_run.event == 'deployment_status'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The secret lives in this Environment (deployment branches: the default branch only), so a
+    # fork commit's own deployment_status workflow cannot read it. Owner step G3 (docs/dev/ci.md).
+    environment: lighthouse
+    # One evaluation per commit at a time, so a later run cannot race an earlier status.
+    concurrency:
+      group: lighthouse-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -48,7 +56,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.workflow_run.head_sha }}
-          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
           HOST_SUFFIX: ${{ vars.LIGHTHOUSE_PREVIEW_HOST_SUFFIX }}
         run: node --experimental-strip-types --no-warnings scripts/lighthouse-gate-run.ts
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
@@ -93,20 +100,31 @@ jobs:
         if: ${{ steps.gate.outputs.trusted == 'true' }}
         run: pnpm exec lhci assert
       - name: Report the result on the deployed commit
-        if: ${{ always() && steps.gate.outcome == 'success' }}
+        if: ${{ always() }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          GATE_OUTCOME: ${{ steps.gate.outcome }}
           TRUSTED: ${{ steps.gate.outputs.trusted }}
           JOB_STATUS: ${{ job.status }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [ "$TRUSTED" != "true" ]; then
-            STATE=success; DESC="Skipped: not a trusted source (fork or outside author)"
+          post() {
+            gh api "repos/$REPO/statuses/$SHA" -f state="$1" -f context=lighthouse -f description="$2" -f target_url="$RUN_URL"
+          }
+          if [ "$GATE_OUTCOME" != "success" ]; then
+            post error "Lighthouse gate could not decide (lookup or gate error)"
+          elif [ "$TRUSTED" != "true" ]; then
+            # Skipped is only for a confirmed fork or outside author, and never hides an earlier
+            # failure or error that a trusted run left on this commit.
+            CURRENT=$(gh api "repos/$REPO/commits/$SHA/statuses" --jq '[.[] | select(.context == "lighthouse")][0].state' || echo error)
+            case "$CURRENT" in
+              failure|error) echo "Keeping the existing $CURRENT status" ;;
+              *) post success "Skipped: not a trusted source (fork or outside author)" ;;
+            esac
           elif [ "$JOB_STATUS" = "success" ]; then
-            STATE=success; DESC="Lighthouse mobile budgets met"
+            post success "Lighthouse mobile budgets met"
           else
-            STATE=failure; DESC="Lighthouse mobile budgets not met"
+            post failure "Lighthouse mobile budgets not met"
           fi
-          gh api "repos/$REPO/statuses/$SHA" -f state="$STATE" -f context=lighthouse -f description="$DESC" -f target_url="$RUN_URL"

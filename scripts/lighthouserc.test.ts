@@ -170,7 +170,7 @@ describe(".github/workflows/lighthouse.yml (trusted: holds the secret)", () => {
 
   it("gates before any secret: same repository, trusted authors, Vercel's own deployment, pinned host suffix", () => {
     const gate = step(y, "id: gate");
-    expect(gate).toContain("HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}");
+    expect(gate).not.toMatch(/HEAD_REPO|head_repository/);
     expect(gate).toContain("SHA: ${{ github.event.workflow_run.head_sha }}");
     expect(gate).toContain("HOST_SUFFIX: ${{ vars.LIGHTHOUSE_PREVIEW_HOST_SUFFIX }}");
     expect(gate).toContain("scripts/lighthouse-gate-run.ts");
@@ -218,12 +218,32 @@ describe(".github/workflows/lighthouse.yml (trusted: holds the secret)", () => {
     expect(status).toContain("SHA: ${{ github.event.workflow_run.head_sha }}");
     expect(status).toContain("context=lighthouse");
     expect(status).toContain("Skipped: not a trusted source");
+    expect(status.match(/statuses\/\$SHA/g)).toHaveLength(1);
+  });
+
+  it("posts error, never success, when the gate or a lookup failed", () => {
+    const status = step(y, "Report the result");
+    expect(status).toContain("if: ${{ always() }}");
+    expect(status).toContain("GATE_OUTCOME: ${{ steps.gate.outcome }}");
+    expect(status).toMatch(/GATE_OUTCOME" != "success" \]; then\n\s+post error /);
+    expect(status).toMatch(/TRUSTED" != "true" \]; then[\s\S]*post success "Skipped/);
+  });
+
+  it("does not overwrite an earlier failure or error with a skip", () => {
+    const status = step(y, "Report the result");
+    expect(status).toContain("failure|error) echo \"Keeping");
+    expect(status).toContain("commits/$SHA/statuses");
+  });
+
+  it("serializes per commit and reads the secret from the lighthouse Environment", () => {
+    expect(y).toMatch(/^ {4}environment: lighthouse$/m);
+    expect(y).toMatch(/concurrency:\n {6}group: lighthouse-\$\{\{ github\.event\.workflow_run\.head_sha \}\}\n {6}cancel-in-progress: false/);
   });
 
   it("puts event values into env, never into script text", () => {
     for (const line of y.split("\n").filter((l) => l.includes("${{"))) {
       expect(line).toMatch(
-        /^\s*(?:- )?(?:if|ref|GH_TOKEN|REPO|SHA|HEAD_REPO|HOST_SUFFIX|TARGET_URL|TRUSTED|JOB_STATUS|RUN_URL|SECRET_FILE|LHCI_BYPASS_SECRET|LHCI_BYPASS_SECRET_FILE):|^\s+github\.event\.workflow_run/,
+        /^\s*(?:- )?(?:if|ref|group|GATE_OUTCOME|GH_TOKEN|REPO|SHA|HOST_SUFFIX|TARGET_URL|TRUSTED|JOB_STATUS|RUN_URL|SECRET_FILE|LHCI_BYPASS_SECRET|LHCI_BYPASS_SECRET_FILE):|^\s+github\.event\.workflow_run/,
       );
     }
   });
