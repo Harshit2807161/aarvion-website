@@ -62,7 +62,7 @@
     "geist": "^1.9.2",
     "happy-dom": "^21.0.4",
     "mongodb-memory-server": "^11.3.0",
-    "msw": "^3.0.8",
+    "msw": "^3.0.10",
     "postcss": "^8.5.34",
     "prettier": "^3.10.1",
     "subset-font": "^2.9.0",
