@@ -120,6 +120,21 @@ Helpers in `tests/helpers/`:
   also stops Vitest's 30 s test timeout from firing. Reproduced locally: six back-to-back
   `spawnSync` runs gave one hang and five selection timeouts; the same runs through `runPnpm`
   all passed. The job's `timeout-minutes: 15` is the backstop for any future hang.
+- **Load-sensitive tests, fixed (`test/deflake-under-load`).** Four tests failed only on a
+  loaded machine (reproduced beside a CPU hog: `log.test.ts` 3 of 15 runs, `reconcile.test.ts`
+  4 of 6, the cart test once in 8). Rules that came out of it:
+  - **Never assert a wall-clock bound from one run.** `log.test.ts` "bounded cost" takes the
+    fastest of 7 runs (after a warm-up) against 150 ms. A quadratic redactor is slow on every
+    run (638 ms to seconds), so the fastest run still exposes it, while a load spike only slows
+    some runs.
+  - **Seed in parallel when a test needs 50 or more documents.** Seeding one await at a time made
+    `reconcile.test.ts` setup outlast the 30 s test timeout; use `many(n, make)` there.
+  - **A product deadline is not what a race test proves.** `mutateCart` gives up after 25 attempts
+    or 2 s (`DEADLINE_MS`). On a loaded machine 25 racing writers took 2.3 s and got
+    `cart_conflict`. The two parallel-add tests in `cart-service.test.ts` lift the deadline
+    (`limitOverride`) and keep the attempt cap, which is exactly enough for 25 writers.
+  - **`userEvent` types with a per-key delay.** Component tests that type many characters use
+    `userEvent.setup({ delay: null })` so the 5 s default timeout is not spent on idle waits.
 - **Concurrency tests wait on the database, not on time.** To prove that a write outside a
   transaction waits for it, poll `$currentOp` until the write shows as in progress with
   `writeConflicts > 0` (`vi.waitFor`), and read the commit order back from a change stream opened
