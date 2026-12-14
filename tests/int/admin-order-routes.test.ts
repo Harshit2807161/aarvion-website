@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { GET as DASHBOARD } from "@/app/api/admin/dashboard/route";
 import { GET as LIST } from "@/app/api/admin/orders/route";
 import { GET as DETAIL } from "@/app/api/admin/orders/[number]/route";
+import { POST as ACT } from "@/app/api/admin/orders/[number]/actions/route";
 import { dashboardCounts, listOrdersForStaff } from "@/server/admin/orders";
 import type { AuditEntry } from "@/server/audit";
 import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
@@ -15,7 +16,7 @@ import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { installClock } from "../helpers/clock";
-import { getReq } from "../helpers/http";
+import { getReq, jsonPost } from "../helpers/http";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { seedOrder, seedRx } from "../helpers/orders";
 import { seedStaff } from "../helpers/staff";
@@ -58,6 +59,8 @@ const mk = async (status: OrderDoc["status"], extra: Partial<OrderDoc> = {}) =>
 const list = async (cookie: string, qs = "") => LIST(getReq(`/api/admin/orders${qs}`, { cookie }));
 const detail = async (cookie: string, number: string) =>
   DETAIL(getReq(`/api/admin/orders/${number}`, { cookie }), ctx(number));
+const act = async (cookie: string, number: string, body: unknown) =>
+  ACT(jsonPost(`/api/admin/orders/${number}/actions`, body, { cookie }), ctx(number));
 
 describe("dashboardCounts", () => {
   it("counts pending Rx, confirmed, packed and today's orders by the IST day", async () => {
@@ -284,14 +287,18 @@ describe("GET /api/admin/orders/[number]", () => {
 });
 
 describe("roles and the dashboard route", () => {
-  it("lets a pharmacist and operations read the list and the detail", async () => {
+  it("lets a pharmacist read orders but not act; operations do both", async () => {
     const ph = await seedStaff("pharmacist");
     const ops = await seedStaff("operations");
     const o = await mk("placed");
-    for (const { cookie } of [ph, ops]) {
-      expect((await detail(cookie, o.number)).status).toBe(200);
-      expect((await list(cookie)).status).toBe(200);
-    }
+    expect((await detail(ph.cookie, o.number)).status).toBe(200);
+    expect((await act(ph.cookie, o.number, { action: "confirm", expectedRev: 0 })).status).toBe(
+      403,
+    );
+    expect((await detail(ops.cookie, o.number)).status).toBe(200);
+    expect((await act(ops.cookie, o.number, { action: "confirm", expectedRev: 0 })).status).toBe(
+      200,
+    );
   });
 
   it("answers 401 without a session and serves the counts to a pharmacist", async () => {
@@ -305,8 +312,117 @@ describe("roles and the dashboard route", () => {
   });
 });
 
+describe("POST /api/admin/orders/[number]/actions", () => {
+  it("answers 409 stale with the order brief for an old expectedRev", async () => {
+    const { cookie } = await seedStaff("operations");
+    const o = await mk("packed");
+    await setOrder(o, { rev: 3 });
+    const res = await act(cookie, o.number, {
+      action: "ship",
+      courier: "Blue Dart",
+      awb: "7743 2209 187",
+      expectedRev: 0,
+    });
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("stale");
+    expect(body.order).toEqual({
+      number: o.number,
+      status: "packed",
+      rev: 3,
+      actions: ["ship", "hold"],
+    });
+    const text = JSON.stringify(body);
+    for (const pii of ["Test Customer", "1 Test Street", "9876543210", "400001", "address"]) {
+      expect(text).not.toContain(pii);
+    }
+  });
+
+  it("answers a malformed body 400 without reading the orders collection", async () => {
+    const { cookie } = await seedStaff("operations");
+    const o = await mk("packed");
+    const { Collection } = await import("mongodb");
+    const touched: string[] = [];
+    for (const m of ["findOne", "find", "countDocuments", "aggregate"] as const) {
+      const real = Collection.prototype[m] as (...a: unknown[]) => unknown;
+      vi.spyOn(Collection.prototype, m).mockImplementation(function (
+        this: InstanceType<typeof Collection>,
+        ...args: unknown[]
+      ) {
+        if (this.collectionName === ORDERS_COLLECTION) touched.push(m);
+        return real.apply(this, args);
+      } as never);
+    }
+    for (const body of [
+      { action: "ship", courier: "O'Neil", awb: "7743", expectedRev: 0 },
+      { action: "confirm" },
+      { action: "confirm", expectedRev: 0, extra: 1 },
+    ]) {
+      expect((await act(cookie, o.number, body)).status).toBe(400);
+    }
+    expect(touched).toEqual([]);
+    vi.restoreAllMocks();
+    const fresh = await (
+      await db()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .findOne({ _id: o._id });
+    expect(fresh!.status).toBe("packed");
+  });
+
+  it("ships with a 200 order brief", async () => {
+    const { cookie } = await seedStaff("operations");
+    const o = await mk("packed");
+    const ok = await act(cookie, o.number, {
+      action: "ship",
+      courier: "Blue Dart",
+      awb: "7743 2209 187",
+      expectedRev: 0,
+    });
+    expect(ok.status).toBe(200);
+    const body = await ok.json();
+    expect(body.order).toMatchObject({ status: "shipped", rev: 1, actions: ["deliver"] });
+    expect(JSON.stringify(body)).not.toContain("Test Customer");
+    expect(await audits("order.status")).toHaveLength(1);
+    expect(body.refund).toBeNull();
+    expect(await audits("order.view")).toHaveLength(0);
+  });
+
+  it("marks COD cash collected through cod_collected, and 404s an unknown order", async () => {
+    const { cookie } = await seedStaff("operations");
+    const o = await mk("delivered");
+    const ok = await act(cookie, o.number, { action: "cod_collected", expectedRev: 0 });
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).order.actions).toEqual([]);
+    expect(await audits("order.cod_collected")).toHaveLength(1);
+    const again = await act(cookie, o.number, { action: "cod_collected", expectedRev: 1 });
+    expect(again.status).toBe(409);
+    expect((await again.json()).error).toBe("already_collected");
+    const none = await act(cookie, "AAR-2611-99998", { action: "pack", expectedRev: 0 });
+    expect(none.status).toBe(404);
+  });
+
+  it("refuses a foreign Origin and a rate-limited staff member", async () => {
+    const { cookie } = await seedStaff("operations");
+    const o = await mk("placed");
+    const res = await ACT(
+      jsonPost(
+        `/api/admin/orders/${o.number}/actions`,
+        { action: "confirm", expectedRev: 0 },
+        { cookie, origin: "https://evil.example" },
+      ),
+      ctx(o.number),
+    );
+    expect(res.status).toBe(403);
+    for (let i = 0; i < 300; i++) {
+      await act(cookie, o.number, { action: "bogus" });
+    }
+    expect((await act(cookie, o.number, { action: "confirm", expectedRev: 0 })).status).toBe(429);
+  });
+});
+
 describe("logs", () => {
-  it("writes no customer name or address to the console on a read route", async () => {
+  it("writes no customer name or address to the console on any route", async () => {
     const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) =>
       vi.spyOn(console, m).mockImplementation(() => {}),
     );
@@ -314,6 +430,8 @@ describe("logs", () => {
     const o = await mk("placed");
     await list(cookie);
     await detail(cookie, o.number);
+    await act(cookie, o.number, { action: "confirm", expectedRev: 0 });
+    await act(cookie, o.number, { action: "confirm", expectedRev: 0 });
     await DASHBOARD(getReq("/api/admin/dashboard", { cookie }));
     const out = spies.flatMap((s) => s.mock.calls.map((c) => String(c[0]))).join("\n");
     for (const secret of ["Test Customer", "1 Test Street", "Test Area", "9876543210", "400001"]) {

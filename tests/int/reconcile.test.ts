@@ -99,6 +99,13 @@ const reread = async (o: OrderDoc) =>
 const audits = async (action: AuditEntry["action"]) =>
   (await getDb()).collection<AuditEntry>(AUDIT).find({ action }).toArray();
 const run = () => reconcile(clock.now());
+/**
+ * Seeds `n` independent documents concurrently, results in index order. The 50-per-run cap tests
+ * need 51 to 60 orders, and seeding them one await at a time made the setup alone outlast the
+ * 30 s test timeout on a loaded machine (each seed is several Mongo round trips).
+ */
+const many = <T,>(n: number, make: (i: number) => Promise<T>): Promise<T[]> =>
+  Promise.all(Array.from({ length: n }, (_, i) => make(i)));
 const setOrder = async (o: OrderDoc, set: Record<string, unknown>) =>
   (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).updateOne({ _id: o._id }, { $set: set });
 
@@ -169,12 +176,11 @@ describe("reconcile, step 1: capture a payment the callback and webhook missed",
   });
 
   it("handles at most 50 orders a run, oldest first", async () => {
-    const orders: OrderDoc[] = [];
-    for (let i = 0; i < 51; i++) {
+    const orders = await many(51, async (i) => {
       const order = await pendingOrder(40 - i * 0.1);
       await pay(order);
-      orders.push(order);
-    }
+      return order;
+    });
 
     expect(await run()).toMatchObject({ captured: 50 });
     expect((await reread(orders[50]!)).status).toBe("pending_payment");
@@ -277,7 +283,7 @@ describe("reconcile, step 2: cancel an order left unpaid for 60 minutes", () => 
 
   it("asks the gateway before cancelling an order step 1 did not reach, and captures it", async () => {
     // Step 1 takes the 50 never-checked orders; this one was checked a minute ago.
-    for (let i = 0; i < 50; i++) await pendingOrder(20);
+    await many(50, () => pendingOrder(20));
     const order = await pendingOrder(61);
     await pay(order);
     await setOrder(order, { "payment.checkedAt": new Date(clock.now().getTime() - MIN) });
@@ -340,8 +346,7 @@ describe("reconcile, step 2: cancel an order left unpaid for 60 minutes", () => 
   });
 
   it("handles at most 50 orders a run, least recently checked first", async () => {
-    const orders: OrderDoc[] = [];
-    for (let i = 0; i < 51; i++) orders.push(await pendingOrder(90 - i * 0.1));
+    const orders = await many(51, (i) => pendingOrder(90 - i * 0.1));
     const pending = async () =>
       (await Promise.all(orders.map(reread))).filter((o) => o.status === "pending_payment");
 
@@ -374,8 +379,7 @@ describe("reconcile, gateway errors that never clear", () => {
   });
 
   it("rotates past 60 orders whose check keeps failing, so a new unpaid order is still cancelled", async () => {
-    const stuck: OrderDoc[] = [];
-    for (let i = 0; i < 60; i++) stuck.push(await pendingOrder(120 - i * 0.1));
+    const stuck = await many(60, (i) => pendingOrder(120 - i * 0.1));
     const order = await pendingOrder(61);
     failFor(stuck, "rejected");
 
@@ -525,7 +529,7 @@ describe("reconcile, step 3: run the refunds that are due", () => {
   });
 
   it("handles at most 50 refunds a run", async () => {
-    for (let i = 0; i < 51; i++) await dueRefund();
+    await many(51, () => dueRefund());
     expect(await run()).toMatchObject({ refunded: 50 });
     expect(await run()).toMatchObject({ refunded: 1 });
   });
@@ -579,8 +583,7 @@ describe("reconcile, step 4: poll refunds requested over an hour ago", () => {
   });
 
   it("polls the least recently polled first, so two runs cover 60 refunds still pending", async () => {
-    const all: OrderDoc[] = [];
-    for (let i = 0; i < 60; i++) all.push(await requestedRefund(61 + i * 0.1, "pending"));
+    const all = await many(60, (i) => requestedRefund(61 + i * 0.1, "pending"));
 
     expect(await run()).toMatchObject({ polled: 0 });
     expect(calls.fetchRefunds).toHaveLength(50);
@@ -592,7 +595,7 @@ describe("reconcile, step 4: poll refunds requested over an hour ago", () => {
   });
 
   it("handles at most 50 refunds a run", async () => {
-    for (let i = 0; i < 51; i++) await requestedRefund(61, "processed");
+    await many(51, () => requestedRefund(61, "processed"));
     expect(await run()).toMatchObject({ polled: 50 });
     expect(await run()).toMatchObject({ polled: 1 });
   });
@@ -690,8 +693,7 @@ describe("reconcile, sweep: a payment captured after a cancel from pending_payme
   });
 
   it("covers 60 cancelled orders in two runs, least recently swept first", async () => {
-    const all: OrderDoc[] = [];
-    for (let i = 0; i < 60; i++) all.push(await expiredOrder(5 + i * 0.1));
+    const all = await many(60, (i) => expiredOrder(5 + i * 0.1));
     await run();
     expect(calls.orderPayments).toHaveLength(50);
     clock.advance(10 * MIN);
@@ -781,7 +783,7 @@ describe("reconcile, step 5: cancel orders on hold for 7 days", () => {
   });
 
   it("handles at most 50 orders a run", async () => {
-    for (let i = 0; i < 51; i++) await heldOrder(8 * DAY, false);
+    await many(51, () => heldOrder(8 * DAY, false));
     expect(await run()).toMatchObject({ holdsCancelled: 50 });
     expect(await run()).toMatchObject({ holdsCancelled: 1 });
   });

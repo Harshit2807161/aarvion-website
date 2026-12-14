@@ -28,6 +28,9 @@ registerIndexes(PRIVACY_REQUESTS_COLLECTION, [
     name: "closedAt_ttl",
     expireAfterSeconds: PRIVACY_REQUEST_TTL_SEC,
   },
+  // Serves `getDeleteRequest` (latest request of a user, open or closed); the partial unique
+  // index above cannot, because that query does not filter on `status`.
+  { key: { userId: 1, createdAt: -1 }, name: "userId_createdAt" },
 ]);
 
 export type PrivacyRequestStatus = "open" | "done" | "refused";

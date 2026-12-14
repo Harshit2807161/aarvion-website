@@ -28,6 +28,8 @@ function appPaths(): { file: string; path: string }[] {
 function expectedClass(path: string) {
   if (/^\/api\/(admin\/)?prescriptions\/[^/]+\/file$/.test(path)) return "rxFile";
   if (path === "/api" || path.startsWith("/api/")) return "api";
+  // Never a document: the product photo media route answers images (security-headers.ts `api`).
+  if (path === "/media" || path.startsWith("/media/")) return "api";
   if (path.startsWith("/admin-viewer/")) return "adminViewer";
   if (path === "/admin" || path.startsWith("/admin/")) return "admin";
   return "store";

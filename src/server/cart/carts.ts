@@ -17,9 +17,11 @@ export type CartDoc = {
   createdAt: Date;
   updatedAt: Date;
   /**
-   * Set by a prepaid placement (`markCartPlacing`): the order it created and when. It exists so a
-   * prepaid placement writes this document, as a COD one does by clearing it, and a privacy erase
-   * (which deletes the cart) conflicts with a placement running at the same time.
+   * Set by a prepaid placement (`markCartPlacing`): the order it created and when. It is a
+   * write-set marker only. It exists so a prepaid placement writes this document, as a COD one
+   * does by clearing it, and a privacy erase (which deletes the cart) conflicts with a placement
+   * running at the same time. It may be stale (it outlives a capture, a cancel and later edits,
+   * so the order it names can be long finished) and nothing ever reads it.
    */
   placing?: { orderId: ObjectId; at: Date };
 };
