@@ -63,7 +63,7 @@
     "happy-dom": "^21.0.4",
     "mongodb-memory-server": "^11.3.0",
     "msw": "^3.0.10",
-    "postcss": "^8.5.34",
+    "postcss": "^8.5.35",
     "prettier": "^3.10.2",
     "subset-font": "^2.9.0",
     "tsx": "^4.23.15",
