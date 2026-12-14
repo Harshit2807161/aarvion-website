@@ -174,3 +174,19 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `signOutFailed`: "Signing out did not finish, so you are still signed in. Try again." (shown when the sign-out request fails)
 - [ ] `retry`: "Try again" (top-level, beside `signOutFailed`)
 - [ ] `dashboardSub`: "What needs doing now." (the dashboard's line under its title until D15 replaces it)
+
+## Phase D: therapeutic-claims list (admin write path)
+
+**`src/lib/claims.ts` (`THERAPEUTIC_CLAIMS`)**: awaiting owner/legal approval. The admin API refuses staff-edited shopper-visible text (product name, dosage form, pack, composition, category name) that matches any of these, after the text is normalised (NFKC; zero-width characters and soft hyphens removed). Matching is whole-word and case-insensitive.
+- [ ] cure, cures, cured, curing, curative
+- [ ] heal, heals, healed, healing
+- [ ] treat, treats, treated, treating; "treatment of", "treatment for"
+- [ ] prevent, prevents, prevented, preventing; "prevention of", "prevention for"
+- [ ] reverse, reverses, reversed, reversing
+- [ ] miracle, miracles, miraculous
+- [ ] "permanent relief", "permanent cure", "permanently relief"
+- [ ] "guaranteed result", "guaranteed results"
+- [ ] "100% effective" (also safe, natural, cure, relief)
+- [ ] "no side effects", "no side-effects"
+- [ ] **Hindi and transliterated terms are not covered yet.** Please send the Hindi (Devanagari) and Roman-script words and phrases to add (for example for cure, treatment, miracle and "no side effects"), and say if any English word above is too strict.
+

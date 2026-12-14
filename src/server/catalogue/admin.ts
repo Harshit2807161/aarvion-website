@@ -8,7 +8,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Filter } from "mongodb";
 import { z } from "zod";
-import { findClaims } from "../../lib/claims.ts";
+import { findStaffCopyClaims } from "../../lib/claims.ts";
 import { MAX_MRP_PAISE, mrpNeedsConfirm } from "../admin/rules.ts";
 import type { StaffContext } from "../admin/guard.ts";
 import { appendAudit } from "../audit.ts";
@@ -117,12 +117,13 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 
 /**
  * True when any of `texts` makes a claim the store must not make (legal ruling, Drugs and Magic
- * Remedies Act: "cures", "100%", "best price" and the rest of `BANNED_CLAIMS`). Staff-entered
- * copy is screened on the server with the same list the page tests use; the refusal is
- * `claims_not_allowed` and nothing is written.
+ * Remedies Act): `BANNED_CLAIMS` plus `THERAPEUTIC_CLAIMS` ("cures", "heals", "100%", "best
+ * price" and the rest), after normalising the text (NFKC, no zero-width characters or soft
+ * hyphens). Every admin write of staff-edited, shopper-visible text calls this (product copy,
+ * category name); the refusal is `claims_not_allowed` and nothing is written.
  */
 export function hasBannedClaims(texts: readonly (string | null | undefined)[]): boolean {
-  return texts.some((t) => t != null && findClaims(t, { allRx: true }).length > 0);
+  return findStaffCopyClaims(texts).length > 0;
 }
 
 /**
@@ -157,7 +158,13 @@ export type UpdateProductResult =
   | { ok: true; row: StaffProductDetail }
   | {
       ok: false;
-      error: "not_found" | "stale" | "confirm_required" | "no_change" | "claims_not_allowed";
+      error:
+        | "not_found"
+        | "stale"
+        | "confirm_required"
+        | "no_change"
+        | "claims_not_allowed"
+        | "last_active_product";
     };
 
 /**
@@ -165,7 +172,12 @@ export type UpdateProductResult =
  * "admin"`. The write matches `{ slug, updatedAt: expectedUpdatedAt }`, so an edit from a stale
  * screen (or the loser of two at once) is `stale`; nothing is written or audited for a refusal.
  * The audit row `product.update` carries the slug, the changed field names, and for an MRP its old
- * and new value (paise); never the copy itself.
+ * and new value (paise); never the copy itself. Deactivating a product, or moving it to another
+ * category, is refused (`last_active_product`) when it is the last active product of a `live`
+ * category, so a live shelf is never left empty; the check runs in the write's transaction. Two
+ * staff deactivating the last two products of one category at the same moment can both pass it
+ * (the category document is not written); the next read shows an empty shelf and staff
+ * reactivate one.
  */
 export async function updateProduct(i: {
   slug: string;
@@ -213,7 +225,26 @@ export async function updateProduct(i: {
   for (const k of changed) Object.assign(set, { [k]: body[k] });
   if (mrpChanged) set.mrpSource = "admin";
 
+  // The product leaves the shelf of its current category when it is made inactive or moved.
+  const leavesShelf =
+    current.active &&
+    (changed.includes("category") || (changed.includes("active") && !body.active));
+  let lastActive = false;
   const written = await withTransaction(async (session) => {
+    lastActive = false;
+    if (leavesShelf) {
+      const cat = await (await categories()).findOne({ slug: current.category }, { session });
+      if (cat?.status === "live") {
+        const others = await col.countDocuments(
+          { category: current.category, active: true, slug: { $ne: i.slug } },
+          { session, limit: 1 },
+        );
+        if (others === 0) {
+          lastActive = true;
+          return false;
+        }
+      }
+    }
     const res = await col.updateOne(
       { slug: i.slug, updatedAt: expected },
       { $set: set },
@@ -236,7 +267,7 @@ export async function updateProduct(i: {
     );
     return true;
   });
-  if (!written) return { ok: false, error: "stale" };
+  if (!written) return { ok: false, error: lastActive ? "last_active_product" : "stale" };
   return { ok: true, row: toDetail({ ...current, ...set }) };
 }
 
@@ -249,26 +280,31 @@ export type CategoryEditBody = z.infer<typeof CategoryEditBody>;
 
 export type UpdateCategoryResult =
   | { ok: true; category: Category }
-  | { ok: false; error: "not_found" | "no_change" | "no_active_products" };
+  | { ok: false; error: "not_found" | "no_change" | "no_active_products" | "claims_not_allowed" };
 
 /**
- * Applies the fields that differ; `category.update` lists their names only. Setting a category
+ * Applies the fields that differ; `category.update` lists their names only. A changed `name` is
+ * screened like product copy (`claims_not_allowed`, nothing written): shoppers read it in the
+ * category bar and on shelves. Setting a category
  * `live` needs at least one active product in it (checked inside the write's transaction), so a
  * live shelf is never empty: `no_active_products`.
  */
 export async function updateCategory(i: {
-  slug: string;
+  slug: CategorySlug;
   body: CategoryEditBody;
   staff: StaffContext;
   now: Date;
 }): Promise<UpdateCategoryResult> {
   const col = await categories();
-  const current = await col.findOne({ slug: i.slug as CategorySlug });
+  const current = await col.findOne({ slug: i.slug });
   if (!current) return { ok: false, error: "not_found" };
   const changed = (["name", "status"] as const).filter(
     (k) => i.body[k] !== undefined && i.body[k] !== current[k],
   );
   if (changed.length === 0) return { ok: false, error: "no_change" };
+  if (changed.includes("name") && hasBannedClaims([i.body.name])) {
+    return { ok: false, error: "claims_not_allowed" };
+  }
   const set: Partial<Category> = {};
   for (const k of changed) Object.assign(set, { [k]: i.body[k] });
 

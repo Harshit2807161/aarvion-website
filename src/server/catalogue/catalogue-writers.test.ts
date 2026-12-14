@@ -16,7 +16,7 @@ const root = resolve(fileURLToPath(import.meta.url), "../../../..");
 const NAMES_CATALOGUE =
   /(?:PRODUCTS|CATEGORIES)_COLLECTION|collection(?:<[^>]*>)?\(\s*["'`](?:products|categories)["'`]\s*\)/;
 const WRITES =
-  /\.(?:updateOne|updateMany|findOneAndUpdate|findOneAndReplace|replaceOne|insertOne|insertMany|bulkWrite|deleteOne|deleteMany|findOneAndDelete|drop)\s*\(/;
+  /\.(?:updateOne|updateMany|findOneAndUpdate|findOneAndReplace|replaceOne|insertOne|insertMany|bulkWrite|deleteOne|deleteMany|findOneAndDelete|drop)\s*\(|\$out\b|\$merge\b/;
 
 const writesCatalogue = (src: string) => NAMES_CATALOGUE.test(src) && WRITES.test(src);
 
@@ -25,6 +25,12 @@ it("detects a write to products or categories by constant or by name", () => {
   expect(writesCatalogue("db.collection(CATEGORIES_COLLECTION).bulkWrite([]);")).toBe(true);
   expect(writesCatalogue('db.collection<Product>("products").insertMany([]);')).toBe(true);
   expect(writesCatalogue("db.collection('categories').deleteOne({});")).toBe(true);
+  expect(
+    writesCatalogue('db.collection("products").aggregate([{ $match: {} }, { $out: "products" }]);'),
+  ).toBe(true);
+  expect(writesCatalogue('db.collection(PRODUCTS_COLLECTION).aggregate([{ $merge: "x" }]);')).toBe(
+    true,
+  );
   expect(writesCatalogue('db.collection("products").find({});')).toBe(false);
   expect(writesCatalogue('db.collection("orders").updateOne({}, {});')).toBe(false);
 });
@@ -63,4 +69,16 @@ it("no other file writes to products or categories", () => {
   expect(files.some((f) => f.path === "src/server/catalogue/admin.ts")).toBe(true);
   expect(files.some((f) => f.path === "src/server/catalogue/seed.ts")).toBe(true);
   expect(violations(files)).toEqual([]);
+});
+
+it("keeps the seed insert-only: its catalogue writes use $setOnInsert and no other operator", () => {
+  const seed = readFileSync(resolve(root, "src/server/catalogue/seed.ts"), "utf8");
+  expect(seed).toContain("$setOnInsert");
+  // A $set, $inc, $unset, $push, $pull, $replaceRoot or replaceOne would overwrite an admin edit (R20).
+  expect(seed).not.toMatch(
+    /\$(?:set|inc|unset|push|pull|addToSet|min|max|mul|rename|currentDate)\b/,
+  );
+  expect(seed).not.toMatch(
+    /\.(?:replaceOne|findOneAndReplace|findOneAndUpdate|updateMany|deleteOne|deleteMany|drop)\s*\(/,
+  );
 });

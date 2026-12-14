@@ -30,6 +30,7 @@ const STATUS = {
   confirm_required: 409,
   no_change: 409,
   claims_not_allowed: 400,
+  last_active_product: 409,
 } as const;
 
 /**
@@ -37,8 +38,9 @@ const STATUS = {
  * mutations an hour): edits name, copy, pack, MRP, category or availability (`ProductEditBody`).
  * 200 `{ product }`; 400 `invalid_request`; 404 `not_found`; 409 `stale` (the product changed
  * since `expectedUpdatedAt`), `confirm_required` (an MRP change over 25% without
- * `confirmLargeMrpChange`), `no_change`; 400 `claims_not_allowed` (changed copy makes a banned
- * claim: legal ruling); 401; 403; 429. The catalogue cache is expired only after
+ * `confirmLargeMrpChange`), `no_change`, `last_active_product` (deactivating or moving the last active
+ * product of a live category); 400 `claims_not_allowed` (changed copy makes a banned or
+ * therapeutic claim: legal ruling); 401; 403; 429. The catalogue cache is expired only after
  * the commit.
  */
 export const PATCH = withErrors(async (req, ctx: Ctx) => {

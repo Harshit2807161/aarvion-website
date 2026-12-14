@@ -294,7 +294,9 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   (`src/lib/claims.ts`, re-exported by `tests/helpers/claims.ts`) over their rendered text and expect `[]`; each page or section task
   adds it to its tests as it lands. It also flags copy saying every medicine needs a prescription
   [C25]; pass `{ allRx: true }` only where the page computes that from catalogue data. Staff-entered
-  product copy is screened with the same list on the server (`claims_not_allowed`, 400).
+  product copy and category names are screened on the server (`claims_not_allowed`, 400) with that list plus
+  `THERAPEUTIC_CLAIMS`, after NFKC and zero-width removal; every admin write of staff-edited shopper-visible text must call
+  `hasBannedClaims`.
 - Shoppers read category names as Heart care, Diabetes care, Eye care, Respiratory care (and
   Digestive care, Bone and joint care, Urinary care), never therapy-area words such as
   Cardiology. `CATEGORY_LIST` holds the shopper names since #51. The seed is insert-only, so an

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
-import { findClaims } from "./claims";
+import { findClaims, findStaffCopyClaims, normalizeCopy, THERAPEUTIC_CLAIMS } from "./claims";
 
 describe("findClaims: visible-text bans", () => {
   it.each([
@@ -64,5 +64,85 @@ describe("findClaims: Rx-universal copy [C25]", () => {
     expect(findClaims("Rated by 120\u00a0reviews").length).toBeGreaterThan(0);
     // The checkout rail: the step number and its label are separate lines of visible text.
     expect(findClaims("3\nPayment\n4\nReview")).toEqual([]);
+  });
+});
+
+describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
+  it.each([
+    "Cures diabetes",
+    "Cured in a week",
+    "Curing high sugar",
+    "Heals the heart",
+    "Healing tablet",
+    "Treats high sugar",
+    "Used to treat asthma",
+    "Treatment of hypertension",
+    "Treatment for eye strain",
+    "Prevents heart attack",
+    "Prevent stroke",
+    "Reverses diabetes",
+    "Reverse blood pressure",
+    "A miracle tablet",
+    "Permanent relief from pain",
+    "Permanent cure",
+    "Guaranteed results",
+    "100% effective",
+    "100 % effective",
+    "No side effects",
+    "no side-effects",
+  ])("flags %j", (text) => {
+    expect(findStaffCopyClaims([text]).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    "Caftop 20 mg",
+    "Tablet",
+    "Strip of 10 tablets",
+    "Heart care",
+    "Healthy living",
+    "Preventive health check",
+    "Reversible lock",
+    "Metformin hydrochloride",
+    "500 mg",
+  ])("lets ordinary copy through: %j", (text) => {
+    expect(findStaffCopyClaims([text])).toEqual([]);
+  });
+
+  it("also applies the shared banned list, with the Rx-universal line allowed", () => {
+    expect(findStaffCopyClaims(["Best price strip"])).toEqual(["Best price"]);
+    expect(findStaffCopyClaims(["Every medicine needs a prescription"])).toEqual([]);
+  });
+
+  it("screens text after NFKC and with zero-width characters and soft hyphens removed", () => {
+    for (const sneaky of [
+      "cu\u00adre",
+      "he\u200bal\u200cing",
+      "pre\u2060vents",
+      "\ufeffcures",
+      "\uff23\uff35\uff32\uff25\uff33",
+      "\ud835\udc1c\ud835\udc2e\ud835\udc2b\ud835\udc1e",
+      "no\u200b side\u00ad effects",
+      "100\uff05 effective",
+      "Cardio\u200blogy",
+    ]) {
+      expect(findStaffCopyClaims([sneaky]).length, JSON.stringify(sneaky)).toBeGreaterThan(0);
+    }
+  });
+
+  it("skips null and undefined entries", () => {
+    expect(findStaffCopyClaims([null, undefined, "Tablet"])).toEqual([]);
+  });
+
+  it("normalizeCopy leaves plain text alone and drops invisible format characters", () => {
+    expect(normalizeCopy("Tablet 10 mg")).toBe("Tablet 10 mg");
+    expect(normalizeCopy("a\u00adb\u200bc\u2060d\ufeffe")).toBe("abcde");
+    expect(normalizeCopy("\uff21\uff22")).toBe("AB");
+  });
+
+  it("keeps the therapeutic list out of findClaims, which the page tests run", () => {
+    expect(THERAPEUTIC_CLAIMS.length).toBeGreaterThan(5);
+    expect(findClaims("Our delivery treats every parcel with care; healing starts here")).toEqual(
+      [],
+    );
   });
 });

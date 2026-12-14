@@ -63,3 +63,52 @@ export function findClaims(text: string, { allRx = false }: { allRx?: boolean } 
     return hit ? [hit[0]] : [];
   });
 }
+
+/**
+ * Therapeutic claims: what the Drugs and Magic Remedies Act forbids advertising ("cure,
+ * mitigation, treatment or prevention" of disease). Applied only to text staff edit and shoppers
+ * read (`findStaffCopyClaims`), never by the page tests: policy pages may say "treatment" in
+ * another sense. The list is deliberately conservative (it errs towards refusing; staff reword
+ * and retry), and its final wording, plus Hindi and transliterated terms, awaits owner or legal
+ * approval (docs/owner/copy-approvals.md). Patterns match normalised text (`normalizeCopy`).
+ */
+export const THERAPEUTIC_CLAIMS: RegExp[] = [
+  /\bcur(?:e|es|ed|ing|ative)\b/i,
+  /\bheal(?:s|ed|ing)?\b/i,
+  /\btreat(?:s|ed|ing)?\b/i,
+  /\btreatments?\s+(?:of|for)\b/i,
+  /\bprevent(?:s|ed|ing)?\b/i,
+  /\bprevention\s+(?:of|for)\b/i,
+  /\brevers(?:e|es|ed|ing)\b/i,
+  /\bmiracles?\b|\bmiraculous\b/i,
+  /\bpermanent(?:ly)?\s+(?:relief|cure|cured)\b/i,
+  /\bguaranteed\s+results?\b/i,
+  /\b100\s*%\s*(?:effective|safe|natural|cure|relief)\b/i,
+  /\bno\s+side[\s-]*effects?\b/i,
+];
+
+/**
+ * The text as a shopper reads it, so a disguised word cannot slip past a pattern: NFKC (fullwidth
+ * and mathematical letters become plain ones) and every format character (`\p{Cf}`: zero-width
+ * space and joiners, soft hyphen, word joiner, byte-order mark, bidi marks) removed. Look-alike
+ * letters from another script (a Cyrillic "с") are not mapped; the owner list covers them.
+ */
+export function normalizeCopy(text: string): string {
+  return text.normalize("NFKC").replace(/[\p{Cf}͏]/gu, "");
+}
+
+/**
+ * Every match of the banned list and the therapeutic list in staff-edited, shopper-visible
+ * `texts` (product copy, a category name), after `normalizeCopy`; `[]` when the copy is clean.
+ * The Rx-universal check is skipped: it is about page copy, not a product's own fields.
+ */
+export function findStaffCopyClaims(texts: readonly (string | null | undefined)[]): string[] {
+  return texts.flatMap((raw) => {
+    if (raw == null) return [];
+    const t = normalizeCopy(raw);
+    return [...BANNED_CLAIMS, ...THERAPEUTIC_CLAIMS].flatMap((re) => {
+      const hit = re.exec(t);
+      return hit ? [hit[0]] : [];
+    });
+  });
+}
