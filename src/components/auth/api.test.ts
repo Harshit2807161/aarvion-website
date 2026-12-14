@@ -1,7 +1,8 @@
 import type { z } from "zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SignupInput } from "@/server/auth/login";
-import { fetchSession, sendCode, verifyCode, type SignupPayload } from "./api.ts";
+import { CART_GUEST_STORAGE_KEY } from "@/lib/cart/cart";
+import { fetchSession, sendCode, signOut, verifyCode, type SignupPayload } from "./api.ts";
 
 // Type-level pin in both directions: a field the server adds, drops or renames fails typecheck.
 export const _check: z.input<typeof SignupInput> = {} as SignupPayload;
@@ -265,5 +266,47 @@ describe("fetchSession", () => {
     expect(await fetchSession()).toBeNull();
     mockFetch(new TypeError("offline"));
     expect(await fetchSession()).toBeNull();
+  });
+});
+
+describe("signOut", () => {
+  const seed = () => sessionStorage.setItem(CART_GUEST_STORAGE_KEY, '{"lines":{"a":1}}');
+  const noBody = (status: number) => new Response(null, { status });
+
+  afterEach(() => sessionStorage.clear());
+
+  it("posts to the logout route and, on 204, is ok and forgets the guest cart", async () => {
+    seed();
+    const fn = mockFetch(noBody(204));
+    expect(await signOut(fn)).toBe("ok");
+    expect(fn.mock.calls[0]![0]).toBe("/api/auth/logout");
+    expect(fn.mock.calls[0]![1]).toMatchObject({ method: "POST", credentials: "same-origin" });
+    expect(sessionStorage.getItem(CART_GUEST_STORAGE_KEY)).toBeNull();
+  });
+
+  it("a 401 means already signed out: ok, and the guest cart goes too", async () => {
+    seed();
+    expect(await signOut(mockFetch(noBody(401)))).toBe("ok");
+    expect(sessionStorage.getItem(CART_GUEST_STORAGE_KEY)).toBeNull();
+  });
+
+  it.each([500, 403, 200])("a %i is failed and keeps the guest cart", async (status) => {
+    seed();
+    expect(await signOut(mockFetch(noBody(status)))).toBe("failed");
+    expect(sessionStorage.getItem(CART_GUEST_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it("a network error is failed, never a throw", async () => {
+    seed();
+    expect(await signOut(mockFetch(new TypeError("offline")))).toBe("failed");
+    expect(sessionStorage.getItem(CART_GUEST_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it("still answers ok when sessionStorage throws", async () => {
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    expect(await signOut(mockFetch(noBody(204)))).toBe("ok");
+    vi.restoreAllMocks();
   });
 });
