@@ -38,17 +38,17 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("pr-size CLI", () => {
-  it("exits 1 for an 801-line change", () => {
-    writeFileSync(join(dir, "big.ts"), lines(801));
+  it("exits 1 for a 1001-line change", () => {
+    writeFileSync(join(dir, "big.ts"), lines(1001));
     git("add", ".");
     git("commit", "-q", "-m", "big");
     const r = runCli();
     expect(r.status).toBe(1);
-    expect(r.stdout).toContain("801");
+    expect(r.stdout).toContain("1001");
   });
 
-  it("exits 0 at 800 lines", () => {
-    writeFileSync(join(dir, "ok.ts"), lines(800));
+  it("exits 0 at 1000 lines", () => {
+    writeFileSync(join(dir, "ok.ts"), lines(1000));
     git("add", ".");
     git("commit", "-q", "-m", "ok");
     expect(runCli().status).toBe(0);
