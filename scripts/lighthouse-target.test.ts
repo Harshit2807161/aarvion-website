@@ -70,7 +70,13 @@ describe("judgeSource (fail closed)", () => {
   it("calls a pull request from another repository, or a deleted one, a fork", () => {
     expect(judge([pr("OWNER", "someone/aarvion-website")])).toBe("fork");
     expect(judge([pr("OWNER", null)])).toBe("fork");
-    expect(judge([pr("OWNER"), pr("OWNER", "someone/aarvion-website")], [])).toBe("fork");
+    expect(judge([pr("OWNER", "a/x"), pr("NONE", "someone/aarvion-website")], [])).toBe("fork");
+  });
+
+  it("is not made to skip by a fork pull request aimed at a trusted same-repo commit", () => {
+    expect(judge([pr("OWNER"), pr("NONE", "someone/aarvion-website")])).toBe("trusted");
+    expect(judge([pr("OWNER"), pr("OWNER", null)])).toBe("trusted");
+    expect(judge([pr("NONE"), pr("OWNER", "someone/aarvion-website")])).toBe("untrusted");
   });
 
   it.each([["CONTRIBUTOR"], ["FIRST_TIME_CONTRIBUTOR"], ["FIRST_TIMER"], ["NONE"], ["MANNEQUIN"]])(

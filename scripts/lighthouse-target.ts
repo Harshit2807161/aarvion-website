@@ -43,7 +43,7 @@ export function previewTarget(raw: unknown, hostSuffix: string | undefined): Pre
 }
 
 /**
- * `fork`: some pull request comes from another repository (or a deleted one). `no_pr`: none yet
+ * `fork`: every pull request comes from another repository (or a deleted one). `no_pr`: none yet
  * (a push before the pull request). `untrusted`: an outside author, or not a branch head any more.
  * `unknown`: an API error.
  */
@@ -57,10 +57,12 @@ type PullRequest = { author_association?: string; head?: { repo?: { full_name?: 
  * `deployment_status` run) AND every author is an OWNER, MEMBER or COLLABORATOR.
  */
 export function judgeSource(input: { repo: string; branches: unknown[]; pulls: PullRequest[] }): Trust {
-  if (input.pulls.some((pr) => pr?.head?.repo?.full_name !== input.repo)) return "fork";
   if (input.pulls.length === 0) return "no_pr";
+  // Fork pull requests pointing at a same-repo commit cannot make it skip: judge the same-repo ones.
+  const own = input.pulls.filter((pr) => pr?.head?.repo?.full_name === input.repo);
+  if (own.length === 0) return "fork";
   if (input.branches.length === 0) return "untrusted";
-  if (input.pulls.some((pr) => !TRUSTED_ASSOCIATIONS.includes(pr.author_association ?? "NONE"))) return "untrusted";
+  if (own.some((pr) => !TRUSTED_ASSOCIATIONS.includes(pr.author_association ?? "NONE"))) return "untrusted";
   return "trusted";
 }
 
