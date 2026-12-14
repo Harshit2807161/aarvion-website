@@ -513,6 +513,19 @@ describe("an online order", () => {
     expect(document.querySelector('[role="status"], [aria-live]')).toBeNull();
   });
 
+  it("a stale confirming note is cleared by the first load once the server has moved the order on", async () => {
+    markConfirming(ORDER_NUMBER);
+    expect(sessionStorage.getItem("aarv-pay-confirming-v1")).not.toBeNull();
+    await show(prepaid("placed"));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "We’re checking your prescription",
+    );
+    expect(text()).not.toContain("Confirming");
+    expect(sessionStorage.getItem("aarv-pay-confirming-v1")).toBeNull();
+    // Nothing polls: the order is no longer pending payment.
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it("a confirming note for another order does not hide Pay now here", async () => {
     markConfirming("AAR-2612-99999");
     await show(prepaid("pending_payment"));
