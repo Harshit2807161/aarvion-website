@@ -67,7 +67,7 @@ describe("deletion requests", () => {
     const audit = await auditRows("privacy.request");
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ target: { type: "user", id: user._id.toHexString() } });
-    expect(audit[0].meta).toBeUndefined();
+    expect(audit[0]?.meta).toBeUndefined();
   });
 
   it("GET answers the latest request, or null", async () => {
