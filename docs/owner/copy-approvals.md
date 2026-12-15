@@ -209,6 +209,12 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `title`: "Your account" (the band's heading, the plan's static wording; the prototype's "Hello, <name>" needs the session, and the shell is static)
 - [ ] `signedOutTitle`: "Sign in to see your account"; `signIn`: "Sign in"
 - [ ] `loading`: "Loading your account…"; `failed`: "We couldn’t load this. Check your connection and try again."; `retry`: "Try again"
+- [ ] The profile section (`/account`). From the prototype (account.html `#panel-profile`, flows.js), verbatim: "Profile", "Your name and how we reach you.", "Full name", "Save changes", "Enter your full name.", "Profile saved", "Sign-in and updates", "Mobile", "Email", "Verified", "Not added yet", "You can sign in with either one. Each changes only after we verify it with a code." Not in the prototype (the plan's wording, which the owner approves):
+  - `nameInvalid`: "Enter your full name, at least 2 letters." (the server refused the name)
+  - `saving`: "Saving…" (the Save changes button while the save runs)
+  - `saveRateLimited`: "Too many changes in a short time. Try again in <wait>." (<wait> as the login screens say it: "2 minutes", "1 hour")
+  - A failed save with no connection uses the login line "Something went wrong. Check your connection and try again."
+  - The prototype's optional date of birth and gender fields are not built: the plan's profile is the name only, and the server stores neither.
 
 **`src/components/rx/rx-page.tsx`**
 - [ ] The line "A pharmacist checks each one. Approved prescriptions stay valid for 6 months from their date." moves from the band to the section heading, where the prototype has it (`RX_PAGE_COPY.sub`, text unchanged).

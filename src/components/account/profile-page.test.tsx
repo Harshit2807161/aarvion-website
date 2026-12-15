@@ -1,0 +1,229 @@
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { findClaims } from "../../../tests/helpers/claims";
+import { SIGNED_IN_EVENT } from "@/components/auth/events";
+import { fetchSessionState } from "@/components/auth/session-state";
+import { LiveRegion } from "@/components/feedback/live-region";
+import { LOGIN_COPY } from "@/components/auth/login-copy";
+import type { ProfileView } from "@/server/account/profile";
+import { fetchProfile, saveName } from "./account-api";
+import { ACCOUNT_COPY as C } from "./account-copy";
+import { ProfilePage } from "./profile-page";
+
+const openLogin = vi.hoisted(() => vi.fn());
+vi.mock("@/components/auth/account-pill", () => ({ openLogin }));
+vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
+vi.mock("./account-api", () => ({ fetchProfile: vi.fn(), saveName: vi.fn() }));
+const session = vi.mocked(fetchSessionState);
+const get = vi.mocked(fetchProfile);
+const save = vi.mocked(saveName);
+
+const PROFILE: ProfileView = {
+  name: "Asha Rao",
+  phone: { value: "+919876543210", verifiedAt: "2026-11-01T00:00:00.000Z" },
+  email: null,
+  consents: null,
+};
+const IN = { state: "in", name: "Asha", id: "aaa" } as const;
+const text = () => document.body.textContent!.replace(/\s+/g, " ");
+const field = () => screen.getByRole("textbox", { name: "Full name" });
+const live = () => document.getElementById("live")!;
+const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+const signedIn = (profile: ProfileView = PROFILE) => {
+  session.mockResolvedValue(IN);
+  get.mockResolvedValue({ ok: true, profile });
+};
+async function renderLoaded(profile?: ProfileView) {
+  signedIn(profile);
+  render(
+    <>
+      <ProfilePage />
+      <LiveRegion />
+    </>,
+  );
+  await screen.findByRole("heading", { name: "Profile" });
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+describe("ProfilePage loading", () => {
+  it("is busy while it asks, and never asks for the profile when signed out", async () => {
+    session.mockResolvedValue({ state: "out" });
+    const { container } = render(<ProfilePage />);
+    expect(container.querySelector("[aria-busy=true]")).toHaveTextContent(C.loading);
+    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+    const link = screen.getByRole("link", { name: C.signIn });
+    expect(link.getAttribute("href")).toBe("/login?next=%2Faccount");
+    await userEvent.click(link);
+    expect(openLogin).toHaveBeenCalledWith("/account", expect.anything());
+  });
+
+  it("a 401 from the profile shows the sign-in panel, and a sign-in reads it again", async () => {
+    session.mockResolvedValue(IN);
+    get.mockResolvedValueOnce({ ok: false, error: "unauthenticated" });
+    render(<ProfilePage />);
+    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
+    get.mockResolvedValue({ ok: true, profile: PROFILE });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    expect(await screen.findByRole("heading", { name: "Profile" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Profile" })),
+    );
+  });
+
+  it("a failed read says so and Try again reads the session and the profile once more", async () => {
+    session.mockResolvedValue({ state: "unknown" });
+    render(<ProfilePage />);
+    expect(await screen.findByText(C.failed)).toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+    signedIn();
+    await userEvent.click(screen.getByRole("button", { name: C.retry }));
+    expect(await screen.findByRole("heading", { name: "Profile" })).toBeInTheDocument();
+  });
+
+  it("a failed profile read (a 5xx) is the same note", async () => {
+    session.mockResolvedValue(IN);
+    get.mockResolvedValue({ ok: false, error: "network" });
+    render(<ProfilePage />);
+    expect(await screen.findByText(C.failed)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+});
+
+describe("ProfilePage", () => {
+  it("shows the name, the verified mobile as +91 98765 43210, and an email not added yet", async () => {
+    await renderLoaded();
+    expect(screen.getByRole("heading", { name: "Profile" })).toBeInTheDocument();
+    expect(text()).toContain("Your name and how we reach you.");
+    expect(field()).toHaveValue("Asha Rao");
+    expect(field()).toHaveAttribute("autocomplete", "name");
+    const panel = screen.getByRole("region", { name: "Sign-in and updates" });
+    const mobile = within(panel).getByText("Mobile").closest(".row") as HTMLElement;
+    expect(mobile).toHaveTextContent("+91 98765 43210");
+    expect(mobile).toHaveTextContent("Verified");
+    const email = within(panel).getByText("Email").closest(".row") as HTMLElement;
+    expect(email).toHaveTextContent("Not added yet");
+    expect(email).not.toHaveTextContent("Verified");
+    expect(panel).toHaveTextContent(
+      "You can sign in with either one. Each changes only after we verify it with a code.",
+    );
+  });
+
+  it("shows a verified email, and an email-only account has no mobile yet", async () => {
+    await renderLoaded({
+      ...PROFILE,
+      phone: null,
+      email: { value: "asha@example.com", verifiedAt: "2026-11-01T00:00:00.000Z" },
+    });
+    const panel = screen.getByRole("region", { name: "Sign-in and updates" });
+    expect(within(panel).getByText("Email").closest(".row")).toHaveTextContent("asha@example.com");
+    expect(within(panel).getByText("Mobile").closest(".row")).toHaveTextContent("Not added yet");
+    expect(text()).not.toContain("+91");
+  });
+
+  it("an empty name shows the field error and sends nothing", async () => {
+    await renderLoaded();
+    await userEvent.clear(field());
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter your full name.");
+    expect(field()).toHaveAttribute("aria-invalid", "true");
+    expect(save).not.toHaveBeenCalled();
+    // Typing clears it.
+    await userEvent.type(field(), "A");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("saves the trimmed name, speaks the toast in #live, and keeps focus on the button", async () => {
+    await renderLoaded();
+    save.mockResolvedValue({ ok: true, profile: { ...PROFILE, name: "Asha Rao" } });
+    await userEvent.clear(field());
+    await userEvent.type(field(), "  Asha Rao ");
+    const button = screen.getByRole("button", { name: "Save changes" });
+    await userEvent.click(button);
+    expect(save).toHaveBeenCalledWith("Asha Rao");
+    await waitFor(() => expect(live()).toHaveTextContent("Profile saved"));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save changes" }));
+    expect(field()).toHaveValue("Asha Rao");
+    expect(live().parentElement!.querySelectorAll("[aria-live]").length).toBeLessThanOrEqual(1);
+  });
+
+  it("a 400 from the server says the name needs at least 2 letters", async () => {
+    await renderLoaded();
+    save.mockResolvedValue({ ok: false, error: "invalid_request" });
+    await userEvent.clear(field());
+    await userEvent.type(field(), "12");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Enter your full name, at least 2 letters.",
+    );
+  });
+
+  it("a rate limit and a lost connection say so on the field and keep the name typed", async () => {
+    await renderLoaded();
+    save.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 120 });
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again in 2 minutes.");
+    save.mockResolvedValueOnce({ ok: false, error: "network" });
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(LOGIN_COPY.network));
+    expect(field()).toHaveValue("Asha Rao");
+  });
+
+  it("a 401 while saving replaces the page with the sign-in panel", async () => {
+    await renderLoaded();
+    save.mockResolvedValue({ ok: false, error: "unauthenticated" });
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
+    expect(text()).not.toContain("98765");
+  });
+
+  it("does not send twice while a save is in flight", async () => {
+    await renderLoaded();
+    let done!: (r: Awaited<ReturnType<typeof saveName>>) => void;
+    save.mockReturnValue(new Promise((r) => (done = r)));
+    const button = screen.getByRole("button", { name: "Save changes" });
+    await userEvent.click(button);
+    await userEvent.click(button);
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => done({ ok: true, profile: PROFILE }));
+  });
+});
+
+describe("ProfilePage when the session changes elsewhere", () => {
+  it("drops the profile for the sign-in panel, with no phone left in the DOM or in #live", async () => {
+    await renderLoaded();
+    save.mockResolvedValue({ ok: true, profile: PROFILE });
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(live()).toHaveTextContent("Profile saved"));
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
+    expect(text()).not.toContain("98765");
+    expect(text()).not.toContain("Asha");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(live()).toHaveTextContent("");
+  });
+
+  it("does the same when someone else signed in, and nothing for the same user", async () => {
+    await renderLoaded();
+    session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
+    await wake();
+    expect(field()).toBeInTheDocument();
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    await wake();
+    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
+    expect(text()).not.toContain("98765");
+  });
+});
+
+describe("ProfilePage copy", () => {
+  it("makes no health or efficacy claims", async () => {
+    await renderLoaded();
+    expect(findClaims(text())).toEqual([]);
+    expect(findClaims(Object.values(C).join(" "))).toEqual([]);
+  });
+});
