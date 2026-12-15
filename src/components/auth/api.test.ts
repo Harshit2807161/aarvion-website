@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SignupInput } from "@/server/auth/login";
 import { CART_GUEST_STORAGE_KEY } from "@/lib/cart/cart";
 import { fetchSession, sendCode, signOut, verifyCode, type SignupPayload } from "./api.ts";
@@ -273,7 +273,16 @@ describe("signOut", () => {
   const seed = () => sessionStorage.setItem(CART_GUEST_STORAGE_KEY, '{"lines":{"a":1}}');
   const noBody = (status: number) => new Response(null, { status });
 
-  afterEach(() => sessionStorage.clear());
+  // The unit project runs in plain Node, where sessionStorage may not exist: a small fake.
+  let store: Map<string, string>;
+  beforeEach(() => {
+    store = new Map();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+  });
 
   it("posts to the logout route and, on 204, is ok and forgets the guest cart", async () => {
     seed();
@@ -303,10 +312,11 @@ describe("signOut", () => {
   });
 
   it("still answers ok when sessionStorage throws", async () => {
-    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
-      throw new Error("denied");
+    vi.stubGlobal("sessionStorage", {
+      removeItem: () => {
+        throw new Error("denied");
+      },
     });
     expect(await signOut(mockFetch(noBody(204)))).toBe("ok");
-    vi.restoreAllMocks();
   });
 });
