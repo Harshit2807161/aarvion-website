@@ -1,7 +1,6 @@
 import { connection } from "next/server";
-import { requireStaff } from "@/server/admin/guard";
 import { revalidateCatalogue } from "@/lib/catalogue/revalidate";
-import { limitStaff } from "@/server/admin/guard";
+import { limitStaff, requireStaff } from "@/server/admin/guard";
 import {
   ProductCreateBody,
   ProductListQuery,

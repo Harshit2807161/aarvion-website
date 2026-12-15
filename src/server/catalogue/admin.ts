@@ -8,7 +8,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { MongoServerError, type Filter } from "mongodb";
 import { z } from "zod";
-import { findStaffCopyClaims } from "../../lib/claims.ts";
+import { findSlugClaims, findStaffCopyClaims } from "../../lib/claims.ts";
 import { MAX_MRP_PAISE, mrpNeedsConfirm } from "../admin/rules.ts";
 import type { StaffContext } from "../admin/guard.ts";
 import { appendAudit } from "../audit.ts";
@@ -464,7 +464,7 @@ export type CreateProductResult =
     };
 
 /**
- * Inserts the product (`active: false`, `sortOrder` the highest plus one, `internalNotes` null)
+ * Inserts the product (`active: false`, `sortOrder` the highest plus one, read in the transaction, `internalNotes` null)
  * and its `product.create` audit row in one transaction; `Product.parse` runs first, so nothing
  * the read side cannot parse is stored. A taken slug is `slug_taken` whether found up front or
  * by the unique index (two creates at once). The audit row holds the slug, category, MRP and
@@ -477,7 +477,9 @@ export async function createProduct(i: {
   now: Date;
 }): Promise<CreateProductResult> {
   const { body } = i;
+  // The slug and family slug are shopper-visible too (the URL): therapeutic wording only.
   if (
+    findSlugClaims([body.slug, body.familySlug]).length > 0 ||
     hasBannedClaims([
       body.name,
       body.variantLabel,
@@ -506,38 +508,44 @@ export async function createProduct(i: {
   });
   if (!resolved.ok) return resolved;
 
-  const last = await col
-    .find({}, { projection: { sortOrder: 1 } })
-    .sort({ sortOrder: -1 })
-    .limit(1)
-    .next();
   const mrpSource = body.mrpPaise === null ? "default" : "admin";
-  const doc = ProductSchema.parse({
-    slug: body.slug,
-    name: body.name,
-    familySlug: body.familySlug,
-    variantLabel: body.variantLabel,
-    category: body.category,
-    composition: body.composition,
-    dosageForm: body.dosageForm,
-    packLabel: body.packLabel,
-    mrpPaise: body.mrpPaise ?? DEFAULT_MRP_PAISE,
-    mrpSource,
-    schedule: body.schedule,
-    rxRequired: body.rxRequired,
-    manufacturer: body.manufacturer,
-    marketer: body.marketer,
-    images: resolved.images,
-    cutout: resolved.cutout,
-    imageSource: body.imageSource,
-    active: false,
-    sortOrder: (last?.sortOrder ?? 0) + 1,
-    internalNotes: null,
-    createdAt: i.now,
-    updatedAt: i.now,
-  });
+  const build = (sortOrder: number) =>
+    ProductSchema.parse({
+      slug: body.slug,
+      name: body.name,
+      familySlug: body.familySlug,
+      variantLabel: body.variantLabel,
+      category: body.category,
+      composition: body.composition,
+      dosageForm: body.dosageForm,
+      packLabel: body.packLabel,
+      mrpPaise: body.mrpPaise ?? DEFAULT_MRP_PAISE,
+      mrpSource,
+      schedule: body.schedule,
+      rxRequired: body.rxRequired,
+      manufacturer: body.manufacturer,
+      marketer: body.marketer,
+      images: resolved.images,
+      cutout: resolved.cutout,
+      imageSource: body.imageSource,
+      active: false,
+      sortOrder,
+      internalNotes: null,
+      createdAt: i.now,
+      updatedAt: i.now,
+    });
+  let doc!: Product;
   try {
     await withTransaction(async (session) => {
+      // Read inside the transaction, so the order is the highest the snapshot holds plus one.
+      // Two creates at once can still tie; no index needs sortOrder unique, and a tie only
+      // leaves the shelf order between those two to the name.
+      const last = await col
+        .find({}, { projection: { sortOrder: 1 }, session })
+        .sort({ sortOrder: -1 })
+        .limit(1)
+        .next();
+      doc = build((last?.sortOrder ?? 0) + 1);
       await col.insertOne({ ...doc }, { session });
       await appendAudit(
         {

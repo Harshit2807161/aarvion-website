@@ -244,6 +244,52 @@ describe("POST /api/admin/products", () => {
     expect(await auditOf("product.create")).toHaveLength(0);
   });
 
+  it("screens therapeutic wording and disguised text in the copy, the slug and the family slug", async () => {
+    const src = await uploadPhoto();
+    for (const over of [
+      { name: "Reverses diabetes" },
+      { name: "Hea\u200bls the heart" },
+      { packLabel: "Pre\u00advents attack" },
+      { dosageForm: "Tablet, no side effects" },
+      { slug: "cure-sugar-50" },
+      { familySlug: "heal-pro" },
+      { slug: "reverse-sugar" },
+    ]) {
+      const res = await create(body([src], over));
+      expect(res.status, JSON.stringify(over)).toBe(400);
+      expect(await res.json()).toEqual({ error: "claims_not_allowed" });
+    }
+    expect(await auditOf("product.create")).toHaveLength(0);
+  });
+
+  it("does not screen a slug with the banned list: a slug may name a therapy area", async () => {
+    const slug = "cardiology-pack-50";
+    const src = await uploadPhoto(slug);
+    const res = await create(body([src], { slug, familySlug: "cardiology-pack" }));
+    expect(res.status).toBe(201);
+  });
+
+  it("gives two creates at once distinct documents and keeps sortOrder above every existing one", async () => {
+    const a = await uploadPhoto("twin-a-50");
+    const b = await uploadPhoto("twin-b-50");
+    const max = (await (
+      await getDb()
+    )
+      .collection<Product>(PRODUCTS_COLLECTION)
+      .find()
+      .sort({ sortOrder: -1 })
+      .limit(1)
+      .next())!.sortOrder;
+    const results = await Promise.all([
+      create(body([a], { slug: "twin-a-50", familySlug: "twin-a" })),
+      create(body([b], { slug: "twin-b-50", familySlug: "twin-b" })),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([201, 201]);
+    for (const slug of ["twin-a-50", "twin-b-50"]) {
+      expect((await productDoc(slug))!.sortOrder).toBeGreaterThan(max);
+    }
+  });
+
   it("answers 400 for a malformed, unknown or out-of-range field", async () => {
     const src = await uploadPhoto();
     for (const over of [
