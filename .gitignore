@@ -25,3 +25,6 @@ assets/banners/**/*.png
 .superpowers/
 # local file store (FILE_STORE=local)
 .data/
+
+# pdf.js copied from node_modules at build time (scripts/copy-pdfjs.ts)
+public/admin-viewer/pdfjs/

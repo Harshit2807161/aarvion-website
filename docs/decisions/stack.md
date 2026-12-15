@@ -13,3 +13,4 @@ Stage 4 choices. Each was delegated to the assistant by the owner ("you decide")
 | UI | Tailwind 4 + shadcn/ui | Arrives with the design-tokens PR. |
 | Testing | Vitest, React Testing Library, mongodb-memory-server, MSW, Playwright | Unit, integration and end-to-end layers without a live database. |
 | Runtime / tooling | Node 24, pnpm, TS 6.0 | Current LTS line; pnpm pinned via `packageManager`. |
+| Prescription PDF viewer | `pdfjs-dist` (exact pin, 6.5.438), legacy minified build, copied at build time into the gitignored `public/admin-viewer/pdfjs/` | Staff must read customer PDFs without a native PDF plugin; pdf.js renders to canvases inside a sandboxed frame (`sandbox="allow-scripts"`, opaque origin). Version floor 4.2.67 (CVE-2024-4367, font eval); `scripts/copy-pdfjs.ts` fails below it and a test pins the copy to `package.json`. Not bundled: no app source imports it. |
