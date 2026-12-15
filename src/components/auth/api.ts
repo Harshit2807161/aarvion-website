@@ -7,7 +7,8 @@
  * identifier, code and name are personal data.
  */
 
-import { CART_GUEST_STORAGE_KEY } from "@/lib/cart/cart";
+import { PAY_CONFIRMING_STORAGE_KEY } from "@/components/orders/pay-attempt";
+import { CART_GUEST_STORAGE_KEY, CART_UI_STORAGE_KEY } from "@/lib/cart/cart";
 
 export type Channel = "phone" | "email";
 
@@ -155,12 +156,19 @@ export async function fetchSession(): Promise<{ name: string | null } | null> {
   return { name: typeof name === "string" ? name : null };
 }
 
+/** Browser-side leftovers a shared device must not hand to the next person (the last holds an order number). */
+const SIGN_OUT_FORGETS = [
+  CART_GUEST_STORAGE_KEY,
+  CART_UI_STORAGE_KEY,
+  PAY_CONFIRMING_STORAGE_KEY,
+] as const;
+
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
 /**
  * Ends the session: a same-origin `POST /api/auth/logout` (204 clears the cookie). A 401 means
  * nobody was signed in, which is the state the shopper asked for, so it is `ok` too. On `ok` the
- * guest cart in sessionStorage goes with the session (a shared device must not keep it); the
+ * guest cart, the old cart key and the payment-confirming note in sessionStorage go with the session (a shared device must not keep them); the
  * server keeps a signed-in cart for the next sign-in. Never throws.
  */
 export async function signOut(fetchImpl: Fetcher = fetch): Promise<"ok" | "failed"> {
@@ -178,7 +186,7 @@ export async function signOut(fetchImpl: Fetcher = fetch): Promise<"ok" | "faile
     clear();
   }
   try {
-    sessionStorage.removeItem(CART_GUEST_STORAGE_KEY);
+    for (const key of SIGN_OUT_FORGETS) sessionStorage.removeItem(key);
   } catch {
     // Storage may be blocked; the session is gone either way.
   }
