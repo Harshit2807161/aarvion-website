@@ -38,8 +38,10 @@ describe("Icon", () => {
 
   it("draws every symbol exactly as the prototype sprite does", () => {
     const sprite =
-      read("design/prototype/src/index.src.html") + read("design/prototype/pages/login.html");
-    expect(ICON_NAMES).toHaveLength(27);
+      read("design/prototype/src/index.src.html") +
+      read("design/prototype/pages/login.html") +
+      read("design/prototype/pages/account.html");
+    expect(ICON_NAMES).toHaveLength(29);
     for (const name of ICON_NAMES) {
       const m = sprite.match(
         new RegExp(`<symbol id="i-${name}" viewBox="0 0 24 24">(.*?)</symbol>`),
