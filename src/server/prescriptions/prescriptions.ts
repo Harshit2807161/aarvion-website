@@ -29,6 +29,8 @@ registerIndexes(PRESCRIPTIONS_COLLECTION, [
 ]);
 registerIndexes(RX_STAGING_COLLECTION, [
   { key: { expiresAt: 1 }, name: "expiresAt_ttl", expireAfterSeconds: 0 },
+  // The privacy erase deletes a user's slots by `userId`; without it that is a collection scan.
+  { key: { userId: 1 }, name: "userId_1" },
 ]);
 
 export type RxDoc = {
