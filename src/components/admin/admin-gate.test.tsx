@@ -506,6 +506,63 @@ describe("AdminGate: sign-out and new tabs across tabs", () => {
     release();
     await flush();
   });
+
+  it("Stay signed in is disabled too while that sign-out is in flight, and focus lands on the dialog", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const fn = vi.fn(async (url: string) => {
+      if (url === "/api/auth/logout") {
+        await gate;
+        return new Response("x", { status: 502 });
+      }
+      return json(200, PHARMACIST);
+    });
+    vi.stubGlobal("fetch", fn);
+    await mount();
+    await tick(28 * MIN);
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sign out" }));
+    await flush();
+    const stay = within(dialog).getByRole("button", { name: "Stay signed in" });
+    expect(stay).toBeDisabled();
+    expect(dialog).toHaveFocus();
+    release();
+    await flush();
+    // The sign-out failed: both buttons work again, so the user can try either.
+    expect(stay).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: "Sign out" })).toBeEnabled();
+  });
+});
+
+describe("AdminGate: other tabs learn of every sign-out", () => {
+  it("idle expiry posts signedOut", async () => {
+    mockApi(json(200, PHARMACIST));
+    await mount();
+    bus.posted.length = 0;
+    await tick(30 * MIN);
+    expect(screen.getByText(/signed out after 30 minutes/)).toBeInTheDocument();
+    expect(bus.posted).toContain("signedOut");
+  });
+
+  it("a 401 from any admin call posts signedOut once, however many 401s follow", async () => {
+    mockApi(json(200, PHARMACIST));
+    await mount();
+    bus.posted.length = 0;
+    act(() => {
+      window.dispatchEvent(new Event(ADMIN_SIGNED_OUT_EVENT));
+      window.dispatchEvent(new Event(ADMIN_SIGNED_OUT_EVENT));
+    });
+    expect(screen.getByRole("heading", { name: "Sign in to the staff admin" })).toBeInTheDocument();
+    expect(bus.posted.filter((k) => k === "signedOut")).toHaveLength(1);
+  });
+
+  it("a signedOut heard from another tab is not echoed back", async () => {
+    mockApi(json(200, PHARMACIST));
+    await mount();
+    bus.posted.length = 0;
+    act(() => bus.emit("signedOut"));
+    expect(bus.posted).toEqual([]);
+  });
 });
 
 describe("AdminGate: unknown role", () => {

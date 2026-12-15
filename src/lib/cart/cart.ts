@@ -17,8 +17,6 @@ import {
 export { CART_LIMITS };
 export type { CartBlock };
 
-/** The old session-only cart key. It is removed on first load and never migrated (pre-launch, no real carts). */
-export const CART_UI_STORAGE_KEY = "aarv-cart-ui-v0";
 /** sessionStorage key for the guest cart, `{ "lines": [{ "slug", "qty" }] }`. The "v1" is the shape version: bump it, never reinterpret. */
 export const CART_GUEST_STORAGE_KEY = "aarv-cart-guest-v1";
 

@@ -4,7 +4,6 @@ import type { createQuoter } from "./guest-quote";
 import type { Host, UserMode } from "./user-mode";
 import {
   CART_GUEST_STORAGE_KEY,
-  CART_UI_STORAGE_KEY,
   applyCart,
   type CartAction,
   type CartBlock,
@@ -51,7 +50,6 @@ function readGuest(): CartLines {
 function clearGuest(): void {
   try {
     sessionStorage.removeItem(CART_GUEST_STORAGE_KEY);
-    sessionStorage.removeItem(CART_UI_STORAGE_KEY);
   } catch {
     // Nothing to clear.
   }
@@ -59,7 +57,6 @@ function clearGuest(): void {
 
 function writeGuest(lines: CartLines): void {
   try {
-    // The old v0 key is dropped by CartSync on mount (and by clearGuest), not on every write.
     sessionStorage.setItem(CART_GUEST_STORAGE_KEY, JSON.stringify({ lines: toArray(lines) }));
   } catch {
     // Blocked or full: the cart still works for this page view, it just will not survive a reload.

@@ -1,34 +1,27 @@
 "use client";
 
 /**
- * The /account/prescriptions body (prototype account.html `#panel-prescriptions`, without the tab
- * rail): the shopper's prescriptions and the upload form. It loads behind `RxPageLoader`'s leaf
+ * The /account/prescriptions body (prototype account.html `#panel-prescriptions`; the rail and
+ * Sign out are `AccountShell`'s, around it): the shopper's prescriptions and the upload form. It loads behind `RxPageLoader`'s leaf
  * Suspense, so none of it is in any page's first-load JS.
  *
  * It asks the session first and calls the list API only when someone is signed in, so a signed-out
  * visitor never requests prescription data; a 401 from the list (an expired session) also shows the
- * sign-in panel. Sign in opens the header's dialog (`openLogin`); a modified click keeps the
- * /login link. Any sign-in (`SIGNED_IN_EVENT`, from the panel or the form's 401) re-reads the list.
+ * sign-in panel. Sign in opens the header's dialog (`SignInPanel`); a modified click keeps the
+ * /login link. While the list shows, `useSignedOutWatch` re-asks the session when the tab is
+ * shown again, and a session that ended elsewhere replaces the list (names and all) with the
+ * sign-in panel. Any sign-in (`SIGNED_IN_EVENT`, from the panel or the form's 401) re-reads the list.
  * The upload form loads on first open (`loadRxUploadForm`). Everything spoken goes through the
  * page's single live region (`announce()`); this adds none.
  */
-import Link from "next/link";
-import {
-  type ComponentType,
-  type MouseEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { openLogin } from "@/components/auth/account-pill";
+import { type ComponentType, useCallback, useEffect, useRef, useState } from "react";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { fetchSessionState } from "@/components/auth/session-state";
-import { buttonClass } from "@/components/base/button-class";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
-import { announce } from "@/components/feedback/live-region";
-import { EmptyState } from "@/components/shell/empty-state";
+import { announce, clearAnnouncement } from "@/components/feedback/live-region";
+import { SignInPanel } from "@/components/account/sign-in-panel";
+import { useSignedOutWatch } from "@/components/account/use-signed-out-watch";
 import { ROUTES } from "@/config/routes";
 import { loadRxUploadForm } from "./load-rx-upload-form";
 import { listRx, type RxListItem } from "./rx-api";
@@ -39,10 +32,12 @@ import { RxLoading } from "./rx-page-loader";
 import type { RxUploadFormProps } from "./rx-upload-form";
 
 type View =
-  { kind: "loading" } | { kind: "out" } | { kind: "failed" } | { kind: "in"; items: RxListItem[] };
+  | { kind: "loading" }
+  | { kind: "out" }
+  | { kind: "failed" }
+  | { kind: "in"; items: RxListItem[]; userId: string | null };
 
 const ID = { heading: "rx-heading", toggle: "rx-open", formTitle: "rx-form-title" } as const;
-const LOGIN_HREF = `${ROUTES.login}?next=${encodeURIComponent(ROUTES.uploadRx)}`;
 
 /** The session first, then (signed in only) the list: a signed-out visitor never asks for it. */
 async function readView(signal: AbortSignal): Promise<View> {
@@ -50,7 +45,7 @@ async function readView(signal: AbortSignal): Promise<View> {
   if (session.state !== "in") return { kind: session.state === "out" ? "out" : "failed" };
   if (signal.aborted) return { kind: "loading" };
   const r = await listRx(signal);
-  if (r.ok) return { kind: "in", items: r.items };
+  if (r.ok) return { kind: "in", items: r.items, userId: session.id ?? null };
   return { kind: r.error === "unauthenticated" ? "out" : "failed" };
 }
 
@@ -116,6 +111,17 @@ export function RxPage() {
     });
   }, []);
 
+  // The session ended in another tab: drop every name and the open form (a chosen file) at once.
+  const onSignedOut = useCallback(() => {
+    reading.current?.abort();
+    setReloadFailed(false);
+    setOpen(false);
+    // The upload's "Prescription for <name> sent" is still in the live region: no name may stay.
+    clearAnnouncement();
+    setView({ kind: "out" });
+  }, []);
+  useSignedOutWatch(onSignedOut, view.kind === "in", view.kind === "in" ? view.userId : null);
+
   useEffect(() => {
     load();
     const onSignedIn = () => load(true);
@@ -147,38 +153,28 @@ export function RxPage() {
 
   function onUploaded(rx: RxListItem) {
     setView((v) =>
-      v.kind === "in" ? { kind: "in", items: [rx, ...v.items.filter((i) => i.id !== rx.id)] } : v,
+      v.kind === "in" ? { ...v, items: [rx, ...v.items.filter((i) => i.id !== rx.id)] } : v,
     );
     closeForm();
     // The form's own success note goes with it, so the outcome is spoken here.
     announce(RX_COPY.sentFor(rx.patientName));
   }
 
-  function onSignIn(e: MouseEvent<HTMLAnchorElement>) {
-    // A modified or non-primary click keeps the link's own meaning (a new tab of /login).
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    // The dialog returns focus to the list heading if it is there when the dialog closes; if the
-    // list arrives later, the re-read focuses it (M2). Either order ends on the heading, never on the
-    // header pill, whose focus return would otherwise run after a fast re-read.
-    openLogin(ROUTES.uploadRx, { returnFocusId: ID.heading });
-  }
-
   if (view.kind === "loading") return <RxLoading />;
 
   if (view.kind === "out") {
     return (
-      <EmptyState
+      <SignInPanel
+        next={ROUTES.uploadRx}
         count="Rx"
         title={C.signInTitle}
-        actions={
-          <Link className={buttonClass()} href={LOGIN_HREF} onClick={onSignIn}>
-            {C.signIn}
-          </Link>
-        }
+        // The dialog returns focus to the list heading if it is there when the dialog closes; if
+        // the list arrives later, the re-read focuses it (M2). Either order ends on the heading,
+        // never on the header pill, whose focus return would otherwise run after a fast re-read.
+        returnFocusId={ID.heading}
       >
         {C.signInBody}
-      </EmptyState>
+      </SignInPanel>
     );
   }
 
@@ -221,6 +217,7 @@ export function RxPage() {
         >
           {C.upload}
         </Button>
+        <p>{C.sub}</p>
       </div>
       {open ? (
         <div className="rx-new">

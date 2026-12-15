@@ -185,7 +185,18 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 **`src/components/admin/admin-copy.ts`**
 - [ ] `signOutFailed`: "Signing out did not finish, so you are still signed in. Try again." (shown when the sign-out request fails)
 - [ ] `retry`: "Try again" (top-level, beside `signOutFailed`)
-- [ ] `dashboardSub`: "What needs doing now." (the dashboard's line under its title until D15 replaces it)
+- [ ] `dashboardSub`: removed in D15 (the dashboard now shows today's date under its title); nothing to approve
+
+## Phase D: staff dashboard and admin 404 (D15)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.dashboard`, `ADMIN_COPY.notFound`)**. Wording from the plan or prototype is used as written; these are mine:
+- [ ] `dateLine`: "Saturday, 12 December 2026." (today in India, under the title; replaces the prototype's example-data line)
+- [ ] `loadFailed`: "The dashboard could not be loaded. Check your connection and try again."
+- [ ] `todayNote`: "Counts every order placed today, including unpaid and cancelled ones." (under "N online, M COD": today's count includes `pending_payment` and cancelled orders, so it is larger than the orders worth packing)
+- [ ] `attentionEmpty`: "Nothing needs attention."
+- [ ] Needs-attention labels: "Payment mismatches", "Unpaid orders that cannot be checked", "Refunds blocked", "COD cash to collect", "Open returns", "Failed messages" (the plan names only the section, "Needs attention", and its links)
+- [ ] `notFound`: "Page not found", "There is no admin page at this address. Check it for typing mistakes, or go back to the dashboard.", "Back to the dashboard"
+- Kept from the prototype: "Rx awaiting review", "Orders to pack", "Orders to ship", "Today's orders", "Oldest waiting <age>", "Queue is clear", "No prescriptions waiting.", "Nothing to pack.", "Review", the table headings. From the plan: "Prescriptions waiting longest", "Open queue", "Ready to pack", "Open orders", "Needs attention", "Refresh", "N online, M COD".
 
 ## Phase D: therapeutic-claims list (admin write path)
 
@@ -203,3 +214,14 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] **Borderline wording to rule on.** The list refuses all of these today; say which should be allowed (for example by a brand-name exception): "For the treatment of …", "Prevents moisture", "Keep away from children to prevent …", "Q-Cure 10", "Cure-X", "Heal-Pro", "Reverse osmosis", "Treated water". (Words inside a longer word, such as "Healix", "Curetab" or "Procure", already pass.)
 - [ ] **Hindi and transliterated terms are not covered yet.** Please send the Hindi (Devanagari) and Roman-script words and phrases to add (for example for cure, treatment, miracle and "no side effects"), and say if any English word above is too strict.
 
+## Phase P: account
+
+**`src/components/account/account-copy.ts` (`ACCOUNT_COPY`)**; the rail label "Your account" and the five labels (Profile, Addresses, Prescriptions, Orders, Privacy) are the prototype's. Not in the prototype:
+- [ ] `title`: "Your account" (the band's heading, the plan's static wording; the prototype's "Hello, <name>" needs the session, and the shell is static)
+- [ ] `signedOutTitle`: "Sign in to see your account"; `signIn`: "Sign in"
+- [ ] `loading`: "Loading your account…"; `failed`: "We couldn’t load this. Check your connection and try again."; `retry`: "Try again"
+
+**`src/components/rx/rx-page.tsx`**
+- [ ] The line "A pharmacist checks each one. Approved prescriptions stay valid for 6 months from their date." moves from the band to the section heading, where the prototype has it (`RX_PAGE_COPY.sub`, text unchanged).
+
+## Phase P: sign out
