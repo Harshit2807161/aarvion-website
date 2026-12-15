@@ -48,6 +48,7 @@ import type { TransitionErrorCode } from "../orders/status.ts";
 import { HttpError } from "../http.ts";
 import { log } from "../log.ts";
 import type { StaffContext } from "./guard.ts";
+import { countOpenMismatches } from "./queues.ts";
 import {
   istDayRange,
   ShipInput,
@@ -484,7 +485,7 @@ export type DashboardCounts = {
   toShip: number;
   today: { total: number; cod: number; prepaid: number };
   queues: {
-    /** From D8; 0 until then. */
+    /** Open payment mismatches (D8, `countOpenMismatches`). */
     mismatches: number;
     checkBlocked: number;
     refundsBlocked: number;
@@ -508,6 +509,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     codToCollect,
     returnsOpen,
     deadNotifications,
+    mismatches,
   ] = await Promise.all([
     countPendingRx(),
     countOrdersInStatus("confirmed"),
@@ -518,6 +520,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     countStaffQueue("cod_to_collect"),
     countStaffQueue("return_open"),
     countDeadNotifications(),
+    countOpenMismatches(),
   ]);
   return {
     rxPending,
@@ -525,7 +528,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     toShip,
     today,
     queues: {
-      mismatches: 0,
+      mismatches,
       checkBlocked,
       refundsBlocked,
       codToCollect,
