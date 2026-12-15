@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
 import { USERS_COLLECTION } from "@/server/auth/users";
 import { CARTS_COLLECTION } from "@/server/cart/carts";
-import { getDb } from "@/server/db/client";
+import { getDb, getMongoClient } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all";
 import { getDeps, resetDepsForTests } from "@/server/deps";
@@ -109,6 +109,7 @@ describe("pnpm privacy", () => {
     expect(await requestDoc(requestId)).toMatchObject({ status: "open" });
     const none = await run("erase", "--request", requestId.toHexString());
     expect(none.status).toBe(1);
+    expect(none.stderr).toContain("confirm_mismatch");
     expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(1);
   }, 60_000);
 
@@ -129,7 +130,7 @@ describe("pnpm privacy", () => {
     expect(await requestDoc(requestId)).toMatchObject({ status: "done" });
   }, 60_000);
 
-  it("a refusal exits 1 with its code", async () => {
+  it("a refusal exits 2 with its code", async () => {
     const { user, requestId } = await seedCustomer();
     await seedOrder({ userId: user._id, status: "shipped" });
     const res = await run(
@@ -139,16 +140,17 @@ describe("pnpm privacy", () => {
       "--confirm",
       user._id.toHexString(),
     );
-    expect(res.status).toBe(1);
+    expect(res.status).toBe(2);
     expect(res.stderr).toContain("open_orders");
     expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(1);
   }, 60_000);
 
-  it("refuse closes the request with the reason; a bad reason exits 1", async () => {
+  it("refuse closes the request with the reason; a bad reason exits 1 with bad_reason", async () => {
     const { user } = await signedIn();
     const { id } = await openDeleteRequest(user._id, clock.now());
     const bad = await run("refuse", "--request", id, "--reason", "staff_account");
     expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain("bad_reason");
     const ok = await run("refuse", "--request", id, "--reason", "legal_hold");
     expect(ok.status, ok.stderr).toBe(0);
     expect(await requestDoc(new ObjectId(id))).toMatchObject({
@@ -157,45 +159,171 @@ describe("pnpm privacy", () => {
     });
   }, 60_000);
 
-  it("refuses to write to production without --confirm-production", async () => {
-    const { user, requestId } = await seedCustomer();
-    const prod = { ...env(), MONGODB_DB: "aarvion_prod", VERCEL_ENV: "production" };
-    const res = await runPnpm(
-      [
-        "--silent",
-        "privacy",
-        "erase",
-        "--request",
-        requestId.toHexString(),
-        "--confirm",
-        user._id.toHexString(),
-      ],
-      prod,
-    );
-    expect(res.status).toBe(1);
-    expect(res.stderr).toContain("production_confirm_required");
-    expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(1);
-  }, 60_000);
+  it("answers not_found for an unknown request and not_open for a closed one", async () => {
+    const unknown = new ObjectId().toHexString();
+    const missing = await run("refuse", "--request", unknown, "--reason", "other");
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain("not_found");
+    const lookup = await run("erase", "--request", unknown, "--confirm", unknown);
+    expect(lookup.status).toBe(1);
+    expect(lookup.stderr).toContain("not_found");
 
-  it("a production erase without FILE_STORE=blob refuses up front and deletes nothing", async () => {
     const { user, requestId } = await seedCustomer();
-    const prod = { ...env(), MONGODB_DB: "aarvion_prod", VERCEL_ENV: "production" };
-    const res = await runPnpm(
-      [
-        "--silent",
-        "privacy",
-        "erase",
-        "--request",
-        requestId.toHexString(),
-        "--confirm",
-        user._id.toHexString(),
-        "--confirm-production",
-      ],
-      prod,
+    const done = await run(
+      "erase",
+      "--request",
+      requestId.toHexString(),
+      "--confirm",
+      user._id.toHexString(),
     );
-    expect(res.status).toBe(1);
-    expect(res.stderr).toContain("file_store_required");
-    expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(1);
-    expect(await requestDoc(requestId)).toMatchObject({ status: "open" });
-  }, 60_000);
+    expect(done.status, done.stderr).toBe(0);
+    const again = await run(
+      "erase",
+      "--request",
+      requestId.toHexString(),
+      "--confirm",
+      user._id.toHexString(),
+    );
+    expect(again.status).toBe(1);
+    expect(again.stderr).toContain("not_open");
+    const refuse = await run("refuse", "--request", requestId.toHexString(), "--reason", "other");
+    expect(refuse.status).toBe(1);
+    expect(refuse.stderr).toContain("not_open");
+  }, 120_000);
+
+  it.each([
+    ["an unknown command", ["wipe"]],
+    ["no command", []],
+    ["a malformed request id", ["erase", "--request", "nope", "--confirm", "x"]],
+    ["an unknown flag", ["list", "--force"]],
+  ])(
+    "%s exits 1 with bad_usage and the usage text",
+    async (_name, args) => {
+      const res = await run(...args);
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain("bad_usage");
+      expect(res.stderr).toContain("usage:");
+    },
+    60_000,
+  );
+
+  describe("the production guard", () => {
+    /** The production database on the same server the child process writes to. */
+    const PROD_DB = "aarvion_prod";
+    const prodDb = async () => (await getMongoClient()).db(PROD_DB);
+
+    async function seedProdRequest() {
+      const userId = new ObjectId();
+      const requestId = new ObjectId();
+      const d = await prodDb();
+      await d.collection(USERS_COLLECTION).insertOne({ _id: userId, role: "customer" } as never);
+      await d.collection(PRIVACY_REQUESTS_COLLECTION).insertOne({
+        _id: requestId,
+        userId,
+        kind: "delete",
+        status: "open",
+        reason: null,
+        createdAt: clock.now(),
+        closedAt: null,
+      } as never);
+      return { userId, requestId };
+    }
+    async function expectUntouched(userId: ObjectId, requestId: ObjectId) {
+      const d = await prodDb();
+      expect(await d.collection(USERS_COLLECTION).countDocuments({ _id: userId })).toBe(1);
+      expect(
+        await d.collection(PRIVACY_REQUESTS_COLLECTION).findOne({ _id: requestId }),
+      ).toMatchObject({
+        status: "open",
+      });
+    }
+    const runProd = (
+      requestId: ObjectId,
+      userId: ObjectId,
+      extraEnv: Record<string, string | undefined>,
+      extraArgs: string[] = [],
+    ) => {
+      const e: NodeJS.ProcessEnv = { ...env(), MONGODB_DB: PROD_DB, ...extraEnv };
+      for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
+      return runPnpm(
+        [
+          "--silent",
+          "privacy",
+          "erase",
+          "--request",
+          requestId.toHexString(),
+          "--confirm",
+          userId.toHexString(),
+          ...extraArgs,
+        ],
+        e,
+      );
+    };
+
+    beforeEach(async () => {
+      const d = await prodDb();
+      await d.collection(USERS_COLLECTION).deleteMany({});
+      await d.collection(PRIVACY_REQUESTS_COLLECTION).deleteMany({});
+    });
+
+    it("trips on the database name alone (a laptop pointed at aarvion_prod)", async () => {
+      const { userId, requestId } = await seedProdRequest();
+      const res = await runProd(requestId, userId, {
+        VERCEL_ENV: undefined,
+        NODE_ENV: undefined,
+      });
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain("production_confirm_required");
+      await expectUntouched(userId, requestId);
+    }, 60_000);
+
+    it("trips on VERCEL_ENV=production too", async () => {
+      const { userId, requestId } = await seedProdRequest();
+      const res = await runProd(requestId, userId, { VERCEL_ENV: "production" });
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain("production_confirm_required");
+      await expectUntouched(userId, requestId);
+    }, 60_000);
+
+    it("refuses with file_store_required without FILE_STORE=blob", async () => {
+      const { userId, requestId } = await seedProdRequest();
+      const res = await runProd(requestId, userId, {}, ["--confirm-production"]);
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain("file_store_required");
+      await expectUntouched(userId, requestId);
+    }, 60_000);
+
+    it("refuses with file_store_required for blob without a token", async () => {
+      const { userId, requestId } = await seedProdRequest();
+      const res = await runProd(
+        requestId,
+        userId,
+        { FILE_STORE: "blob", BLOB_READ_WRITE_TOKEN: undefined },
+        ["--confirm-production"],
+      );
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain("file_store_required");
+      await expectUntouched(userId, requestId);
+    }, 60_000);
+
+    it("refuses with file_store_unavailable when getDeps() would throw, before erasing", async () => {
+      // Blob and a token pass the file-store check, but the mock SMS and email providers are
+      // refused where production rules apply, so every post-commit file delete would fail.
+      const { userId, requestId } = await seedProdRequest();
+      const res = await runProd(
+        requestId,
+        userId,
+        {
+          FILE_STORE: "blob",
+          BLOB_READ_WRITE_TOKEN: "test-token-not-real",
+          SMS_PROVIDER: undefined,
+          EMAIL_PROVIDER: undefined,
+        },
+        ["--confirm-production"],
+      );
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain("file_store_unavailable");
+      await expectUntouched(userId, requestId);
+    }, 60_000);
+  });
 });

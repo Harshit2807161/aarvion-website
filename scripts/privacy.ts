@@ -5,6 +5,7 @@
 import { ObjectId } from "mongodb";
 import { parseArgs } from "node:util";
 import { closeMongo } from "../src/server/db/client.ts";
+import { getDeps } from "../src/server/deps.ts";
 import { getEnv } from "../src/server/env.ts";
 import { eraseUser, refuseRequest } from "../src/server/privacy/erase.ts";
 import { privacyRequests } from "../src/server/privacy/requests.ts";
@@ -16,7 +17,16 @@ const USAGE = `usage:
   pnpm -s privacy refuse --request <requestId> --reason <legal_hold|other>
 \`erase\` runs only when --confirm equals the user id printed by \`list\` for that request.
 Writes to the production database also need --confirm-production, and an erase there needs
-FILE_STORE=blob with BLOB_READ_WRITE_TOKEN (else it refuses with file_store_required).`;
+FILE_STORE=blob with BLOB_READ_WRITE_TOKEN (else it refuses with file_store_required) and the
+settings getDeps() validates (else file_store_unavailable).
+Exit codes: 0 done, 1 usage or precondition failed, 2 refused by the rules (open_orders,
+staff_account), 3 unexpected error (the result may be unknown: run list).`;
+
+/** Exit codes: 1 a precondition or usage failure, 2 refused by the rules, 3 unexpected (the result may be unknown). */
+const EXIT_FAILED = 1;
+const EXIT_REFUSED = 2;
+const EXIT_UNEXPECTED = 3;
+const REFUSALS = new Set(["open_orders", "staff_account"]);
 
 class Fail extends Error {}
 const fail = (code: string): never => {
@@ -71,6 +81,14 @@ async function main(argv: string[]): Promise<void> {
   if (isMockForbidden() && (env.FILE_STORE !== "blob" || !env.BLOB_READ_WRITE_TOKEN)) {
     fail("file_store_required");
   }
+  // The erase's post-commit file deletes need `getDeps()` (production also needs the SMS, email
+  // and APP_URL settings it validates) and a reachable file store. Probe both now: a misconfigured
+  // shell must not commit an erase whose file deletes then all fail.
+  try {
+    await getDeps().files.list("rx/", { cursor: null, limit: 1 });
+  } catch {
+    fail("file_store_unavailable");
+  }
   // The owner types the user id the request names: a request id alone never erases anyone.
   const request = await (await privacyRequests()).findOne({ _id: requestId });
   if (!request) fail("not_found");
@@ -97,13 +115,18 @@ main(argv[0] === "--" ? argv.slice(1) : argv)
     if (err instanceof Fail) {
       console.error(err.message);
       if (err.message === "bad_usage") console.error(USAGE);
-    } else {
-      // An unknown or malformed flag (parseArgs' ERR_PARSE_ARGS_*) is bad usage. Anything else:
-      // the error name only, since a driver message can quote a filter.
-      const code = err instanceof Error && "code" in err ? String(err.code) : "";
-      const badFlag = code.startsWith("ERR_PARSE_ARGS");
-      console.error(badFlag ? `bad_usage\n${USAGE}` : err instanceof Error ? err.name : "error");
+      process.exitCode = REFUSALS.has(err.message) ? EXIT_REFUSED : EXIT_FAILED;
+      return;
     }
-    process.exitCode = 1;
+    // An unknown or malformed flag (parseArgs' ERR_PARSE_ARGS_*) is bad usage. Anything else:
+    // the error name only, since a driver message can quote a filter.
+    const code = err instanceof Error && "code" in err ? String(err.code) : "";
+    if (code.startsWith("ERR_PARSE_ARGS")) {
+      console.error(`bad_usage\n${USAGE}`);
+      process.exitCode = EXIT_FAILED;
+      return;
+    }
+    console.error(err instanceof Error ? err.name : "error");
+    process.exitCode = EXIT_UNEXPECTED;
   })
   .finally(() => closeMongo());
