@@ -303,6 +303,11 @@ describe("signOut", () => {
     expect(sessionStorage.getItem(PAY_CONFIRMING_STORAGE_KEY)).toBeNull();
   });
 
+  it("forgets exactly the keys the cart and the order page use", () => {
+    expect(CART_UI_STORAGE_KEY).toBe("aarv-cart-ui-v0");
+    expect(PAY_CONFIRMING_STORAGE_KEY).toBe("aarv-pay-confirming-v1");
+  });
+
   it("on failure it keeps every key", async () => {
     sessionStorage.setItem(CART_UI_STORAGE_KEY, "{}");
     sessionStorage.setItem(PAY_CONFIRMING_STORAGE_KEY, "{}");
