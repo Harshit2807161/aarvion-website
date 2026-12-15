@@ -22,7 +22,8 @@ import { log } from "../log.ts";
  * counts as paid. Every order write is a store function (`orders.ts`); logs carry ids only.
  */
 
-export type CaptureSource = "checkout" | "webhook" | "reconcile";
+/** `staff` is a staff member's "check again" on a blocked unpaid order (D8); it carries an `actor`. */
+export type CaptureSource = "checkout" | "webhook" | "reconcile" | "staff";
 export type CaptureOutcome = "placed" | "already" | "refunding" | "mismatch" | "not_captured";
 
 const SYSTEM: AuditEntry["actor"] = { type: "system" };
@@ -88,8 +89,14 @@ export async function capturePayment(i: {
   paymentId: string;
   source: CaptureSource;
   now: Date;
+  /** Who captured it, for the `payment.paid` row; required for `staff`, else the system. */
+  actor?: AuditEntry["actor"];
 }): Promise<CaptureOutcome> {
   const { paymentId, source, now } = i;
+  const actor = i.actor ?? SYSTEM;
+  if (source === "staff" && actor.type !== "user") {
+    throw new Error("capturePayment: a staff capture needs the staff actor");
+  }
   // Read again: a caller's copy may predate a capture or a cancel by another caller.
   const order = (await findOrderForUser(i.order.number, i.order.userId)) ?? i.order;
   if (order.payment.paymentId === paymentId) return "already";
@@ -118,7 +125,7 @@ export async function capturePayment(i: {
   for (let round = 0; round < 3 && current; round++) {
     if (current.payment.paymentId === paymentId) return "already";
     if (current.status === "pending_payment") {
-      if (await markPaid(current, paymentId, payment, source, now)) return "placed";
+      if (await markPaid(current, paymentId, payment, source, actor, now)) return "placed";
     } else if (current.status === "cancelled" && current.payment.paymentId === null) {
       const amountPaise = payment.amountPaise;
       const orderId = current._id;
@@ -147,7 +154,8 @@ export async function capturePayment(i: {
  * `pending_payment → placed` in one transaction: the `payment_captured` transition (the store
  * sets `paid`, the payment id and `paidAt`), the cart cleared only while its `rev` is still the
  * order's `cartRev` (a cart edited during payment is kept; a miss is fine), and the
- * `payment.paid` row (meta: `source`, amount). False on a `conflict` (the order changed since it
+ * `payment.paid` row (meta: `source`, amount; actor: the staff member for a `staff` capture, else the
+ * system). An order the cron had blocked for staff (`checkBlocked`) is unblocked by the same write. False on a `conflict` (the order changed since it
  * was read: re-read and decide again); nothing is written then. A caller session's results are
  * valid only after this commit, which `withTransaction` returns from.
  */
@@ -156,6 +164,7 @@ async function markPaid(
   paymentId: string,
   payment: GatewayPayment,
   source: CaptureSource,
+  actor: AuditEntry["actor"],
   now: Date,
 ): Promise<boolean> {
   return withTransaction(async (session) => {
@@ -176,7 +185,7 @@ async function markPaid(
       {
         at: now,
         action: "payment.paid",
-        actor: SYSTEM,
+        actor,
         target: { type: "order", id: order._id.toHexString() },
         meta: { source, amountPaise: payment.amountPaise },
       },

@@ -171,7 +171,9 @@ const QUEUE_FILTER: Record<StaffQueue, Filter<OrderDoc>> = {
 /** The order numbers of the orders `ids`, by hex id; an unknown id is absent. */
 export async function getOrderNumbers(ids: readonly ObjectId[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
-  const found = await (await orders())
+  const found = await (
+    await orders()
+  )
     .find({ _id: { $in: [...ids] } }, { projection: { number: 1 } })
     .toArray();
   return new Map(found.map((o) => [o._id.toHexString(), o.number]));
@@ -372,6 +374,10 @@ function eventSet(order: OrderDoc, event: OrderStoreEvent, by: Actor): Record<st
         "payment.status": "paid",
         "payment.paymentId": event.paymentId,
         "payment.paidAt": event.paidAt,
+        // A paid order must leave the staff's blocked-check queue in the same write.
+        ...(order.payment.checkBlocked
+          ? { "payment.checkBlocked": false, "payment.checkErrors": 0 }
+          : {}),
       };
     case "ship":
       return {
@@ -939,7 +945,7 @@ export async function clearFailedRefund(i: {
 export async function setLatePaymentRefund(i: {
   orderId: ObjectId;
   paymentId: string;
-  source: "checkout" | "webhook" | "reconcile";
+  source: "checkout" | "webhook" | "reconcile" | "staff";
   amountPaise: number;
   now: Date;
 }): Promise<boolean> {
@@ -1199,6 +1205,53 @@ export async function listStaleHolds(i: { heldBefore: Date; limit: number }): Pr
     .sort({ updatedAt: 1, _id: 1 })
     .limit(i.limit)
     .toArray();
+}
+
+// ── staff payment queues (D8) ──
+// Writes of the staff's queue actions: each is conditional on `{ _id, rev }` as the screen read
+// it, `$inc`s `rev`, and commits with its audit row (ruling R2: store functions, not a second
+// writer). Null when nothing matched; the caller re-reads to see why.
+
+/**
+ * Releases an order the cron blocked after repeated failed gateway checks: `checkBlocked` false
+ * and `checkErrors` 0, so reconcile checks it again, with the `payment.check_resolved` row
+ * (`meta { action: "released" }`). Conditional on `rev`, `pending_payment` and `checkBlocked`.
+ */
+export async function clearPaymentCheckBlock(i: {
+  orderId: ObjectId;
+  rev: number;
+  now: Date;
+  actor: AuditEntry["actor"];
+}): Promise<OrderDoc | null> {
+  return withTransaction(async (session) => {
+    const updated = await (
+      await orders()
+    ).findOneAndUpdate(
+      {
+        _id: i.orderId,
+        rev: i.rev,
+        status: "pending_payment",
+        "payment.checkBlocked": true,
+      },
+      {
+        $set: { "payment.checkBlocked": false, "payment.checkErrors": 0, updatedAt: i.now },
+        $inc: { rev: 1 },
+      },
+      { returnDocument: "after", session },
+    );
+    if (!updated) return null;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "payment.check_resolved",
+        actor: i.actor,
+        target: { type: "order", id: i.orderId.toHexString() },
+        meta: { action: "released" },
+      },
+      { session },
+    );
+    return updated;
+  });
 }
 
 // ── staff COD cash (D6) ──

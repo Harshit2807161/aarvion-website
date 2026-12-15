@@ -1,9 +1,16 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as MISMATCHES } from "@/app/api/admin/queues/mismatches/route";
 import { POST as RESOLVE } from "@/app/api/admin/queues/mismatches/resolve/route";
+import { POST as PAYMENT_CHECK } from "@/app/api/admin/orders/[number]/payment-check/route";
 import { dashboardCounts } from "@/server/admin/orders";
 import { requireStaff, type StaffContext } from "@/server/admin/guard";
-import { listOpenMismatches, ResolveMismatchBody, resolveMismatch } from "@/server/admin/queues";
+import {
+  listOpenMismatches,
+  PaymentCheckBody,
+  resolvePaymentCheck,
+  ResolveMismatchBody,
+  resolveMismatch,
+} from "@/server/admin/queues";
 import type { AuditEntry } from "@/server/audit";
 import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
 import type { StaffRole } from "@/server/auth/users";
@@ -309,6 +316,204 @@ describe("the mismatch queue", () => {
           paymentId: dupId,
           resolution: "refunded_in_dashboard",
         })
+      ).status,
+    ).toBe(404);
+  });
+});
+
+const ctx = (number: string) => ({ params: Promise.resolve({ number }) });
+const setOrder = async (o: OrderDoc, set: Record<string, unknown>) =>
+  (await db()).collection<OrderDoc>(ORDERS_COLLECTION).updateOne({ _id: o._id }, { $set: set });
+
+/** A prepaid order the cron gave up on after six failed checks (`checkBlocked`). */
+async function blockedCheck(): Promise<OrderDoc> {
+  const order = await pendingOrder();
+  await setOrder(order, { "payment.checkBlocked": true, "payment.checkErrors": 6, rev: 4 });
+  return reread(order);
+}
+const check = (o: OrderDoc, action: "recheck" | "cancel_unpaid", expectedRev = o.rev) =>
+  PaymentCheckBody.parse({ action, expectedRev });
+
+describe("a blocked unpaid check", () => {
+  it("recheck places the order when the gateway shows a captured payment, and unblocks it", async () => {
+    const order = await blockedCheck();
+    const { paymentId } = await pay(order);
+    const staff = await staffAs("operations");
+    expect((await dashboardCounts(clock.now())).queues.checkBlocked).toBe(1);
+
+    const res = await resolvePaymentCheck({
+      number: order.number,
+      body: check(order, "recheck"),
+      staff,
+      now: clock.now(),
+    });
+    expect(res).toMatchObject({ ok: true, outcome: "placed", order: { status: "placed" } });
+    const after = await reread(order);
+    expect(after.payment).toMatchObject({
+      status: "paid",
+      paymentId,
+      checkBlocked: false,
+      checkErrors: 0,
+    });
+    const paid = await audits("payment.paid");
+    expect(paid).toHaveLength(1);
+    expect(paid[0]).toMatchObject({ actor: staff.actor, meta: { source: "staff" } });
+    expect((await dashboardCounts(clock.now())).queues.checkBlocked).toBe(0);
+  });
+
+  it("any capture of a blocked order unblocks it in the same write, not only the staff's", async () => {
+    const order = await blockedCheck();
+    const { paymentId } = await pay(order);
+    await capturePayment({ order, paymentId, source: "webhook", now: clock.now() });
+    expect((await reread(order)).payment).toMatchObject({ checkBlocked: false, checkErrors: 0 });
+  });
+
+  it("recheck with no captured payment releases the order to the cron", async () => {
+    const order = await blockedCheck();
+    await pay(order, "authorized");
+    const staff = await staffAs("operations");
+    const res = await resolvePaymentCheck({
+      number: order.number,
+      body: check(order, "recheck"),
+      staff,
+      now: clock.now(),
+    });
+    expect(res).toMatchObject({ ok: true, outcome: "released" });
+    const after = await reread(order);
+    expect(after.status).toBe("pending_payment");
+    expect(after.payment).toMatchObject({ checkBlocked: false, checkErrors: 0 });
+    expect(after.rev).toBe(order.rev + 1);
+    const rows = await audits("payment.check_resolved");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ actor: staff.actor, meta: { action: "released" } });
+  });
+
+  it("cancel_unpaid cancels the order with the payment_not_completed reason", async () => {
+    const order = await blockedCheck();
+    const staff = await staffAs("operations");
+    const res = await resolvePaymentCheck({
+      number: order.number,
+      body: check(order, "cancel_unpaid"),
+      staff,
+      now: clock.now(),
+    });
+    expect(res).toMatchObject({ ok: true, outcome: "cancelled", order: { status: "cancelled" } });
+    const after = await reread(order);
+    expect(after.cancel).toEqual({ reason: "payment_not_completed", note: null, by: "staff" });
+    expect(await audits("order.status")).toHaveLength(1);
+    expect((await audits("payment.check_resolved"))[0]).toMatchObject({
+      actor: staff.actor,
+      meta: { action: "cancelled" },
+    });
+    expect((await dashboardCounts(clock.now())).queues.checkBlocked).toBe(0);
+  });
+
+  it("answers stale for another rev, not_blocked for an order that is not blocked, and writes nothing", async () => {
+    const order = await blockedCheck();
+    const staff = await staffAs("operations");
+    for (const action of ["recheck", "cancel_unpaid"] as const) {
+      const res = await resolvePaymentCheck({
+        number: order.number,
+        body: check(order, action, order.rev - 1),
+        staff,
+        now: clock.now(),
+      });
+      expect(res).toMatchObject({ ok: false, error: "stale", order: { rev: order.rev } });
+    }
+    expect(await reread(order)).toEqual(order);
+    const open = await pendingOrder();
+    expect(
+      await resolvePaymentCheck({
+        number: open.number,
+        body: check(open, "recheck"),
+        staff,
+        now: clock.now(),
+      }),
+    ).toMatchObject({ ok: false, error: "not_blocked" });
+    expect(
+      await resolvePaymentCheck({
+        number: "AAR-2612-99999",
+        body: check(open, "recheck"),
+        staff,
+        now: clock.now(),
+      }),
+    ).toEqual({ ok: false, error: "not_found" });
+    expect(await audits("payment.check_resolved")).toHaveLength(0);
+  });
+
+  it("recheck on a gateway outage changes nothing, and logs no amount", async () => {
+    for (const m of ["log", "warn", "error"] as const)
+      vi.spyOn(console, m).mockImplementation(() => {});
+    const order = await blockedCheck();
+    setDepsForTests({
+      payments: {
+        ...fake,
+        fetchOrderPayments: async () => {
+          throw new GatewayError("unavailable");
+        },
+      },
+    });
+    const res = await resolvePaymentCheck({
+      number: order.number,
+      body: check(order, "recheck"),
+      staff: await staffAs("operations"),
+      now: clock.now(),
+    });
+    expect(res).toEqual({ ok: false, error: "gateway_unavailable" });
+    expect(await reread(order)).toEqual(order);
+
+    // A payment of another amount is a mismatch: the order stays blocked and the row is the queue's.
+    setDepsForTests({ payments: fake });
+    await simulateFakePayment({
+      gatewayOrderId: order.payment.gatewayOrderId!,
+      outcome: "captured",
+      amountPaise: order.totals.payablePaise + 100,
+    });
+    const odd = await resolvePaymentCheck({
+      number: order.number,
+      body: check(order, "recheck"),
+      staff: await staffAs("operations"),
+      now: clock.now(),
+    });
+    expect(odd).toMatchObject({ ok: true, outcome: "mismatch" });
+    expect((await reread(order)).payment.checkBlocked).toBe(true);
+    expect(await listOpenMismatches()).toMatchObject([{ reason: "amount", source: "staff" }]);
+    const logged = [console.log, console.warn, console.error].flatMap((f) =>
+      vi.mocked(f).mock.calls.map((c) => c.join(" ")),
+    );
+    expect(logged.length).toBeGreaterThan(0);
+    for (const line of logged) {
+      // The `amount` reason code is fine; a paise value, its key or a rupee sign is not.
+      expect(line).not.toMatch(/paise|₹|amountPaise/i);
+      expect(line).not.toContain(String(order.totals.payablePaise));
+      expect(line).not.toContain(String(order.totals.payablePaise + 100));
+    }
+  });
+
+  it("serves POST /api/admin/orders/[number]/payment-check to operations only", async () => {
+    const order = await blockedCheck();
+    const ops = await staffAs("operations");
+    const { cookie: pharm } = await seedStaff("pharmacist");
+    const url = `/api/admin/orders/${order.number}/payment-check`;
+    const send = (body: unknown, cookie = ops.cookie) =>
+      PAYMENT_CHECK(jsonPost(url, body, { cookie }), ctx(order.number));
+    expect((await send({ action: "recheck", expectedRev: order.rev }, pharm)).status).toBe(403);
+    expect((await send({ action: "recheck" })).status).toBe(400);
+    const stale = await send({ action: "recheck", expectedRev: 0 });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({
+      error: "stale",
+      order: { number: order.number, rev: order.rev },
+    });
+    const ok = await send({ action: "cancel_unpaid", expectedRev: order.rev });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ outcome: "cancelled", order: { status: "cancelled" } });
+    expect(
+      (
+        await PAYMENT_CHECK(
+          jsonPost("/api/admin/orders/nope/payment-check", {}, { cookie: ops.cookie }),
+          ctx("nope"),
+        )
       ).status,
     ).toBe(404);
   });
