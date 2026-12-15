@@ -1,6 +1,6 @@
 /*
-  Aarvion staff admin: the frame (shell, controls, status chips, tables, responsive) ported from
-  design/prototype/css/admin.css. Later admin tasks add the Dashboard, Drawer, Forms,
+  Aarvion staff admin: the frame (shell, controls, status chips, tables, responsive) and the
+  Dashboard, ported from design/prototype/css/admin.css. Later admin tasks add the Drawer, Forms,
   Prescription review and Dialog sections here.
   Imported by src/app/(admin)/layout.tsx only, never globals.css (R9), so a storefront page never
   loads it. The storefront's own sheet is still present on admin pages and shares class names
@@ -105,8 +105,8 @@
 .admin-root .chip.neutral::before { background: transparent; border: 1.5px solid currentColor }
 .admin-root .chip.photo { background: var(--adm-warn-bg); color: var(--adm-warn-fg) }
 .admin-root .chip.photo::before { content: none }
-.admin-root .panel { background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md) }
-.admin-root .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1rem; border-bottom: 1px solid var(--adm-line) }
+.admin-root .panel { display: block; background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md) }
+.admin-root .panel-head { flex-wrap: nowrap; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1rem; border-bottom: 1px solid var(--adm-line) }
 .admin-root .panel-head h2 { font: 600 0.9375rem/1.3 var(--font-display); letter-spacing: -0.005em }
 .admin-root .panel-body { padding: 1rem }
 .admin-root .toolbar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.875rem; flex-wrap: wrap }
@@ -135,7 +135,7 @@
 .admin-root .tbl .clip { max-width: 10.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .admin-root .tbl .age { color: var(--color-text-muted) }
 .admin-root .tbl-foot { display: flex; justify-content: space-between; gap: 1rem; padding: 0.625rem 1rem; font-size: 0.75rem; color: var(--color-text-muted); border-top: 1px solid var(--adm-line); background: var(--color-neutral-50); flex-wrap: wrap }
-.admin-root .empty { padding: 2.5rem 1rem; text-align: center; color: var(--color-text-muted) }
+.admin-root .empty { display: block; max-width: none; margin: 0; padding: 2.5rem 1rem; text-align: center; color: var(--color-text-muted) }
 .admin-root .empty strong { display: block; color: var(--color-text); margin-bottom: 0.25rem; font-weight: 600 }
 .admin-root .thumb { width: 2.25rem; height: 2.25rem; object-fit: contain; background: var(--color-foil-100); border-radius: var(--radius-xs); display: block }
 .admin-root .signed-out { position: fixed; inset: 0; z-index: 100; background: var(--color-forest-900); color: #fff; display: grid; place-items: center; text-align: center; padding: 2rem }
@@ -153,6 +153,32 @@
 .admin-root [tabindex="-1"]:focus { outline: none }
 .admin-root fieldset.bare { border: 0; margin: 0; padding: 0; min-width: 0 }
 .admin-root fieldset.bare:disabled .input, .admin-root fieldset.bare:disabled .select { background: var(--color-neutral-100) }
+
+/* ── Dashboard ─────────────────────────────────────────────────────────── */
+.admin-root .muted { color: var(--color-text-muted) }
+.admin-root .tbl td.num, .admin-root .tbl th.num { font-variant-numeric: tabular-nums }
+.admin-root .counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md); list-style: none; margin: 0 0 1.25rem; padding: 0 }
+.admin-root .count { display: grid; gap: 0.25rem; align-content: start; padding: 1rem 1.25rem; text-decoration: none; color: inherit; position: relative; border-radius: var(--radius-md); transition: background-color var(--duration-press), transform var(--duration-press) var(--ease-out); height: 100% }
+.admin-root .counts li + li > .count::before { content: ""; position: absolute; left: 0; top: 0.75rem; bottom: 0.75rem; border-left: 1.5px dashed var(--color-perforation); opacity: 0.6 }
+.admin-root .count:hover { background: var(--color-forest-50) }
+.admin-root .count:active { transform: scale(0.985) }
+.admin-root .count-l { font-weight: 600; color: var(--color-neutral-700) }
+.admin-root .count-n { font: 600 2.25rem/1.05 var(--font-mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--color-forest-900) }
+.admin-root .count-s { font-size: 0.75rem; color: var(--color-text-muted); min-height: 1rem }
+.admin-root .dash-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.25rem; align-items: start }
+.admin-root .stack { display: grid; gap: 1.25rem }
+.admin-root .dash-grid > *, .admin-root .stack > * { min-width: 0 }
+.admin-root .tbl-wrap.flush { border: 0; border-radius: 0 0 var(--radius-md) var(--radius-md) }
+.admin-root .tbl.narrow { min-width: 34rem }
+.admin-root .tbl .btn { text-decoration: none }
+.admin-root .tbl a.id { text-decoration: none; color: var(--color-forest-800) }
+.admin-root .tbl a.id:hover { text-decoration: underline }
+.admin-root .tbl td.empty { display: table-cell; height: auto; white-space: normal }
+.admin-root .attn { list-style: none; margin: 0; padding: 0 }
+.admin-root .attn li + li { border-top: 1px solid var(--adm-line) }
+.admin-root .attn a { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; text-decoration: none; color: inherit; font-weight: 500; min-height: 2.75rem }
+.admin-root .attn a:hover { background: var(--color-forest-50) }
+.admin-root .attn-n { font: 600 0.8125rem var(--font-mono); font-variant-numeric: tabular-nums; background: var(--adm-warn-bg); color: var(--adm-warn-fg); padding: 0.1875rem 0.5rem; border-radius: var(--radius-pill) }
 
 /* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
 .admin-root .idle-warning-wrap { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90; width: min(24rem, calc(100vw - 2rem)) }
@@ -177,11 +203,18 @@
   .admin-root .nav a { justify-content: center; padding: 0; position: relative }
   .admin-root .rail { padding-inline: 0.5rem }
   .admin-root .page, .admin-root .topbar { padding-inline: 1.25rem }
+  .admin-root .counts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .admin-root .counts li:nth-child(3) > .count::before { display: none }
+  .admin-root .counts li:nth-child(n+3) { border-top: 1px solid var(--adm-line) }
+  .admin-root .dash-grid { grid-template-columns: minmax(0, 1fr) }
 }
 @media (max-width: 560px) {
   .admin-root .page, .admin-root .topbar { padding-inline: 0.75rem }
   .admin-root .me-text { display: none }
   .admin-root .search { max-width: none }
+  .admin-root .counts { grid-template-columns: minmax(0, 1fr) }
+  .admin-root .counts li + li { border-top: 1px solid var(--adm-line) }
+  .admin-root .counts li + li > .count::before { display: none }
 }
 @media (prefers-reduced-motion: reduce) {
   .admin-root *, .admin-root *::before, .admin-root *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; transition-delay: 0s !important }

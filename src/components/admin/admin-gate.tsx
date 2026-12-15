@@ -88,10 +88,18 @@ export function AdminGate({
   const [signingOut, setSigningOut] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const warnRef = useRef<number | null>(null);
+  // Set once this tab has told the others the session is over, so a burst of 401s, or the
+  // logout call's own 401, posts one message. Cleared when a staff profile loads.
+  const announcedOut = useRef(false);
   useEffect(() => {
     warnRef.current = warnUntil;
   }, [warnUntil]);
   const me = phase.kind === "ok" ? phase.me : null;
+  const announceOut = useCallback(() => {
+    if (announcedOut.current) return;
+    announcedOut.current = true;
+    announce("signedOut");
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -99,6 +107,7 @@ export function AdminGate({
       if (!live) return;
       if (r.ok) {
         if (isMe(r.data)) {
+          announcedOut.current = false;
           setPhase({ kind: "ok", me: r.data });
           announce("activity"); // opening a tab is activity: the other tabs' clocks restart
         } else setPhase({ kind: "failed" });
@@ -116,18 +125,20 @@ export function AdminGate({
     const gone = () => {
       setWarnUntil(null);
       setPhase((p) => (p.kind === "signedOut" ? p : { kind: "signedOut", idle: false }));
+      announceOut(); // the other tabs share this dead session: they drop their data too
     };
     window.addEventListener(ADMIN_SIGNED_OUT_EVENT, gone);
     return () => window.removeEventListener(ADMIN_SIGNED_OUT_EVENT, gone);
-  }, []);
+  }, [announceOut]);
 
   // Idle expiry hides the UI first and ends the session after: by then the server's own idle
   // window has lapsed too, so a failed request changes nothing.
   const expire = useCallback(() => {
     setWarnUntil(null);
     setPhase({ kind: "signedOut", idle: true });
+    announceOut();
     void adminFetch("/api/auth/logout", { method: "POST" });
-  }, []);
+  }, [announceOut]);
 
   // A manual sign-out says "signed out" only once the server has ended the session: if the
   // request fails the cookie is still live, and the next person at a shared computer would walk
@@ -140,9 +151,9 @@ export function AdminGate({
     if (r.ok || r.status === 401) {
       setWarnUntil(null);
       setPhase({ kind: "signedOut", idle: false });
-      announce("signedOut");
+      announceOut();
     } else setSignOutFailed(true);
-  }, []);
+  }, [announceOut]);
 
   useEffect(() => {
     if (!me) return;
@@ -158,6 +169,7 @@ export function AdminGate({
     const channel = createActivityChannel((kind) => {
       if (kind === "signedOut") {
         // Another tab ended the session: nothing of the admin may stay on this screen.
+        announcedOut.current = true; // it told the rest already
         setWarnUntil(null);
         setPhase({ kind: "signedOut", idle: false });
       } else if (warnRef.current !== null) {
