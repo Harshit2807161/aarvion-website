@@ -45,7 +45,7 @@ Why each was chosen: [docs/decisions/stack.md](docs/decisions/stack.md).
 ## Repo map
 
 ```
-src/app/            Next.js routes: api/{health,products,auth/**,cart/**,prescriptions/**,account/{addresses,profile,consents/marketing}}, dev/{outbox,styleguide,catalogue/revalidate}, layout, error and global-error, not-found, sitemap.ts and robots.ts, (store)/ route group (customer pages and the footer: the home, category/[slug], product/[slug], login, contact, legal/*, cart, order/[number], account/prescriptions; the staff admin is the separate `(admin)/` group); the home (`page.tsx`) is complete: banner, quick actions, trust strip, shop by category, rails, ordering steps, FAQ and the close;
+src/app/            Next.js routes: api/{health,products,auth/**,cart/**,prescriptions/**,account/{addresses,profile,consents/marketing,privacy/{export,delete-request}}}, dev/{outbox,styleguide,catalogue/revalidate}, layout, error and global-error, not-found, sitemap.ts and robots.ts, (store)/ route group (customer pages and the footer: the home, category/[slug], product/[slug], login, contact, legal/*, cart, order/[number], account/prescriptions; the staff admin is the separate `(admin)/` group); the home (`page.tsx`) is complete: banner, quick actions, trust strip, shop by category, rails, ordering steps, FAQ and the close;
                     globals.css (Tailwind 4 @theme tokens)
 src/styles/         ported prototype CSS, one file per area (31 stylesheets: base.css is one @layer base, the rest are imported by globals.css into layer(components); see docs/dev/architecture.md) and the token and CSS tests; no selector repeats across files (css-hygiene.test.ts)
 src/lib/            helpers: cn, format/, cart/ (the cart store: guest lines in sessionStorage, the server cart when signed in, the API client and the quote), catalogue/ (display.ts wording helpers and home-model.ts for the home bento and rails, client-safe; cached.ts reads, server only), next-url.ts, site-url.ts (server only), claims and price-source tests
@@ -291,9 +291,12 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   delivery-time promises, certifications or "licensed". No therapeutic or cure claims (Drugs and
   Magic Remedies Act). Facts not yet supplied render "To be added" (`Pending` or `Fact` from
   `src/components/legal/legal-page.tsx`). The legal page tests run `findClaims`
-  (`tests/helpers/claims.ts`) over their rendered text and expect `[]`; each page or section task
+  (`src/lib/claims.ts`, re-exported by `tests/helpers/claims.ts`) over their rendered text and expect `[]`; each page or section task
   adds it to its tests as it lands. It also flags copy saying every medicine needs a prescription
-  [C25]; pass `{ allRx: true }` only where the page computes that from catalogue data.
+  [C25]; pass `{ allRx: true }` only where the page computes that from catalogue data. Staff-entered
+  product copy and category names are screened on the server (`claims_not_allowed`, 400) with that list plus
+  `THERAPEUTIC_CLAIMS`, after NFKC and zero-width removal; every admin write of staff-edited shopper-visible text must call
+  `hasBannedClaims`.
 - Shoppers read category names as Heart care, Diabetes care, Eye care, Respiratory care (and
   Digestive care, Bone and joint care, Urinary care), never therapy-area words such as
   Cardiology. `CATEGORY_LIST` holds the shopper names since #51. The seed is insert-only, so an

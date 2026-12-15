@@ -93,6 +93,7 @@ export function orderViewOf(
     timeline: timelineOf(status),
     canCancel: ["pending_payment", "placed", "on_hold", "confirmed"].includes(status),
     canPay: false,
+    notify: { sms: true, email: true },
     cancel:
       status === "cancelled" ? { reason: "ordered_by_mistake", note: null, by: "customer" } : null,
     ...over,

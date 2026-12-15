@@ -1,18 +1,32 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { announce } from "@/components/feedback/live-region";
+import { payOnline } from "@/components/checkout/pay-online";
+import { cartStore } from "@/lib/cart/store";
 import { findClaims } from "../../../tests/helpers/claims";
 import { mockParams } from "../../../tests/helpers/navigation-mocks";
 import { ORDER_NUMBER, orderViewOf } from "../../../tests/helpers/order-view";
-import { OrderDetail } from "./order-detail";
-import { getOrder } from "./orders-api";
+import { OrderDetail, POLL_MAX, POLL_MS } from "./order-detail";
+import { notifyClause } from "./order-copy";
+import { cancelOrder, getOrder, payOrder, reorder } from "./orders-api";
 import { markConfirming } from "./pay-attempt";
 
 vi.mock("./orders-api", () => ({
   getOrder: vi.fn(),
+  cancelOrder: vi.fn(),
+  reorder: vi.fn(),
+  payOrder: vi.fn(),
+  listOrders: vi.fn(),
 }));
+vi.mock("@/components/checkout/pay-online", () => ({ payOnline: vi.fn() }));
+vi.mock("@/components/feedback/live-region", () => ({ announce: vi.fn() }));
 
 const get = vi.mocked(getOrder);
+const cancel = vi.mocked(cancelOrder);
+const again = vi.mocked(reorder);
+const pay = vi.mocked(payOrder);
+const click = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
 const text = () => document.body.textContent ?? "";
 
 async function show(order = orderViewOf("placed")) {
@@ -25,10 +39,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
   mockParams.value = { number: ORDER_NUMBER };
+  vi.spyOn(cartStore, "signIn").mockResolvedValue({ trimmed: false, removed: [] });
 });
 
 describe("the order page", () => {
-  it("a placed order: the prescription head, the slip and the timeline", async () => {
+  it("a placed order: the prescription head, the slip and Cancel order", async () => {
     await show();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "We’re checking your prescription",
@@ -37,7 +52,53 @@ describe("the order page", () => {
     expect(text()).toContain("2 packs");
     expect(text()).toContain("₹774");
     expect(screen.getByRole("heading", { name: "Order status" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel order" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Re-order" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pay now" })).toBeNull();
     expect(get).toHaveBeenCalledWith(ORDER_NUMBER);
+  });
+
+  it("tells the customer how they will hear, by the channels they have verified", async () => {
+    const sub = () => document.querySelector(".band-sub")!.textContent;
+    await show(orderViewOf("placed", { notify: { sms: true, email: true } }));
+    expect(sub()).toBe(
+      "They’re checking that your prescription covers each medicine. We’ll text and email you when your order is approved, then pack your medicines.",
+    );
+    expect(findClaims(text())).toEqual([]);
+  });
+
+  it.each([
+    [{ sms: true, email: false }, "We’ll text you when your order is approved"],
+    [{ sms: false, email: true }, "We’ll email you when your order is approved"],
+  ])("says only the channel the customer has (%j)", async (notify, words) => {
+    await show(orderViewOf("placed", { notify }));
+    expect(document.querySelector(".band-sub")!.textContent).toContain(
+      `${words}, then pack your medicines.`,
+    );
+  });
+
+  it("with no verified channel promises no message and keeps the plain sentence", async () => {
+    await show(orderViewOf("placed", { notify: { sms: false, email: false } }));
+    const sub = document.querySelector(".band-sub")!.textContent!;
+    expect(sub).toBe(
+      "They’re checking that your prescription covers each medicine. When your order is approved, we pack your medicines.",
+    );
+    expect(sub).not.toMatch(/text|email/i);
+  });
+
+  it("builds the clause from the channels", () => {
+    expect(notifyClause({ sms: true, email: true })).toBe(
+      "We’ll text and email you when your order is approved, then pack your medicines.",
+    );
+    expect(notifyClause({ sms: true, email: false })).toMatch(/^We’ll text you when/);
+    expect(notifyClause({ sms: false, email: true })).toMatch(/^We’ll email you when/);
+    expect(notifyClause({ sms: false, email: false })).toBeNull();
+  });
+
+  it("a packed order has no Cancel order", async () => {
+    await show(orderViewOf("packed", { canCancel: false }));
+    expect(screen.queryByRole("button", { name: "Cancel order" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Re-order" })).toBeInTheDocument();
   });
 
   it("a cash-on-delivery order never mentions online payment, refunds, UPI or cards", async () => {
@@ -48,6 +109,127 @@ describe("the order page", () => {
       expect(findClaims(text())).toEqual([]);
     }
     expect(text()).toContain("Cash on delivery");
+  });
+
+  it("cancelling with a reason sends it, closes the dialog, returns focus and announces", async () => {
+    await show();
+    cancel.mockResolvedValue({
+      ok: true,
+      order: orderViewOf("cancelled", {
+        cancel: { reason: "prescription_changed", note: null, by: "customer" },
+      }),
+    });
+    await click("Cancel order");
+    const dialog = await screen.findByRole("dialog", { name: "Cancel this order?" });
+    expect(
+      within(dialog).getByText("You can cancel until the order is packed.", { exact: false }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog)
+        .getAllByRole("radio")
+        .map((r) => r.closest("label")?.textContent),
+    ).toEqual([
+      "I ordered by mistake",
+      "I need to change items or quantities",
+      "I need a different delivery address",
+      "My doctor changed the prescription",
+      "Something else",
+    ]);
+    await userEvent.click(
+      within(dialog).getByRole("radio", { name: "My doctor changed the prescription" }),
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(cancel).toHaveBeenCalledWith(ORDER_NUMBER, { reason: "prescription_changed" });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Order cancelled");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })),
+    );
+    expect(announce).toHaveBeenCalledWith("Order cancelled.");
+    expect(screen.queryByRole("button", { name: "Cancel order" })).toBeNull();
+  });
+
+  it("dismissing the cancel dialog returns focus to the Cancel order button (Keep order, Escape, the close button)", async () => {
+    await show();
+    for (const dismiss of [
+      () => click("Keep order"),
+      () => userEvent.keyboard("{Escape}"),
+      () => userEvent.click(screen.getByRole("button", { name: "Keep the order and close" })),
+    ]) {
+      await click("Cancel order");
+      await screen.findByRole("dialog");
+      await dismiss();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel order" })),
+      );
+    }
+    expect(cancel).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(screen.getByRole("heading", { level: 1 }));
+  });
+
+  it("the Cancel order button on a held order's note gets focus back too", async () => {
+    await show(orderViewOf("on_hold"));
+    await click("Cancel order");
+    await screen.findByRole("dialog");
+    await click("Keep order");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel order" })),
+    );
+  });
+
+  it("pressing Cancel order twice sends one request and keeps the dialog busy until it answers", async () => {
+    await show();
+    let answer!: (r: Awaited<ReturnType<typeof cancelOrder>>) => void;
+    cancel.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await click("Cancel order");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "I ordered by mistake" }));
+    const submit = within(dialog).getByRole("button", { name: "Cancel order" });
+    await userEvent.click(submit);
+    await userEvent.click(submit);
+    await userEvent.keyboard("{Enter}");
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByRole("button", { name: "Cancelling…" })).toBeInTheDocument();
+    answer({ ok: true, order: orderViewOf("cancelled") });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("submitting without a reason asks for one and sends nothing; the note shows for Something else", async () => {
+    await show();
+    await click("Cancel order");
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByLabelText(/Tell us more/)).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
+    expect(await within(dialog).findByText("Choose a reason to cancel.")).toBeInTheDocument();
+    expect(cancel).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Something else" }));
+    const note = within(dialog).getByLabelText(/Tell us more/);
+    await userEvent.type(note, "Changed my mind");
+    cancel.mockResolvedValue({ ok: true, order: orderViewOf("cancelled") });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
+    await waitFor(() =>
+      expect(cancel).toHaveBeenCalledWith(ORDER_NUMBER, {
+        reason: "other",
+        note: "Changed my mind",
+      }),
+    );
+  });
+
+  it("a cancel the server refuses (already packed) says so and refreshes the order", async () => {
+    await show();
+    cancel.mockResolvedValue({ ok: false, error: "not_cancellable" });
+    get.mockResolvedValue({ ok: true, order: orderViewOf("packed", { canCancel: false }) });
+    await click("Cancel order");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "I ordered by mistake" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
+    expect(
+      await screen.findByText(
+        "This order is already being packed, so it can’t be cancelled here. Contact us for help.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("an order on hold marks the prescription step as rejected and offers a new upload", async () => {
@@ -65,6 +247,47 @@ describe("the order page", () => {
     );
     expect(text()).toContain("The prescription is more than 6 months old.");
     expect(text()).not.toMatch(/payment is safe|refund/i);
+  });
+
+  it("re-order puts the lines in the cart, announces and links to the cart", async () => {
+    await show();
+    again.mockResolvedValue({
+      ok: true,
+      cart: { lines: [], totals: {}, removed: [] } as never,
+      trimmed: false,
+    });
+    await click("Re-order");
+    expect(await screen.findByRole("link", { name: "View cart" })).toHaveAttribute("href", "/cart");
+    expect(again).toHaveBeenCalledWith(ORDER_NUMBER);
+    expect(cartStore.signIn).toHaveBeenCalled();
+    // Spoken once, through announce(); the note is plain text, not a second live region.
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith("Added to your cart.");
+    expect(document.querySelector('[role="status"], [aria-live]')).toBeNull();
+  });
+
+  it("a failed re-order is announced once and is not a live region either", async () => {
+    await show();
+    again.mockResolvedValue({ ok: false, error: "network" });
+    await click("Re-order");
+    expect(
+      await screen.findByText("We couldn’t add these to your cart. Try again."),
+    ).toBeInTheDocument();
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith("We couldn’t add these to your cart. Try again.");
+    expect(document.querySelector('[role="status"], [aria-live]')).toBeNull();
+  });
+
+  it("a trimmed or removed re-order says what did not fit", async () => {
+    await show();
+    again.mockResolvedValue({
+      ok: true,
+      cart: { lines: [], totals: {}, removed: ["old-pack"] } as never,
+      trimmed: true,
+    });
+    await click("Re-order");
+    expect(await screen.findByText(/Some packs did not fit/)).toBeInTheDocument();
+    expect(screen.getByText(/no longer sold was not added/)).toBeInTheDocument();
   });
 
   it("an order the API does not know is a calm not-found with a way back", async () => {
@@ -102,16 +325,58 @@ describe("an online order", () => {
       ...extra,
     });
 
-  it("unpaid: Awaiting payment", async () => {
+  it("unpaid: Awaiting payment and Pay now, which opens the stored gateway order", async () => {
     await show(prepaid("pending_payment"));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Waiting for your payment");
     expect(text()).toContain("Awaiting payment");
+    const handoff = {
+      gatewayOrderId: "order_1",
+      amountPaise: 77400,
+      keyId: "key",
+      number: ORDER_NUMBER,
+    };
+    pay.mockResolvedValue({ ok: true, payment: handoff });
+    await click("Pay now");
+    await waitFor(() => expect(payOnline).toHaveBeenCalledWith(handoff, { number: ORDER_NUMBER }));
+    expect(pay).toHaveBeenCalledWith(ORDER_NUMBER);
+  });
+
+  it("pressing Pay now twice opens one payment", async () => {
+    await show(prepaid("pending_payment"));
+    pay.mockResolvedValue({
+      ok: true,
+      payment: {
+        gatewayOrderId: "order_1",
+        amountPaise: 77400,
+        keyId: "key",
+        number: ORDER_NUMBER,
+      },
+    });
+    vi.mocked(payOnline).mockReturnValue(new Promise(() => {}));
+    const button = screen.getByRole("button", { name: "Pay now" });
+    await userEvent.click(button);
+    await userEvent.click(button);
+    await waitFor(() => expect(payOnline).toHaveBeenCalledTimes(1));
+    expect(pay).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Opening Razorpay…" })).toBeInTheDocument();
+  });
+
+  it("Pay now that is refused as not payable refreshes the order and says so", async () => {
+    await show(prepaid("pending_payment"));
+    pay.mockResolvedValue({ ok: false, error: "not_payable" });
+    get.mockResolvedValue({ ok: true, order: prepaid("placed") });
+    await click("Pay now");
+    expect(
+      await screen.findByText("This order can’t be paid now. We’ve refreshed it."),
+    ).toBeInTheDocument();
+    expect(payOnline).not.toHaveBeenCalled();
   });
 
   it("paid: Paid online, and the refund sentence while the pharmacist can still refuse", async () => {
     await show(prepaid("placed"));
     expect(text()).toContain("Paid online");
     expect(text()).toContain("If the pharmacist can’t approve this order, you get a full refund.");
+    expect(screen.queryByRole("button", { name: "Pay now" })).toBeNull();
   });
 
   it("cancelled with a refund under way, then refunded", async () => {
@@ -131,23 +396,87 @@ describe("an online order", () => {
     expect(text()).toContain("₹774 was refunded to the account you paid from.");
   });
 
-  it("an unconfirmed payment shows confirming, never Pay now or payment failed", async () => {
-    markConfirming(ORDER_NUMBER);
-    await show(prepaid("pending_payment"));
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Confirming your payment");
-    expect(text()).toContain("Confirming payment");
-    expect(text()).toContain("The payment was sent. We’re waiting for the gateway to confirm it.");
-    expect(screen.queryByRole("button", { name: "Pay now" })).toBeNull();
-    expect(text()).not.toMatch(/fail/i);
+  it("an unconfirmed payment shows confirming, never Pay now or payment failed, then follows the order", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      markConfirming(ORDER_NUMBER);
+      await show(prepaid("pending_payment"));
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Confirming your payment");
+      expect(text()).toContain("Confirming payment");
+      expect(screen.queryByRole("button", { name: "Pay now" })).toBeNull();
+      expect(text()).not.toMatch(/fail/i);
+      get.mockResolvedValue({ ok: true, order: prepaid("placed") });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      await waitFor(() =>
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+          "We’re checking your prescription",
+        ),
+      );
+      expect(announce).toHaveBeenCalledWith("Payment confirmed. Your order is placed.");
+      expect(sessionStorage.getItem("aarv-pay-confirming-v1")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("once the server has moved the order on, the note is dropped and the page says so", async () => {
-    markConfirming(ORDER_NUMBER);
-    await show(prepaid("placed"));
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "We’re checking your prescription",
-    );
-    expect(sessionStorage.getItem("aarv-pay-confirming-v1")).toBeNull();
+  it("polls a confirming payment 24 times, then stops and offers Check again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      markConfirming(ORDER_NUMBER);
+      await show(prepaid("pending_payment"));
+      expect(get).toHaveBeenCalledTimes(1);
+      for (let i = 0; i < POLL_MAX; i++) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(POLL_MS);
+        });
+      }
+      expect(get).toHaveBeenCalledTimes(1 + POLL_MAX);
+      expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+      // No further reads, however long the page stays open.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10 * POLL_MS);
+      });
+      expect(get).toHaveBeenCalledTimes(1 + POLL_MAX);
+      // Check again reads once and starts a new round of polls.
+      await click("Check again");
+      expect(get).toHaveBeenCalledTimes(2 + POLL_MAX);
+      expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+      });
+      expect(get).toHaveBeenCalledTimes(3 + POLL_MAX);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a hidden tab does not poll or use up the tries, and reads once when it is shown again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    try {
+      markConfirming(ORDER_NUMBER);
+      await show(prepaid("pending_payment"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10 * POLL_MS);
+      });
+      expect(get).toHaveBeenCalledTimes(1);
+      get.mockResolvedValue({ ok: true, order: prepaid("placed") });
+      hidden.mockReturnValue(false);
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+          "We’re checking your prescription",
+        ),
+      );
+    } finally {
+      hidden.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it("a cancelled online order not confirmed paid never says nothing was charged", async () => {
@@ -184,10 +513,23 @@ describe("an online order", () => {
     expect(document.querySelector('[role="status"], [aria-live]')).toBeNull();
   });
 
-  it("a confirming note for another order does not make this one confirming", async () => {
+  it("a stale confirming note is cleared by the first load once the server has moved the order on", async () => {
+    markConfirming(ORDER_NUMBER);
+    expect(sessionStorage.getItem("aarv-pay-confirming-v1")).not.toBeNull();
+    await show(prepaid("placed"));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "We’re checking your prescription",
+    );
+    expect(text()).not.toContain("Confirming");
+    expect(sessionStorage.getItem("aarv-pay-confirming-v1")).toBeNull();
+    // Nothing polls: the order is no longer pending payment.
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("a confirming note for another order does not hide Pay now here", async () => {
     markConfirming("AAR-2612-99999");
     await show(prepaid("pending_payment"));
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Waiting for your payment");
+    expect(screen.getByRole("button", { name: "Pay now" })).toBeInTheDocument();
   });
 
   it("findClaims is empty for the online states", async () => {

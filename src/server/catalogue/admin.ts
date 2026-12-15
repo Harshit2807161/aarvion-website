@@ -8,12 +8,15 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Filter } from "mongodb";
 import { z } from "zod";
+import { findStaffCopyClaims } from "../../lib/claims.ts";
 import { MAX_MRP_PAISE, mrpNeedsConfirm } from "../admin/rules.ts";
 import type { StaffContext } from "../admin/guard.ts";
 import { appendAudit } from "../audit.ts";
 import { getDb } from "../db/client.ts";
 import { withTransaction } from "../db/transaction.ts";
+import type { FileStore } from "../providers/types.ts";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "./collections.ts";
+import { storedPhotoSize } from "./photos.ts";
 import { MIN_MRP_PAISE, sellingPricePaise } from "./pricing.ts";
 import {
   CATEGORY_SLUGS,
@@ -21,13 +24,21 @@ import {
   CompositionItem,
   type Category,
   type CategorySlug,
-  type ImageSource,
+  ImageSource,
+  MediaSrc,
   type Product,
   type ProductImage,
 } from "./schema.ts";
 
 const products = async () => (await getDb()).collection<Product>(PRODUCTS_COLLECTION);
-const categories = async () => (await getDb()).collection<Category>(CATEGORIES_COLLECTION);
+/**
+ * `guardRev` is bumped by every write that decides whether a live shelf may be left empty (a
+ * product leaving a category, a category going live), so two of them at once write the same
+ * document, conflict, and the retry sees the other's result. Readers project the fields they
+ * need and never return it.
+ */
+type CategoryDoc = Category & { guardRev?: number };
+const categories = async () => (await getDb()).collection<CategoryDoc>(CATEGORIES_COLLECTION);
 
 /** One line of the staff product list. `thumb` is the cutout, else the first photo. */
 export type StaffProductRow = {
@@ -115,6 +126,17 @@ export async function getProductForStaff(slug: string): Promise<StaffProductDeta
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 /**
+ * True when any of `texts` makes a claim the store must not make (legal ruling, Drugs and Magic
+ * Remedies Act): `BANNED_CLAIMS` plus `THERAPEUTIC_CLAIMS` ("cures", "heals", "100%", "best
+ * price" and the rest), after normalising the text (NFKC, no zero-width characters or soft
+ * hyphens). Every admin write of staff-edited, shopper-visible text calls this (product copy,
+ * category name); the refusal is `claims_not_allowed` and nothing is written.
+ */
+export function hasBannedClaims(texts: readonly (string | null | undefined)[]): boolean {
+  return findStaffCopyClaims(texts).length > 0;
+}
+
+/**
  * Strict: any other field (photos, slug, schedule, sortOrder) is a 400. `expectedUpdatedAt` is the
  * `updatedAt` the screen was showing; an MRP change of more than 25% also needs
  * `confirmLargeMrpChange`. The key order is the order `fields` lists changes in the audit row.
@@ -144,14 +166,27 @@ const EDITABLE = [
 
 export type UpdateProductResult =
   | { ok: true; row: StaffProductDetail }
-  | { ok: false; error: "not_found" | "stale" | "confirm_required" | "no_change" };
+  | {
+      ok: false;
+      error:
+        | "not_found"
+        | "stale"
+        | "confirm_required"
+        | "no_change"
+        | "claims_not_allowed"
+        | "last_active_product";
+    };
 
 /**
  * Applies the fields of `body` that differ from the stored product. An MRP sets `mrpSource:
  * "admin"`. The write matches `{ slug, updatedAt: expectedUpdatedAt }`, so an edit from a stale
  * screen (or the loser of two at once) is `stale`; nothing is written or audited for a refusal.
  * The audit row `product.update` carries the slug, the changed field names, and for an MRP its old
- * and new value (paise); never the copy itself.
+ * and new value (paise); never the copy itself. Deactivating a product, or moving it to another
+ * category, is refused (`last_active_product`) when it is the last active product of a `live`
+ * category, so a live shelf is never left empty; the check runs in the write's transaction, which
+ * also bumps the category's `guardRev`, so two such edits at once conflict and the retried loser
+ * is refused.
  */
 export async function updateProduct(i: {
   slug: string;
@@ -171,6 +206,16 @@ export async function updateProduct(i: {
   );
   if (changed.length === 0) return { ok: false, error: "no_change" };
 
+  // Only the text staff changed is screened: a legacy value is not re-judged by an MRP edit.
+  const typed = changed.flatMap((k) =>
+    k === "name" || k === "dosageForm" || k === "packLabel"
+      ? [body[k]]
+      : k === "composition"
+        ? body.composition!.flatMap((c) => [c.ingredient, c.strength])
+        : [],
+  );
+  if (hasBannedClaims(typed)) return { ok: false, error: "claims_not_allowed" };
+
   const mrpChanged = changed.includes("mrpPaise");
   if (
     mrpChanged &&
@@ -189,7 +234,33 @@ export async function updateProduct(i: {
   for (const k of changed) Object.assign(set, { [k]: body[k] });
   if (mrpChanged) set.mrpSource = "admin";
 
+  // The product leaves the shelf of its current category when it is made inactive or moved.
+  const leavesShelf =
+    current.active &&
+    (changed.includes("category") || (changed.includes("active") && !body.active));
+  let lastActive = false;
   const written = await withTransaction(async (session) => {
+    lastActive = false;
+    if (leavesShelf) {
+      // Written whatever its status, so a concurrent `updateCategory` to live conflicts too.
+      const cat = await (
+        await categories()
+      ).findOneAndUpdate(
+        { slug: current.category },
+        { $inc: { guardRev: 1 } },
+        { session, returnDocument: "before" },
+      );
+      if (cat?.status === "live") {
+        const others = await col.countDocuments(
+          { category: current.category, active: true, slug: { $ne: i.slug } },
+          { session, limit: 1 },
+        );
+        if (others === 0) {
+          lastActive = true;
+          return false;
+        }
+      }
+    }
     const res = await col.updateOne(
       { slug: i.slug, updatedAt: expected },
       { $set: set },
@@ -212,6 +283,141 @@ export async function updateProduct(i: {
     );
     return true;
   });
+  if (!written) return { ok: false, error: lastActive ? "last_active_product" : "stale" };
+  return { ok: true, row: toDetail({ ...current, ...set }) };
+}
+
+/**
+ * The photos of one product, from files already uploaded (`POST .../photos`). Every `src` is a
+ * `/media/products/<slug>/` path; `cutout` is a `cutout-` file or null. Strict: alt text is made
+ * here, never taken from the client. `expectedUpdatedAt` guards against a stale screen.
+ */
+export const ImagesBody = z.strictObject({
+  expectedUpdatedAt: z.iso.datetime(),
+  images: z
+    .array(MediaSrc)
+    .min(1)
+    .max(6)
+    .refine((a) => new Set(a).size === a.length),
+  cutout: MediaSrc.nullable(),
+  imageSource: ImageSource,
+});
+export type ImagesBody = z.infer<typeof ImagesBody>;
+
+export type SetImagesResult =
+  | { ok: true; row: StaffProductDetail }
+  | { ok: false; error: "not_found" | "stale" | "invalid_image" | "image_missing" };
+
+const isCutoutFile = (src: string) => src.split("/").pop()!.startsWith("cutout-");
+
+/**
+ * Checks `photos` and `cutout` against the product's own folder and the file store, and builds
+ * their `ProductImage`s: width and height from the stored file, alt "<name> pack, photo i of N"
+ * and "<name> pack". `invalid_image`: a path of another product, a cutout among the photos or a
+ * photo as the cutout. `image_missing`: not (or no longer) in the store.
+ */
+async function resolveImages(i: {
+  files: FileStore;
+  slug: string;
+  name: string;
+  photos: readonly string[];
+  cutout: string | null;
+}): Promise<
+  | { ok: true; images: ProductImage[]; cutout: ProductImage | null }
+  | { ok: false; error: "invalid_image" | "image_missing" }
+> {
+  const prefix = `/media/products/${i.slug}/`;
+  if (
+    !i.photos.every((s) => s.startsWith(prefix) && !isCutoutFile(s)) ||
+    (i.cutout !== null && !(i.cutout.startsWith(prefix) && isCutoutFile(i.cutout)))
+  ) {
+    return { ok: false, error: "invalid_image" };
+  }
+  const srcs = [...i.photos, ...(i.cutout ? [i.cutout] : [])];
+  // `/media/<key>` → the file store key.
+  const sizes = await Promise.all(
+    srcs.map((src) => storedPhotoSize(i.files, src.slice("/media/".length))),
+  );
+  if (sizes.some((s) => s === null)) return { ok: false, error: "image_missing" };
+  const image = (k: number, alt: string): ProductImage => ({
+    src: srcs[k]!,
+    width: sizes[k]!.width,
+    height: sizes[k]!.height,
+    alt,
+  });
+  return {
+    ok: true,
+    images: i.photos.map((_, k) =>
+      image(k, `${i.name} pack, photo ${k + 1} of ${i.photos.length}`),
+    ),
+    cutout: i.cutout ? image(i.photos.length, `${i.name} pack`) : null,
+  };
+}
+
+/**
+ * Replaces a product's photos, cutout and image source. A `src` of another product's folder, a
+ * cutout among the photos (or a photo as the cutout) is `invalid_image`; one that is not in the
+ * file store is `image_missing`. Width and height come from the stored file, alt text is
+ * "<name> pack, photo i of N" and "<name> pack". Writes `product.photos` (slug, count, whether
+ * there is a cutout, the image source; never a path), and nothing for a refusal.
+ */
+export async function setProductImages(i: {
+  slug: string;
+  body: ImagesBody;
+  files: FileStore;
+  staff: StaffContext;
+  now: Date;
+}): Promise<SetImagesResult> {
+  const { body } = i;
+  const expected = new Date(body.expectedUpdatedAt);
+  const col = await products();
+  const current = await col.findOne({ slug: i.slug });
+  if (!current) return { ok: false, error: "not_found" };
+  if (current.updatedAt.getTime() !== expected.getTime()) return { ok: false, error: "stale" };
+
+  const resolved = await resolveImages({
+    files: i.files,
+    slug: i.slug,
+    name: current.name,
+    photos: body.images,
+    cutout: body.cutout,
+  });
+  if (!resolved.ok) return resolved;
+  const photos = body.images;
+
+  const set: Partial<Product> = {
+    images: resolved.images,
+    cutout: resolved.cutout,
+    imageSource: body.imageSource,
+    updatedAt:
+      i.now.getTime() > current.updatedAt.getTime()
+        ? i.now
+        : new Date(current.updatedAt.getTime() + 1),
+  };
+  const written = await withTransaction(async (session) => {
+    const res = await col.updateOne(
+      { slug: i.slug, updatedAt: expected },
+      { $set: set },
+      { session },
+    );
+    if (res.matchedCount === 0) return false;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "product.photos",
+        actor: i.staff.actor,
+        target: { type: "product", id: i.slug },
+        meta: {
+          slug: i.slug,
+          count: photos.length,
+          cutout: body.cutout !== null,
+          imageSource: body.imageSource,
+        },
+      },
+      { session },
+    );
+    return true;
+  });
   if (!written) return { ok: false, error: "stale" };
   return { ok: true, row: toDetail({ ...current, ...set }) };
 }
@@ -224,27 +430,53 @@ export const CategoryEditBody = z.strictObject({
 export type CategoryEditBody = z.infer<typeof CategoryEditBody>;
 
 export type UpdateCategoryResult =
-  { ok: true; category: Category } | { ok: false; error: "not_found" | "no_change" };
+  | { ok: true; category: Category }
+  | { ok: false; error: "not_found" | "no_change" | "no_active_products" | "claims_not_allowed" };
 
-/** Applies the fields that differ; `category.update` lists their names only. */
+/**
+ * Applies the fields that differ; `category.update` lists their names only. A changed `name` is
+ * screened like product copy (`claims_not_allowed`, nothing written): shoppers read it in the
+ * category bar and on shelves. Setting a category
+ * `live` needs at least one active product in it (checked inside the write's transaction), so a
+ * live shelf is never empty: `no_active_products`.
+ */
 export async function updateCategory(i: {
-  slug: string;
+  slug: CategorySlug;
   body: CategoryEditBody;
   staff: StaffContext;
   now: Date;
 }): Promise<UpdateCategoryResult> {
   const col = await categories();
-  const current = await col.findOne({ slug: i.slug as CategorySlug });
+  const current = await col.findOne({ slug: i.slug });
   if (!current) return { ok: false, error: "not_found" };
   const changed = (["name", "status"] as const).filter(
     (k) => i.body[k] !== undefined && i.body[k] !== current[k],
   );
   if (changed.length === 0) return { ok: false, error: "no_change" };
+  if (changed.includes("name") && hasBannedClaims([i.body.name])) {
+    return { ok: false, error: "claims_not_allowed" };
+  }
   const set: Partial<Category> = {};
   for (const k of changed) Object.assign(set, { [k]: i.body[k] });
 
+  const goingLive = set.status === "live";
+  let empty = false;
   const written = await withTransaction(async (session) => {
-    const res = await col.updateOne({ slug: current.slug }, { $set: set }, { session });
+    empty = false;
+    if (goingLive) {
+      const n = await (
+        await products()
+      ).countDocuments({ category: current.slug, active: true }, { session, limit: 1 });
+      if (n === 0) {
+        empty = true;
+        return false;
+      }
+    }
+    const res = await col.updateOne(
+      { slug: current.slug },
+      { $set: set, $inc: { guardRev: 1 } },
+      { session },
+    );
     if (res.matchedCount === 0) return false;
     await appendAudit(
       {
@@ -258,7 +490,7 @@ export async function updateCategory(i: {
     );
     return true;
   });
-  if (!written) return { ok: false, error: "not_found" };
+  if (!written) return { ok: false, error: empty ? "no_active_products" : "not_found" };
   const { slug, name, status, sortOrder } = { ...current, ...set };
   return { ok: true, category: { slug, name, status, sortOrder } };
 }

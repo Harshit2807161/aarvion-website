@@ -12,3 +12,4 @@ import "../orders/orders.ts";
 import "../payments/webhook-events.ts";
 import "../notifications/outbox.ts";
 import "../files/sweep.ts";
+import "../privacy/requests.ts";

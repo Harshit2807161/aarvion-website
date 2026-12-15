@@ -81,7 +81,7 @@ export const POST = withErrors(async (req) => {
       // `not_payable`: the order left pending_payment since (paid or cancelled): answered as it is.
       order = (await findOrderForUser(order.number, order.userId)) ?? order;
     }
-    const view = await orderViewFor(order, now);
+    const view = await orderViewFor(order, now, auth.user);
     return jsonResponse({ order: view, payment }, { status: placed.replay ? 200 : 201, headers });
   } catch (err) {
     return orderErrorResponse(err, headers);
