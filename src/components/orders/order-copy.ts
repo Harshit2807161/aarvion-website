@@ -5,7 +5,9 @@
  * refunds, UPI or cards appears for a cash-on-delivery order: the payment and refund strings are
  * only reached for a prepaid one.
  */
+import type { StatusTone } from "@/components/base/badge";
 import type { CancelReason } from "@/server/orders/rules";
+import type { OrderStatus } from "@/server/orders/status";
 
 /** Said to a customer whose prepaid order was cancelled before the payment was confirmed. */
 const MAYBE_PAID =
@@ -32,10 +34,12 @@ export const ORDER_COPY = {
 
   /** The headline and the line under it, by what the order is waiting for. */
   head: {
-    // Prototype (`review`), the body without its "We’ll text and email you" clause.
+    // Prototype (`review`). The prototype's "We’ll text and email you when…" sentence is
+    // `notifyClause`, said only for the channels the customer has; with none, `subNoMessage` stands.
     rx: {
       title: "We’re checking your prescription",
-      sub: "They’re checking that your prescription covers each medicine. When your order is approved, we pack your medicines.",
+      sub: "They’re checking that your prescription covers each medicine.",
+      subNoMessage: "When your order is approved, we pack your medicines.",
     },
     // NEW: placed, no prescription to check.
     placed: {
@@ -131,6 +135,23 @@ export const ORDER_COPY = {
     cancelled: "Cancelled",
   },
   items: "Items",
+  /** The order list at /account/orders (O19). Prototype rows; the entries marked NEW await owner approval. */
+  list: {
+    title: "Your orders",
+    // NEW: shown while the list loads.
+    loading: "Loading your orders…",
+    // NEW: signed out.
+    signInTitle: "Sign in to see your orders",
+    signIn: "Sign in",
+    // NEW: nothing placed yet.
+    emptyTitle: "No orders yet",
+    browse: "Browse medicines",
+    // NEW: the list could not be read.
+    failed: "We couldn’t load your orders. Check your connection and try again.",
+    retry: "Try again",
+    // Prototype.
+    placed: (day: string) => `Placed ${day}`,
+  },
   /** Prototype: the line's price and quantity, partly for screen readers. */
   line: { mrp: "MRP ", youPay: ", you pay ", qty: "Qty" },
   /** The aside's accessible name (prototype). */
@@ -227,6 +248,28 @@ export const ORDER_COPY = {
     doneRefund: " Your refund has started.",
   },
 } as const;
+
+/** The tag's colour for each status, on the order page's status panel and in the order list. */
+export const STATUS_TONE: Record<OrderStatus, StatusTone> = {
+  pending_payment: "wait",
+  placed: "wait",
+  on_hold: "hold",
+  confirmed: "ok",
+  packed: "ok",
+  shipped: "ok",
+  delivered: "done",
+  cancelled: "off",
+};
+
+/**
+ * The prototype's "We’ll text and email you when your order is approved, then pack your medicines."
+ * for the channels the customer has verified (curly apostrophe, as the prototype's web copy), or
+ * `null` when they have none: then the page promises no message.
+ */
+export function notifyClause(n: { sms: boolean; email: boolean }): string | null {
+  const how = n.sms && n.email ? "text and email" : n.sms ? "text" : n.email ? "email" : null;
+  return how ? `We’ll ${how} you when your order is approved, then pack your medicines.` : null;
+}
 
 /** The five reasons in prototype order, with the prototype's labels. */
 export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {

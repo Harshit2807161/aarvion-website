@@ -151,7 +151,7 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 ## Phase O: the order page (O18)
 
 **`src/components/orders/order-copy.ts` (`ORDER_COPY`)**; prototype strings (the headlines "We’re checking your prescription", "Your order is on its way", "Delivered", "We need a new prescription", "Order cancelled", the timeline titles, the cancel dialog and its five reasons, "Order status", "Items", "Payment", "Delivery address", "Prescription") are used as written. Not in the prototype:
-- [ ] `head.rx.sub`: "They’re checking that your prescription covers each medicine. When your order is approved, we pack your medicines." (the prototype body without its "We’ll text and email you" clause, as the brief says)
+- [ ] `head.rx.sub`: the prototype's "They’re checking that your prescription covers each medicine." then, by the channels the customer has verified (N10): "We’ll text and email you when your order is approved, then pack your medicines." (both), "We’ll text you when…" (phone only), "We’ll email you when…" (email only); with neither, no message is promised and the line says "When your order is approved, we pack your medicines." (NEW). The no-prescription "placed" line below does not say how the customer will hear
 - [ ] `head.placed`: "We’ve got your order" / "We’ll confirm it shortly, then pack your medicines." (placed, no prescription to check)
 - [ ] `head.awaitingPayment`: "Waiting for your payment" / "Your order is saved. Pay to place it: an order that is not paid within 60 minutes is cancelled."
 - [ ] `head.confirming`: "Confirming your payment" / "We’re waiting for the payment to be confirmed. This can take a few minutes. You don’t need to pay again."
@@ -167,6 +167,18 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `statusLabel` (the tag on the status panel): "Awaiting payment", "Confirmed", "Packed"; the others are the prototype's ("Pharmacist check", "On hold", "Shipped", "Delivered", "Cancelled")
 - [ ] `rx.none`: "No prescription needed" (the Prescription box of an order with none to show)
 - [ ] `notFound`: "We couldn’t find this order." with "See your orders" (to `/account/orders`, built in O19); `signIn`: "Sign in to see your order."; `failed`: "We couldn’t load your order. Check your connection and try again."
+
+## Phase O: the order list (O19)
+
+**`src/components/orders/order-copy.ts` (`ORDER_COPY.list`)**; the rows are the prototype's (`account.html?state=account-orders`: the number, the items, "Placed <d MMM yyyy>", the total, and the tags "Pharmacist check", "Delivered", "Cancelled"). Not in the prototype:
+- [ ] The tags "Awaiting payment", "On hold" (the order page's panel tag, as above), "Confirmed", "Packed" and "Shipped" for the statuses the prototype's three examples do not show
+- [ ] Page title "Your orders" (the brief's; the prototype's panel heading is "Orders")
+- [ ] `signInTitle`: "Sign in to see your orders" with the button "Sign in"
+- [ ] `emptyTitle`: "No orders yet" with "Browse medicines" (to the home page's medicines section)
+- [ ] `loading`: "Loading your orders…"; `failed`: "We couldn’t load your orders. Check your connection and try again." with "Try again"
+
+**`src/components/cart/cart-copy.ts` (`CART_COPY.page.reorder`)**
+- [ ] "Reorder a past order" on the empty cart, to the order list (the prototype's words; the prototype's refresh icon is left out)
 
 ## Phase D: staff admin frame, later strings (D14 parts B and C)
 

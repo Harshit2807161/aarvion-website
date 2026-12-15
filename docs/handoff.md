@@ -29,7 +29,7 @@ quote route, and on sign-in they merge into the account's cart (the larger quant
 medicine, at most 10 per medicine and 20 packs per order). `/cart` and the drawer price every
 line from Mongo. `/account/prescriptions` lists the shopper's prescriptions with their status and
 holds the upload form (a photo or a PDF up to 8 MiB, checked and stored privately); signed out
-it asks them to sign in. Checkout links to `/checkout` (built in O: address, prescription, payment, review and place), whose placed orders land on `/order/<number>` (the order page, built in O18), and `/account` and `/account/orders` still
+it asks them to sign in. Checkout links to `/checkout` (built in O: address, prescription, payment, review and place), whose placed orders land on `/order/<number>` (the order page, built in O18), `/account/orders` lists the customer's orders (O19), and `/account` still
 404 (`PENDING_ROUTES`): see "Deploy blockers".
 
 Routes on `main`:
@@ -112,7 +112,7 @@ Phase P (customer account) has a plan, not started:
 default, purpose-bound OTP challenges, adding or changing a phone or email with a code) and P10 (the
 signed-out cart sentence) are server or store only and can run now. The `/account` shell (which builds Sign out, P5) waits for
 O19 (`/account/orders`), the Addresses section for O15's form, and the Privacy section
-for H8 and H9. P9 empties `PENDING_ROUTES` of the account entries, so H4's gate can pass once O18 (the order page) and O19 (`/account/orders`) have also merged.
+for H8 and H9. O18 (the order page) and O19 (`/account/orders`) are built, so `/account` is the one entry left in `PENDING_ROUTES`: P9 removes it, and then H4's gate can pass.
 
 Phase N (notifications) has a plan, not started yet:
 [superpowers/plans/2026-11-28-phase-n-notifications.md](superpowers/plans/2026-11-28-phase-n-notifications.md)
@@ -148,12 +148,11 @@ Everything here must be true before the first production deploy. The H4 producti
    cannot be framed), `nosniff` or HSTS. Phase H.
 5. **The database must be seeded** (`pnpm db:indexes && pnpm seed`) in every Vercel scope before
    a build: every build reads the catalogue (owner action 5).
-6. **The account is only partly built.** Sign out is done (P5: the account rail's button, `POST /api/auth/logout`). `/account`
-   and `/account/orders` are in `PENDING_ROUTES` (`/checkout`, the order page `/order/…`, the cart, `/cart` and `/account/prescriptions` have
-   shipped): the account pill, the footer and the privacy page link to
-   routes that 404, and order tracking (part of `/account`, P) does not exist. Since #173 a real
-   sign-in exists and the account rail's Sign out ends it; the Account button still 404s until `/account` is built (P6). Built in O (the order list, O19)
-   and P (the Sign out action and `RxPage` clearing its list when the session ends elsewhere are done in P5). The H4 gate enforces this: a production build and boot are refused while
+6. **The account is only partly built.** Sign out is done (P5: the account rail's button, `POST /api/auth/logout`). `/account`,
+   `/account/addresses` and `/account/privacy` are in `PENDING_ROUTES` (`/checkout`, the order page `/order/…`, the order list `/account/orders`, the cart, `/cart` and `/account/prescriptions` have
+   shipped): the account pill, the rail and the privacy page link to
+   routes that 404 until P (the profile, addresses and privacy pages) builds them. Since #173 a real
+   sign-in exists and the account rail's Sign out ends it; `RxPage` clears its list when the session ends elsewhere (both P5). The H4 gate enforces this: a production build and boot are refused while
    `PENDING_ROUTES` is non-empty. The Sign out action is P5's (preflight R2 struck H6).
 7. **Online payments stay hidden** while `SITE_CONFIG.onlinePayments` is false (no UPI or card
    claims; the ordering steps, FAQ, footer, trust strip and Terms already branch on it). Flip it

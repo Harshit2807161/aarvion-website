@@ -68,7 +68,7 @@ export function StoreFooter({
           <ul>
             <FootLink href={ROUTES.how}>How ordering works</FootLink>
             <FootLink href={ROUTES.questions}>Questions</FootLink>
-            <FootLink href={ROUTES.account}>Track an order</FootLink>
+            <FootLink href={ROUTES.orders}>Track an order</FootLink>
             <FootLink href={ROUTES.legal.returns}>Refunds and cancellation</FootLink>
             <FootLink href={ROUTES.legal.shipping}>Shipping</FootLink>
             <FootLink href={ROUTES.legal.prescription}>Prescription policy</FootLink>

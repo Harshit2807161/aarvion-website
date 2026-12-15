@@ -6,13 +6,12 @@ const root = path.resolve(import.meta.dirname, "../../..");
 
 /**
  * The account shell is for the account pages. Nothing else may import it, so it never reaches a
- * first-load chunk (budgets) or couples another feature to it. The two lazy client bodies that
- * live outside the folder because they belong to their own feature (the prescriptions page and
- * the order list) may use the sign-in panel and the signed-out watch only.
+ * first-load chunk (budgets) or couples another feature to it. The one lazy client body that
+ * lives outside the folder because it belongs to its own feature (the prescriptions page) may use
+ * the sign-in panel and the signed-out watch only.
  */
 const LAZY_BODIES = new Map([
   ["src/components/rx/rx-page.tsx", ["sign-in-panel", "use-signed-out-watch"]],
-  ["src/components/orders/order-list.tsx", ["sign-in-panel", "use-signed-out-watch"]],
 ]);
 const INSIDE = /^src\/(components\/account|app\/\(store\)\/account)\//;
 const IS_TEST = /\.test\.tsx?$/;
