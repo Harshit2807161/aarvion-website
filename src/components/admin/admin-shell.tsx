@@ -191,13 +191,7 @@ function IdleWarning({
             {ADMIN_COPY.idle.warning(formatClock(until - now))}
           </div>
           <div className="idle-actions">
-            <button
-              ref={stay}
-              type="button"
-              className="btn"
-              onClick={onStay}
-              disabled={signingOut}
-            >
+            <button ref={stay} type="button" className="btn" onClick={onStay} disabled={signingOut}>
               {ADMIN_COPY.idle.stay}
             </button>
             <button type="button" className="btn quiet" onClick={onSignOut} disabled={signingOut}>

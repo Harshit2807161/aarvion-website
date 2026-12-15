@@ -106,7 +106,9 @@ test("a customer session sees 'no staff access', not the admin UI", async ({ pag
   );
 });
 
-test("an unknown /admin/<path> is a 404 in admin styling, not the store's 404", async ({ page }) => {
+test("an unknown /admin/<path> is a 404 in admin styling, not the store's 404", async ({
+  page,
+}) => {
   const res = await page.goto("/admin/no-such-page");
   expect(res!.status()).toBe(404);
   expect(res!.headers()["x-robots-tag"]).toBe("noindex, nofollow");
