@@ -46,10 +46,19 @@ The same phone or email can sign up again afterwards; it is a new account with a
   prescription files are not reachable from your machine otherwise. In development a memory or
   local store deletes nothing real, and the hourly sweep (`/api/cron/sweep`) removes any file
   left behind.
-- After a deploy that changes indexes, run `pnpm db:indexes` and drop the two superseded indexes by
-  hand (`pnpm db:indexes --check` lists them as unregistered until you do): `orders.status_updatedAt`
-  and `privacy_requests.userId_createdAt` (replaced by `status_updatedAt_id` and
-  `userId_createdAt_id`).
+- After a deploy that changes indexes, run `pnpm db:indexes`, then drop the two superseded indexes by
+  hand (`pnpm db:indexes --check` lists them as unregistered until you do), once per database, with
+  the same shell variables as above (they are replaced by `status_updatedAt_id` and
+  `userId_createdAt_id`):
+
+  ```
+  mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); d.orders.dropIndex("status_updatedAt"); d.privacy_requests.dropIndex("userId_createdAt")'
+  ```
+
+  The same step is in the deploy checklist, [handoff.md](../../handoff.md) row 26.
+- The file store and the providers are probed before an erase: if `getDeps()` would throw (a
+  production shell also needs the SMS, email and `APP_URL` settings it validates) or the store
+  cannot be listed, the command stops with `file_store_unavailable` and deletes nothing.
 - Every run prints `database: <name>` on stderr first. If it says `aarvion` you forgot
   `MONGODB_DB`: stop. A write to production also needs `--confirm-production`.
 - Use `pnpm -s privacy …` so pnpm does not echo the command line. The command prints request ids,
@@ -82,19 +91,34 @@ The same phone or email can sign up again afterwards; it is a new account with a
 
 | Code | Meaning |
 | --- | --- |
-| `bad_usage` | a missing or malformed flag; the usage text follows |
+| `bad_usage` | a missing or malformed flag, an unknown command; the usage text follows |
 | `not_found` / `not_open` | no such request, or it is already `done` or `refused` |
 | `confirm_mismatch` | `--confirm` is not the request's user id |
 | `production_confirm_required` | add `--confirm-production`, after checking `database:` |
 | `file_store_required` | production without `FILE_STORE=blob` and `BLOB_READ_WRITE_TOKEN`: set both and rerun; nothing was deleted |
+| `file_store_unavailable` | the file store or `getDeps()` cannot be used from this shell (see Before you start): fix the settings and rerun; nothing was deleted |
 | `open_orders`, `staff_account` | refusals, above |
 
-- The erase is one transaction: it either did everything (and printed `erased …`) or nothing. If it
-  fails with an error other than the codes above, the result may be unknown: a lost connection can
-  happen after the database committed. Run `pnpm -s privacy list`. If the request is still listed,
-  the erase did not commit: run it again. If it is no longer listed, the erase committed; its
-  prescription files (if any) were not deleted here and the hourly sweep removes them. A `privacy.erase` audit row
-  for the user also shows it committed. Do not tell the customer anything before you know which it was.
+Exit codes: 0 done; 1 a usage or precondition failure (every code above except the two refusals);
+2 refused by the rules (`open_orders`, `staff_account`); 3 an unexpected error, where the result may
+be unknown (next paragraph).
+
+- The database part of an erase is one transaction: it either did everything or nothing (the
+  prescription files are deleted after it commits, one by one). If the command fails with an error
+  other than the codes above (exit 3), the result may be unknown: a lost connection can happen
+  after the database committed. Run `pnpm -s privacy list`. If the request is still listed, the
+  erase did not commit: run it again. If it is no longer listed, it **closed, as erased or as
+  refused** (an unknown result can also be a committed refusal such as `open_orders`). Find out
+  which before you tell the customer anything, by the request's own state and the audit trail
+  (`MONGODB_URI` and `MONGODB_DB` as above):
+
+  ```
+  mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); printjson(d.privacy_requests.findOne({ _id: ObjectId("<requestId>") }, { status: 1, reason: 1, userId: 1 })); printjson(d.audit_logs.find({ action: { $in: ["privacy.erase", "privacy.refuse"] }, "target.type": "user", "target.id": "<userId>" }, { action: 1, at: 1, meta: 1 }).toArray())'
+  ```
+
+  Status `done` with a `privacy.erase` row means erased (its prescription files, if any, were not
+  deleted here and the hourly sweep removes them); `refused` with a `privacy.refuse` row means
+  refused, and `reason` says why.
 - A prescription file that could not be deleted is logged by error name only and the sweep removes
   it; the printed `files:` count is lower than `prescriptions:`.
 - An erase cannot be undone. There is no restore: do not run it on a hunch.
