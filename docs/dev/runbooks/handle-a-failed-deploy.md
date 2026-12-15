@@ -1,7 +1,8 @@
-# Runbook: handle a failed deploy (planned)
+# Runbook: handle a failed deploy
 
-**Planned.** There is no deployment yet, so this runbook has never been exercised. Vercel steps
-are **not verified here**; refine this page after the first real incident.
+Part of the production deploy: [deploy-to-production.md](deploy-to-production.md) links here for
+its rollback step. Nothing has been deployed yet, so the Vercel steps are **not verified here**;
+refine this page after the first real incident.
 
 ## 1. Find which kind of failure
 
@@ -21,7 +22,8 @@ details. That is deliberate.
 
 ## 2. Restore service
 
-- Roll back to the last good deployment in Vercel (not verified here). This needs no code change.
+- Roll back: in Vercel, Deployments, **Promote** the last good production deployment (not verified
+  here). This needs no code change; confirm with `pnpm smoke:prod https://<host>`.
 - Then fix forward on a `fix/` branch through the normal gate. To undo a merged PR, open a revert
   PR (`git revert <squash sha>` on a new branch). **Never force-push or reset `main`.**
 - Indexes are never changed in place: a changed index gets a new name, and the old one is
