@@ -28,9 +28,11 @@ registerIndexes(PRIVACY_REQUESTS_COLLECTION, [
     name: "closedAt_ttl",
     expireAfterSeconds: PRIVACY_REQUEST_TTL_SEC,
   },
-  // Serves `getDeleteRequest` (latest request of a user, open or closed); the partial unique
-  // index above cannot, because that query does not filter on `status`.
-  { key: { userId: 1, createdAt: -1 }, name: "userId_createdAt" },
+  // Serves `getDeleteRequest` (latest request of a user, open or closed, sorted by `createdAt`
+  // then `_id`); the partial unique index above cannot, because that query does not filter on
+  // `status`. `_id` is in the key so the sort's tiebreak is covered too. Replaces `userId_createdAt`
+  // (#417, without `_id`): an index is matched by name, so the new key needs a new name.
+  { key: { userId: 1, createdAt: -1, _id: -1 }, name: "userId_createdAt_id" },
 ]);
 
 export type PrivacyRequestStatus = "open" | "done" | "refused";
