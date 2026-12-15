@@ -347,6 +347,14 @@ describe("refuseRequest", () => {
   });
 });
 
+/**
+ * How a placement that lost to an erase is refused, depending on where it was when the erase
+ * committed: `cart_changed` (it read the cart, then found it written or gone), or `cart_empty`,
+ * `address_not_found` or `rx_not_found` (it started after the commit and read nothing of the
+ * user). Which one is interleaving order, so a round accepts any of them. A throw is never one.
+ */
+const AFTER_ERASE_REFUSALS = ["cart_changed", "cart_empty", "address_not_found", "rx_not_found"];
+
 /** The invariant of Review Focus 5 after one parallel round. */
 async function expectConsistent(
   s: Awaited<ReturnType<typeof seedShopper>>,
@@ -475,6 +483,17 @@ describe("erase racing a placement (Review Focus 5)", () => {
     await expectNothingLeft(user._id, rxA._id);
   });
 
+  it("a placement that starts after the erase committed is refused, not crashed", async () => {
+    const s = await seedShopper();
+    const { id } = await openDeleteRequest(s.user._id, clock.now());
+    const input = await placeInput(s);
+    expect((await erase(new ObjectId(id))).ok).toBe(true);
+    const placed = await placeOrder({ user: s.user, input, now: clock.now() });
+    expect(placed.ok).toBe(false);
+    expect(AFTER_ERASE_REFUSALS).toContain((placed as { error: string }).error);
+    expect(await count(ORDERS_COLLECTION, { userId: s.user._id })).toBe(0);
+  });
+
   it("a cart created after the erase began cannot slip an order past it", async () => {
     // The user had no cart when the erase's transaction started. An add and a prepaid placement
     // then run to commit, before the erase reaches the cart. The erase read no order, and the
@@ -514,7 +533,7 @@ describe("erase racing a placement (Review Focus 5)", () => {
       ]);
       await expectConsistent(s, requestId, erased, placed);
       if (erased.ok) {
-        expect(placed).toMatchObject({ ok: false, error: "cart_changed" });
+        expect(AFTER_ERASE_REFUSALS).toContain((placed as { error: string }).error);
         outcomes.erased++;
       } else {
         outcomes.refused++;
