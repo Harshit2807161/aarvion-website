@@ -1,7 +1,46 @@
 # Runbook: add a product
 
-Use this until the admin dashboard (phase D, planned) can add products without code. The 20
-catalogue products without photos are listed in [docs/missing-products.md](../../missing-products.md).
+The 20 catalogue products without photos are listed in
+[docs/missing-products.md](../../missing-products.md).
+
+## Admin path (preferred)
+
+Needs a signed-in admin (`products.edit`); no code change, branch or deploy. The product is
+created **inactive**, so nothing is public until you switch it on.
+
+1. Pick the slug (lowercase, digits, hyphens; e.g. `vildage-m-50-1000`) and upload each photo:
+   `POST /api/admin/products/<slug>/photos?kind=photo` (and `kind=cutout` for the transparent
+   cutout) with the raw JPEG, PNG or WebP (at most 4 MiB, 25 MP). Each answer is
+   `{ image: { src, width, height } }`; see [swap-a-product-photo.md](swap-a-product-photo.md).
+   The slug need not exist yet. The back panel must show the MRP and pack size.
+2. `POST /api/admin/products` with `{ slug, name, familySlug, variantLabel, category,
+   composition, dosageForm, packLabel, mrpPaise, schedule, rxRequired, manufacturer, marketer,
+   images: [src, …], cutout, imageSource }`:
+   - `mrpPaise` in paise from the back panel (₹21 to ₹1,00,000); `null` when it cannot be read,
+     which stores ₹404 with `mrpSource: "default"` (price ₹384). A number stores `mrpSource:
+     "admin"`;
+   - `schedule` from the pack; Schedule H and H1 need `rxRequired: true` (else 400 `rx_rule`);
+   - `familySlug` and `variantLabel` join an existing family (e.g. another strength);
+   - `imageSource` honestly (`aarvion`, `win2age`, `unbranded`, `placeholder`);
+   - copy is screened for banned claims (cures, "100%", "best price", ratings and so on: 400
+     `claims_not_allowed`), the same list the page tests use.
+3. Refusals: 409 `slug_taken`; 400 `image_missing` (a photo is not uploaded) or `invalid_image`
+   (a path of another product, or a cutout among the photos).
+4. Review it with `GET /api/admin/products/<slug>`, then switch it on with `PATCH
+   /api/admin/products/<slug>` `{ expectedUpdatedAt, active: true }`. The category must be
+   **live** with at least one active product (the category route refuses otherwise); see
+   [add-a-category.md](add-a-category.md). The catalogue cache expires at each write.
+   A create is refused with 400 `claims_not_allowed` when any copy field makes a banned or
+   therapeutic claim ("cure", "heals", "no side effects", "100%", "best price"), or when the slug or
+   family slug contains therapeutic wording (`cure-sugar-50`); reword and retry.
+5. The seed never overwrites an admin-created product, and `data/products.json` does not list it.
+   If the catalogue is ever rebuilt from scratch, re-create it with these steps (the audit row
+   `product.create` records who added it and when).
+
+## Git path (the seed)
+
+Use this to add a product to the committed catalogue (`data/products.json`), for example for a
+fresh database.
 
 ## Before you start
 
@@ -66,7 +105,7 @@ The seed is insert-only, so running it adds the new product and changes nothing 
 `pnpm seed` locally, and for a deployed database run it with that scope's `MONGODB_URI` and
 `MONGODB_DB` (not verified here). Cached pages show
 the product once the cache expires ("hours") or `revalidateCatalogue()` runs; a direct database
-write does not run it (the phase D admin writes will).
+write does not run it (the admin writes do).
 
 ## Files touched
 

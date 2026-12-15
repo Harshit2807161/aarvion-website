@@ -27,6 +27,116 @@ reopened.
 | `branch-name` | `^(feat\|fix\|chore\|ci\|test\|docs\|refactor\|perf\|build)/[a-z0-9-]+$`; `dependabot/**` allowed |
 | `pr-size` | `scripts/pr-size.ts` against `origin/<base>`; fails over 800 changed lines |
 
+**Lighthouse (`lighthouse-preview.yml` then `lighthouse.yml`, H14)** runs Lighthouse (mobile preset,
+3 runs, median) on six URLs of a successful Vercel Preview. It is **not a required check yet** and
+is **inert until the owner sets up Vercel** (owner steps below).
+
+| Workflow | Trigger | Holds | Does |
+| --- | --- | --- | --- |
+| `lighthouse-preview.yml` (job `notify`) | `deployment_status`, state `success`, environment starts with `Preview` | nothing: no secret, no variable, no permission | nothing but trigger the second workflow |
+| `lighthouse.yml` (job `lighthouse`) | `workflow_run` of "Lighthouse preview", successful, started by `deployment_status` | `LHCI_BYPASS_SECRET` (from the `lighthouse` Environment); `contents: read`, `deployments: read`, `pull-requests: read`, `statuses: write` | gates, then `lhci collect` and `lhci assert`, then posts a commit status `lighthouse` on the deployed commit |
+
+**Why two workflows (rulings R18 and its follow-ups).** For `deployment_status`, GitHub runs the
+workflow file **of the deployed commit**, so a pull request can edit it, and it runs with whatever
+secrets GitHub gives that event. The first workflow therefore holds nothing and passes nothing on.
+`workflow_run` always runs the workflow file from the **default branch**, so a pull request cannot
+change the second one. It never reads anything the first run produced:
+
+1. **Trusted source only, fail closed** (`scripts/lighthouse-gate-run.ts`, `judgeSource`). All of
+   these must hold: the commit is the head of at least one branch of **this repository**
+   (`commits/<sha>/branches-where-head`); at least one pull request contains it
+   (`commits/<sha>/pulls`); at least one has `head.repo.full_name` equal to this repository
+   (`workflow_run.head_repository` is **not** used: for a `deployment_status` run it is always this
+   repository); and every such same-repo pull request's `author_association` is OWNER, MEMBER or COLLABORATOR. **Fork pull
+   requests get no Lighthouse run**: the job posts `lighthouse` = success "Skipped: fork pull request"
+   only for a confirmed fork (every pull request on the commit has another or a deleted head
+   repository; fork pull requests next to a same-repo one are ignored, so they cannot suppress a run, and only when the commit is no branch head here: a branch head with fork pull requests alone counts as "no PR yet") and stops before any secret is used; it never overwrites an earlier failure or error
+   status (it reads the combined `commits/<sha>/status`). Every other refusal posts `error` with a
+   fixed hint: "Open a PR, then re-run Lighthouse" (a push before its pull request),
+   "Needs a maintainer re-run" (an outside author on a same-repo branch, or a commit that is no
+   longer a branch head). A failed API lookup or gate failure also posts `error`, never success.
+   Re-running the workflow re-evaluates against the live API.
+   Runs are serialized per commit (`concurrency`).
+2. **The Preview URL comes from the GitHub Deployments API** (`vercelPreviewUrl`): a `Preview*`
+   deployment of the commit whose newest success status was written by `vercel[bot]`; that status'
+   `target_url` is used. The URL must be `https://<one label>` plus the owner's pinned suffix
+   (repository variable `LIGHTHOUSE_PREVIEW_HOST_SUFFIX`, `-<team-slug>.vercel.app`; no port, path,
+   query or credentials). Without the variable the job fails with a message naming gate G3.
+3. The status is posted for that same commit only (`workflow_run.head_sha`).
+4. The job checks out the default branch (never the deployed commit) with no persisted credentials,
+   uses no dependency cache, uploads and downloads no artifact, and pins every action by commit SHA
+   (update the SHA and the `# vN` comment together; it is the one workflow that holds a deployment
+   secret).
+
+**How the bypass works.** The secret is never `extraHeaders` (that goes to every request, third
+parties included), never a query parameter, and **never in Chrome's environment**: one small step
+writes `LHCI_BYPASS_SECRET` (masked) to a `0600` file, `scripts/lighthouse-bypass.cjs` (lhci's
+`puppeteerScript`) reads it once and deletes it, and a last step removes it again if it is still
+there. The script turns request interception on, sends `x-vercel-protection-bypass` and
+`x-vercel-set-bypass-cookie: true` on exactly one request, the first navigation to the Preview's
+`/robots.txt` (plain text, so no pull-request script runs while the secret is in play), and aborts
+every request to another host. Vercel answers with `_vercel_jwt`, a cookie for that host only;
+lhci keeps one browser for all URLs, so Lighthouse then runs carrying only the cookie.
+`lighthouserc.json` also blocks the CSP's third-party hosts and the Vercel toolbar
+(`checkout.razorpay.com`, `api.razorpay.com`, `vercel.com`, `vercel.live`). Chrome runs with its
+sandbox on; the job lifts Ubuntu's AppArmor restriction on unprivileged user namespaces
+(`kernel.apparmor_restrict_unprivileged_userns=0`) on the throwaway runner so it can.
+
+**What it does not protect.** The secret only unlocks Previews of this project, not production or
+any account. The Preview's own server sees the headers of that one request, so a Preview built
+from untrusted code could capture the secret; the gate above keeps such code (forks, outside
+authors) from ever receiving it, and the secret is dedicated and rotated. A pull request's own
+`.github/workflows/*.yml` still runs on its deployment event with that event's secrets (platform
+behavior): never authorize a fork's deployment without reading its `.github/` diff.
+
+**Budgets** (`lighthouserc.json`, per URL, median of 3): performance 0.90, accessibility 0.95,
+best practices 0.90, LCP 2500 ms, CLS 0.1, TBT 200 ms are errors. **SEO 0.90 is only a warning on
+a Preview**, because every non-production page is `noindex` (local score 0.66). When H17 adds a
+run against production, use `lighthouserc.production.json` (`lhci assert --config=...`): SEO is an
+error on the four indexable URLs and not asserted on `/login` and `/cart`, which are `noindex` by
+design. The strict accessibility gate is axe with zero violations (`e2e/a11y.spec.ts`, in the
+required `e2e` job).
+
+**Owner steps (gates G3, G4, G12).** None of this runs until they are done.
+1. G3: Vercel Pro team linked to the repo, Deployment Protection on for Previews, and **Git Fork
+   Protection left on**. **Never authorize a fork's deployment without reading its `.github/`
+   diff.**
+2. G3: in the project's "Protection Bypass for Automation" create a **separate** secret for
+   Lighthouse (note "Lighthouse CI") and make sure it is **not** the one exposed to deployments as
+   `VERCEL_AUTOMATION_BYPASS_SECRET` (Vercel exposes one secret per project to every deployment's
+   code). Create the GitHub Environment `lighthouse` (Settings, Environments); it may already
+   exist, because GitHub auto-creates a referenced Environment **with no branch policy** on the
+   first run, so either way set its **deployment branches to the default branch only BEFORE adding
+   the secret**. Confirm that no repository or organization secret named `LHCI_BYPASS_SECRET`
+   exists (a fork's `deployment_status` workflow could read one without any Environment). Store
+   the secret in the Environment as
+   `LHCI_BYPASS_SECRET`, **not** as a repository secret: then a fork commit's own
+   `deployment_status` workflow cannot read it. (`lighthouse.yml` declares `environment: lighthouse`;
+   agents do not create it, it is a repository setting.)
+3. G3: set the repository variable `LIGHTHOUSE_PREVIEW_HOST_SUFFIX` (Settings, Secrets and
+   variables, Actions, Variables) to `-<team-slug>.vercel.app`, the suffix of this team's Preview
+   hosts.
+4. G3 check, once Previews exist: that Vercel's deployment statuses are written by `vercel[bot]`
+   (the gate trusts only that login, `VERCEL_BOT` in `scripts/lighthouse-target.ts`), that the
+   bypass redirect sets `_vercel_jwt`, and that Chrome's sandbox starts on the runner.
+5. G4: the Preview database is seeded and indexed.
+6. G12: add `lighthouse` to branch protection's required checks (it is a commit status written by
+   the job) and to `scripts/merge-gate.sh` in the same change.
+7. Rotate `LHCI_BYPASS_SECRET` periodically (Vercel, then the Environment secret), and at once if a
+   Preview ran code you did not trust.
+
+To debug a failure, run Lighthouse locally against a build (no secret needed: the script does
+nothing without `LHCI_BYPASS_SECRET_FILE`):
+
+```sh
+pnpm build && pnpm start        # with the e2e environment, on a free PORT
+pnpm exec lhci collect --url=http://localhost:3000/ --numberOfRuns=3 \
+  --chromePath="$CHROME_PATH"   # then: pnpm exec lhci assert
+```
+
+`scripts/lighthouserc.test.ts`, `lighthouse-target.test.ts` and `lighthouse-bypass.test.ts` guard
+the budgets, the URLs, the SEO rule, the gate, the host pin and both workflows' secret handling.
+
 ## pr-size
 
 `pnpm pr-size origin/main` sums added and deleted lines from `git diff --numstat

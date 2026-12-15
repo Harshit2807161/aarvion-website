@@ -1,0 +1,136 @@
+name: Lighthouse
+
+# Step 2 of 2: Lighthouse (mobile preset, 3 runs, median) against a Vercel Preview. Triggered when
+# lighthouse-preview.yml completes. Inert until the owner sets up Vercel (gates G3 and G4); see
+# docs/dev/ci.md.
+#
+# Why `workflow_run` (ruling R18 and its follow-ups): it always runs THIS file from the default
+# branch, so a pull request cannot change what runs with the secret. The job
+#   - checks out the default branch, never the deployed commit; only Chrome fetches the Preview;
+#   - gates first (scripts/lighthouse-gate-run.ts): the commit must be the head of a branch of this
+#     repository, with pull requests from this repository by an OWNER, MEMBER or COLLABORATOR
+#     (fail closed; an API error posts `error`), and the
+#     Preview URL comes from the GitHub Deployments API (a Preview success status written by the
+#     Vercel bot), never from this run's trigger, and must match the owner's pinned host suffix;
+#   - keeps the dedicated LHCI_BYPASS_SECRET out of Chrome's environment: one small step writes it
+#     to a 0600 file, the bypass script reads and deletes it, and a last step removes it again;
+#   - uses no dependency cache and uploads nothing (artifacts of a public repo are public).
+# Actions are pinned by commit SHA because this job holds a secret.
+
+on:
+  workflow_run:
+    workflows: ["Lighthouse preview"]
+    types: [completed]
+
+permissions:
+  contents: read
+  deployments: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  lighthouse:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'deployment_status'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The secret lives in this Environment (deployment branches: the default branch only), so a
+    # fork commit's own deployment_status workflow cannot read it. Owner step G3 (docs/dev/ci.md).
+    environment: lighthouse
+    # One evaluation per commit at a time, so a later run cannot race an earlier status.
+    concurrency:
+      group: lighthouse-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+      - name: Gate (trusted source, Vercel's Preview URL)
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          HOST_SUFFIX: ${{ vars.LIGHTHOUSE_PREVIEW_HOST_SUFFIX }}
+        run: node --experimental-strip-types --no-warnings scripts/lighthouse-gate-run.ts
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
+      - name: Install
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
+        run: pnpm install --frozen-lockfile
+      - name: Write the bypass secret to a private file
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
+        id: secret
+        env:
+          LHCI_BYPASS_SECRET: ${{ secrets.LHCI_BYPASS_SECRET }}
+        run: |
+          if [ -z "$LHCI_BYPASS_SECRET" ]; then
+            echo "::error::LHCI_BYPASS_SECRET is not set (owner gate G3)"
+            exit 1
+          fi
+          echo "::add-mask::$LHCI_BYPASS_SECRET"
+          umask 077
+          printf '%s' "$LHCI_BYPASS_SECRET" > "$RUNNER_TEMP/lhci-bypass"
+          echo "file=$RUNNER_TEMP/lhci-bypass" >> "$GITHUB_OUTPUT"
+      - name: Allow Chrome's sandbox on the runner
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Collect (3 runs per URL)
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
+        env:
+          TARGET_URL: ${{ steps.gate.outputs.url }}
+          LHCI_BYPASS_SECRET_FILE: ${{ steps.secret.outputs.file }}
+        run: |
+          URL_ARGS=()
+          while IFS= read -r path; do URL_ARGS+=("--url=${TARGET_URL}${path}"); done < <(
+            node -e 'for (const p of require("./lighthouserc.json").ci.collect.url) console.log(p)'
+          )
+          pnpm exec lhci collect "${URL_ARGS[@]}" --numberOfRuns=3 --chromePath="$(command -v google-chrome)"
+      - name: Remove the secret file
+        if: ${{ always() && steps.secret.outputs.file != '' }}
+        env:
+          SECRET_FILE: ${{ steps.secret.outputs.file }}
+        run: rm -f "$SECRET_FILE"
+      - name: Assert the budgets
+        if: ${{ steps.gate.outputs.trusted == 'true' }}
+        run: pnpm exec lhci assert
+      - name: Report the result on the deployed commit
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          GATE_OUTCOME: ${{ steps.gate.outcome }}
+          TRUSTED: ${{ steps.gate.outputs.trusted }}
+          REASON: ${{ steps.gate.outputs.reason }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          post() {
+            gh api "repos/$REPO/statuses/$SHA" -f state="$1" -f context=lighthouse -f description="$2" -f target_url="$RUN_URL"
+          }
+          if [ "$GATE_OUTCOME" != "success" ]; then
+            post error "Lighthouse gate could not decide (lookup or gate error)"
+          elif [ "$TRUSTED" != "true" ] && [ "$REASON" = "fork" ]; then
+            # Skipped success is only for a confirmed fork, and never hides an earlier failure or
+            # error on this commit (combined status: one entry per context).
+            CURRENT=$(gh api "repos/$REPO/commits/$SHA/status" --jq '[.statuses[] | select(.context == "lighthouse")][0].state // "none"') || CURRENT=lookup_failed
+            case "$CURRENT" in
+              failure|error) echo "Keeping the existing $CURRENT status" ;;
+              lookup_failed) post error "Lighthouse status lookup failed" ;;
+              *) post success "Skipped: fork pull request (no Lighthouse run)" ;;
+            esac
+          elif [ "$TRUSTED" != "true" ] && [ "$REASON" = "no_pr" ]; then
+            post error "Open a PR, then re-run Lighthouse"
+          elif [ "$TRUSTED" != "true" ]; then
+            post error "Needs a maintainer re-run"
+          elif [ "$JOB_STATUS" = "success" ]; then
+            post success "Lighthouse mobile budgets met"
+          else
+            post failure "Lighthouse mobile budgets not met"
+          fi
