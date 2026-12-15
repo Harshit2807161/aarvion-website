@@ -18,7 +18,7 @@ dashboard steps below are **not verified here**.
 - Admin page: the dashboard's "Payment mismatches" count and its queue (the admin screens are a
   later task); the API is `GET /api/admin/queues/mismatches`.
 - Each row names the order number, the gateway payment id (`pay_…`), the `reason`, the `source`
-  that saw it (`checkout`, `webhook`, `reconcile` or `staff`), the amount the gateway captured and
+  that saw it (`checkout`, `webhook`, `reconcile` or `staff`, a staff "check again"), the amount the gateway captured and
   the amount the order expected, both in paise. A payment is listed once however many times it was
   reported.
 
@@ -47,6 +47,36 @@ dashboard steps below are **not verified here**.
 - Closing writes one `payment.mismatch_resolved` audit row (who, the resolution, the reason). A
   second attempt at the same payment is `already_resolved`. The row leaves the queue and the
   dashboard count at once.
+
+## An unpaid order the cron stopped checking
+
+After six failed gateway checks in a row the cron stops asking about a prepaid order that is still
+`pending_payment` and flags it `checkBlocked` (one `payment.check_blocked` audit row). It shows in
+the dashboard's "Check blocked" count and `GET /api/admin/orders?queue=check_blocked`. Staff act
+with `POST /api/admin/orders/<number>/payment-check` `{ action, expectedRev }` (`expectedRev` is the
+order's `rev` as the screen showed it; a different one is `stale`):
+
+- **recheck** ("Check again"): the server lists the gateway order's payments and applies every
+  captured one exactly as the checkout, webhook and cron do (source `staff`; the `payment.paid`
+  row names you). The payment that pays the order places it (unblocked in the same write); any
+  other captured payment is recorded as a mismatch row, so a customer who paid twice shows up in
+  the mismatch queue above. A captured payment of another amount, or partly refunded, is `mismatch`:
+  the order stays blocked. With no captured payment the block is released (`payment.check_resolved`,
+  `released`) and the cron checks the order again. `gateway_unavailable` (503) writes nothing: retry
+  later.
+- **cancel_unpaid**: the server asks the gateway first. A captured payment is refused
+  (`payment_captured`, 409): use "Check again", which applies it. An unreachable gateway is
+  `gateway_unavailable` (503) and nothing is cancelled: retry. Only with no captured payment is the
+  order cancelled with the reason `payment_not_completed` (and a `payment.check_resolved` row,
+  `cancelled`). Residual risk: a payment the customer completes after that check lands on a
+  cancelled order; the webhook, the checkout callback or the cron's 24-hour sweep of unpaid
+  cancels records it and refunds it, so it is refunded, not lost. If the gateway is down for more
+  than a day, look at the order in the Razorpay dashboard before you cancel.
+
+## Retention
+
+The mismatch queue is built from audit rows, which the planned 8-year audit retention (H10) deletes.
+A mismatch left open that long would leave the queue, so do not leave one open.
 
 ## Never
 
