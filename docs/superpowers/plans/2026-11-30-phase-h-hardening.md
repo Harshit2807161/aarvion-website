@@ -176,7 +176,7 @@ docs/dev/runbooks/deploy-to-production.md  handle-a-privacy-request.md
 docs/dev/performance.md          the framework-chunk audit
 ```
 
-New collection: `privacy_requests`. New indexes: `audit_logs.at_ttl`, `carts.updatedAt_ttl`, `privacy_requests.userId_open_unique`, `privacy_requests.closedAt_ttl`, `privacy_requests.userId_createdAt` (`{ userId: 1, createdAt: -1, _id: -1 }`, serves `getDeleteRequest`; added in #417), `prescriptions.status_createdAt` already exists (R4), and the retention scan uses it.
+New collection: `privacy_requests`. New indexes: `audit_logs.at_ttl`, `carts.updatedAt_ttl`, `privacy_requests.userId_open_unique`, `privacy_requests.closedAt_ttl`, `privacy_requests.userId_createdAt_id` (`{ userId: 1, createdAt: -1, _id: -1 }`, serves `getDeleteRequest`; replaces #417's `userId_createdAt`, dropped by hand), `prescriptions.status_createdAt` already exists (R4), and the retention scan uses it.
 
 **Interfaces relied on from Phase O** (on `main` at 23d14d3 unless marked; if a name changes, the H task adapts and records it in its PR):
 - `src/server/orders/orders.ts`: `ORDERS_COLLECTION`, `OrderDoc` (`userId`, `number`, `status`, `lines` with `name`, `packLabel`, `qty`, `unitPaise`, `totals`, `address`, `rxId`, `payment.method`, `payment.status`, `statusHistory`, `createdAt`), `listOrdersForUser(userId, limit)`, index `rxId_status`. Placement (O6) inserts the order and clears the cart (a write to the `carts` document) in one transaction, and `lockRev` `$inc`s the attached Rx.

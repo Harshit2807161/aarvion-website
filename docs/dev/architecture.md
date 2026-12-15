@@ -547,7 +547,7 @@ ported prototype CSS imported by `globals.css`.
 | `webhook_events` | `x-razorpay-event-id`, or the SHA-256 hex of the raw body | `receivedAt_ttl` (TTL 90 days from the first delivery) | `claimEvent`, `finishEvent` |
 | `counters` | `order-number:<YYMM>` | none | `nextOrderNumber` |
 | `staff_fence` | `admins` (one document, `{ rev }`) | none | `admin/staff.ts` (incremented by every change that removes an active admin, so concurrent ones conflict) |
-| `privacy_requests` | ObjectId | `userId_open_unique` (unique, partial on `status: "open"`: one open request per user), `closedAt_ttl` (TTL 3 years after closing; an open request has `closedAt: null`), `userId_createdAt` (`{ userId: 1, createdAt: -1, _id: -1 }`, serves `getDeleteRequest`, the latest request of a user) | `privacy/requests.ts` (`openDeleteRequest`), `privacy/erase.ts` (closes it `done` or `refused`) |
+| `privacy_requests` | ObjectId | `userId_open_unique` (unique, partial on `status: "open"`: one open request per user), `closedAt_ttl` (TTL 3 years after closing; an open request has `closedAt: null`), `userId_createdAt_id` (`{ userId: 1, createdAt: -1, _id: -1 }`, serves `getDeleteRequest`, the latest request of a user; it replaces `userId_createdAt` (#417): drop that one by hand on existing databases after `pnpm db:indexes`, `--check` reports it as unregistered until then) | `privacy/requests.ts` (`openDeleteRequest`), `privacy/erase.ts` (closes it `done` or `refused`) |
 | `sweep_state` | the listing prefix (`rx/`, `rx-staging/`) | none | `sweepRxFiles` (the saved list cursor, null at the end) |
 
 Rate-limit keys: `otp-send:ip:<bucket>` (20/h), `otp-send:id:<channel>:<value>` (3/10 min),
