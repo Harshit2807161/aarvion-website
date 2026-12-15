@@ -9,7 +9,8 @@
  * order at most, for the 60 minutes an unpaid order lives; storage that is blocked reads as no
  * attempt. Nothing here is a payment id or any other secret.
  */
-const KEY = "aarv-pay-confirming-v1";
+export const PAY_CONFIRMING_STORAGE_KEY = "aarv-pay-confirming-v1";
+const KEY = PAY_CONFIRMING_STORAGE_KEY;
 /** An unpaid order is cancelled after 60 minutes (`rules`), so the note outlives nothing useful. */
 export const CONFIRMING_TTL_MS = 60 * 60_000;
 

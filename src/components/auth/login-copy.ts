@@ -17,6 +17,9 @@ const SOME_WHILE = "a little while";
 export const FALLBACK_LOCK_MS = 60_000;
 
 export const LOGIN_COPY = {
+  // Sign out (awaiting the owner's approval): the button is the prototype's; the failure line is new.
+  signOut: "Sign out",
+  signOutFailed: "We could not sign you out. Please try again.",
   idTitle: "Sign in or create an account",
   idSub: "We’ll send you a 6-digit code. There’s no password.",
   // Added in Task 41, verbatim from design/prototype/pages/login.html: the visually hidden legend

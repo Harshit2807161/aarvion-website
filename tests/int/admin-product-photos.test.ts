@@ -10,6 +10,7 @@ import { seedCatalogue } from "@/server/catalogue/seed";
 import { getDb } from "@/server/db/client";
 import { getDeps, resetDepsForTests, setDepsForTests } from "@/server/deps";
 import "@/server/db/register-all.ts";
+import { runImageJob } from "@/server/images/queue";
 import { createMemoryFiles } from "@/server/providers/memory-files";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
@@ -107,6 +108,19 @@ const uploaded = async (slug: string, bytes: Uint8Array, kind = "photo") => {
 };
 
 describe("POST /api/admin/products/[slug]/photos", () => {
+  it("answers a retryable 503 busy with Retry-After when the image queue is full, ", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const held = Array.from({ length: 5 }, () => runImageJob(() => gate));
+    const res = await upload("busy-slug", await png(800, 800));
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("5");
+    expect(await res.json()).toEqual({ error: "busy", retryAfterSec: 5 });
+    release();
+    await Promise.all(held);
+    expect((await upload("busy-slug", await png(800, 800))).status).toBe(201);
+  });
+
   it("re-encodes and stores the photo, answers 201 with its media path, and changes no product", async () => {
     const res = await upload("hyloage", await jpegWithExif(1200, 1600), { kind: "photo" });
     expect(res.status).toBe(201);
@@ -163,7 +177,7 @@ describe("POST /api/admin/products/[slug]/photos", () => {
     expect(processSpy).not.toHaveBeenCalled();
   });
 
-  it("maps unusable files to 4xx codes and stores nothing", async () => {
+  it("maps unusable files to 4xx codes ", async () => {
     const html = new TextEncoder().encode("<!doctype html><script>alert(1)</script>");
     const r1 = await upload("hyloage", html);
     expect(r1.status).toBe(415);

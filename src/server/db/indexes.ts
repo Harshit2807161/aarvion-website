@@ -27,6 +27,11 @@ export function getRegisteredIndexes(collection: string): readonly NamedIndex[] 
   return registry.get(collection) ?? [];
 }
 
+/** Every collection a module has registered, sorted: the data inventory is checked against it. */
+export function getRegisteredCollections(): string[] {
+  return [...registry.keys()].sort();
+}
+
 export function resetIndexRegistryForTests(): void {
   registry.clear();
 }

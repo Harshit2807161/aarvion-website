@@ -1,7 +1,9 @@
 import type { z } from "zod";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SignupInput } from "@/server/auth/login";
-import { fetchSession, sendCode, verifyCode, type SignupPayload } from "./api.ts";
+import { PAY_CONFIRMING_STORAGE_KEY } from "@/components/orders/pay-attempt";
+import { CART_GUEST_STORAGE_KEY, CART_UI_STORAGE_KEY } from "@/lib/cart/cart";
+import { fetchSession, sendCode, signOut, verifyCode, type SignupPayload } from "./api.ts";
 
 // Type-level pin in both directions: a field the server adds, drops or renames fails typecheck.
 export const _check: z.input<typeof SignupInput> = {} as SignupPayload;
@@ -265,5 +267,79 @@ describe("fetchSession", () => {
     expect(await fetchSession()).toBeNull();
     mockFetch(new TypeError("offline"));
     expect(await fetchSession()).toBeNull();
+  });
+});
+
+describe("signOut", () => {
+  const seed = () => sessionStorage.setItem(CART_GUEST_STORAGE_KEY, '{"lines":{"a":1}}');
+  const noBody = (status: number) => new Response(null, { status });
+
+  // The unit project runs in plain Node, where sessionStorage may not exist: a small fake.
+  let store: Map<string, string>;
+  beforeEach(() => {
+    store = new Map();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+  });
+
+  it("posts to the logout route and, on 204, is ok and forgets the guest cart", async () => {
+    seed();
+    const fn = mockFetch(noBody(204));
+    expect(await signOut(fn)).toBe("ok");
+    expect(fn.mock.calls[0]![0]).toBe("/api/auth/logout");
+    expect(fn.mock.calls[0]![1]).toMatchObject({ method: "POST", credentials: "same-origin" });
+    expect(sessionStorage.getItem(CART_GUEST_STORAGE_KEY)).toBeNull();
+  });
+
+  it("on ok it also forgets the old cart key and the payment-confirming note (an order number)", async () => {
+    seed();
+    sessionStorage.setItem(CART_UI_STORAGE_KEY, "{}");
+    sessionStorage.setItem(PAY_CONFIRMING_STORAGE_KEY, '{"number":"AAR-2612-00001","at":1}');
+    expect(await signOut(mockFetch(noBody(204)))).toBe("ok");
+    expect(sessionStorage.getItem(CART_UI_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(PAY_CONFIRMING_STORAGE_KEY)).toBeNull();
+  });
+
+  it("forgets exactly the keys the cart and the order page use", () => {
+    expect(CART_UI_STORAGE_KEY).toBe("aarv-cart-ui-v0");
+    expect(PAY_CONFIRMING_STORAGE_KEY).toBe("aarv-pay-confirming-v1");
+  });
+
+  it("on failure it keeps every key", async () => {
+    sessionStorage.setItem(CART_UI_STORAGE_KEY, "{}");
+    sessionStorage.setItem(PAY_CONFIRMING_STORAGE_KEY, "{}");
+    expect(await signOut(mockFetch(noBody(500)))).toBe("failed");
+    expect(sessionStorage.getItem(CART_UI_STORAGE_KEY)).not.toBeNull();
+    expect(sessionStorage.getItem(PAY_CONFIRMING_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it("a 401 means already signed out: ok, and the guest cart goes too", async () => {
+    seed();
+    expect(await signOut(mockFetch(noBody(401)))).toBe("ok");
+    expect(sessionStorage.getItem(CART_GUEST_STORAGE_KEY)).toBeNull();
+  });
+
+  it.each([500, 403, 200])("a %i is failed and keeps the guest cart", async (status) => {
+    seed();
+    expect(await signOut(mockFetch(noBody(status)))).toBe("failed");
+    expect(sessionStorage.getItem(CART_GUEST_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it("a network error is failed, never a throw", async () => {
+    seed();
+    expect(await signOut(mockFetch(new TypeError("offline")))).toBe("failed");
+    expect(sessionStorage.getItem(CART_GUEST_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it("still answers ok when sessionStorage throws", async () => {
+    vi.stubGlobal("sessionStorage", {
+      removeItem: () => {
+        throw new Error("denied");
+      },
+    });
+    expect(await signOut(mockFetch(noBody(204)))).toBe("ok");
   });
 });
