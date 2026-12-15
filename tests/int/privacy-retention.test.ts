@@ -71,7 +71,13 @@ async function rx(
   status: "pending" | "approved" | "rejected",
   userId = new ObjectId(),
 ) {
-  const doc = await seedRx(userId, { status, createdAt: ago(months), updatedAt: ago(months) });
+  const doc = await seedRx(userId, {
+    status,
+    createdAt: ago(months),
+    updatedAt: ago(months),
+    // An approved Rx is eligible only once its validity has ended.
+    validUntil: status === "approved" ? ago(months - 1) : null,
+  });
   await getDeps().files.put(doc.file.key, new Uint8Array([1, 2, 3]), "image/webp");
   return doc;
 }
@@ -117,6 +123,23 @@ describe("runRetention", () => {
     const res = await runRetention(clock.now());
     expect(res).toMatchObject({ deleted: 0, kept: 1 });
     expect(await exists(old._id)).toBe(true);
+  });
+
+  it("keeps an approved Rx older than the period while its validity has not ended", async () => {
+    const stillValid = await seedRx(new ObjectId(), {
+      status: "approved",
+      createdAt: ago(25),
+      validUntil: new Date(new Date(NOW).getTime() + 30 * 86_400_000),
+    });
+    const ended = await seedRx(new ObjectId(), {
+      status: "approved",
+      createdAt: ago(25),
+      validUntil: new Date(new Date(NOW).getTime() - 86_400_000),
+    });
+    const res = await runRetention(clock.now());
+    expect(res).toMatchObject({ examined: 1, deleted: 1 });
+    expect(await exists(stillValid._id)).toBe(true);
+    expect(await exists(ended._id)).toBe(false);
   });
 
   it("never touches a pending Rx, however old", async () => {

@@ -8,7 +8,7 @@ import { assertCronAuth } from "@/server/security/cron-auth";
 export const maxDuration = 60;
 
 /**
- * `GET /api/cron/retention`: Vercel Cron, daily at 03:37 UTC (`vercel.json`). Server to server,
+ * `GET /api/cron/retention`: Vercel Cron, daily at 02:41 UTC (08:11 IST) (`vercel.json`). Server to server,
  * so no Origin check and no session: `assertCronAuth` requires `Authorization: Bearer
  * <CRON_SECRET>` (401 `unauthorized`; 500 `server_misconfigured` when the secret is unset or
  * short). Then one `runRetention` at a fresh `now`, answered 200 with its counts (`no-store`). A

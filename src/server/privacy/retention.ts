@@ -36,7 +36,11 @@ export async function runRetention(
 ): Promise<RetentionResult> {
   const { budgetMs = RETENTION_BUDGET_MS, batch = RETENTION_BATCH } = opts;
   const start = performance.now();
-  const rows = await unreferencedRxCandidates(new Date(now.getTime() - RX_RETENTION_MS), batch);
+  const rows = await unreferencedRxCandidates(
+    new Date(now.getTime() - RX_RETENTION_MS),
+    batch,
+    now,
+  );
   const res: RetentionResult = { examined: 0, deleted: 0, kept: 0, files: 0, stopped: "done" };
 
   try {

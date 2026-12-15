@@ -94,7 +94,7 @@ export default function PrivacyPage() {
           <>
             <p>How long we keep each kind of data:</p>
             <ul>
-              {PERSONAL_DATA.filter((e) => e.personal).map((e) => (
+              {PERSONAL_DATA.filter((e) => e.personal && !e.devOnly).map((e) => (
                 <li key={e.collection}>{e.notice}</li>
               ))}
             </ul>

@@ -30,11 +30,20 @@ export async function rxReferencedByOrder(
  * records that are kept and never reach the deletable ones behind them. It is a read-only hint:
  * the delete's own transaction (`retention.ts`) decides, with `rxReferencedByOrder`.
  */
-export async function unreferencedRxCandidates(cutoff: Date, limit: number) {
+export async function unreferencedRxCandidates(cutoff: Date, limit: number, now: Date) {
   return (await getDb())
     .collection<RxDoc>(PRESCRIPTIONS_COLLECTION)
     .aggregate<Pick<RxDoc, "_id" | "status" | "file">>([
-      { $match: { status: { $ne: "pending" }, createdAt: { $lte: cutoff } } },
+      {
+        $match: {
+          createdAt: { $lte: cutoff },
+          // Never a prescription that can still be used: an approved one only after its validity
+          // ended (`validUntil`, which never exceeds `rxDate` + 6 months, so this is at least as
+          // late as `rxEnd`), whatever its age. A prepaid placement does not write the Rx, so the
+          // in-transaction check alone cannot fence an order placed on a still-valid one.
+          $or: [{ status: "rejected" }, { status: "approved", validUntil: { $lte: now } }],
+        },
+      },
       { $sort: { createdAt: 1, _id: 1 } },
       {
         $lookup: {

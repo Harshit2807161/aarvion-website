@@ -114,9 +114,9 @@ step per run; see `src/server/orders/reconcile.ts`).
   deleted are still recorded in a `files.sweep` audit row with `failed: true`;
   `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/sweep` runs it by hand.
   Deletions cannot be undone: see `src/server/files/sweep.ts` before changing what it keeps.
-- `GET /api/cron/retention` runs daily at 03:37 UTC (`37 3 * * *`) with the same `CRON_SECRET` and
-  `maxDuration = 60`. It deletes reviewed (`approved` or `rejected`, never `pending`) prescriptions more
-  than 2 years old (`RX_RETENTION_MS`), with their files, unless an order references them: those are the
+- `GET /api/cron/retention` runs daily at 02:41 UTC, 08:11 IST (`41 2 * * *`) with the same `CRON_SECRET` and
+  `maxDuration = 60`. It deletes prescriptions more than 2 years old (`RX_RETENTION_MS`) that are `rejected`, or
+  `approved` with a validity (`validUntil`) that has ended (never `pending`, never one still usable), with their files, unless an order references them: those are the
   dispensing record and are kept for ever (provisional until owner gate G9). At most 200 per run, oldest
   first, and it starts no new one after 50 s, so a backlog clears over several days. The same rule as the
   erase (`rxReferencedByOrder`) is checked again inside each delete's transaction. A file whose delete fails

@@ -40,7 +40,7 @@ describe("Privacy policy: how long we keep each kind of data", () => {
     flag.approved = true;
     const { container } = render(<PrivacyPage />);
     const items = [...keepSection(container).querySelectorAll("li")].map((li) => li.textContent);
-    const personal = PERSONAL_DATA.filter((e) => e.personal);
+    const personal = PERSONAL_DATA.filter((e) => e.personal && !e.devOnly);
     expect(personal.length).toBeGreaterThan(5);
     expect(items).toEqual(personal.map((e) => e.notice));
     expect(keepSection(container).textContent).not.toContain(

@@ -43,6 +43,8 @@ export type InventoryEntry = {
   retention: Retention;
   /** The plain-English line the privacy page shows once approved. */
   notice: string;
+  /** Exists only in development and Preview; the privacy page skips it. */
+  devOnly?: true;
 };
 
 export const PERSONAL_DATA: readonly InventoryEntry[] = [
@@ -84,7 +86,7 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     collection: "rx_staging",
     personal: true,
     retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
-    notice: "A prescription upload you do not finish is deleted after 15 minutes.",
+    notice: "A prescription upload you do not finish is deleted within about 2 hours.",
   },
   {
     collection: "orders",
@@ -127,10 +129,12 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     notice: "Payment event ids, used to avoid handling one twice, are deleted after 90 days.",
   },
   {
-    // Development and Preview only: mock providers are refused in production (`isMockForbidden`).
+    // Phones, emails and OTPs of test messages, but development and Preview only (mock providers are
+    // refused in production, `isMockForbidden`): `devOnly` keeps it off the public notice.
     collection: "dev_outbox",
-    personal: false,
+    personal: true,
     retention: { kind: "ttl", index: "expiresAt_1", seconds: 0 },
+    devOnly: true,
     notice:
       "Test messages in development and Preview, never in the live store, expire after 24 hours.",
   },

@@ -1,3 +1,6 @@
+import { globSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { getRegisteredCollections, getRegisteredIndexes } from "../db/indexes.ts";
 import "../db/register-all.ts";
@@ -11,7 +14,7 @@ import {
 } from "./inventory.ts";
 
 /** In use but never registered (a one-document fence the staff code upserts); not personal. */
-const UNREGISTERED = ["staff_fence"];
+const UNREGISTERED = ["staff_fence"]; // also listed by the scan below via its constant
 
 const entry = (collection: string) => PERSONAL_DATA.find((e) => e.collection === collection)!;
 const ttlSeconds = (collection: string, index: string) =>
@@ -27,6 +30,24 @@ describe("PERSONAL_DATA", () => {
         registered,
       ).toHaveLength(1);
     }
+  });
+
+  it("also lists every collection named by a *_COLLECTION constant, registered or not", () => {
+    const serverDir = resolve(fileURLToPath(import.meta.url), "../..");
+    const named = new Set<string>(["audit_logs"]); // audit.ts names it as a literal
+    for (const f of globSync("**/*.ts", { cwd: serverDir })) {
+      if (/\.test\.ts$/.test(f)) continue;
+      const src = readFileSync(resolve(serverDir, f), "utf8");
+      for (const m of src.matchAll(/_COLLECTION\s*=\s*"(\w+)"/g)) named.add(m[1]!);
+    }
+    expect(named.size).toBeGreaterThan(15);
+    const listed = new Set(PERSONAL_DATA.map((e) => e.collection));
+    expect([...named].filter((n) => !listed.has(n))).toEqual([]);
+  });
+
+  it("marks the dev-only collections, and nothing else, as devOnly", () => {
+    expect(PERSONAL_DATA.filter((e) => e.devOnly).map((e) => e.collection)).toEqual(["dev_outbox"]);
+    expect(entry("dev_outbox").personal).toBe(true);
   });
 
   it("names only collections that are registered, apart from the listed exceptions", () => {
