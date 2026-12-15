@@ -8,7 +8,7 @@ here**.
 ## Target
 
 - **Vercel**, on a Pro team linked to the GitHub repo (the Hobby plan does not allow commercial
-  sites, and its cron runs once a day). Functions in Mumbai (`bom1`), next to the database. Both
+  sites, and its cron runs once a day). Functions in Mumbai (`bom1`, pinned by `vercel.json` `regions` and `scripts/vercel-json.test.ts`), next to the database. Both
   facts come from the [project plan](../plan/project-plan.md) ("What the user needs to provide",
   "Performance") and are not verified here.
 - **MongoDB Atlas**, Mumbai region.
@@ -181,19 +181,12 @@ step per run; see `src/server/orders/reconcile.ts`).
 
 ## First deploy (planned)
 
-1. Owner: create the Vercel Pro team and project linked to the repo, and the Atlas cluster
-   (Mumbai) with a database user and network access for Vercel.
-2. Set the env vars above per scope.
-3. From a checkout with dev dependencies (`tsx` is a devDependency), point the shell at the
-   target database and prepare it:
-   `MONGODB_URI=… MONGODB_DB=aarvion_prod pnpm db:indexes && MONGODB_URI=… MONGODB_DB=aarvion_prod pnpm seed`.
-4. Grant the first admin (and a second) in that database with `pnpm -s staff grant … --role admin
-   --confirm-production`, as in [runbooks/manage-staff.md](runbooks/manage-staff.md#create-the-first-admin-once-per-database).
-   Staff can only be created this way, and the smoke below needs a staff member.
-5. Deploy `main`. Check `GET /api/health` returns 200 with `"status":"ok"` and `"db":"ok"`.
-6. Run the production smoke from the project plan: pages load; a real OTP reaches a team number;
-   a staff COD test order is placed, then cancelled; security headers present; Rich Results test
-   and a WhatsApp link preview pass; Lighthouse.
+The steps, in order, are in [runbooks/deploy-to-production.md](runbooks/deploy-to-production.md):
+owner gates, env per scope, `pnpm db:indexes --check` then `pnpm db:indexes` and `pnpm seed`,
+`pnpm staff list`, the deploy and its build gate, `pnpm smoke:prod <url>` (the scripted smoke:
+health, start pages, headers per route class, robots and sitemap hosts, product metadata, closed
+dev routes, anonymous 401s), the manual smoke, the Lighthouse set-up and the rollback. Do not
+copy the steps here; edit the runbook.
 
 `/api/health` answers with one of these bodies; every body also carries `"version"` (for example
 `{"status":"ok","version":"0.1.0","db":"ok"}`), so match fields, never the whole string:
@@ -252,9 +245,10 @@ With `VERCEL_ENV=production` the production gate (`src/server/production-gate.ts
   build refuses to serve.
 
 Previews, CI, the e2e build (`ALLOW_MOCKS_IN_PROD_BUILD=1`, no `VERCEL_ENV`) and `pnpm dev` are not
-checked. Run `VERCEL_ENV=production pnpm vercel-build` locally to see the list (it reads only the
-exported shell env, never `.env*` files, so unexported keys all fail). Each key below is a
-problem when it fails, in this order:
+checked. Read the gate's `vercel-build gate:` lines in the Vercel build log to see the list; never
+run a production build or export production secrets on a laptop (see
+[deploy-to-production.md](runbooks/deploy-to-production.md), step 2). Each key below is a problem
+when it fails, in this order:
 
 | Key | Refused when |
 | --- | --- |
@@ -307,4 +301,4 @@ The gate does not see:
 
 ## If a deploy fails
 
-See [runbooks/handle-a-failed-deploy.md](runbooks/handle-a-failed-deploy.md) (planned).
+See [runbooks/handle-a-failed-deploy.md](runbooks/handle-a-failed-deploy.md).

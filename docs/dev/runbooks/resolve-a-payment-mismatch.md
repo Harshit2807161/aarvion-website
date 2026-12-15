@@ -18,7 +18,7 @@ dashboard steps below are **not verified here**.
 - Admin page: the dashboard's "Payment mismatches" count and its queue (the admin screens are a
   later task); the API is `GET /api/admin/queues/mismatches`.
 - Each row names the order number, the gateway payment id (`pay_…`), the `reason`, the `source`
-  that saw it (`checkout`, `webhook`, `reconcile` or `staff`), the amount the gateway captured and
+  that saw it (`checkout`, `webhook`, `reconcile` or `staff`, a staff "check again"), the amount the gateway captured and
   the amount the order expected, both in paise. A payment is listed once however many times it was
   reported.
 
@@ -47,6 +47,67 @@ dashboard steps below are **not verified here**.
 - Closing writes one `payment.mismatch_resolved` audit row (who, the resolution, the reason). A
   second attempt at the same payment is `already_resolved`. The row leaves the queue and the
   dashboard count at once.
+
+## An unpaid order the cron stopped checking
+
+After six failed gateway checks in a row the cron stops asking about a prepaid order that is still
+`pending_payment` and flags it `checkBlocked` (one `payment.check_blocked` audit row). It shows in
+the dashboard's "Check blocked" count and `GET /api/admin/orders?queue=check_blocked`. Staff act
+with `POST /api/admin/orders/<number>/payment-check` `{ action, expectedRev }` (`expectedRev` is the
+order's `rev` as the screen showed it; a different one is `stale`):
+
+- **recheck** ("Check again"): the server lists the gateway order's payments and applies every
+  captured one exactly as the checkout, webhook and cron do (source `staff`; the `payment.paid`
+  row names you). The payment that pays the order places it (unblocked in the same write); any
+  other captured payment is recorded as a mismatch row, so a customer who paid twice shows up in
+  the mismatch queue above. A captured payment of another amount, or partly refunded, is `mismatch`:
+  the order stays blocked. With no captured payment the block is released (`payment.check_resolved`,
+  `released`) and the cron checks the order again. `gateway_unavailable` (503) writes nothing: retry
+  later.
+- **cancel_unpaid**: the server asks the gateway first. A captured payment is refused
+  (`payment_captured`, 409): use "Check again", which applies it. If that answers `mismatch` (the
+  captured payment is of another amount, or partly refunded, so the order cannot take it), the
+  order stays blocked and cancelling is refused until that payment is **fully refunded in the
+  Razorpay dashboard** (see "Refund it" above; once the gateway shows it refunded, it is no longer
+  captured); then "Cancel unpaid" works. An unreachable gateway is
+  `gateway_unavailable` (503) and nothing is cancelled: retry. Only with no captured payment is the
+  order cancelled with the reason `payment_not_completed` (and a `payment.check_resolved` row,
+  `cancelled`). Residual risk: a payment the customer completes after that check lands on a
+  cancelled order; the webhook, the checkout callback or the cron's 24-hour sweep of unpaid
+  cancels records it and refunds it, so it is refunded, not lost. If the gateway is down for more
+  than a day, look at the order in the Razorpay dashboard before you cancel.
+
+## A refund the system blocked
+
+When a refund of a cancelled order fails for good, the order keeps `payment.status: refund_pending`
+and `payment.refund.blocked` says why (a `refund.blocked` audit row too; nothing retries it). It
+shows in the dashboard's "Refunds blocked" count and `GET /api/admin/orders?queue=refund_blocked`.
+Staff act with `POST /api/admin/orders/<number>/refund` `{ action, refundId?, expectedRev }`:
+
+- `rejected` or `payments_disabled`: look at why in the gateway dashboard (a switched-off account,
+  a refused request), fix it, then **retry**. The block is lifted and the refund goes through the
+  same code as the first try (`refund.retry` audit row); the answer carries the outcome
+  (`processed`, `requested`, or `blocked` again). It cannot refund twice: `executeRefund` takes the
+  order's refund lease, looks the payment up afresh and the gateway refuses a refund past the
+  captured amount. If you refunded the payment by hand in the dashboard while it was blocked, a
+  retry makes the gateway refuse, the order becomes `already_refunded`, and then you mark it as
+  below.
+- `already_refunded` or `amount_mismatch`: **never retry** (`not_retryable`). Check the payment in
+  the gateway dashboard. If it was refunded (by hand, or by the app before a crash) in full for
+  what the gateway captured, send **mark_refunded** with the refund id the dashboard shows
+  (`rfnd_…`). The server asks the gateway itself: the payment must show its whole captured amount
+  refunded (`not_refunded_at_gateway` otherwise), and the id must be a refund of this payment that
+  is `processed` (`refund_not_found` for a typo or another payment's refund, `refund_not_processed`
+  while it is still pending: wait and retry). Then the order becomes `refunded`, a
+  `refund.resolved` audit row records the block, the amount the gateway reports refunded and the
+  order total, and the customer gets the `refunded` message. If it was **not** refunded, refund it
+  by hand in the dashboard first, in full, and then mark it. Nothing is written until every check
+  passes.
+
+## Retention
+
+The mismatch queue is built from audit rows, which the planned 8-year audit retention (H10) deletes.
+A mismatch left open that long would leave the queue, so do not leave one open.
 
 ## Never
 

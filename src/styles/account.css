@@ -1,0 +1,24 @@
+/* The account shell (Phase P): ported from design/prototype/css/flows.css (.acct-grid .tabs .tab .tab-panel, 712 to 725, and the 960px block, 814 to 819). The rail is a nav of links, so [aria-selected="true"] is [aria-current="page"], the count badge (.tab .num) is dropped, and .acct-side holds the rail and Sign out together (it, not .tabs, is sticky). .tab-head is in rx.css. */
+.acct-grid { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 56px; align-items: start; }
+.acct-side { position: sticky; top: var(--sticky-top); display: grid; gap: 16px; }
+.tabs { display: grid; gap: 4px; }
+.tab {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 14px; width: 100%;
+  font: 500 1rem/1 var(--font-sans); color: var(--color-neutral-700); text-align: left; text-decoration: none;
+  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
+}
+.tab .i { color: var(--color-neutral-500); }
+.tab[aria-current="page"] { background: var(--color-forest-50); color: var(--color-forest-900); font-weight: 600; }
+.tab[aria-current="page"] .i { color: var(--color-forest-700); }
+@media (prefers-reduced-motion: no-preference) { .tab:active { transform: scale(0.98); } }
+@media (hover: hover) and (pointer: fine) { .tab:not([aria-current="page"]):hover { background: var(--color-neutral-50); color: var(--color-ink); } }
+.acct-signout { justify-self: start; }
+.tab-panel { display: grid; gap: 28px; min-width: 0; }
+@media (max-width: 960px) {
+  .acct-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .acct-side { position: static; gap: 12px; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: -8px calc(-1 * var(--spacing-gutter)) 0; padding: 4px var(--spacing-gutter) 6px; scroll-padding-inline: var(--spacing-gutter); }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { width: auto; flex: none; min-height: 44px; padding: 0 16px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--color-neutral-200); }
+  .tab[aria-current="page"] { box-shadow: inset 0 0 0 1.5px var(--color-forest-600); }
+}
