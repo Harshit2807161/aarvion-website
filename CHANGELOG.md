@@ -483,6 +483,7 @@ bottom use commit SHAs.
   `assets/fonts/README.md` documents the font sources, licences and regeneration (#69).
 
 ### Removed
+- Phase H, task H5 (KR8 M4): `CART_UI_STORAGE_KEY` and CartSync's `forgetLegacy`, the on-mount removal of the pre-launch `aarv-cart-ui-v0` session key. Nothing writes that key any more and nobody holds one before launch; `clearGuest` no longer removes it either (#PR).
 
 - The draft logo redraw (`assets/brand/*.svg` with live Montserrat text), replaced by the
   official logo (#67).
