@@ -168,6 +168,15 @@ const QUEUE_FILTER: Record<StaffQueue, Filter<OrderDoc>> = {
   return_open: { status: "delivered", "return.status": "open" } as Filter<OrderDoc>,
 };
 
+/** The order numbers of the orders `ids`, by hex id; an unknown id is absent. */
+export async function getOrderNumbers(ids: readonly ObjectId[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const found = await (await orders())
+    .find({ _id: { $in: [...ids] } }, { projection: { number: 1 } })
+    .toArray();
+  return new Map(found.map((o) => [o._id.toHexString(), o.number]));
+}
+
 /** How many orders are in `queue`. */
 export async function countStaffQueue(queue: StaffQueue): Promise<number> {
   return (await orders()).countDocuments(QUEUE_FILTER[queue]);
