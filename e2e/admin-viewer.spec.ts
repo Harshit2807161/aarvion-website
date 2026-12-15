@@ -203,14 +203,16 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
         expect(p.red).toBeGreaterThan(200);
       }
       // ...and a click through the link, launch and button annotations goes nowhere.
-      await frame
-        .locator("canvas")
-        .first()
-        .click({ position: { x: 100, y: 100 } });
-      await frame
-        .locator("canvas")
-        .first()
-        .click({ position: { x: 200, y: 200 } });
+      // Real mouse clicks at page coordinates (a locator click waits on scrolling into a frame that
+      // sits far below the fold, which WebKit never finishes).
+      const canvas = frame.locator("canvas").first();
+      await canvas.evaluate((el) => el.scrollIntoView());
+      const box = (await canvas.boundingBox())!;
+      for (const [fx, fy] of [
+        [0.5, 0.5],
+        [0.9, 0.9],
+      ] as const)
+        await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
       await page.waitForTimeout(500);
     }
     if (name === "ccitt") {
