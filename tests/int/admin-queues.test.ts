@@ -1,12 +1,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as MISMATCHES } from "@/app/api/admin/queues/mismatches/route";
 import { POST as RESOLVE } from "@/app/api/admin/queues/mismatches/resolve/route";
+import { POST as REFUND } from "@/app/api/admin/orders/[number]/refund/route";
 import { POST as PAYMENT_CHECK } from "@/app/api/admin/orders/[number]/payment-check/route";
 import { dashboardCounts } from "@/server/admin/orders";
 import { requireStaff, type StaffContext } from "@/server/admin/guard";
 import {
   listOpenMismatches,
   PaymentCheckBody,
+  RefundActionBody,
+  resolveBlockedRefund,
   resolvePaymentCheck,
   ResolveMismatchBody,
   resolveMismatch,
@@ -19,7 +22,8 @@ import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests, setDepsForTests } from "@/server/deps";
-import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { NOTIFICATIONS_COLLECTION, type NotificationDoc } from "@/server/notifications/outbox";
+import { ORDERS_COLLECTION, setRefundedExternally, type OrderDoc } from "@/server/orders/orders";
 import { capturePayment } from "@/server/orders/payment";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
@@ -59,6 +63,7 @@ beforeEach(async () => {
     SESSIONS_COLLECTION,
     RATE_LIMITS_COLLECTION,
     FAKE_GATEWAY_COLLECTION,
+    NOTIFICATIONS_COLLECTION,
   );
   fake = createFakePayments();
   setDepsForTests({ payments: fake });
@@ -688,5 +693,269 @@ describe("the open mismatch list and count", () => {
     expect(cut.truncated).toBe(true);
     expect((await dashboardCounts(clock.now())).queues.mismatches).toBe(501);
     expect(cut.rows[0]!.paymentId).toBe("pay_x1");
+  });
+});
+
+// --- Blocked refunds ---------------------------------------------------------------------------
+
+const FAKE_REFUNDS = async () =>
+  (await db()).collection(FAKE_GATEWAY_COLLECTION).find({ type: "refund" }).toArray();
+const outbox = async (o: OrderDoc) =>
+  (
+    await (
+      await db()
+    )
+      .collection<NotificationDoc>(NOTIFICATIONS_COLLECTION)
+      .find({ orderId: o._id })
+      .toArray()
+  )
+    .map((n) => `${n.type}:${n.channel}`)
+    .sort();
+
+/**
+ * A prepaid order paid through the fake, then cancelled, whose refund the system blocked for
+ * `reason`. `amountPaise` is what the gateway captured (the total unless given).
+ */
+async function blockedRefund(
+  reason: "rejected" | "payments_disabled" | "already_refunded" | "amount_mismatch",
+  amountPaise?: number,
+): Promise<{ order: OrderDoc; paymentId: string; amountPaise: number }> {
+  const order = await pendingOrder();
+  const sim = await simulateFakePayment({
+    gatewayOrderId: order.payment.gatewayOrderId!,
+    outcome: "captured",
+    amountPaise,
+  });
+  await setOrder(order, {
+    status: "cancelled",
+    cancel: { reason: "ordered_by_mistake", note: null, by: "customer" },
+    "payment.status": "refund_pending",
+    "payment.paymentId": sim.paymentId,
+    "payment.paidAt": clock.now(),
+    "payment.refund": {
+      id: null,
+      claimUntil: null,
+      requestedAt: null,
+      processedAt: null,
+      blocked: reason,
+    },
+    rev: 7,
+  });
+  return {
+    order: await reread(order),
+    paymentId: sim.paymentId,
+    amountPaise: amountPaise ?? order.totals.payablePaise,
+  };
+}
+const refundAction = (
+  o: OrderDoc,
+  b: { action: "retry" | "mark_refunded"; refundId?: string },
+  expectedRev = o.rev,
+) => RefundActionBody.parse({ ...b, expectedRev });
+const act = async (o: OrderDoc, body: ReturnType<typeof refundAction>, staff: StaffContext) =>
+  resolveBlockedRefund({ number: o.number, body, staff, now: clock.now() });
+
+describe("a blocked refund", () => {
+  it("retry on a rejected refund unblocks it and refunds once", async () => {
+    const { order } = await blockedRefund("rejected");
+    const staff = await staffAs("operations");
+    expect((await dashboardCounts(clock.now())).queues.refundsBlocked).toBe(1);
+
+    const res = await act(order, refundAction(order, { action: "retry" }), staff);
+    expect(res).toMatchObject({ ok: true, refund: "processed" });
+    expect(await FAKE_REFUNDS()).toHaveLength(1);
+    const after = await reread(order);
+    expect(after.payment.status).toBe("refunded");
+    expect(after.payment.refund).toMatchObject({ blocked: null });
+    expect(after.payment.refund!.id).toMatch(/^rfnd_fake_/);
+    const retry = await audits("refund.retry");
+    expect(retry).toHaveLength(1);
+    expect(retry[0]).toMatchObject({ actor: staff.actor, meta: { reason: "rejected" } });
+    expect(await audits("refund.processed")).toHaveLength(1);
+    expect(await outbox(order)).toEqual(["refunded:email", "refunded:sms"]);
+    expect((await dashboardCounts(clock.now())).queues.refundsBlocked).toBe(0);
+  });
+
+  it("retry on a payments_disabled refund that is refused again leaves it blocked", async () => {
+    const { order } = await blockedRefund("payments_disabled");
+    setDepsForTests({
+      payments: {
+        ...fake,
+        refund: async () => {
+          throw new GatewayError("payments_disabled");
+        },
+      },
+    });
+    const res = await act(order, refundAction(order, { action: "retry" }), await staffAs("admin"));
+    expect(res).toMatchObject({ ok: true, refund: "blocked" });
+    expect((await reread(order)).payment.refund).toMatchObject({ blocked: "payments_disabled" });
+    expect(await FAKE_REFUNDS()).toHaveLength(0);
+  });
+
+  it("never retries an already_refunded or amount_mismatch refund", async () => {
+    const staff = await staffAs("operations");
+    for (const reason of ["already_refunded", "amount_mismatch"] as const) {
+      const { order } = await blockedRefund(reason);
+      const res = await act(order, refundAction(order, { action: "retry" }), staff);
+      expect(res).toEqual({ ok: false, error: "not_retryable", order });
+      expect(await reread(order)).toEqual(order);
+    }
+    expect(await audits("refund.retry")).toHaveLength(0);
+    expect(await FAKE_REFUNDS()).toHaveLength(0);
+  });
+
+  it("mark_refunded records a refund made in the gateway dashboard, once, with its message", async () => {
+    const { order, paymentId, amountPaise } = await blockedRefund("already_refunded");
+    await fake.refund({ paymentId, amountPaise, receipt: "by_hand" });
+    const staff = await staffAs("operations");
+    const body = refundAction(order, { action: "mark_refunded", refundId: "rfnd_byhand_1" });
+
+    const res = await act(order, body, staff);
+    expect(res).toMatchObject({ ok: true, refund: null, order: { rev: order.rev + 1 } });
+    const after = await reread(order);
+    expect(after.payment.status).toBe("refunded");
+    expect(after.payment.refund).toEqual({
+      id: "rfnd_byhand_1",
+      claimUntil: null,
+      requestedAt: null,
+      processedAt: clock.now(),
+      blocked: null,
+    });
+    const resolved = await audits("refund.resolved");
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0]).toMatchObject({
+      actor: staff.actor,
+      target: { type: "order", id: order._id.toHexString() },
+      meta: { reason: "already_refunded", amountPaise: order.totals.payablePaise },
+    });
+    expect(await outbox(order)).toEqual(["refunded:email", "refunded:sms"]);
+
+    // A repeat of the same screen is stale and writes nothing more.
+    expect(await act(order, body, staff)).toMatchObject({ ok: false, error: "stale" });
+    expect(await audits("refund.resolved")).toHaveLength(1);
+    expect(await outbox(order)).toHaveLength(2);
+    // The store refuses an out-of-date write by itself, too.
+    expect(
+      await setRefundedExternally({
+        orderId: order._id,
+        rev: order.rev,
+        refundId: "rfnd_byhand_2",
+        now: clock.now(),
+        actor: staff.actor,
+      }),
+    ).toBeNull();
+  });
+
+  it("mark_refunded for an amount_mismatch needs the captured amount refunded", async () => {
+    const odd = await blockedRefund("amount_mismatch", 12_345);
+    const staff = await staffAs("operations");
+    const body = refundAction(odd.order, { action: "mark_refunded", refundId: "rfnd_byhand_1" });
+    expect(await act(odd.order, body, staff)).toMatchObject({
+      ok: false,
+      error: "not_refunded_at_gateway",
+    });
+    await fake.refund({ paymentId: odd.paymentId, amountPaise: 12_345, receipt: "by_hand" });
+    expect(await act(odd.order, body, staff)).toMatchObject({ ok: true });
+    expect((await audits("refund.resolved"))[0]!.meta).toMatchObject({ reason: "amount_mismatch" });
+  });
+
+  it("mark_refunded with no refund at the gateway writes nothing", async () => {
+    const { order } = await blockedRefund("already_refunded");
+    const staff = await staffAs("operations");
+    const body = refundAction(order, { action: "mark_refunded", refundId: "rfnd_byhand_1" });
+    expect(await act(order, body, staff)).toMatchObject({
+      ok: false,
+      error: "not_refunded_at_gateway",
+    });
+    expect(await reread(order)).toEqual(order);
+    expect(await audits("refund.resolved")).toHaveLength(0);
+    expect(await outbox(order)).toEqual([]);
+
+    setDepsForTests({
+      payments: {
+        ...fake,
+        fetchPayment: async () => {
+          throw new GatewayError("unavailable");
+        },
+      },
+    });
+    expect(await act(order, body, staff)).toEqual({ ok: false, error: "gateway_unavailable" });
+    expect(await reread(order)).toEqual(order);
+  });
+
+  it("refuses mark_refunded without an id or on a refund that is not markable, and a stale screen", async () => {
+    const staff = await staffAs("operations");
+    const { order } = await blockedRefund("already_refunded");
+    expect(await act(order, refundAction(order, { action: "mark_refunded" }), staff)).toMatchObject(
+      { ok: false, error: "refund_id_required" },
+    );
+    const rejected = (await blockedRefund("rejected")).order;
+    const mark = refundAction(rejected, { action: "mark_refunded", refundId: "rfnd_byhand_1" });
+    expect(await act(rejected, mark, staff)).toMatchObject({ ok: false, error: "not_markable" });
+
+    const open = await pendingOrder();
+    expect(await act(open, refundAction(open, { action: "retry" }), staff)).toMatchObject({
+      ok: false,
+      error: "not_blocked",
+    });
+    expect(
+      await resolveBlockedRefund({
+        number: "AAR-2612-99999",
+        body: refundAction(open, { action: "retry" }),
+        staff,
+        now: clock.now(),
+      }),
+    ).toEqual({ ok: false, error: "not_found" });
+
+    for (const b of [{ action: "retry" }, mark] as const) {
+      const target = b.action === "retry" ? rejected : order;
+      const res = await act(target, { ...b, expectedRev: target.rev - 1 } as never, staff);
+      expect(res).toMatchObject({ ok: false, error: "stale", order: { rev: target.rev } });
+    }
+    expect(await reread(rejected)).toEqual(rejected);
+    expect(await FAKE_REFUNDS()).toHaveLength(0);
+  });
+
+  it("takes only the two actions, strictly, with a refund id of the gateway's shape", () => {
+    expect(RefundActionBody.safeParse({ action: "retry", expectedRev: 0 }).success).toBe(true);
+    expect(RefundActionBody.safeParse({ action: "retry" }).success).toBe(false);
+    expect(RefundActionBody.safeParse({ action: "x", expectedRev: 0 }).success).toBe(false);
+    expect(
+      RefundActionBody.safeParse({ action: "mark_refunded", refundId: "pay_1", expectedRev: 0 })
+        .success,
+    ).toBe(false);
+    expect(RefundActionBody.safeParse({ action: "retry", expectedRev: 0, extra: 1 }).success).toBe(
+      false,
+    );
+  });
+
+  it("serves POST /api/admin/orders/[number]/refund to operations only", async () => {
+    const { order } = await blockedRefund("rejected");
+    const ops = await staffAs("operations");
+    const { cookie: pharm } = await seedStaff("pharmacist");
+    const send = (body: unknown, cookie = ops.cookie) =>
+      REFUND(
+        jsonPost(`/api/admin/orders/${order.number}/refund`, body, { cookie }),
+        ctx(order.number),
+      );
+    expect((await send({ action: "retry", expectedRev: order.rev }, pharm)).status).toBe(403);
+    expect((await send({ action: "mark_refunded", refundId: "bad", expectedRev: 1 })).status).toBe(
+      400,
+    );
+    const stale = await send({ action: "retry", expectedRev: 0 });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: "stale", order: { rev: order.rev } });
+    const mark = await send({
+      action: "mark_refunded",
+      refundId: "rfnd_x1",
+      expectedRev: order.rev,
+    });
+    expect([mark.status, ((await mark.json()) as { error: string }).error]).toEqual([
+      409,
+      "not_markable",
+    ]);
+    const ok = await send({ action: "retry", expectedRev: order.rev });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ refund: "processed", order: { status: "cancelled" } });
   });
 });
