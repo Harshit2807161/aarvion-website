@@ -12,7 +12,11 @@ export const rxHeaders = (origin: string, ip: string) => ({
   origin,
 });
 
-export async function signInByApi(request: APIRequestContext, origin: string, ip: string) {
+export async function signInByApi(
+  request: APIRequestContext,
+  origin: string,
+  ip: string,
+): Promise<string> {
   const email = `e2e-rx-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`;
   const headers = rxHeaders(origin, ip);
   const send = await request.post("/api/auth/otp/send", {
@@ -29,6 +33,7 @@ export async function signInByApi(request: APIRequestContext, origin: string, ip
     data: { channel: "email", identifier: email, code, signup },
   });
   expect(verify.status()).toBe(200);
+  return email;
 }
 
 export async function uploadRxFile(
