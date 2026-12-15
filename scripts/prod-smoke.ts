@@ -71,17 +71,42 @@ const metaContent = (html: string, property: string) => {
   return undefined;
 };
 
-export async function smokeChecks(base: URL, fetchImpl: typeof fetch): Promise<SmokeResult[]> {
+/** Each request gets this long (headers and body) before its check fails instead of hanging. */
+export const REQUEST_TIMEOUT_MS = 15_000;
+
+/** A failure's reason without anything a response said: the error name and, for a network error, undici's code (ENOTFOUND, ECONNREFUSED, CERT_*). */
+function describeFailure(err: unknown): string {
+  if (!(err instanceof Error)) return "request failed";
+  if (err.name === "TimeoutError" || err.name === "AbortError") return "timed out";
+  const code = (err as { cause?: { code?: unknown } }).cause?.code;
+  return typeof code === "string" && /^[A-Z0-9_]+$/.test(code) ? `${err.name}: ${code}` : err.name;
+}
+
+export async function smokeChecks(
+  base: URL,
+  fetchImpl: typeof fetch,
+  { timeoutMs = REQUEST_TIMEOUT_MS }: { timeoutMs?: number } = {},
+): Promise<SmokeResult[]> {
   const local = isLocal(base);
   const note = local ? "local run: https-only expectations skipped" : "";
-  const cache = new Map<string, Promise<Got | Error>>();
+  const cache = new Map<string, Promise<Got | string>>();
   const get = (path: string) => {
     let hit = cache.get(path);
     if (!hit) {
-      hit = fetchImpl(new URL(path, base), { method: "GET", redirect: "manual" }).then(
-        async (res) => ({ status: res.status, headers: res.headers, text: await res.text() }),
-        (err: unknown) => (err instanceof Error ? err : new Error("request failed")),
-      );
+      const signal = AbortSignal.timeout(timeoutMs);
+      hit = (async (): Promise<Got | string> => {
+        try {
+          const res = await fetchImpl(new URL(path, base), {
+            method: "GET",
+            redirect: "manual",
+            signal,
+          });
+          return { status: res.status, headers: res.headers, text: await res.text() };
+        } catch (err) {
+          // A body reset or a timeout while reading is this check's failure, never a throw.
+          return describeFailure(err);
+        }
+      })();
       cache.set(path, hit);
     }
     return hit;
@@ -89,7 +114,9 @@ export async function smokeChecks(base: URL, fetchImpl: typeof fetch): Promise<S
   /** Runs a check against one response; a failed request is that check's failure (its error name only). */
   const on = async (check: string, path: string, fn: (g: Got) => SmokeResult | string[]) => {
     const got = await get(path);
-    if (got instanceof Error) return bad(check, `${path}: request failed (${got.name})`);
+    if (typeof got === "string") {
+      return bad(check, `${path}: ${got === "timed out" ? `timed out after ${timeoutMs / 1000}s` : `request failed (${got})`}`);
+    }
     const r = fn(got);
     return Array.isArray(r) ? verdict(check, r, note) : r;
   };
@@ -129,7 +156,11 @@ export async function smokeChecks(base: URL, fetchImpl: typeof fetch): Promise<S
           const got = g.headers.get(key);
           const same = typeof want === "string" ? got === want : got !== null && want.test(got);
           // Fetch joins a repeated header with ", ", so a duplicate differs from the table too.
-          if (!same) problems.push(`${key} ${got === null ? "missing" : "differs (or is sent twice)"}`);
+          // Security headers are public; print what was expected and what came (never a cookie).
+          if (!same) {
+            const wantText = typeof want === "string" ? want : "the per-request nonce policy";
+            problems.push(`${key} expected [${wantText}] received [${got ?? "missing"}] (a repeat is joined with ", ")`);
+          }
         }
         return problems;
       }),
@@ -170,8 +201,6 @@ export async function smokeChecks(base: URL, fetchImpl: typeof fetch): Promise<S
       }
       for (const host of hosts) {
         if (host !== base.host) problems.push(`URL host ${host}`);
-        else if (!local && /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(host))
-          problems.push("URL host is localhost");
       }
       return problems;
     }),
@@ -222,7 +251,7 @@ export async function smokeChecks(base: URL, fetchImpl: typeof fetch): Promise<S
   let answered = 0;
   for (const [path, entry] of cache) {
     const got = await entry;
-    if (got instanceof Error) continue;
+    if (typeof got === "string") continue;
     answered += 1;
     if (got.headers.has("x-powered-by")) leaking.push(`sent on ${path}`);
   }

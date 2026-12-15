@@ -20,6 +20,23 @@ refine this page after the first real incident.
 Routes log error names only, so a log line says `EnvError` or `MongoServerSelectionError`, not
 details. That is deliberate.
 
+## If the scripted smoke fails
+
+`pnpm smoke:prod https://<host>` ([deploy-to-production.md](deploy-to-production.md#6-smoke))
+prints one `FAIL` line per check. Header lines show `expected [...] received [...]`; the script
+never prints a cookie, body or secret.
+
+| Check | Means | Roll back? |
+| --- | --- | --- |
+| `/api/health` | the app or database is down or misconfigured (see the table above) | Yes if production is serving errors; else fix the env and redeploy |
+| `page <path>` not 200 (a 5xx, or a request that timed out) | a start page is broken | Yes for a 5xx on `/`, a product or the cart; triage a lone legal or category page |
+| `headers <class>` | a header differs from `src/config/security-headers.ts` | Triage first. A missing CSP or `X-Frame-Options` on `store` or `admin` is a roll-back. `strict-transport-security` differing only on a `*.vercel.app` host is Vercel's own value: compare received with `max-age=63072000; includeSubDomains`, and if it only adds `preload` or is otherwise HSTS, accept it until the custom domain (G1) is attached, where it must match exactly |
+| `/robots.txt`, `/sitemap.xml` | wrong host (usually `APP_URL` unset or wrong, or you smoked the `*.vercel.app` URL while `APP_URL` is another host) | Fix `APP_URL` and redeploy; roll back only if a `localhost` URL is live |
+| `product metadata` | JSON-LD or `og:image` or `og:title` missing, not https, or on another host | Triage (shared links look wrong); `APP_URL` as above |
+| `/dev/outbox` | a dev route answers 200: **mocks are on in production** | Roll back now, then check `ALLOW_MOCKS_IN_PROD_BUILD` and `MONGODB_DB` |
+| `/api/admin/me is 401`, `/api/auth/me is 401` | an auth route answers without a cookie | Roll back now |
+| `no x-powered-by` | the framework header is back | Triage |
+
 ## 2. Restore service
 
 - Roll back: in Vercel, Deployments, **Promote** the last good production deployment (not verified

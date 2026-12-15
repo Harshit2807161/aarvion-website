@@ -9,6 +9,10 @@ in [deploy.md](../deploy.md), the CI and Lighthouse setup in [ci.md](../ci.md), 
 [handoff.md](../../handoff.md#open-owner-actions-and-blockers), the staff commands in
 [manage-staff.md](manage-staff.md), and erases in [handle-a-privacy-request.md](handle-a-privacy-request.md).
 
+Who does it: the **owner** does steps 1, 2 and 7 (they need the Vercel, GitHub and provider
+accounts); a **developer with Atlas access** does steps 3 and 4 from a checkout; steps 5, 6 and 8 are
+either, and the manual smoke (6.3) needs the G13 person's phone.
+
 Use a shell for the one scope you mean, and keep the URI out of history, files and chat:
 `read -rs MONGODB_URI && export MONGODB_URI MONGODB_DB=aarvion_prod`. Every database command
 prints `database: <name>` first; if it is not `aarvion_prod`, stop.
@@ -33,14 +37,16 @@ handoff row numbers). Tick them off here, in the PR or issue tracking the launch
 | G10 copy approvals ([copy-approvals.md](../../owner/copy-approvals.md)) | launch |
 | G11 Safari / iOS and Android check, Preview upload smoke | step 6 |
 | G12 `lighthouse` as a required check | making Lighthouse a merge gate (optional for launch) |
+| G14 GST invoice issuer and HSN codes | not needed for launch (the invoice download stays open) |
 | G13 a team phone number and email, and a staff account on `aarvion_prod` | step 6 |
 
 ## 2. Environment per scope
 
 - Set every variable for Production and Preview from [deploy.md](../deploy.md#environment-variables-per-scope).
   The gate keys that refuse a production build are the table under
-  [Production gates](../deploy.md#production-gates). Run `VERCEL_ENV=production pnpm vercel-build`
-  locally with the Production values exported to see the list before pushing.
+  [Production gates](../deploy.md#production-gates). The gate runs inside Vercel's build (step 5):
+  read its `vercel-build gate:` lines in the build log. **Never** run a production build on a
+  laptop or export production secrets (`CRON_SECRET`, `OTP_PEPPER`, Razorpay, Blob) into a local shell.
 - Keep `ALLOW_MOCKS_IN_PROD_BUILD` unset in Production. Never share a Blob store, a database or a
   secret between scopes.
 - `NEXT_PUBLIC_VERCEL_BLOB_API_URL` and `VERCEL_BLOB_API_URL` stay **unset** in every scope: either
@@ -61,7 +67,8 @@ From a checkout of `main` with dev dependencies installed (`tsx` is a devDepende
 shell variables above pointing at `aarvion_prod`:
 
 ```
-pnpm db:indexes --check    # read-only: lists every difference from the registered indexes
+pnpm db:indexes --check    # read-only: lists every difference; on a FRESH database it lists
+                           # everything and exits 1, which is expected: carry on
 pnpm db:indexes            # creates what is missing; idempotent, matches by name
 pnpm seed                  # insert-only; an empty catalogue fails every build
 ```
@@ -104,14 +111,24 @@ edit after the build.
    route class, robots and sitemap hosts (no `localhost`), the product page's one JSON-LD Product
    and its absolute `https` `og:image`, `/dev/outbox` 404, the 401s and no `x-powered-by`. It
    skips the prescription file class (that needs a session; `e2e/headers.spec.ts` covers it).
-   Run `pnpm smoke:prod http://localhost:3100` against `pnpm start` to rehearse.
+   Run `pnpm smoke:prod http://localhost:3100` against `pnpm start` to rehearse. Each request
+   times out after 15 s (that check fails with "timed out"). Run it against the **`APP_URL`
+   host**: robots, sitemap and `og:image` are compared to the host you pass, so the deployment's
+   own `*.vercel.app` URL fails them unless it is `APP_URL`.
+
+   **If it fails**, read the table in
+   [handle-a-failed-deploy.md](handle-a-failed-deploy.md#if-the-scripted-smoke-fails): it says per
+   check whether to roll back now (step 8) or triage. A header line prints expected and received
+   values. On a `*.vercel.app` host the `strict-transport-security` line may differ because Vercel
+   sets its own value there; that caveat and how to judge it are in the same table.
 
 2. **Preview checks** (do these on a Preview first, since production admin needs a staff login):
    - exactly **one** CSP header on admin pages:
      `curl -sI https://<preview>/admin | grep -ci '^content-security-policy'` prints `1`, with a
      different nonce on each call. If Vercel's Deployment Protection answers instead, send the
      bypass header from your own shell, never a shared secret.
-   - `/admin-viewer/pdfjs/` is served: `curl -sI https://<preview>/admin-viewer/pdfjs/pdf.worker.min.mjs`
+   - once D16 is merged (the viewer is not on `main` yet; skip until then and say so in the
+     checklist), `/admin-viewer/pdfjs/` is served: `curl -sI https://<preview>/admin-viewer/pdfjs/pdf.worker.min.mjs`
      answers 200 with the viewer CSP and `X-Frame-Options: SAMEORIGIN` (file names are D16's;
      adjust if they changed).
    - **Real Safari** (macOS and an iPhone): sign in as staff, open a prescription in the viewer
@@ -149,16 +166,18 @@ Full text in [ci.md](../ci.md); the order matters:
 In Vercel, Deployments, open the previous good production deployment and **Promote** it (no code
 change; confirm with `pnpm smoke:prod`). Then follow
 [handle-a-failed-deploy.md](handle-a-failed-deploy.md): fix forward on a `fix/` branch or open a
-revert PR; never force-push or reset `main`. Promote does not undo database changes: indexes are
+revert PR; never force-push or reset `main`. After an Instant Rollback Vercel stops auto-assigning
+production domains to new deployments (check Vercel's current docs), so the fix-forward deploy
+will not go live until you **Promote** it too. Promote does not undo database changes: indexes are
 only ever added (a changed index gets a new name), so an older deployment keeps working.
 
 ## Launch checklist
 
 - [ ] Gates G1–G11 and G13 done (step 1); G6 only if online payments launch.
-- [ ] Production env set, `VERCEL_ENV=production pnpm vercel-build` clean locally (step 2).
+- [ ] Production env set in Vercel; the build log shows no `vercel-build gate:` line (steps 2, 5).
 - [ ] `pnpm db:indexes --check` clean after the index drops, seed done, an active admin (steps 3, 4).
 - [ ] Deployed from `main`; build gate green; `pnpm smoke:prod` all PASS (steps 5, 6).
-- [ ] Preview checks: one CSP on admin, `/admin-viewer/pdfjs/` served, real Safari viewer (step 6).
+- [ ] Preview checks: one CSP on admin, `/admin-viewer/pdfjs/` served (once D16 is merged), real Safari viewer (step 6).
 - [ ] Manual smoke done; week-one watch on OTP volume and 429s scheduled.
 - [ ] `RETENTION_NOTICE_APPROVED` still `false` unless G8 is signed off.
 - [ ] KR8 M4: `CART_UI_STORAGE_KEY` and `forgetLegacy` removed (done in the PR that added this

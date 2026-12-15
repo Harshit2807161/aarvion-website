@@ -174,6 +174,34 @@ describe("smokeChecks", () => {
     ]);
   });
 
+  it("fails a check that never answers, after the timeout, instead of hanging", async () => {
+    const hang = ((_url: unknown, init?: RequestInit) =>
+      new Promise((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+      })) as typeof fetch;
+    const results = await smokeChecks(BASE, hang, { timeoutMs: 20 });
+    expect(failed(results).length).toBe(results.length);
+    expect(results[0]!.detail).toContain("timed out after");
+  });
+
+  it("fails a check whose body read is cut off, without throwing", async () => {
+    const cut = (async () => ({
+      status: 200,
+      headers: new Headers(),
+      text: () => Promise.reject(new TypeError("terminated")),
+    })) as unknown as typeof fetch;
+    const results = await smokeChecks(BASE, cut);
+    expect(failed(results).length).toBe(results.length);
+  });
+
+  it("prints the expected and received value of a header that differs", async () => {
+    const site = goodSite();
+    site.get("/")!.headers["strict-transport-security"] = "max-age=63072000; includeSubDomains; preload";
+    const bad = failed(await smokeChecks(BASE, fakeFetch(site)));
+    expect(bad[0]!.detail).toContain("expected [max-age=63072000; includeSubDomains]");
+    expect(bad[0]!.detail).toContain("received [max-age=63072000; includeSubDomains; preload]");
+  });
+
   it("reports a network error as a failed check, not a throw", async () => {
     const results = await smokeChecks(BASE, (async () => {
       throw new Error("ECONNREFUSED");
