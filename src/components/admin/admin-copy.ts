@@ -46,4 +46,9 @@ export const ADMIN_COPY = {
     signOut: "Sign out", // plan
     expired: "You were signed out after 30 minutes without activity.", // plan (awaiting owner approval)
   },
+  notFound: {
+    title: "Page not found", // awaiting owner approval
+    body: "There is no admin page at this address. Check it for typing mistakes, or go back to the dashboard.", // awaiting owner approval
+    back: "Back to the dashboard", // awaiting owner approval
+  },
 } as const;

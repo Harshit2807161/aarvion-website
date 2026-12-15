@@ -105,3 +105,21 @@ test("a customer session sees 'no staff access', not the admin UI", async ({ pag
     "noindex, nofollow",
   );
 });
+
+test("an unknown /admin/<path> is a 404 in admin styling, not the store's 404", async ({ page }) => {
+  const res = await page.goto("/admin/no-such-page");
+  expect(res!.status()).toBe(404);
+  expect(res!.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  // Signed out, the gate shows only its sign-in panel over the 404: no store header, footer or
+  // search, and no admin content either.
+  await expect(page.getByRole("heading", { name: "Sign in to the staff admin" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/login?next=%2Fadmin%2Fno-such-page",
+  );
+  await expect(page.getByRole("banner")).toHaveCount(0);
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
+  await expect(page.locator(".admin-root")).toHaveCount(1);
+  // A deeper missing path takes the same route.
+  expect((await page.request.get("/admin/orders/AAR-2026-00001/nope")).status()).toBe(404);
+});
