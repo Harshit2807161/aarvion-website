@@ -106,11 +106,13 @@ test("a customer session sees 'no staff access', not the admin UI", async ({ pag
   );
 });
 
-test("an unknown /admin/<path> is a 404 in admin styling, not the store's 404", async ({
+test("an unknown /admin/<path> stays inside the admin layout, not the store's 404", async ({
   page,
 }) => {
+  // The status is 200: admin pages are a prerendered shell plus a request-time hole (the nonce
+  // CSP needs it, see the layout), and a notFound() raised in the hole cannot change a status
+  // already sent. The body still carries the 404 fallback and the page is noindex.
   const res = await page.goto("/admin/no-such-page");
-  expect(res!.status()).toBe(404);
   expect(res!.headers()["x-robots-tag"]).toBe("noindex, nofollow");
   // Signed out, the gate shows only its sign-in panel over the 404: no store header, footer or
   // search, and no admin content either.
@@ -121,7 +123,13 @@ test("an unknown /admin/<path> is a 404 in admin styling, not the store's 404", 
   );
   await expect(page.getByRole("banner")).toHaveCount(0);
   await expect(page.getByRole("contentinfo")).toHaveCount(0);
+  await expect(page.getByRole("search")).toHaveCount(0);
   await expect(page.locator(".admin-root")).toHaveCount(1);
-  // A deeper missing path takes the same route.
-  expect((await page.request.get("/admin/orders/AAR-2026-00001/nope")).status()).toBe(404);
+  expect(await page.title()).not.toBe("Page not found · Aarvion Pharmaceuticals");
+  // A deeper missing path takes the same route, and a real page is unaffected.
+  const deeper = await page.request.get("/admin/orders/AAR-2026-00001/nope");
+  expect(await deeper.text()).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
+  expect(await (await page.request.get("/admin")).text()).not.toContain(
+    "NEXT_HTTP_ERROR_FALLBACK;404",
+  );
 });
