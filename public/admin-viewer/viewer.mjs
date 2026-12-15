@@ -2,7 +2,9 @@
 //
 // The parent page fetches the prescription through the audited staff route and posts the bytes
 // here once. pdf.js renders each page to a <canvas>: no text layer, no annotation layer, no
-// link handling, no scripting, no network except our own /admin-viewer/ assets (fonts).
+// link handling, no scripting, no network except our own /admin-viewer/ assets (fonts, image
+// decoders). Annotation appearances (a signature, a stamp, handwriting) are painted onto the canvas
+// as pixels (`AnnotationMode.ENABLE`); that adds no DOM, link, form or action.
 //
 // The worker module is imported first so pdf.js finds `globalThis.pdfjsWorker` and runs its
 // "fake worker" in this thread: an opaque-origin document cannot start a worker from our origin.
@@ -20,6 +22,12 @@ window.cancelAnimationFrame = (id) => clearTimeout(id);
 
 const MAX_PAGES = 20;
 const MAX_CANVAS_SIDE = 4096;
+// Memory bounds for a hostile or just huge file. Chrome puts a sandboxed frame in its own process;
+// Safari and Firefox may not, so a runaway render could take the admin tab with it.
+const MAX_IMAGE_PIXELS = 25_000_000; // one embedded image (about the photo cap)
+const MAX_PAGE_PIXELS = 12_000_000; // one page's canvas
+const MAX_TOTAL_PIXELS = 100_000_000; // all canvases together (400 MB of backing store)
+const MIN_PAGE_PIXELS = 250_000;
 const root = document.getElementById("pages");
 
 const reply = (message) => window.parent.postMessage(message, "*"); // the parent checks event.source
@@ -34,26 +42,43 @@ async function render(bytes, scale) {
     standardFontDataUrl: "./pdfjs/standard_fonts/",
     useSystemFonts: false,
     stopAtErrors: true,
+    maxImageSize: MAX_IMAGE_PIXELS,
+    canvasMaxAreaInBytes: MAX_PAGE_PIXELS * 4,
+    // JPEG 2000, JBIG2 and CCITT fax decode in plain JS: the CSP allows no wasm. The path is
+    // absolute because the decoder is imported relative to the worker module, not this document.
+    useWasm: false,
+    wasmUrl: "/admin-viewer/pdfjs/wasm/",
   });
   const doc = await task.promise;
-  const pages = Math.min(doc.numPages, MAX_PAGES);
+  const total = doc.numPages;
   const ratio = window.devicePixelRatio || 1;
-  for (let n = 1; n <= pages; n++) {
+  let pixels = 0;
+  let drawn = 0;
+  for (let n = 1; n <= Math.min(total, MAX_PAGES); n++) {
     const page = await doc.getPage(n);
     const base = page.getViewport({ scale });
-    const k = Math.min(ratio, MAX_CANVAS_SIDE / Math.max(base.width, base.height));
+    // Sharp on a dense screen, but never past the per-page, side and running-total budgets.
+    const room = Math.min(MAX_PAGE_PIXELS, MAX_TOTAL_PIXELS - pixels);
+    const k = Math.min(
+      ratio,
+      MAX_CANVAS_SIDE / Math.max(base.width, base.height),
+      Math.sqrt(room / (base.width * base.height)),
+    );
+    if (room < MIN_PAGE_PIXELS || !(k > 0.05)) break; // out of budget: the parent says so
     const viewport = page.getViewport({ scale: scale * k });
     const canvas = document.createElement("canvas");
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+    pixels += canvas.width * canvas.height;
     canvas.style.width = `${Math.floor(base.width)}px`; // CSSOM, not a style attribute: allowed
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", `Prescription page ${n} of ${pages}`);
+    canvas.setAttribute("aria-label", `Prescription page ${n} of ${total}`);
     root.append(canvas);
-    await page.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE }).promise;
+    await page.render({ canvas, viewport, annotationMode: AnnotationMode.ENABLE }).promise;
+    drawn++;
   }
   await task.destroy();
-  return pages;
+  return { pages: drawn, total };
 }
 
 function onMessage(event) {
@@ -63,7 +88,7 @@ function onMessage(event) {
   if (typeof d.scale !== "number" || !(d.scale >= 0.25 && d.scale <= 4)) return;
   window.removeEventListener("message", onMessage); // exactly one render per frame
   render(d.bytes, d.scale).then(
-    (pages) => reply({ type: "rendered", pages }),
+    ({ pages, total }) => reply({ type: "rendered", pages, total }),
     () => {
       root.replaceChildren(); // never leave a half-drawn prescription behind
       reply({ type: "error" });

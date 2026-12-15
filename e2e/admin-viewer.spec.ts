@@ -6,6 +6,7 @@ import { MongoClient, ObjectId } from "mongodb";
 import { pdf } from "../tests/helpers/rx-fixtures";
 import { collectConsoleErrors } from "./helpers/console";
 import { signInByApi, uploadRxFile } from "./helpers/rx-api";
+import { ccittPdf, hostilePdf } from "./helpers/viewer-pdfs";
 
 /**
  * Review Focus 2 (Task D16): a hostile PDF reaches a pharmacist's browser. The PDFs below are put
@@ -25,14 +26,6 @@ const FILES = path.resolve(process.cwd(), ".data/e2e-files"); // playwright.conf
 const FRAME_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src blob: data:; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
-// An /OpenAction that runs script, a JavaScript additional action, and a link to a foreign host.
-const OPENACTION_JS = pdf({
-  pages: 3,
-  extra:
-    '/OpenAction << /S /JavaScript /JS (app.alert\\(1\\); this.getURL\\("https://evil.test/a"\\)) >> ' +
-    '/AA << /WC << /S /JavaScript /JS (app.launchURL\\("https://evil.test/b"\\)) >> >> ' +
-    "/Names << /JavaScript << /Names [(x) << /S /JavaScript /JS (1) >>] >> >>",
-});
 const ROOT_CONFUSION = readFileSync(
   path.resolve(process.cwd(), "tests/fixtures/rx/viewer-root-confusion.pdf"),
 );
@@ -103,7 +96,8 @@ const renderInFrame = (page: Page) =>
         frame.setAttribute("sandbox", "allow-scripts");
         frame.setAttribute("referrerpolicy", "no-referrer");
         frame.title = "Prescription file";
-        frame.style.cssText = "width:800px;height:600px";
+        // Far below the first screen, where a browser withholds animation frames from the frame.
+        frame.style.cssText = "position:absolute;top:3000px;left:0;width:800px;height:600px";
         frame.src = "/admin-viewer/pdf.html";
         window.addEventListener("message", (e) => {
           if (e.source === frame.contentWindow) resolve(e.data);
@@ -126,7 +120,7 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
   baseURL,
 }) => {
   test.setTimeout(120_000);
-  const [js, confusion] = await seed(page, request, baseURL!, [OPENACTION_JS, ROOT_CONFUSION]);
+  const ids = await seed(page, request, baseURL!, [hostilePdf(3), ccittPdf(), ROOT_CONFUSION]);
   const errors = collectConsoleErrors(page);
   await page.goto("/admin");
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
@@ -144,9 +138,27 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
       frameCsp = r.headers()["content-security-policy"];
   });
 
-  for (const [id, expectedPages] of [
-    [js!, 3],
-    [confusion!, null],
+  type Pixels = { blue: number; red: number; black: number };
+  const pixels = (frame: Frame) =>
+    frame.evaluate(() =>
+      [...document.querySelectorAll("canvas")].map((c) => {
+        const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+        const n = { blue: 0, red: 0, black: 0 };
+        for (let i = 0; i < d.length; i += 4) {
+          const [r, g, b] = [d[i]!, d[i + 1]!, d[i + 2]!];
+          if (b > 200 && r < 60 && g < 60) n.blue++;
+          else if (r > 200 && g < 60 && b < 60) n.red++;
+          else if (r < 40 && g < 40 && b < 40) n.black++;
+        }
+        return n;
+      }),
+    ) as Promise<Pixels[]>;
+
+  const url = page.url();
+  for (const [name, id, expectedPages] of [
+    ["hostile", ids[0]!, 3],
+    ["ccitt", ids[1]!, 1],
+    ["confusion", ids[2]!, null],
   ] as const) {
     // Everything the page requests from here on, after the file itself was fetched.
     expect(await loadBytes(page, id)).toBe(200);
@@ -154,12 +166,11 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
     const onRequest = (r: { url(): string }) => requests.push(r.url());
     page.on("request", onRequest);
     const reply = await renderInFrame(page);
-    page.off("request", onRequest);
 
     const frame = viewerFrame(page);
     const canvases = await frame.locator("canvas").count();
     if (expectedPages !== null) {
-      expect(reply).toEqual({ type: "rendered", pages: expectedPages });
+      expect(reply).toEqual({ type: "rendered", pages: expectedPages, total: expectedPages });
       expect(canvases).toBe(expectedPages);
     } else {
       // The documented residual: whatever pdf.js makes of it, the frame answers and stays inert.
@@ -167,9 +178,33 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
       if (reply.type === "rendered") expect(canvases).toBe(reply.pages);
     }
 
-    // Only our own viewer assets after the file fetch (pdf.html, viewer, pdf.js, fonts, css).
+    if (name === "hostile") {
+      // Content and an annotation's appearance are both drawn, on every page...
+      for (const p of await pixels(frame)) {
+        expect(p.blue).toBeGreaterThan(500);
+        expect(p.red).toBeGreaterThan(200);
+      }
+      // ...and a click through the link, launch and button annotations goes nowhere.
+      await frame
+        .locator("canvas")
+        .first()
+        .click({ position: { x: 100, y: 100 } });
+      await frame
+        .locator("canvas")
+        .first()
+        .click({ position: { x: 200, y: 200 } });
+      await page.waitForTimeout(500);
+    }
+    if (name === "ccitt") {
+      // The black image is drawn: a blank page here means the image decoder failed silently.
+      expect((await pixels(frame))[0]!.black).toBeGreaterThan(5000);
+    }
+    page.off("request", onRequest);
+
+    // Only our own viewer assets after the file fetch (pdf.html, viewer, pdf.js, decoders, fonts).
     expect(requests.filter((u) => !new URL(u).pathname.startsWith("/admin-viewer/"))).toEqual([]);
     expect(requests.some((u) => u.includes("evil.test"))).toBe(false);
+    expect(page.url()).toBe(url);
 
     // Opaque origin: no cookies, no reach into the parent.
     await expect(frame.evaluate(() => document.cookie)).rejects.toThrow();

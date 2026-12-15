@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -18,14 +18,23 @@ describe("copy-pdfjs", () => {
     expect(pinned).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("copies the legacy build and the standard fonts, and writes the installed version", () => {
+  it("copies the legacy build and the standard fonts, and the pinned version is the one copied", () => {
     copyPdfjs(out);
-    expect(JSON.parse(readFileSync(path.join(out, "version.json"), "utf8"))).toEqual({
-      version: pinned,
-    });
+    // No version.json: it would advertise the parser version to anyone (the folder is public).
+    expect(existsSync(path.join(out, "version.json"))).toBe(false);
+    expect(readFileSync(path.join(out, "pdf.min.mjs"), "utf8")).toContain(`"${pinned}"`);
+    expect(readFileSync(path.join(out, "pdf.worker.min.mjs"), "utf8")).toContain(`"${pinned}"`);
     for (const f of ["pdf.min.mjs", "pdf.worker.min.mjs"])
       expect(existsSync(path.join(out, f))).toBe(true);
     expect(existsSync(path.join(out, "standard_fonts"))).toBe(true);
+  });
+
+  it("copies the plain-JS image decoders and no .wasm file (the frame CSP has no wasm-unsafe-eval)", () => {
+    copyPdfjs(out);
+    expect(readdirSync(path.join(out, "wasm")).sort()).toEqual([
+      "jbig2_nowasm_fallback.js",
+      "openjpeg_nowasm_fallback.js",
+    ]);
   });
 
   it("does not copy cmaps, the unminified build or source maps", () => {

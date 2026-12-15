@@ -49,8 +49,13 @@ export const ADMIN_COPY = {
   viewer: {
     title: "Prescription file", // plan
     loading: "Loading the prescription…", // awaiting owner approval
-    failed:
-      "The prescription file could not be shown. Try again, or ask the customer to upload it again.", // awaiting owner approval
+    rendering: "Drawing the pages…", // awaiting owner approval
+    failed: "The prescription file could not be loaded. Check your connection and try again.", // awaiting owner approval
+    unshown: "This file could not be shown. Ask the customer for a new upload.", // ruling (D16 fix round 1)
+    notFound: "This prescription file was not found.", // awaiting owner approval
+    rateLimited:
+      "Too many prescription files were opened this hour. Wait a few minutes, then try again.", // awaiting owner approval
+    truncated: (shown: number, total: number) => `Showing the first ${shown} of ${total} pages.`, // ruling (D16 fix round 1)
     zoomLabel: "Zoom", // awaiting owner approval
     fit: "Fit", // awaiting owner approval
     zoom100: "100%", // awaiting owner approval

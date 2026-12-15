@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RxViewer } from "./rx-viewer";
+import { ADMIN_COPY } from "./admin-copy";
+import { RENDER_TIMEOUT_MS, RxViewer } from "./rx-viewer";
 
 const bytes = () => new Uint8Array([37, 80, 68, 70]).buffer;
 const fetchBytes = vi.hoisted(() => vi.fn());
@@ -62,13 +63,18 @@ describe("RxViewer (pdf)", () => {
     const frame = (await screen.findByTitle("Prescription file")) as HTMLIFrameElement;
     const win = { postMessage: vi.fn() };
     Object.defineProperty(frame, "contentWindow", { value: win });
-    const from = (source: unknown, data: unknown) =>
+    const from = (source: unknown, data: unknown, origin = "null") =>
       act(() => {
-        window.dispatchEvent(new MessageEvent("message", { data, source: source as Window }));
+        window.dispatchEvent(
+          new MessageEvent("message", { data, source: source as Window, origin }),
+        );
       });
     from({}, { type: "error" });
     expect(screen.queryByRole("alert")).toBeNull();
     from(window, { type: "error" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Right window, wrong origin: a sandboxed frame's origin is always "null".
+    from(win, { type: "error" }, "https://evil.test");
     expect(screen.queryByRole("alert")).toBeNull();
     from(win, { type: "error" });
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -77,8 +83,94 @@ describe("RxViewer (pdf)", () => {
   it("shows an error when the file cannot be fetched", async () => {
     fetchBytes.mockResolvedValue({ ok: false, status: 404, error: "not_found" });
     render(<RxViewer rxId="a1" kind="pdf" pages={1} />);
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toBe(ADMIN_COPY.viewer.notFound);
     expect(screen.queryByTitle("Prescription file")).toBeNull();
+  });
+
+  it("says so when the file route rate-limits, and for any other failure", async () => {
+    fetchBytes.mockResolvedValue({ ok: false, status: 429, error: "rate_limited" });
+    const { unmount } = render(<RxViewer rxId="a1" kind="pdf" pages={1} />);
+    expect((await screen.findByRole("alert")).textContent).toBe(ADMIN_COPY.viewer.rateLimited);
+    unmount();
+    fetchBytes.mockResolvedValue({ ok: false, status: 0, error: "network" });
+    render(<RxViewer rxId="a1" kind="pdf" pages={1} />);
+    expect((await screen.findByRole("alert")).textContent).toBe(ADMIN_COPY.viewer.failed);
+  });
+
+  async function loaded(props = { rxId: "a1", pages: 2 }) {
+    fetchBytes.mockResolvedValue(ok("application/pdf"));
+    const view = render(<RxViewer {...props} kind="pdf" />);
+    const frame = (await screen.findByTitle("Prescription file")) as HTMLIFrameElement;
+    const win = { postMessage: vi.fn() };
+    Object.defineProperty(frame, "contentWindow", { value: win });
+    fireEvent.load(frame);
+    const reply = (data: unknown) =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", { data, source: win as unknown as Window, origin: "null" }),
+        );
+      });
+    return { view, frame, win, reply };
+  }
+
+  it("shows a drawing status until the frame answers, then clears it", async () => {
+    const { reply } = await loaded();
+    expect(screen.getByRole("status").textContent).toBe(ADMIN_COPY.viewer.rendering);
+    reply({ type: "rendered", pages: 2, total: 2 });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/Showing the first/)).toBeNull();
+  });
+
+  it("says when only the first pages are shown", async () => {
+    const { reply } = await loaded();
+    reply({ type: "rendered", pages: 20, total: 31 });
+    expect(screen.getByText(ADMIN_COPY.viewer.truncated(20, 31))).toBeTruthy();
+  });
+
+  it("gives up on a frame that never answers: the frame goes, an error shows", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchBytes.mockResolvedValue(ok("application/pdf"));
+      render(<RxViewer rxId="a1" kind="pdf" pages={1} />);
+      await act(async () => {});
+      const frame = screen.getByTitle("Prescription file") as HTMLIFrameElement;
+      Object.defineProperty(frame, "contentWindow", { value: { postMessage: vi.fn() } });
+      fireEvent.load(frame);
+      await act(async () => void vi.advanceTimersByTime(RENDER_TIMEOUT_MS - 1));
+      expect(screen.queryByRole("alert")).toBeNull();
+      await act(async () => void vi.advanceTimersByTime(2));
+      expect(screen.getByRole("alert").textContent).toBe(ADMIN_COPY.viewer.unshown);
+      expect(screen.queryByTitle("Prescription file")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never shows the previous prescription after rxId changes, and sends the new bytes", async () => {
+    const first = new Uint8Array([1]).buffer;
+    const second = new Uint8Array([2]).buffer;
+    fetchBytes.mockResolvedValueOnce({ ok: true, data: { bytes: first, type: "application/pdf" } });
+    const view = render(<RxViewer rxId="a" kind="pdf" pages={1} />);
+    const frameA = (await screen.findByTitle("Prescription file")) as HTMLIFrameElement;
+    const postA = vi.fn();
+    Object.defineProperty(frameA, "contentWindow", { value: { postMessage: postA } });
+    fireEvent.load(frameA);
+    expect(postA).toHaveBeenCalledTimes(1);
+
+    let resolveB!: (v: unknown) => void;
+    fetchBytes.mockReturnValueOnce(new Promise((r) => (resolveB = r)));
+    view.rerender(<RxViewer rxId="b" kind="pdf" pages={1} />);
+    // Nothing of A while B loads.
+    expect(screen.queryByTitle("Prescription file")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(ADMIN_COPY.viewer.loading);
+    await act(async () => resolveB({ ok: true, data: { bytes: second, type: "application/pdf" } }));
+    const frameB = (await screen.findByTitle("Prescription file")) as HTMLIFrameElement;
+    expect(frameB).not.toBe(frameA);
+    const postB = vi.fn();
+    Object.defineProperty(frameB, "contentWindow", { value: { postMessage: postB } });
+    fireEvent.load(frameB);
+    expect(postB).toHaveBeenCalledTimes(1);
+    expect(new Uint8Array(postB.mock.calls[0]![0].bytes)).toEqual(new Uint8Array([2]));
   });
 });
 
@@ -92,13 +184,27 @@ describe("RxViewer (image)", () => {
     expect(screen.getByRole("button", { name: "Fit" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "200%" }));
     expect(screen.getByRole("button", { name: "200%" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.keyDown(window, { key: "-" });
+    fireEvent.keyDown(screen.getByRole("group", { name: "Zoom" }), { key: "-" });
     expect(screen.getByRole("button", { name: "100%" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.keyDown(window, { key: "+" });
+    fireEvent.keyDown(screen.getByRole("group", { name: "Zoom" }), { key: "+" });
     expect(screen.getByRole("button", { name: "200%" }).getAttribute("aria-pressed")).toBe("true");
     expect(revoked).toEqual([]);
     unmount();
     expect(revoked).toEqual([created[0]]);
+  });
+
+  it("leaves + and - alone outside the viewer, so typing in a note does not zoom", async () => {
+    fetchBytes.mockResolvedValue(ok("image/webp"));
+    render(
+      <>
+        <RxViewer rxId="a1" kind="image" pages={1} />
+        <textarea aria-label="Reason" />
+      </>,
+    );
+    await screen.findByRole("img", { name: "Prescription file" });
+    fireEvent.keyDown(screen.getByLabelText("Reason"), { key: "+" });
+    fireEvent.keyDown(window, { key: "+" });
+    expect(screen.getByRole("button", { name: "Fit" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("revokes a blob made after unmount (a late response)", async () => {

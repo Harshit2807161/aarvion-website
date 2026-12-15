@@ -2,8 +2,12 @@
 // prescription viewer serves it from our own origin: no vendored minified code in the repo.
 // Run by `predev`, `prebuild` and `vercel-build` (Vercel does not run `prebuild`).
 // Only the legacy minified build, the worker module and the standard fonts are copied: no
-// cmaps (a PDF that needs a CJK cmap renders substituted glyphs), no source maps, no wasm.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// cmaps (a PDF that needs a CJK cmap renders substituted glyphs) and no source maps. Of the wasm
+// folder only the two plain-JS image decoders (JPEG 2000, and JBIG2 with CCITT fax) are copied: the
+// frame's CSP has no 'wasm-unsafe-eval', and these are ES modules with no eval, so they run under
+// `script-src 'self'` (viewer.mjs sets `useWasm: false`). No version file is written: the folder is
+// public, and the pinned version is read back from the copied build by the test.
+import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -44,7 +48,9 @@ export function copyPdfjs(outDir: string = VIEWER_PDFJS_DIR): void {
   cpSync(path.join(PACKAGE, "standard_fonts"), path.join(outDir, "standard_fonts"), {
     recursive: true,
   });
-  writeFileSync(path.join(outDir, "version.json"), `${JSON.stringify({ version })}\n`);
+  mkdirSync(path.join(outDir, "wasm"));
+  for (const f of ["openjpeg_nowasm_fallback.js", "jbig2_nowasm_fallback.js"])
+    cpSync(path.join(PACKAGE, "wasm", f), path.join(outDir, "wasm", f));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

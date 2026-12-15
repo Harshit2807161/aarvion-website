@@ -9,7 +9,20 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: { baseURL: `http://localhost:${PORT}`, trace: "on-first-retry" },
-  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    // Safari's and Firefox's engines differ from Chrome's on what the prescription viewer depends
+    // on (module CORS in an opaque-origin frame, animation-frame and timer throttling of an
+    // offscreen frame, whether a sandboxed frame shares the page's process), so CI's `e2e-browsers`
+    // job runs that one spec on them. Off by default: `pnpm test:e2e` needs only Chromium installed.
+    ...(process.env.E2E_BROWSERS === "all"
+      ? (["firefox", "webkit"] as const).map((browserName) => ({
+          name: browserName,
+          testMatch: /admin-viewer\.spec\.ts/,
+          use: { browserName },
+        }))
+      : []),
+  ],
   webServer: {
     command: "pnpm build && pnpm start",
     url: `http://localhost:${PORT}/api/health`,

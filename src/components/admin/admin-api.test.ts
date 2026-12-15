@@ -146,7 +146,7 @@ describe("adminFetchBytes", () => {
 
   it("answers an error status without a throw, and signals sign-out on 401", async () => {
     mockFetch(async () => reply(404, { error: "not_found" }));
-    expect(await adminFetchBytes("/x")).toEqual({ ok: false, status: 404, error: "network" });
+    expect(await adminFetchBytes("/x")).toEqual({ ok: false, status: 404, error: "not_found" });
     const target = new EventTarget();
     vi.stubGlobal("window", target);
     const signedOut = vi.fn();
@@ -154,6 +154,19 @@ describe("adminFetchBytes", () => {
     mockFetch(async () => reply(401, { error: "unauthorized" }));
     await adminFetchBytes("/x");
     expect(signedOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells 403, 404, 429 and 5xx apart, from the body's code or else the status", async () => {
+    mockFetch(async () => reply(429, { error: "rate_limited" }));
+    expect(await adminFetchBytes("/x")).toEqual({ ok: false, status: 429, error: "rate_limited" });
+    mockFetch(async () => new Response("<html>", { status: 429 }));
+    expect(await adminFetchBytes("/x")).toMatchObject({ status: 429, error: "rate_limited" });
+    mockFetch(async () => new Response("", { status: 403 }));
+    expect(await adminFetchBytes("/x")).toMatchObject({ status: 403, error: "forbidden" });
+    mockFetch(async () => new Response("", { status: 502 }));
+    expect(await adminFetchBytes("/x")).toMatchObject({ status: 502, error: "server" });
+    mockFetch(async () => new Response("", { status: 418 }));
+    expect(await adminFetchBytes("/x")).toMatchObject({ status: 418, error: "network" });
   });
 
   it("turns a transport failure into network", async () => {

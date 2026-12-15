@@ -190,8 +190,9 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 ## Phase D: prescription viewer (D16)
 
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.viewer`)**
-- [ ] `title`: "Prescription file" (the frame's and the image's accessible name; the plan's); `loading`: "Loading the prescription…"
-- [ ] `failed`: "The prescription file could not be shown. Try again, or ask the customer to upload it again."
+- [ ] `title`: "Prescription file" (the frame's and the image's accessible name; the plan's); `loading`: "Loading the prescription…"; `rendering`: "Drawing the pages…" (until the PDF frame has drawn)
+- [ ] `failed`: "The prescription file could not be loaded. Check your connection and try again."; `notFound`: "This prescription file was not found."; `rateLimited`: "Too many prescription files were opened this hour. Wait a few minutes, then try again."
+- [ ] `unshown`: "This file could not be shown. Ask the customer for a new upload." (the frame failed or took over 30 s; given in the D16 fix-round ruling); `truncated`: "Showing the first N of M pages." (given in the same ruling)
 - [ ] `zoomLabel`: "Zoom"; `fit`: "Fit"; `zoom100`: "100%"; `zoom200`: "200%" (the image zoom buttons)
 
 ## Phase D: therapeutic-claims list (admin write path)
