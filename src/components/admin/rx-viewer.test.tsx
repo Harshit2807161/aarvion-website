@@ -101,6 +101,7 @@ describe("RxViewer (pdf)", () => {
     fetchBytes.mockResolvedValue(ok("application/pdf"));
     const view = render(<RxViewer {...props} kind="pdf" />);
     const frame = (await screen.findByTitle("Prescription file")) as HTMLIFrameElement;
+    await act(async () => {}); // the message listener is a passive effect: let it attach
     const win = { postMessage: vi.fn() };
     Object.defineProperty(frame, "contentWindow", { value: win });
     fireEvent.load(frame);
@@ -117,14 +118,14 @@ describe("RxViewer (pdf)", () => {
     const { reply } = await loaded();
     expect(screen.getByRole("status").textContent).toBe(ADMIN_COPY.viewer.rendering);
     reply({ type: "rendered", pages: 2, total: 2 });
-    expect(screen.queryByRole("status")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     expect(screen.queryByText(/Showing the first/)).toBeNull();
   });
 
   it("says when only the first pages are shown", async () => {
     const { reply } = await loaded();
     reply({ type: "rendered", pages: 20, total: 31 });
-    expect(screen.getByText(ADMIN_COPY.viewer.truncated(20, 31))).toBeTruthy();
+    expect(await screen.findByText(ADMIN_COPY.viewer.truncated(20, 31))).toBeTruthy();
   });
 
   it("gives up on a frame that never answers: the frame goes, an error shows", async () => {
