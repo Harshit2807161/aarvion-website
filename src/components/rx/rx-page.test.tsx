@@ -92,6 +92,40 @@ describe("RxPage", () => {
     });
   });
 
+  it("drops the list for the sign-in panel when the session ends in another tab (Review Focus 4)", async () => {
+    signedIn(ITEMS.slice(0, 2));
+    render(<RxPage />);
+    await screen.findAllByRole("listitem");
+    expect(text()).toContain("Asha Rao");
+    await userEvent.click(screen.getByRole("button", { name: C.upload }));
+    await screen.findByRole("button", { name: "stub send" });
+    session.mockResolvedValue({ state: "out" });
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(await screen.findByRole("heading", { name: C.signInTitle })).toBeInTheDocument();
+    expect(text()).not.toContain("Asha Rao");
+    expect(text()).not.toContain("Priya Sharma");
+    expect(document.getElementById("rx-form")).toBeNull();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("does not watch the session until the list shows, and ignores an unknown answer", async () => {
+    session.mockResolvedValue({ state: "out" });
+    render(<RxPage />);
+    await screen.findByRole("heading", { name: C.signInTitle });
+    session.mockClear();
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(session).not.toHaveBeenCalled();
+  });
+
+  it("keeps the list when the session check cannot be answered", async () => {
+    signedIn(ITEMS.slice(0, 1));
+    render(<RxPage />);
+    await screen.findAllByRole("listitem");
+    session.mockResolvedValue({ state: "unknown" });
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
   it("re-reads the list after a sign-in", async () => {
     session.mockResolvedValue({ state: "out" });
     render(<RxPage />);

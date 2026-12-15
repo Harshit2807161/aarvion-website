@@ -26,7 +26,16 @@ describe("ROUTES", () => {
   });
 
   it("lists the routes that must still 404", () => {
-    expect(PENDING_ROUTES).toEqual(["/account", "/account/orders"]);
+    expect(PENDING_ROUTES).toEqual([
+      "/account",
+      "/account/orders",
+      "/account/addresses",
+      "/account/privacy",
+    ]);
+    // P5 links the rail to the pages P6 to P9 build.
+    for (const p of ["/account", "/account/addresses", "/account/privacy"]) {
+      expect(PENDING_ROUTES).toContain(p);
+    }
     // O17 completed the checkout.
     expect(PENDING_ROUTES).not.toContain(ROUTES.checkout);
     // O18 built the order page.

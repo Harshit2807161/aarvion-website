@@ -87,7 +87,7 @@ describe("[C12] src/styles hygiene", () => {
   // purpose (no text selection on controls, the sand focus ring on forest ground, tabular stamp
   // figures). Those are the only selectors two files may share; the list must stay exact.
   const BASE_GROUPS = [
-    ".announce", ".band", ".btn", ".foot", ".qa--rx", ".seg-opt", ".stamp", ".toast",
+    ".announce", ".band", ".btn", ".foot", ".qa--rx", ".seg-opt", ".stamp", ".tab", ".toast",
   ];
 
   it("no selector repeats across files within an at-rule context (base.css groups aside)", () => {

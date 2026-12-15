@@ -1,0 +1,91 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchSessionState } from "@/components/auth/session-state";
+import { useSignedOutWatch } from "./use-signed-out-watch";
+
+vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
+const session = vi.mocked(fetchSessionState);
+
+const show = () => document.dispatchEvent(new Event("visibilitychange"));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+describe("useSignedOutWatch", () => {
+  it("calls back once when the tab becomes visible and nobody is signed in", async () => {
+    session.mockResolvedValue({ state: "out" });
+    const onOut = vi.fn();
+    renderHook(() => useSignedOutWatch(onOut, true));
+    await act(async () => show());
+    expect(onOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing for unknown or in", async () => {
+    const onOut = vi.fn();
+    renderHook(() => useSignedOutWatch(onOut, true));
+    session.mockResolvedValueOnce({ state: "unknown" });
+    await act(async () => show());
+    session.mockResolvedValueOnce({ state: "in", name: "Asha" });
+    await act(async () => show());
+    expect(session).toHaveBeenCalledTimes(2);
+    expect(onOut).not.toHaveBeenCalled();
+  });
+
+  it("keeps one request in flight across repeated focus events", async () => {
+    let settle!: (s: { state: "out" }) => void;
+    session.mockReturnValue(new Promise((r) => (settle = r)));
+    const onOut = vi.fn();
+    renderHook(() => useSignedOutWatch(onOut, true));
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(session).toHaveBeenCalledTimes(1);
+    await act(async () => settle({ state: "out" }));
+    expect(onOut).toHaveBeenCalledTimes(1);
+    session.mockResolvedValue({ state: "in", name: null });
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(session).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks nothing while disabled or after unmount", async () => {
+    session.mockResolvedValue({ state: "out" });
+    const onOut = vi.fn();
+    const { rerender, unmount } = renderHook(({ on }) => useSignedOutWatch(onOut, on), {
+      initialProps: { on: false },
+    });
+    await act(async () => show());
+    expect(session).not.toHaveBeenCalled();
+    rerender({ on: true });
+    unmount();
+    await act(async () => show());
+    expect(session).not.toHaveBeenCalled();
+  });
+
+  it("drops an answer that arrives after unmount", async () => {
+    let settle!: (s: { state: "out" }) => void;
+    session.mockReturnValue(new Promise((r) => (settle = r)));
+    const onOut = vi.fn();
+    const { unmount } = renderHook(() => useSignedOutWatch(onOut, true));
+    act(() => show());
+    unmount();
+    await act(async () => settle({ state: "out" }));
+    expect(onOut).not.toHaveBeenCalled();
+  });
+
+  it("calls the latest callback", async () => {
+    session.mockResolvedValue({ state: "out" });
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = renderHook(({ cb }) => useSignedOutWatch(cb, true), {
+      initialProps: { cb: first },
+    });
+    rerender({ cb: second });
+    await act(async () => show());
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+});
