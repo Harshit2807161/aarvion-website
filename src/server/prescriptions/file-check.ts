@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import type Sharp from "sharp";
+import { ImageBusyError, runImageJob } from "../images/queue";
 import { scanPdf } from "./pdf-scan";
 
 // Loaded through createRequire, not `import`: a static or dynamic import of sharp anywhere in the
@@ -8,6 +9,8 @@ import { scanPdf } from "./pdf-scan";
 // runtime chunk, which breaks the first-load JS ratchet (e2e/budgets.spec.ts). The file tracer
 // still follows this require, so sharp ships with the function.
 const sharp = createRequire(import.meta.url)("sharp") as typeof Sharp;
+// One libvuips thread per job: with the image queue (one job at a time) this bounds the memory of a decode.
+sharp.concurrency(1);
 
 /**
  * Prescription file validation. The bytes decide the type (never a name or a declared type).
@@ -33,7 +36,7 @@ export type RxFileError =
   | "too_many_pages"
   | "encrypted"
   | "active_content"
-  /** The PDF check queue is full: retry shortly (the route maps it to a retryable error). */
+  /** The PDF check queue or the image queue is full: retry shortly (the route maps it to a retryable error). */
   | "busy";
 
 export type CheckedRxFile = {
@@ -65,9 +68,19 @@ export function sniffType(bytes: Uint8Array): "jpeg" | "png" | "webp" | "pdf" | 
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
-async function checkImage(
-  bytes: Uint8Array,
-): Promise<{ ok: true; file: CheckedRxFile } | { ok: false; error: RxFileError }> {
+type Checked = { ok: true; file: CheckedRxFile } | { ok: false; error: RxFileError };
+
+/** Runs the decode and re-encode through the per-process image queue; a full queue is `busy`. */
+async function checkImage(bytes: Uint8Array): Promise<Checked> {
+  try {
+    return await runImageJob(() => reencodeImage(bytes));
+  } catch (e) {
+    if (e instanceof ImageBusyError) return { ok: false, error: "busy" };
+    throw e;
+  }
+}
+
+async function reencodeImage(bytes: Uint8Array): Promise<Checked> {
   try {
     const options = { limitInputPixels: RX_MAX_INPUT_PIXELS, failOn: "error" } as const;
     // `pages: 1` would make the frame count read as 1, so ask for it without that option.
