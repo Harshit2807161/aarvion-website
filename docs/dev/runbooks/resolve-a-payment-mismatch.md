@@ -77,6 +77,33 @@ order's `rev` as the screen showed it; a different one is `stale`):
   cancels records it and refunds it, so it is refunded, not lost. If the gateway is down for more
   than a day, look at the order in the Razorpay dashboard before you cancel.
 
+## A refund the system blocked
+
+When a refund of a cancelled order fails for good, the order keeps `payment.status: refund_pending`
+and `payment.refund.blocked` says why (a `refund.blocked` audit row too; nothing retries it). It
+shows in the dashboard's "Refunds blocked" count and `GET /api/admin/orders?queue=refund_blocked`.
+Staff act with `POST /api/admin/orders/<number>/refund` `{ action, refundId?, expectedRev }`:
+
+- `rejected` or `payments_disabled`: look at why in the gateway dashboard (a switched-off account,
+  a refused request), fix it, then **retry**. The block is lifted and the refund goes through the
+  same code as the first try (`refund.retry` audit row); the answer carries the outcome
+  (`processed`, `requested`, or `blocked` again). It cannot refund twice: `executeRefund` takes the
+  order's refund lease, looks the payment up afresh and the gateway refuses a refund past the
+  captured amount. If you refunded the payment by hand in the dashboard while it was blocked, a
+  retry makes the gateway refuse, the order becomes `already_refunded`, and then you mark it as
+  below.
+- `already_refunded` or `amount_mismatch`: **never retry** (`not_retryable`). Check the payment in
+  the gateway dashboard. If it was refunded (by hand, or by the app before a crash) in full for
+  what the gateway captured, send **mark_refunded** with the refund id the dashboard shows
+  (`rfnd_…`). The server asks the gateway itself: the payment must show its whole captured amount
+  refunded (`not_refunded_at_gateway` otherwise), and the id must be a refund of this payment that
+  is `processed` (`refund_not_found` for a typo or another payment's refund, `refund_not_processed`
+  while it is still pending: wait and retry). Then the order becomes `refunded`, a
+  `refund.resolved` audit row records the block, the amount the gateway reports refunded and the
+  order total, and the customer gets the `refunded` message. If it was **not** refunded, refund it
+  by hand in the dashboard first, in full, and then mark it. Nothing is written until every check
+  passes.
+
 ## Retention
 
 The mismatch queue is built from audit rows, which the planned 8-year audit retention (H10) deletes.
