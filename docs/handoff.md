@@ -130,7 +130,8 @@ into `docs/decisions/rulings.md`.
 
 ### Deploy blockers
 
-Everything here must be true before the first production deploy. The H4 production gate (see
+Everything here must be true before the first production deploy (the step-by-step is
+[dev/runbooks/deploy-to-production.md](dev/runbooks/deploy-to-production.md), with the launch checklist). The H4 production gate (see
 [deploy.md](dev/deploy.md#production-gates)) checks as many as can be checked in code, failing
 `pnpm vercel-build` and refusing to boot with `VERCEL_ENV=production`.
 
