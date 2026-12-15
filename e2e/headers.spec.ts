@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { type APIResponse, type Page, expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 import { PENDING_ROUTES } from "../src/config/routes";
 import { INLINE_MODE, type RouteClass, buildCsp, classify } from "../src/config/security-headers";
 import { RX_PAGE_COPY } from "../src/components/rx/rx-page-copy";
 import { collectConsoleErrors } from "./helpers/console";
 import { watchCspViolations } from "./helpers/csp";
+import { expectHeaderSet } from "./helpers/headers";
 import { samplePng, signInByApi, uploadRxFile } from "./helpers/rx-api";
 
 /**
@@ -80,56 +81,6 @@ const ROUTE_ROWS: Row[] = [
     csp: adminNonceCsp(),
   },
 ];
-
-const RX_FILE_CSP = "sandbox; default-src 'none'; img-src 'self'";
-
-/** Every header a response of class `cls` must carry exactly once, with its value. */
-function expectedHeaders(cls: RouteClass, extra: Row["extra"] = {}): Record<string, string> {
-  const common = {
-    "strict-transport-security": "max-age=63072000; includeSubDomains",
-    "permissions-policy":
-      'camera=(), microphone=(), geolocation=(), usb=(), payment=(self "https://api.razorpay.com")',
-    "cross-origin-opener-policy": "same-origin-allow-popups",
-    "x-frame-options": cls === "adminViewer" ? "SAMEORIGIN" : "DENY",
-  };
-  if (cls === "rxFile") {
-    // The route's own set (rx-file route) plus the common ones the config adds (R3).
-    return {
-      ...common,
-      "content-security-policy": RX_FILE_CSP,
-      "referrer-policy": "no-referrer",
-      "x-content-type-options": "nosniff",
-    };
-  }
-  return {
-    ...common,
-    // `next start` is a production build outside Vercel: no 'unsafe-eval', no upgrade-insecure-requests.
-    "content-security-policy": buildCsp(cls, {
-      dev: false,
-      onVercel: false,
-      inlineMode: INLINE_MODE,
-    }),
-    "referrer-policy": "strict-origin-when-cross-origin",
-    "x-content-type-options": "nosniff",
-    ...extra,
-  };
-}
-
-function expectHeaderSet(res: APIResponse, cls: RouteClass, row: Pick<Row, "extra" | "csp"> = {}) {
-  const sent = res.headersArray().map((h) => h.name.toLowerCase());
-  for (const [key, value] of Object.entries({
-    ...expectedHeaders(cls, row.extra),
-    ...(row.csp && { "content-security-policy": row.csp }),
-  })) {
-    expect(
-      sent.filter((k) => k === key),
-      `${key} appears once`,
-    ).toHaveLength(1);
-    if (value instanceof RegExp) expect(res.headers()[key], key).toMatch(value);
-    else expect(res.headers()[key], key).toBe(value);
-  }
-  expect(sent, "x-powered-by").not.toContain("x-powered-by");
-}
 
 for (const row of ROUTE_ROWS) {
   test(`${row.path} (${row.cls}) carries its headers once`, async ({ request }) => {

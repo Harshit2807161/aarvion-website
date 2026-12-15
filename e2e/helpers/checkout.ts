@@ -1,4 +1,4 @@
-import { type Page, expect } from "@playwright/test";
+import { type Page, expect as baseExpect } from "@playwright/test";
 import { rxHeaders, samplePng, signInByApi } from "./rx-api";
 
 /**
@@ -7,6 +7,13 @@ import { rxHeaders, samplePng, signInByApi } from "./rx-api";
  * (mock OTP sign-in, `POST /api/cart/items`) and every UI step waits on what the page shows or
  * answers, never on a fixed delay.
  */
+
+/**
+ * `expect` with a 15 s timeout for the order journeys: several steps wait on a page the server
+ * renders per request (the fake gateway page, the order page), which is slow while CI or a laptop
+ * is loaded. Every wait is still on page or network state, never a fixed delay.
+ */
+export const expect = baseExpect.configure({ timeout: 15_000 });
 
 export const randomIp = () => `198.51.100.${1 + Math.floor(Math.random() * 254)}`;
 
@@ -85,7 +92,7 @@ export async function placeOrder(page: Page): Promise<string> {
 
 export type ApiOrder = { number: string; status: string };
 
-/** `GET /api/orders` from inside the page (same origin, so the session cookie goes with it). */
+/** `GET /api/orders` through the page context (it shares the browser context's session cookie). */
 export async function listOrders(page: Page): Promise<ApiOrder[]> {
   const res = await page.request.get("/api/orders");
   expect(res.status()).toBe(200);

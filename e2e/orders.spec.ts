@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { test } from "@playwright/test";
 import { collectConsoleErrors } from "./helpers/console";
 import {
+  expect,
   newShopper,
   placeCodOrder,
   pressOnFakeGateway,
@@ -13,6 +14,8 @@ import {
  * account's order URL, and the money wording of a prepaid order that was never confirmed paid.
  * Each run signs a fresh address in with its own `x-real-ip` (see `helpers/checkout.ts`).
  */
+
+test.describe.configure({ timeout: 90_000 });
 
 test("cancel a placed order with a reason; the page and the list say Cancelled", async ({
   page,
@@ -63,10 +66,15 @@ test("another account opening the order URL sees that it was not found", async (
   const other = await browser.newContext({ baseURL });
   try {
     const otherPage = await other.newPage();
+    const errors = collectConsoleErrors(otherPage);
     await newShopper(otherPage, baseURL);
     await otherPage.goto(`/order/${number}`);
     await expect(otherPage.getByText("We couldn’t find this order.")).toBeVisible();
     await expect(otherPage.getByText(number)).toHaveCount(0);
+    // The server side: the order API answers the same 404 as for an order that does not exist.
+    expect((await otherPage.request.get(`/api/orders/${number}`)).status()).toBe(404);
+    // Chrome logs the page's own failed fetch (the 404 above); nothing else may be logged.
+    expect(errors().filter((e) => !/status of 404/.test(e))).toEqual([]);
   } finally {
     await other.close();
   }

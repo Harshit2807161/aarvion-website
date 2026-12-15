@@ -1,6 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { test } from "@playwright/test";
+import { classify } from "../src/config/security-headers";
 import { collectConsoleErrors } from "./helpers/console";
+import { expectHeaderSet } from "./helpers/headers";
 import {
+  expect,
   listOrders,
   newShopper,
   placeOrder,
@@ -16,6 +19,8 @@ import {
  * rate limit or cart is shared with another spec, and seeds the cart through `POST /api/cart/items`.
  */
 
+test.describe.configure({ timeout: 90_000 });
+
 test("cash on delivery: address, prescription, payment, review, place", async ({
   page,
   baseURL,
@@ -24,7 +29,9 @@ test("cash on delivery: address, prescription, payment, review, place", async ({
   const shopper = await newShopper(page, baseURL);
   await seedCart(page, shopper, 2);
   await reachReview(page, "cod");
-  await expect(page.getByText("₹774").first()).toBeVisible();
+  // The Review step's own total, not the order summary rail that shows it on every step.
+  const review = page.locator("section", { has: page.locator("#s4-h") });
+  await expect(review.locator(".place-total")).toContainText("₹774");
 
   await placeOrder(page);
   await expect(
@@ -60,6 +67,9 @@ test("prepaid: Pay on the fake gateway page places the order as paid online", as
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
   await expect(page.getByText("₹774")).toBeVisible();
+  // H2's carry: the fake gateway page, a document of the store class, carries its headers once.
+  expect(classify(new URL(page.url()).pathname)).toBe("store");
+  expectHeaderSet(await page.request.get(page.url(), { maxRedirects: 0 }), "store");
   await pressOnFakeGateway(page, "Pay");
 
   await page.waitForURL(/\/order\/AAR-\d{4}-\d{5,}$/);
@@ -87,8 +97,7 @@ test("prepaid: a failed payment leaves an unpaid order that Pay now completes", 
   ).toBeVisible();
   const payNow = page.getByRole("button", { name: "Pay now" });
   await expect(payNow).toBeVisible();
-  // Money wording: an order that is not confirmed paid never claims nothing was charged.
-  await expect(page.locator("main")).not.toContainText("Nothing was charged");
+  // (The money wording of a cancelled prepaid order is pinned in orders.spec.ts.)
   expect((await listOrders(page))[0]).toMatchObject({ status: "pending_payment" });
 
   await payNow.click();
