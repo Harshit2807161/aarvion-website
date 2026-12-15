@@ -24,6 +24,7 @@ Each runbook gives exact steps, commands, files touched, tests to run and the CH
 - [Register the SMS templates (DLT)](runbooks/register-sms-templates.md)
 - [Handle a failed deploy](runbooks/handle-a-failed-deploy.md)
 - [Manage staff (first admin, grant, suspend): `pnpm staff`](runbooks/manage-staff.md)
+- [Resolve a payment mismatch](runbooks/resolve-a-payment-mismatch.md)
 
 ## Keeping these pages true
 
