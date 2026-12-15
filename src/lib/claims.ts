@@ -112,3 +112,19 @@ export function findStaffCopyClaims(texts: readonly (string | null | undefined)[
     });
   });
 }
+
+/**
+ * Therapeutic wording in slugs (a product's slug becomes its public URL, its family slug groups
+ * its pack sizes). Only `THERAPEUTIC_CLAIMS` apply, with "-" read as a space: the banned list
+ * would refuse a slug such as `cardiology-pack`, and slugs may name a therapy area (the category
+ * slugs do).
+ */
+export function findSlugClaims(slugs: readonly string[]): string[] {
+  return slugs.flatMap((slug) => {
+    const t = normalizeCopy(slug).replaceAll("-", " ");
+    return THERAPEUTIC_CLAIMS.flatMap((re) => {
+      const hit = re.exec(t);
+      return hit ? [hit[0]] : [];
+    });
+  });
+}
