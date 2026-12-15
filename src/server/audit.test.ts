@@ -50,9 +50,17 @@ it("lists every action once: the 16 before Phase D, the 18 staff actions, the 4 
   );
 });
 
+/** The one read-only sibling of `audit.ts` (staff queues): it may name the collection, never write it. */
+const READER = "server/audit-read.ts";
+
 it("no other non-test source file touches the audit_logs collection", () => {
   const offenders = globSync("**/*.{ts,tsx}", { cwd: srcDir })
-    .filter((f) => !/\.test\.tsx?$/.test(f) && f !== "server/audit.ts")
+    .filter((f) => !/\.test\.tsx?$/.test(f) && f !== "server/audit.ts" && f !== READER)
     .filter((f) => readFileSync(resolve(srcDir, f), "utf8").includes("audit_logs"));
   expect(offenders).toEqual([]);
+});
+
+it("the read-only audit module has no write call", () => {
+  const src = readFileSync(resolve(srcDir, READER), "utf8");
+  expect(src).not.toMatch(/\.(?:insert|update|replace|delete|bulkWrite|findOneAnd)\w*\s*\(/);
 });
