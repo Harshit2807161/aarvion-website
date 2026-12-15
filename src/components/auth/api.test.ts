@@ -1,7 +1,8 @@
 import type { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SignupInput } from "@/server/auth/login";
-import { CART_GUEST_STORAGE_KEY } from "@/lib/cart/cart";
+import { PAY_CONFIRMING_STORAGE_KEY } from "@/components/orders/pay-attempt";
+import { CART_GUEST_STORAGE_KEY, CART_UI_STORAGE_KEY } from "@/lib/cart/cart";
 import { fetchSession, sendCode, signOut, verifyCode, type SignupPayload } from "./api.ts";
 
 // Type-level pin in both directions: a field the server adds, drops or renames fails typecheck.
@@ -291,6 +292,23 @@ describe("signOut", () => {
     expect(fn.mock.calls[0]![0]).toBe("/api/auth/logout");
     expect(fn.mock.calls[0]![1]).toMatchObject({ method: "POST", credentials: "same-origin" });
     expect(sessionStorage.getItem(CART_GUEST_STORAGE_KEY)).toBeNull();
+  });
+
+  it("on ok it also forgets the old cart key and the payment-confirming note (an order number)", async () => {
+    seed();
+    sessionStorage.setItem(CART_UI_STORAGE_KEY, "{}");
+    sessionStorage.setItem(PAY_CONFIRMING_STORAGE_KEY, '{"number":"AAR-2612-00001","at":1}');
+    expect(await signOut(mockFetch(noBody(204)))).toBe("ok");
+    expect(sessionStorage.getItem(CART_UI_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(PAY_CONFIRMING_STORAGE_KEY)).toBeNull();
+  });
+
+  it("on failure it keeps every key", async () => {
+    sessionStorage.setItem(CART_UI_STORAGE_KEY, "{}");
+    sessionStorage.setItem(PAY_CONFIRMING_STORAGE_KEY, "{}");
+    expect(await signOut(mockFetch(noBody(500)))).toBe("failed");
+    expect(sessionStorage.getItem(CART_UI_STORAGE_KEY)).not.toBeNull();
+    expect(sessionStorage.getItem(PAY_CONFIRMING_STORAGE_KEY)).not.toBeNull();
   });
 
   it("a 401 means already signed out: ok, and the guest cart goes too", async () => {
