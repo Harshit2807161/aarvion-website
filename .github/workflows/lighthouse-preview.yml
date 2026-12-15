@@ -1,0 +1,21 @@
+name: Lighthouse preview
+
+# Step 1 of 2 (the second is lighthouse.yml): a trigger and nothing else. GitHub runs the workflow
+# file of the DEPLOYED commit for `deployment_status`, so a pull request can edit this file; it
+# therefore holds no secret and no permission, and it records nothing: lighthouse.yml takes
+# everything it needs from the GitHub API, never from this run. See docs/dev/ci.md.
+
+on:
+  deployment_status:
+
+permissions: {}
+
+jobs:
+  notify:
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      startsWith(github.event.deployment_status.environment, 'Preview')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "A Preview deployed; lighthouse.yml runs next on the default branch's workflow file."
