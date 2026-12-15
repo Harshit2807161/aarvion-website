@@ -15,7 +15,6 @@ export const ADMIN_COPY = {
   signOut: "Sign out", // plan
   signOutFailed: "Signing out did not finish, so you are still signed in. Try again.", // awaiting owner approval
   retry: "Try again", // awaiting owner approval
-  dashboardSub: "What needs doing now.", // awaiting owner approval (D15 replaces it)
   roles: { pharmacist: "Pharmacist", operations: "Operations", admin: "Admin" } satisfies Record<
     StaffRole,
     string
@@ -50,5 +49,51 @@ export const ADMIN_COPY = {
     title: "Page not found", // awaiting owner approval
     body: "There is no admin page at this address. Check it for typing mistakes, or go back to the dashboard.", // awaiting owner approval
     back: "Back to the dashboard", // awaiting owner approval
+  },
+  // Dashboard (D15)
+  dashboard: {
+    title: "Dashboard", // prototype
+    dateLine: (day: string) => `${day}.`, // awaiting owner approval (replaces the prototype's example-data line)
+    refresh: "Refresh", // plan
+    loadFailed: "The dashboard could not be loaded. Check your connection and try again.", // awaiting owner approval
+    countsLabel: "Work waiting", // prototype
+    rx: "Rx awaiting review", // plan
+    pack: "Orders to pack", // plan
+    ship: "Orders to ship", // plan
+    todayLabel: "Today's orders", // plan
+    split: (online: number, cod: number) => `${online} online, ${cod} COD`, // plan
+    todayNote: "Counts every order placed today, including unpaid and cancelled ones.", // awaiting owner approval
+    oldest: (age: string) => `Oldest waiting ${age}`, // prototype
+    queueClear: "Queue is clear", // prototype
+    rxTitle: "Prescriptions waiting longest", // plan
+    rxOpen: "Open queue", // plan
+    rxEmpty: "No prescriptions waiting.", // prototype
+    packTitle: "Ready to pack", // plan
+    packLabel: "Orders ready to pack", // prototype
+    packOpen: "Open orders", // plan
+    packEmpty: "Nothing to pack.", // prototype
+    attention: "Needs attention", // plan
+    attentionEmpty: "Nothing needs attention.", // awaiting owner approval
+    queues: {
+      mismatches: "Payment mismatches",
+      checkBlocked: "Unpaid orders that cannot be checked",
+      refundsBlocked: "Refunds blocked",
+      codToCollect: "COD cash to collect",
+      returnsOpen: "Open returns",
+      deadNotifications: "Failed messages",
+    }, // awaiting owner approval
+    cols: {
+      rx: "Rx",
+      customer: "Customer",
+      order: "Order",
+      waiting: "Waiting",
+      action: "Action",
+      items: "Items",
+      payment: "Payment",
+      age: "Age",
+    }, // prototype
+    review: "Review", // prototype
+    online: "Online", // prototype
+    cod: "COD", // prototype
   },
 } as const;
