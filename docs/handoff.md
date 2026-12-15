@@ -130,7 +130,8 @@ into `docs/decisions/rulings.md`.
 
 ### Deploy blockers
 
-Everything here must be true before the first production deploy. The H4 production gate (see
+Everything here must be true before the first production deploy (the step-by-step is
+[dev/runbooks/deploy-to-production.md](dev/runbooks/deploy-to-production.md), with the launch checklist). The H4 production gate (see
 [deploy.md](dev/deploy.md#production-gates)) checks as many as can be checked in code, failing
 `pnpm vercel-build` and refusing to boot with `VERCEL_ENV=production`.
 
@@ -148,15 +149,12 @@ Everything here must be true before the first production deploy. The H4 producti
    cannot be framed), `nosniff` or HSTS. Phase H.
 5. **The database must be seeded** (`pnpm db:indexes && pnpm seed`) in every Vercel scope before
    a build: every build reads the catalogue (owner action 5).
-6. **The account page is not built, and there is no sign-out.** `/account`
-   is the one entry left in `PENDING_ROUTES` (`/checkout`, the order page `/order/…`, the order list `/account/orders`, the cart, `/cart` and `/account/prescriptions` have
-   shipped): the account pill and the privacy page link to
-   a route that 404s, and the account page (P) does not exist. Since #173 a real
-   sign-in exists, but no UI calls `POST /api/auth/logout`, so a shopper on a shared device has a
-   30-day sliding session, no way to end it and an Account button that 404s. Built in P (put a Sign out action in the account pill menu or `/account`; `RxPage` must then clear
-   its list on sign-out, so patient names do not stay on a shared screen: R7 review M6, a P1
-   carry). The H4 gate enforces this: a production build and boot are refused while
-   `PENDING_ROUTES` is non-empty. The Sign out action is P5's (preflight R2 struck H6).
+6. **The account is only partly built.** Sign out is done (P5: the account rail's button, `POST /api/auth/logout`). `/account`,
+   `/account/addresses` and `/account/privacy` are in `PENDING_ROUTES` (`/checkout`, the order page `/order/…`, the order list `/account/orders`, the cart, `/cart` and `/account/prescriptions` have
+   shipped): the account pill, the rail and the privacy page link to
+   routes that 404 until P (the profile, addresses and privacy pages) builds them. Since #173 a real
+   sign-in exists and the account rail's Sign out ends it; `RxPage` clears its list when the session ends elsewhere (both P5). The H4 gate enforces this: a production build and boot are refused while
+   `PENDING_ROUTES` is non-empty. The Sign out action is P5's (preflight R1 struck H6).
 7. **Online payments stay hidden** while `SITE_CONFIG.onlinePayments` is false (no UPI or card
    claims; the ordering steps, FAQ, footer, trust strip and Terms already branch on it). Flip it
    only with live Razorpay keys.

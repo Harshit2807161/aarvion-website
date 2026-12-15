@@ -158,9 +158,8 @@ export async function fetchSession(): Promise<{ name: string | null } | null> {
 /** Browser-side leftovers a shared device must not hand to the next person (the last holds an order number). */
 const SIGN_OUT_FORGETS = [
   CART_GUEST_STORAGE_KEY,
-  // Literals, not imports: this module is first-load and the budget has no room for another
-  // module. api.test.ts pins both to `CART_UI_STORAGE_KEY` and `PAY_CONFIRMING_STORAGE_KEY`.
-  "aarv-cart-ui-v0",
+  // A literal, not an import: this module is first-load and the budget has no room for another
+  // module. api.test.ts pins it to `PAY_CONFIRMING_STORAGE_KEY`.
   "aarv-pay-confirming-v1",
 ] as const;
 
@@ -169,7 +168,7 @@ type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 /**
  * Ends the session: a same-origin `POST /api/auth/logout` (204 clears the cookie). A 401 means
  * nobody was signed in, which is the state the shopper asked for, so it is `ok` too. On `ok` the
- * guest cart, the old cart key and the payment-confirming note in sessionStorage go with the session (a shared device must not keep them); the
+ * guest cart and the payment-confirming note in sessionStorage go with the session (a shared device must not keep them); the
  * server keeps a signed-in cart for the next sign-in. Never throws.
  */
 export async function signOut(fetchImpl: Fetcher = fetch): Promise<"ok" | "failed"> {

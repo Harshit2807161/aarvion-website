@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "./api";
-import { CART_GUEST_STORAGE_KEY, CART_LIMITS, CART_UI_STORAGE_KEY, cartCount } from "./cart";
+import { CART_GUEST_STORAGE_KEY, CART_LIMITS, cartCount } from "./cart";
 import { cartStore, resetCartStore, type CartIssue } from "./store";
 
 vi.mock("./api", () => ({
@@ -72,7 +72,7 @@ describe("guest mode", () => {
     expect(Object.isFrozen(cartStore.getServerSnapshot())).toBe(true);
   });
 
-  it("writes the v1 shape (CartSync drops the old v0 key on mount)", () => {
+  it("writes the v1 shape", () => {
     cartStore.dispatch(inc("a"));
     cartStore.dispatch(set("b", 2));
     expect(stored()).toEqual({
@@ -83,8 +83,7 @@ describe("guest mode", () => {
     });
   });
 
-  it("reads v1 once and re-caps what it reads, without writing", () => {
-    sessionStorage.setItem(CART_UI_STORAGE_KEY, JSON.stringify({ old: 3 }));
+  it("reads v1 once and re-caps what it reads", () => {
     seed([
       { slug: "neg", qty: -1 },
       { slug: "frac", qty: 1.5 },
@@ -99,8 +98,6 @@ describe("guest mode", () => {
       ["b", 10],
     ]);
     expect(cartCount(lines)).toBe(CART_LIMITS.perOrder);
-    // A read never writes; CartSync drops the old key on mount (cart-sync.test.tsx "forgets the old v0 key").
-    expect(sessionStorage.getItem(CART_UI_STORAGE_KEY)).not.toBeNull();
   });
 
   it("survives malformed data and blocked storage", () => {
@@ -599,7 +596,8 @@ describe("user mode", () => {
     cartStore.onIssue((i) => issues.push(i));
     let release: () => void = () => {};
     m.getCart.mockImplementation(
-      () => new Promise((r) => (release = () => r({ ok: false, error: "unauthenticated" } as never))),
+      () =>
+        new Promise((r) => (release = () => r({ ok: false, error: "unauthenticated" } as never))),
     );
     const signing = cartStore.signIn(); // its reload is in flight
     await vi.dynamicImportSettled();

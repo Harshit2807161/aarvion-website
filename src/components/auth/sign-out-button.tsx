@@ -7,7 +7,7 @@
  * Placed once, under the account rail (`AccountShell`); not in the header, so the first-load
  * budgets do not move.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/base/button.client";
 import { toast } from "@/components/feedback/toast";
 import { ROUTES } from "@/config/routes";
@@ -16,6 +16,16 @@ import { LOGIN_COPY } from "./login-copy";
 
 export function SignOutButton({ className }: { className?: string }) {
   const [busy, setBusy] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const failed = useRef(false);
+
+  // A disabled button drops focus; after a failed sign-out it comes back to the button.
+  useEffect(() => {
+    if (!busy && failed.current) {
+      failed.current = false;
+      button.current?.focus();
+    }
+  }, [busy]);
 
   async function onClick() {
     setBusy(true);
@@ -23,12 +33,20 @@ export function SignOutButton({ className }: { className?: string }) {
       window.location.assign(ROUTES.home);
       return;
     }
+    failed.current = true;
     setBusy(false);
     toast(LOGIN_COPY.signOutFailed, { icon: "alert" });
   }
 
   return (
-    <Button variant="quiet" icon="out" className={className} disabled={busy} onClick={onClick}>
+    <Button
+      ref={button}
+      variant="quiet"
+      icon="out"
+      className={className}
+      disabled={busy}
+      onClick={onClick}
+    >
       {LOGIN_COPY.signOut}
     </Button>
   );

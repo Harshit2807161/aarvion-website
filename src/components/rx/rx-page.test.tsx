@@ -14,7 +14,8 @@ import { RxEmptyList, RxPage } from "./rx-page";
 import type { RxUploadFormProps } from "./rx-upload-form";
 
 const announce = vi.hoisted(() => vi.fn());
-vi.mock("@/components/feedback/live-region", () => ({ announce }));
+const clearAnnouncement = vi.hoisted(() => vi.fn());
+vi.mock("@/components/feedback/live-region", () => ({ announce, clearAnnouncement }));
 const openLogin = vi.hoisted(() => vi.fn());
 vi.mock("@/components/auth/account-pill", () => ({ openLogin }));
 vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
@@ -90,6 +91,69 @@ describe("RxPage", () => {
     expect(openLogin).toHaveBeenCalledWith("/account/prescriptions", {
       returnFocusId: "rx-heading",
     });
+  });
+
+  it("drops the list for the sign-in panel when the session ends in another tab (Review Focus 4)", async () => {
+    signedIn(ITEMS.slice(0, 2));
+    render(<RxPage />);
+    await screen.findAllByRole("listitem");
+    expect(text()).toContain("Asha Rao");
+    await userEvent.click(screen.getByRole("button", { name: C.upload }));
+    await screen.findByRole("button", { name: "stub send" });
+    session.mockResolvedValue({ state: "out" });
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(await screen.findByRole("heading", { name: C.signInTitle })).toBeInTheDocument();
+    expect(text()).not.toContain("Asha Rao");
+    expect(text()).not.toContain("Priya Sharma");
+    expect(document.getElementById("rx-form")).toBeNull();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("clears the live region when the session ends, so no patient name is left to read", async () => {
+    signedIn([]);
+    render(<RxPage />);
+    await screen.findByRole("heading", { name: C.emptyTitle });
+    await userEvent.click(screen.getByRole("button", { name: C.upload }));
+    await userEvent.click(await screen.findByRole("button", { name: "stub send" }));
+    expect(announce).toHaveBeenCalledWith(RX_COPY.sentFor("Meera Iyer"));
+    expect(clearAnnouncement).not.toHaveBeenCalled();
+    session.mockResolvedValue({ state: "out" });
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    await screen.findByRole("heading", { name: C.signInTitle });
+    expect(clearAnnouncement).toHaveBeenCalledTimes(1);
+    expect(text()).not.toContain("Meera Iyer");
+  });
+
+  it("treats another user's session as signed out, and the same user as no change", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
+    list.mockResolvedValue({ ok: true, items: ITEMS.slice(0, 2) });
+    render(<RxPage />);
+    await screen.findAllByRole("listitem");
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(await screen.findByRole("heading", { name: C.signInTitle })).toBeInTheDocument();
+    expect(text()).not.toContain("Asha Rao");
+    expect(clearAnnouncement).toHaveBeenCalled();
+  });
+
+  it("does not watch the session until the list shows, and ignores an unknown answer", async () => {
+    session.mockResolvedValue({ state: "out" });
+    render(<RxPage />);
+    await screen.findByRole("heading", { name: C.signInTitle });
+    session.mockClear();
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(session).not.toHaveBeenCalled();
+  });
+
+  it("keeps the list when the session check cannot be answered", async () => {
+    signedIn(ITEMS.slice(0, 1));
+    render(<RxPage />);
+    await screen.findAllByRole("listitem");
+    session.mockResolvedValue({ state: "unknown" });
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("re-reads the list after a sign-in", async () => {

@@ -55,3 +55,53 @@ test("OTP login: send, read the code from the dev outbox, verify, /me, logout", 
   expect(logout.status()).toBe(204);
   expect((await page.request.get("/api/auth/me")).status()).toBe(401);
 });
+
+test("Sign out under the account rail ends the session and the private page", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const ip = `198.51.100.${1 + Math.floor(Math.random() * 254)}`;
+  const email = `e2e-out-${Date.now()}@example.test`;
+  await page.setExtraHTTPHeaders({ "x-real-ip": ip });
+  await page.goto("/");
+  const send = await page.request.post("/api/auth/otp/send", {
+    headers: { origin: "http://localhost:3100" },
+    data: { channel: "email", identifier: email },
+  });
+  expect(send.status()).toBe(200);
+  const { messages } = (await (
+    await request.get(`/dev/outbox?to=${encodeURIComponent(email)}`)
+  ).json()) as { messages: { payload: { text: string } }[] };
+  const code = /\d{6}/.exec(messages.at(-1)!.payload.text)![0];
+  const signup = { name: "E2E Leaver", adult: true, termsPrivacy: true, marketing: false };
+  const verify = await page.request.post("/api/auth/otp/verify", {
+    headers: { origin: "http://localhost:3100" },
+    data: { channel: "email", identifier: email, code, signup },
+  });
+  expect(verify.status()).toBe(200);
+  const cookie = (await page.context().cookies()).find((c) => c.name === "__Host-aarv_sid")!;
+
+  await page.goto("/account/prescriptions");
+  const rail = page.getByRole("navigation", { name: "Your account" });
+  await expect(rail.getByRole("link", { name: "Prescriptions" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
+  expect((await page.request.get("/api/auth/me")).status()).toBe(401);
+
+  // The server dropped the session: the old cookie, replayed, is refused.
+  const replay = await browser.newContext({ extraHTTPHeaders: { "x-real-ip": ip } });
+  await replay.addCookies([cookie]);
+  expect((await replay.request.get("http://localhost:3100/api/auth/me")).status()).toBe(401);
+  await replay.close();
+
+  await page.goto("/account/prescriptions");
+  await expect(
+    page.getByRole("heading", { name: "Sign in to upload a prescription" }),
+  ).toBeVisible();
+  await expect(page.getByText("E2E Leaver")).toHaveCount(0);
+});

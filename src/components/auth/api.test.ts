@@ -2,7 +2,7 @@ import type { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SignupInput } from "@/server/auth/login";
 import { PAY_CONFIRMING_STORAGE_KEY } from "@/components/orders/pay-attempt";
-import { CART_GUEST_STORAGE_KEY, CART_UI_STORAGE_KEY } from "@/lib/cart/cart";
+import { CART_GUEST_STORAGE_KEY } from "@/lib/cart/cart";
 import { fetchSession, sendCode, signOut, verifyCode, type SignupPayload } from "./api.ts";
 
 // Type-level pin in both directions: a field the server adds, drops or renames fails typecheck.
@@ -294,25 +294,20 @@ describe("signOut", () => {
     expect(sessionStorage.getItem(CART_GUEST_STORAGE_KEY)).toBeNull();
   });
 
-  it("on ok it also forgets the old cart key and the payment-confirming note (an order number)", async () => {
+  it("on ok it also forgets the payment-confirming note (an order number)", async () => {
     seed();
-    sessionStorage.setItem(CART_UI_STORAGE_KEY, "{}");
     sessionStorage.setItem(PAY_CONFIRMING_STORAGE_KEY, '{"number":"AAR-2612-00001","at":1}');
     expect(await signOut(mockFetch(noBody(204)))).toBe("ok");
-    expect(sessionStorage.getItem(CART_UI_STORAGE_KEY)).toBeNull();
     expect(sessionStorage.getItem(PAY_CONFIRMING_STORAGE_KEY)).toBeNull();
   });
 
-  it("forgets exactly the keys the cart and the order page use", () => {
-    expect(CART_UI_STORAGE_KEY).toBe("aarv-cart-ui-v0");
+  it("forgets exactly the key the order page uses", () => {
     expect(PAY_CONFIRMING_STORAGE_KEY).toBe("aarv-pay-confirming-v1");
   });
 
   it("on failure it keeps every key", async () => {
-    sessionStorage.setItem(CART_UI_STORAGE_KEY, "{}");
     sessionStorage.setItem(PAY_CONFIRMING_STORAGE_KEY, "{}");
     expect(await signOut(mockFetch(noBody(500)))).toBe("failed");
-    expect(sessionStorage.getItem(CART_UI_STORAGE_KEY)).not.toBeNull();
     expect(sessionStorage.getItem(PAY_CONFIRMING_STORAGE_KEY)).not.toBeNull();
   });
 

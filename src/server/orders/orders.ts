@@ -1254,6 +1254,114 @@ export async function clearPaymentCheckBlock(i: {
   });
 }
 
+/** The refund blocks staff may retry: a refusal that may clear (a gateway fault or a switch). */
+const RETRYABLE_BLOCKS: readonly RefundBlock[] = ["rejected", "payments_disabled"];
+/** The blocks a refund made by hand in the gateway dashboard resolves. */
+const EXTERNAL_BLOCKS: readonly RefundBlock[] = ["already_refunded", "amount_mismatch"];
+
+/**
+ * Makes a `rejected` or `payments_disabled` refund due again (`payment.refund.blocked` null) so
+ * `executeRefund` may try it, with the `refund.retry` row (`meta { reason }`, the block lifted).
+ * Conditional on `rev` and on that block; an `already_refunded` or `amount_mismatch` one is never
+ * unblocked here, since asking the gateway again could refund twice. It touches no other field, so
+ * whatever the due-refund filter requires (`DUE_REFUND`, widened by returns) is left as it was.
+ */
+export async function unblockRefund(i: {
+  orderId: ObjectId;
+  rev: number;
+  now: Date;
+  actor: AuditEntry["actor"];
+}): Promise<OrderDoc | null> {
+  return withTransaction(async (session) => {
+    const col = await orders();
+    const match = {
+      _id: i.orderId,
+      rev: i.rev,
+      "payment.refund.blocked": { $in: [...RETRYABLE_BLOCKS] },
+    };
+    const before = await col.findOne(match, { session });
+    if (!before) return null;
+    const updated = await col.findOneAndUpdate(
+      match,
+      { $set: { "payment.refund.blocked": null, updatedAt: i.now }, $inc: { rev: 1 } },
+      { returnDocument: "after", session },
+    );
+    if (!updated) return null;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "refund.retry",
+        actor: i.actor,
+        target: { type: "order", id: i.orderId.toHexString() },
+        meta: { reason: before.payment.refund?.blocked ?? null },
+      },
+      { session },
+    );
+    return updated;
+  });
+}
+
+/**
+ * Records that staff refunded a blocked `already_refunded` or `amount_mismatch` order in the
+ * gateway dashboard: `payment.status` `refunded`, the refund's `id` and `processedAt`, the block
+ * cleared, the `refund.resolved` row (`meta { reason, amountPaise, totalPaise }`: the block, the
+ * amount the gateway reports refunded, and the order's total) and the `refunded` message (`enqueueRefunded`), all in one transaction. Conditional on
+ * `rev`, the block and `refund_pending`, so of two callers exactly one writes. The caller has
+ * checked at the gateway that the payment is refunded; nothing here moves money.
+ */
+export async function setRefundedExternally(i: {
+  orderId: ObjectId;
+  rev: number;
+  refundId: string;
+  /** What the gateway reports refunded for the payment (the caller checked it). */
+  refundedPaise: number;
+  now: Date;
+  actor: AuditEntry["actor"];
+}): Promise<OrderDoc | null> {
+  return withTransaction(async (session) => {
+    const col = await orders();
+    const match = {
+      _id: i.orderId,
+      rev: i.rev,
+      "payment.status": "refund_pending" as const,
+      "payment.refund.blocked": { $in: [...EXTERNAL_BLOCKS] },
+    };
+    const before = await col.findOne(match, { session });
+    if (!before) return null;
+    const updated = await col.findOneAndUpdate(
+      match,
+      {
+        $set: {
+          "payment.status": "refunded",
+          "payment.refund.id": i.refundId,
+          "payment.refund.processedAt": i.now,
+          "payment.refund.blocked": null,
+          updatedAt: i.now,
+        },
+        $inc: { rev: 1 },
+      },
+      { returnDocument: "after", session },
+    );
+    if (!updated) return null;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "refund.resolved",
+        actor: i.actor,
+        target: { type: "order", id: i.orderId.toHexString() },
+        meta: {
+          reason: before.payment.refund?.blocked ?? null,
+          amountPaise: i.refundedPaise,
+          totalPaise: updated.totals.payablePaise,
+        },
+      },
+      { session },
+    );
+    await enqueueRefunded({ order: updated, now: i.now, session });
+    return updated;
+  });
+}
+
 // ── staff COD cash (D6) ──
 
 /**

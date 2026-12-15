@@ -27,6 +27,14 @@ export function announce(message: string): void {
   }, ANNOUNCE_DELAY_MS);
 }
 
+/** Empty the region now and drop a message still waiting: for a page that must not leave private text in it. */
+export function clearAnnouncement(): void {
+  if (typeof document === "undefined") return;
+  clearTimeout(pending);
+  const el = document.getElementById(LIVE_ID);
+  if (el) el.textContent = "";
+}
+
 // Mounted instances, oldest first. Only the first renders the <p>: a second <LiveRegion/> would
 // duplicate #live and add a second polite region, so it renders nothing (and takes over if the
 // first unmounts). Registration happens in subscribe, i.e. at commit.

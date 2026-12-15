@@ -8,12 +8,17 @@
  * server). A 401 shows the sign-in panel, whose plain click opens the header's dialog
  * (`openLogin`; a modified click keeps the /login link); any sign-in re-reads the list and moves
  * focus to it. Nothing is said about payment here: the tag is the order's status, and the order's
- * page is the source of truth for what was paid.
+ * page is the source of truth for what was paid. While the rows show, `useSignedOutWatch` drops
+ * them for the sign-in panel when the session ended in another tab or someone else signed in, so
+ * no order (and no medicine name) stays on a shared screen.
  */
 import Link from "next/link";
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { openLogin } from "@/components/auth/account-pill";
+import { useSignedOutWatch } from "@/components/account/use-signed-out-watch";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
+import { fetchSessionState } from "@/components/auth/session-state";
+import { clearAnnouncement } from "@/components/feedback/live-region";
 import { StatusTag } from "@/components/base/badge";
 import { buttonClass } from "@/components/base/button-class";
 import { Button } from "@/components/base/button.client";
@@ -40,10 +45,15 @@ export function OrderList() {
   const [view, setView] = useState<View>({ kind: "loading" });
   const reading = useRef({ n: 0 });
   const focusList = useRef(false);
+  /** Who the rows belong to, from the session read next to the list (null until known). */
+  const [userId, setUserId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     const gen = reading.current;
     const mine = ++gen.n;
+    void fetchSessionState().then((s) => {
+      if (mine === gen.n && s.state === "in" && s.id) setUserId(s.id);
+    });
     void listOrders().then((r) => {
       if (mine !== gen.n) return; // a newer read, or the page is gone
       if (r.ok) setView({ kind: "in", orders: r.orders });
@@ -64,6 +74,14 @@ export function OrderList() {
       gen.n++;
     };
   }, [load]);
+
+  const onSignedOut = useCallback(() => {
+    reading.current.n++; // an answer still on its way must not bring the rows back
+    clearAnnouncement();
+    setUserId(null);
+    setView({ kind: "out" });
+  }, []);
+  useSignedOutWatch(onSignedOut, view.kind === "in", userId);
 
   // After a sign-in that brings the list in place of the panel, focus goes to the list: the
   // panel's Sign in is gone, so the dialog would otherwise return focus to the header pill.
