@@ -33,7 +33,7 @@ Searched: every image's printed text (OCR) for each product name and molecule; t
 Send, per product:
 1. Front, back and side photos of the pack on a white background, square (1000x1000 or larger).
 2. The back panel must show **MRP and pack size** clearly. If MRP can't be read, the site uses **Rs 404** (selling price Rs 384).
-3. Then add it in the admin dashboard (Products > New). No code change needed.
+3. Then an admin adds it (`POST /api/admin/products`, after uploading the photos; the steps are in [the add-a-product runbook](dev/runbooks/add-a-product.md)). No code change needed. The product starts inactive until it is switched on.
 
 ## Not used as stand-ins
 

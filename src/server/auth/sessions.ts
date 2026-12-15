@@ -141,8 +141,15 @@ export async function revokeSession(token: string): Promise<void> {
   await (await sessions()).deleteOne({ _id: hashSessionToken(token) });
 }
 
-export async function revokeUserSessions(userId: ObjectId): Promise<number> {
-  return (await (await sessions()).deleteMany({ userId })).deletedCount;
+/**
+ * Ends every session of the user, and returns how many. With `session` the delete joins the
+ * caller's transaction (the privacy erase deletes the sessions with the account, or neither).
+ */
+export async function revokeUserSessions(
+  userId: ObjectId,
+  opts: { session?: ClientSession } = {},
+): Promise<number> {
+  return (await (await sessions()).deleteMany({ userId }, { session: opts.session })).deletedCount;
 }
 
 /**

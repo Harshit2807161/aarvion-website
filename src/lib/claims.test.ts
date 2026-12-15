@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
-import { findClaims, findStaffCopyClaims, normalizeCopy, THERAPEUTIC_CLAIMS } from "./claims";
+import {
+  findClaims,
+  findSlugClaims,
+  findStaffCopyClaims,
+  normalizeCopy,
+  THERAPEUTIC_CLAIMS,
+} from "./claims";
 
 describe("findClaims: visible-text bans", () => {
   it.each([
@@ -145,4 +151,20 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
       [],
     );
   });
+});
+
+describe("findSlugClaims: therapeutic wording in slugs", () => {
+  it.each(["cure-sugar-50", "heal-pro", "reverse-sugar", "no-side-effects-10", "he\u200bal-x"])(
+    "flags %j",
+    (slug) => {
+      expect(findSlugClaims([slug]).length).toBeGreaterThan(0);
+    },
+  );
+
+  it.each(["cardiology-pack", "vildage-m-50-1000", "sacuwin-100", "healix-10", "procure-5"])(
+    "lets %j through, even where the banned list would not",
+    (slug) => {
+      expect(findSlugClaims([slug])).toEqual([]);
+    },
+  );
 });
