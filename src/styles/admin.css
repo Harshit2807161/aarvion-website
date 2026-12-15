@@ -105,8 +105,8 @@
 .admin-root .chip.neutral::before { background: transparent; border: 1.5px solid currentColor }
 .admin-root .chip.photo { background: var(--adm-warn-bg); color: var(--adm-warn-fg) }
 .admin-root .chip.photo::before { content: none }
-.admin-root .panel { background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md) }
-.admin-root .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1rem; border-bottom: 1px solid var(--adm-line) }
+.admin-root .panel { display: block; background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md) }
+.admin-root .panel-head { flex-wrap: nowrap; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1rem; border-bottom: 1px solid var(--adm-line) }
 .admin-root .panel-head h2 { font: 600 0.9375rem/1.3 var(--font-display); letter-spacing: -0.005em }
 .admin-root .panel-body { padding: 1rem }
 .admin-root .toolbar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.875rem; flex-wrap: wrap }
@@ -135,7 +135,7 @@
 .admin-root .tbl .clip { max-width: 10.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .admin-root .tbl .age { color: var(--color-text-muted) }
 .admin-root .tbl-foot { display: flex; justify-content: space-between; gap: 1rem; padding: 0.625rem 1rem; font-size: 0.75rem; color: var(--color-text-muted); border-top: 1px solid var(--adm-line); background: var(--color-neutral-50); flex-wrap: wrap }
-.admin-root .empty { padding: 2.5rem 1rem; text-align: center; color: var(--color-text-muted) }
+.admin-root .empty { display: block; max-width: none; margin: 0; padding: 2.5rem 1rem; text-align: center; color: var(--color-text-muted) }
 .admin-root .empty strong { display: block; color: var(--color-text); margin-bottom: 0.25rem; font-weight: 600 }
 .admin-root .thumb { width: 2.25rem; height: 2.25rem; object-fit: contain; background: var(--color-foil-100); border-radius: var(--radius-xs); display: block }
 .admin-root .signed-out { position: fixed; inset: 0; z-index: 100; background: var(--color-forest-900); color: #fff; display: grid; place-items: center; text-align: center; padding: 2rem }
@@ -173,7 +173,7 @@
 .admin-root .tbl .btn { text-decoration: none }
 .admin-root .tbl a.id { text-decoration: none; color: var(--color-forest-800) }
 .admin-root .tbl a.id:hover { text-decoration: underline }
-.admin-root .tbl td.empty { height: auto; white-space: normal }
+.admin-root .tbl td.empty { display: table-cell; height: auto; white-space: normal }
 .admin-root .attn { list-style: none; margin: 0; padding: 0 }
 .admin-root .attn li + li { border-top: 1px solid var(--adm-line) }
 .admin-root .attn a { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; text-decoration: none; color: inherit; font-weight: 500; min-height: 2.75rem }
