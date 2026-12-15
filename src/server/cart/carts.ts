@@ -1,9 +1,17 @@
 import type { ClientSession, ObjectId } from "mongodb";
 import { getDb } from "../db/client.ts";
+import { registerIndexes } from "../db/indexes.ts";
+import { CART_TTL_SEC } from "../privacy/inventory.ts";
 import { HttpError } from "../http.ts";
 import type { CartBlock, CartLine } from "./rules.ts";
 
 export const CARTS_COLLECTION = "carts";
+
+registerIndexes(CARTS_COLLECTION, [
+  // A cart nobody has changed for 180 days expires. `updatedAt` is set on every write, and a
+  // placement needs the cart only within the 60-minute payment window. A new name, never a change.
+  { key: { updatedAt: 1 }, name: "updatedAt_ttl", expireAfterSeconds: CART_TTL_SEC },
+]);
 
 /**
  * One document per user, `_id` = the user's id. `lines` is an array in add order, never a
