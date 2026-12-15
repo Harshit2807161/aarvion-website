@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // pdf.js, copied from node_modules at build time (scripts/copy-pdfjs.ts):
+    "public/admin-viewer/pdfjs/**",
     // Static design prototype (reference artefact, not app code):
     "design/**",
   ]),

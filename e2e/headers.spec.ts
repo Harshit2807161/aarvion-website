@@ -65,10 +65,6 @@ const ROUTE_ROWS: Row[] = [
   {
     path: "/admin-viewer/pdf.html",
     cls: "adminViewer",
-    needs: {
-      file: "public/admin-viewer/pdf.html",
-      reason: "D16 (the pdf.js viewer) is not on main yet",
-    },
     extra: { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" },
   },
   {

@@ -153,7 +153,7 @@ Helpers in `tests/helpers/`:
 
 - `playwright.config.ts` builds and starts the app (`pnpm build && pnpm start`) on port 3100,
   with `MONGODB_DB=aarvion_e2e`, a random `OTP_PEPPER` per run and `ALLOW_MOCKS_IN_PROD_BUILD=1`.
-  It reuses a server already on 3100 outside CI.
+  It reuses a server already on 3100 outside CI. Files go to a disk store (`FILE_STORE=local`, `.data/e2e-files`, gitignored), so a spec can write bytes the upload check would refuse straight into the store the server reads (`admin-viewer.spec.ts`).
 - `PORT` 3100 is hard-coded in `playwright.config.ts`. When another agent holds it, run on your own
   port with a throwaway copy of the config (change `PORT` and `testDir` to an absolute path, keep it
   untracked) and `reuseExistingServer`; specs must take the origin from `baseURL`, never `:3100`
@@ -207,7 +207,7 @@ Helpers in `tests/helpers/`:
 | Test | Fails when |
 | --- | --- |
 | `src/server/notifications/notification-writers.test.ts` | a file other than `notifications/outbox.ts` in `src/` or `scripts/` names the `notifications` collection and calls a write method |
-| `scripts/deps-policy.test.ts` | also: `@axe-core/playwright` stops being an exact pin |
+| `scripts/deps-policy.test.ts` | also: `@axe-core/playwright` stops being an exact pin; `pdfjs-dist` stops being an exact pin at or above 4.2.67, or any `src/` file imports it (it is copied and served, never bundled) |
 | `src/server/db/register-all.test.ts` | a module calls `registerIndexes` but `register-all.ts` does not import it |
 | `src/components/shell/error-pages.test.tsx` | the 404, `error.tsx` (retry once, no message or stack shown or logged), `global-error.tsx` and `EmptyState` |
 | `scripts/e2e-console.test.ts` | `isExpectedNotFound` in `e2e/helpers/console.ts`: only a 404 on the page's own URL or a pending route's `_rsc` prefetch is ignored |
@@ -240,6 +240,9 @@ Helpers in `tests/helpers/`:
 | `src/components/admin/boundary.test.ts` | no file under `src/` outside `src/components/admin/` and `src/app/(admin)/` imports `@/components/admin` or `@/app/(admin)` (absolute or relative, import, re-export, `import()`, `require()`), so admin code stays out of every storefront bundle |
 | `src/components/admin/admin-shell.test.tsx`, `activity-channel.test.ts`, `src/app/(admin)/layout.test.tsx` | the shell (nav by capability and live page, current page, `useStaff`, the idle warning and its focus, the sign-out error alert), the cross-tab channel (BroadcastChannel and storage fallback) and the admin layout (metadata, per-request rendering, one live region) |
 | `src/components/admin/idle-timer.test.ts`, `admin-gate.test.tsx`, `admin-api.test.ts` | the idle clock on a fake clock (warning at 28 min with 120,000 ms left, activity at 27 min postpones it, activity during the warning does not reset it, expiry at 30, a slept tab expires on the first tick); the gate (activity in another tab postpones or closes the warning, a failed sign-out keeps the user signed in, 401 and 403 panels, `/login?next=` per path, a pharmacist sees Prescriptions and not Products, the signed-out event, warning, Stay signed in, expiry, no admin UI before `/me` says yes); `adminFetch` (never throws, 15 s timeout → `network`, 401 event) |
+| `e2e/admin-viewer.spec.ts` (D16) | a pharmacist session opens `openaction-js` (script, JS actions and a foreign link, built by `pdf()`) and `viewer-root-confusion.pdf` in the sandboxed frame: one canvas per page, no request after the file fetch outside `/admin-viewer/`, no popup or dialog, `document.cookie` and `window.parent.document` throw in the frame, the frame CSP is the ruling's, no CSP console error; and `pdf.html` and the pdf.js module carry ACAO `*`, CORP, nosniff and `SAMEORIGIN`. The frame's parent is played by the spec until D17 mounts `RxViewer` |
+| `src/components/admin/rx-viewer.test.tsx` (D16) | the frame's `sandbox` is exactly `allow-scripts` with no referrer; the bytes are posted once, transferred; a message from any other source is ignored; no download control; an image's zoom, and its blob URL revoked on unmount (also when the response comes late) |
+| `scripts/copy-pdfjs.test.ts` (D16) | `version.json` equals the pinned `pdfjs-dist`; no `cmaps/`, no unminified build or source maps; a version below 4.2.67 is refused |
 | `src/proxy.test.ts` (admin) | `/admin/*` gets a fresh-nonce CSP with `'strict-dynamic'` and no `'unsafe-inline'` on the response and the request, and the matcher covers `/admin` but not `/admin-viewer` |
 | `e2e/admin-shell.spec.ts` | against the built server, `/admin` answers a per-request nonce CSP (`'strict-dynamic'`, no `'unsafe-inline'`) and `X-Robots-Tag`, every script carries that nonce, the page hydrates with no violation and shows the sign-in panel (`/login?next=%2Fadmin`); a customer session gets "This account has no staff access." and no nav |
 | `e2e/rx-upload.spec.ts` | against the built server, a signed-in user's PNG or one-page PDF stops going staging, PUT, finalise (201, under review), list and file (200, `image/webp` or `application/pdf`, `nosniff`, sandbox CSP); the only test of the production PDF worker and its run-time `pdf-lib` import |

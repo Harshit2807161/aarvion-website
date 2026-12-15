@@ -46,4 +46,14 @@ export const ADMIN_COPY = {
     signOut: "Sign out", // plan
     expired: "You were signed out after 30 minutes without activity.", // plan (awaiting owner approval)
   },
+  viewer: {
+    title: "Prescription file", // plan
+    loading: "Loading the prescription…", // awaiting owner approval
+    failed:
+      "The prescription file could not be shown. Try again, or ask the customer to upload it again.", // awaiting owner approval
+    zoomLabel: "Zoom", // awaiting owner approval
+    fit: "Fit", // awaiting owner approval
+    zoom100: "100%", // awaiting owner approval
+    zoom200: "200%", // awaiting owner approval
+  },
 } as const;

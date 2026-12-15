@@ -175,6 +175,13 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `retry`: "Try again" (top-level, beside `signOutFailed`)
 - [ ] `dashboardSub`: "What needs doing now." (the dashboard's line under its title until D15 replaces it)
 
+## Phase D: prescription viewer (D16)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.viewer`)**
+- [ ] `title`: "Prescription file" (the frame's and the image's accessible name; the plan's); `loading`: "Loading the prescription…"
+- [ ] `failed`: "The prescription file could not be shown. Try again, or ask the customer to upload it again."
+- [ ] `zoomLabel`: "Zoom"; `fit`: "Fit"; `zoom100`: "100%"; `zoom200`: "200%" (the image zoom buttons)
+
 ## Phase D: therapeutic-claims list (admin write path)
 
 **`src/lib/claims.ts` (`THERAPEUTIC_CLAIMS`)**: awaiting owner/legal approval. The admin API refuses staff-edited shopper-visible text (product name, dosage form, pack, composition, category name) that matches any of these, after the text is normalised (NFKC; zero-width characters and soft hyphens removed). Matching is whole-word and case-insensitive.

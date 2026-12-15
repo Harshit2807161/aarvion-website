@@ -24,6 +24,10 @@ export default defineConfig({
       APP_URL: `http://localhost:${PORT}`,
       OTP_PEPPER: randomBytes(32).toString("hex"),
       ALLOW_MOCKS_IN_PROD_BUILD: "1",
+      // A disk store (gitignored), so admin-viewer.spec.ts can put files the upload check would
+      // refuse straight into the store the server reads.
+      FILE_STORE: "local",
+      FILE_STORE_LOCAL_DIR: ".data/e2e-files",
     },
   },
 });

@@ -72,3 +72,34 @@ export async function adminFetch<T>(path: string, init: AdminInit = {}): Promise
     clearTimeout(timer);
   }
 }
+
+/**
+ * `GET` of a binary body (the prescription file): the bytes and the response's own type. A 401
+ * signals sign-out like `adminFetch`; any failure is `{ ok: false }` with the status, never a
+ * throw. The bytes are the caller's to hold and drop: nothing is cached or logged.
+ */
+export async function adminFetchBytes(
+  path: string,
+): Promise<AdminResult<{ bytes: ArrayBuffer; type: string }>> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ADMIN_REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(path, {
+      credentials: "same-origin",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+      signal: ctl.signal,
+    });
+    if (res.status === 401 && typeof window !== "undefined")
+      window.dispatchEvent(new Event(ADMIN_SIGNED_OUT_EVENT));
+    if (!res.ok) return { ok: false, status: res.status, error: "network" };
+    return {
+      ok: true,
+      data: { bytes: await res.arrayBuffer(), type: res.headers.get("content-type") ?? "" },
+    };
+  } catch {
+    return NETWORK;
+  } finally {
+    clearTimeout(timer);
+  }
+}

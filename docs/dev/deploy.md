@@ -128,7 +128,9 @@ step per run; see `src/server/orders/reconcile.ts`).
 - Create the production store in the Mumbai region (`bom1`) if Vercel offers it, next to the
   functions and the database. Whether prescription files must stay in India is the owner's legal
   call; S3 Mumbai is the project plan's fallback (provisional ruling, Phase K+R plan).
-- **Build gate:** Vercel runs `pnpm vercel-build` (`scripts/vercel-build-gate-run.ts`, then `next
+- **Build gate:** Vercel runs `pnpm vercel-build` (`scripts/vercel-build-gate-run.ts`, then
+  `scripts/copy-pdfjs.ts`, which copies the pinned pdf.js into `public/admin-viewer/pdfjs/` for the
+  staff prescription viewer, then `next
   build`), which fails the build when `FILE_STORE` is not `blob` or `BLOB_READ_WRITE_TOKEN` is
   missing, naming the keys only (and, in production, on any [production gate](#production-gates)
   problem). At runtime the same mistake fails only file access with an
