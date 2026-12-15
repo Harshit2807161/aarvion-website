@@ -23,7 +23,7 @@ import {
 } from "../orders/orders.ts";
 import {
   capturePayment,
-  recordStatePaymentMismatch,
+  recordListedPaymentMismatch,
   type CaptureOutcome,
 } from "../orders/payment.ts";
 import { executeRefund, type RefundOutcome } from "../orders/refunds.ts";
@@ -300,14 +300,15 @@ export async function resolvePaymentCheck(i: {
     } catch (e) {
       if (!(e instanceof GatewayError)) throw e;
       log.error("payment recheck", e, { orderId });
-      // Nothing placed the order yet: nothing is lost by asking again.
-      if (!outcomes.some((o) => o === "placed" || o === "already")) {
+      // Nothing placed the order yet: nothing is lost by asking again. A payment that became a
+      // refund (a concurrent cancel) is as final as a placed one.
+      if (!outcomes.some((o) => o === "placed" || o === "already" || o === "refunding")) {
         return { ok: false, error: "gateway_unavailable" };
       }
-      // The order is placed and no later check will list it again (it is no longer blocked or
+      // The order is placed or cancelled and no later check will list it again (it is no longer blocked or
       // pending), so every payment left is recorded now, from the listing, as the cron would.
       for (const left of captured.slice(n)) {
-        await recordStatePaymentMismatch({ order, payment: left, source: "staff", now });
+        await recordListedPaymentMismatch({ order, payment: left, source: "staff", now });
       }
       break;
     }
@@ -341,7 +342,13 @@ export const RefundActionBody = z.strictObject({
 export type RefundActionBody = z.infer<typeof RefundActionBody>;
 
 export type RefundActionError =
-  QueueError | "not_retryable" | "not_markable" | "refund_id_required" | "not_refunded_at_gateway";
+  | QueueError
+  | "not_retryable"
+  | "not_markable"
+  | "refund_id_required"
+  | "not_refunded_at_gateway"
+  | "refund_not_found"
+  | "refund_not_processed";
 
 export type RefundActionResult =
   | { ok: true; order: OrderDoc; refund: RefundOutcome | null }
@@ -361,7 +368,9 @@ export type RefundActionResult =
  *   `already_refunded` and `amount_mismatch` (`not_markable` otherwise) and needs the `refundId`
  *   they saw there (`refund_id_required`); the gateway must show the payment refunded for the
  *   whole captured amount (`not_refunded_at_gateway`; `gateway_unavailable` on a gateway error),
- *   and only then `setRefundedExternally` writes it. The id is staff's record, not verified.
+ *   and the refund id staff entered must be a refund of this payment that the gateway reports
+ *   `processed` (`fetchRefund`: `refund_not_found`, `refund_not_processed`); only then does
+ *   `setRefundedExternally` write it, recording the amount the gateway reports refunded.
  */
 export async function resolveBlockedRefund(i: {
   number: string;
@@ -402,11 +411,27 @@ export async function resolveBlockedRefund(i: {
     return { ok: false, error: "not_markable", order };
   }
   if (body.refundId === undefined) return { ok: false, error: "refund_id_required", order };
+  const paymentId = order.payment.paymentId;
+  if (paymentId === null) return { ok: false, error: "not_markable", order };
+  let refundedPaise: number;
   try {
-    const payment = await getDeps().payments.fetchPayment(order.payment.paymentId as string);
+    const gateway = getDeps().payments;
+    const payment = await gateway.fetchPayment(paymentId);
     if (payment.amountRefundedPaise < payment.amountPaise) {
       return { ok: false, error: "not_refunded_at_gateway", order };
     }
+    refundedPaise = payment.amountRefundedPaise;
+    // The id is staff's record of the refund: it must be a real, finished refund of this payment.
+    let refund;
+    try {
+      refund = await gateway.fetchRefund(paymentId, body.refundId);
+    } catch (e) {
+      if (e instanceof GatewayError && (e.code === "not_found" || e.code === "rejected")) {
+        return { ok: false, error: "refund_not_found", order };
+      }
+      throw e;
+    }
+    if (refund.status !== "processed") return { ok: false, error: "refund_not_processed", order };
   } catch (e) {
     if (!(e instanceof GatewayError)) throw e;
     log.error("mark refunded", e, { orderId });
@@ -416,6 +441,7 @@ export async function resolveBlockedRefund(i: {
     orderId: order._id,
     rev: order.rev,
     refundId: body.refundId,
+    refundedPaise,
     now,
     actor: staff.actor,
   });

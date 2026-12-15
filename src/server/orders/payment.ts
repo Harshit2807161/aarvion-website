@@ -60,18 +60,29 @@ async function recordMismatch(
 }
 
 /**
- * Records a captured payment that was listed but not applied because the order is already placed
- * on another one (reason `state`), from the data the listing returned: one `payment.mismatch` row
- * with the same shape and dedupe key as `capturePayment` writes, so a later report adds none.
- * For a staff "check again" whose gateway call failed between two payments (D8).
+ * Records a captured payment that was listed but not applied, from the data the listing returned:
+ * one `payment.mismatch` row with the same shape and dedupe key as `capturePayment` writes, so a
+ * later report adds none. The reason is derived as `capturePayment` does: another gateway order
+ * (`order`), another amount (`amount`), a partial refund (`refunded`), else the order already
+ * holds a payment (`state`). For a staff "check again" whose gateway call failed between two
+ * payments, once the order is placed (D8).
  */
-export async function recordStatePaymentMismatch(i: {
+export async function recordListedPaymentMismatch(i: {
   order: OrderDoc;
   payment: GatewayPayment;
   source: CaptureSource;
   now: Date;
 }): Promise<void> {
-  await recordMismatch(i.order, i.payment, i.source, "state", i.now);
+  const { order, payment } = i;
+  const reason: MismatchReason =
+    payment.orderId !== order.payment.gatewayOrderId
+      ? "order"
+      : isPaid(payment, order.totals.payablePaise)
+        ? "state"
+        : payment.amountPaise !== order.totals.payablePaise
+          ? "amount"
+          : "refunded";
+  await recordMismatch(order, payment, i.source, reason, i.now);
 }
 
 /**

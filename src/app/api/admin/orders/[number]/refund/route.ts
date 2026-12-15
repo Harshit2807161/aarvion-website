@@ -12,7 +12,7 @@ import { assertSameOrigin } from "@/server/security/origin";
  * address or contact; `refund` is the `executeRefund` outcome of a `retry`, null for
  * `mark_refunded`); 400 for a body that fails the schema (before any read) or `refund_id_required`;
  * 401; 403 (also a wrong Origin); 404; 409 `{ error, order? }` (`stale`, `conflict`, `not_blocked`,
- * `not_retryable`, `not_markable`, `not_refunded_at_gateway`); 429; 503 `gateway_unavailable` with
+ * `not_retryable`, `not_markable`, `not_refunded_at_gateway`, `refund_not_found`, `refund_not_processed`); 429; 503 `gateway_unavailable` with
  * `Retry-After` (nothing written).
  */
 export const POST = withErrors(

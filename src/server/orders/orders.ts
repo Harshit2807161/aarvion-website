@@ -1304,8 +1304,8 @@ export async function unblockRefund(i: {
 /**
  * Records that staff refunded a blocked `already_refunded` or `amount_mismatch` order in the
  * gateway dashboard: `payment.status` `refunded`, the refund's `id` and `processedAt`, the block
- * cleared, the `refund.resolved` row (`meta { reason, amountPaise }`: the block and the order's
- * total) and the `refunded` message (`enqueueRefunded`), all in one transaction. Conditional on
+ * cleared, the `refund.resolved` row (`meta { reason, amountPaise, totalPaise }`: the block, the
+ * amount the gateway reports refunded, and the order's total) and the `refunded` message (`enqueueRefunded`), all in one transaction. Conditional on
  * `rev`, the block and `refund_pending`, so of two callers exactly one writes. The caller has
  * checked at the gateway that the payment is refunded; nothing here moves money.
  */
@@ -1313,6 +1313,8 @@ export async function setRefundedExternally(i: {
   orderId: ObjectId;
   rev: number;
   refundId: string;
+  /** What the gateway reports refunded for the payment (the caller checked it). */
+  refundedPaise: number;
   now: Date;
   actor: AuditEntry["actor"];
 }): Promise<OrderDoc | null> {
@@ -1349,7 +1351,8 @@ export async function setRefundedExternally(i: {
         target: { type: "order", id: i.orderId.toHexString() },
         meta: {
           reason: before.payment.refund?.blocked ?? null,
-          amountPaise: updated.totals.payablePaise,
+          amountPaise: i.refundedPaise,
+          totalPaise: updated.totals.payablePaise,
         },
       },
       { session },
