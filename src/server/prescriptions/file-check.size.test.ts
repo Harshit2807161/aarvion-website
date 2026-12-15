@@ -14,7 +14,7 @@ vi.mock("node:module", async (importOriginal) => {
     return (id: string) => {
       if (id !== "sharp") return req(id);
       const sharp = req(id) as typeof Sharp;
-      return (...args: Parameters<typeof Sharp>) => {
+      const wrapped = (...args: Parameters<typeof Sharp>) => {
         const image = sharp(...args);
         const toBuffer = image.toBuffer.bind(image) as (o: object) => Promise<unknown>;
         image.toBuffer = (async (options: object) => {
@@ -23,6 +23,7 @@ vi.mock("node:module", async (importOriginal) => {
         }) as never;
         return image;
       };
+      return Object.assign(wrapped, { concurrency: sharp.concurrency.bind(sharp) });
     };
   };
   return { ...real, createRequire, default: { ...real, createRequire } };

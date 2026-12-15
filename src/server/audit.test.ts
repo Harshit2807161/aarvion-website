@@ -54,8 +54,10 @@ it("lists every action once: the 16 before Phase D, the 18 staff actions, the 4 
 const READER = "server/audit-read.ts";
 
 it("no other non-test source file touches the audit_logs collection", () => {
+  // The data inventory only lists the collection's name and retention; it has no database import.
+  const allowed = ["server/audit.ts", "server/privacy/inventory.ts", READER];
   const offenders = globSync("**/*.{ts,tsx}", { cwd: srcDir })
-    .filter((f) => !/\.test\.tsx?$/.test(f) && f !== "server/audit.ts" && f !== READER)
+    .filter((f) => !/\.test\.tsx?$/.test(f) && !allowed.includes(f))
     .filter((f) => readFileSync(resolve(srcDir, f), "utf8").includes("audit_logs"));
   expect(offenders).toEqual([]);
 });

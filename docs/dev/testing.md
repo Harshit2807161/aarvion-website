@@ -213,6 +213,8 @@ Helpers in `tests/helpers/`:
 | Test | Fails when |
 | --- | --- |
 | `src/server/notifications/notification-writers.test.ts` | a file other than `notifications/outbox.ts` in `src/` or `scripts/` names the `notifications` collection and calls a write method |
+| `src/server/privacy/inventory.test.ts` | a collection (registered, or named by a `*_COLLECTION` constant) has no `PERSONAL_DATA` entry, an entry names an unregistered collection (bar the listed exceptions), or a `ttl` entry disagrees with its index's `expireAfterSeconds` |
+| `scripts/vercel-json.test.ts` | a `vercel.json` cron entry is added, removed or rescheduled without the pin (extend it for other keys, e.g. `regions`) |
 | `scripts/deps-policy.test.ts` | also: `@axe-core/playwright` and `@lhci/cli` stop being exact pins |
 | `scripts/lighthouserc.test.ts` | the Lighthouse budgets, six URLs, SEO rule (warn on a Preview; error only on indexable URLs in `lighthouserc.production.json`) or blocked hosts change; a config gains an upload target, `extraHeaders`, a desktop preset or Chrome sandbox flags; `lighthouse-preview.yml` gains a secret, variable, permission, checkout or artifact; `lighthouse.yml` loses its gate before the secret, gains a cache, an artifact, an unpinned action, a checkout of the deployed commit, the secret in Chrome's step or an echo of it, or turns the sandbox off (rulings R18) |
 | `scripts/lighthouse-target.test.ts` | the gate trusts a fork, an outside author, a deployment status not written by `vercel[bot]`, a non-Preview deployment, or a host that is not one label plus the pinned suffix, port, path, query or credentials |
