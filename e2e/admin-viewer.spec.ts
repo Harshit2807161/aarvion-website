@@ -118,12 +118,22 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
   page,
   request,
   baseURL,
+  browserName,
 }) => {
   test.setTimeout(120_000);
-  const ids = await seed(page, request, baseURL!, [hostilePdf(3), ccittPdf(), ROOT_CONFUSION]);
+  const files = [hostilePdf(3), ccittPdf(), ROOT_CONFUSION];
+  // WebKit refuses the Secure `__Host-` session cookie on http://localhost, so no staff session can
+  // exist there. The frame does not care where its bytes came from: the parent page (the /admin
+  // document under its real CSP, signed out) gets them from the test instead of the staff route.
+  const staff = browserName !== "webkit";
+  const ids = staff ? await seed(page, request, baseURL!, files) : [];
   const errors = collectConsoleErrors(page);
   await page.goto("/admin");
-  await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+  await expect(
+    staff
+      ? page.getByRole("navigation", { name: "Primary" })
+      : page.getByRole("heading", { name: "Sign in to the staff admin" }),
+  ).toBeVisible();
 
   const popups: string[] = [];
   page.on("popup", (p) => popups.push(p.url()));
@@ -155,13 +165,21 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
     ) as Promise<Pixels[]>;
 
   const url = page.url();
-  for (const [name, id, expectedPages] of [
-    ["hostile", ids[0]!, 3],
-    ["ccitt", ids[1]!, 1],
-    ["confusion", ids[2]!, null],
-  ] as const) {
+  for (const [i, [name, expectedPages]] of (
+    [
+      ["hostile", 3],
+      ["ccitt", 1],
+      ["confusion", null],
+    ] as const
+  ).entries()) {
     // Everything the page requests from here on, after the file itself was fetched.
-    expect(await loadBytes(page, id)).toBe(200);
+    if (staff) expect(await loadBytes(page, ids[i]!)).toBe(200);
+    else
+      await page.evaluate((b64) => {
+        const raw = atob(b64);
+        const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+        (window as unknown as { __rx: ArrayBuffer }).__rx = bytes.buffer;
+      }, files[i]!.toString("base64"));
     const requests: string[] = [];
     const onRequest = (r: { url(): string }) => requests.push(r.url());
     page.on("request", onRequest);
