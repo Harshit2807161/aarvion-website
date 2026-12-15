@@ -7,8 +7,7 @@
  * identifier, code and name are personal data.
  */
 
-import { PAY_CONFIRMING_STORAGE_KEY } from "@/components/orders/pay-attempt";
-import { CART_GUEST_STORAGE_KEY, CART_UI_STORAGE_KEY } from "@/lib/cart/cart";
+import { CART_GUEST_STORAGE_KEY } from "@/lib/cart/cart";
 
 export type Channel = "phone" | "email";
 
@@ -159,8 +158,10 @@ export async function fetchSession(): Promise<{ name: string | null } | null> {
 /** Browser-side leftovers a shared device must not hand to the next person (the last holds an order number). */
 const SIGN_OUT_FORGETS = [
   CART_GUEST_STORAGE_KEY,
-  CART_UI_STORAGE_KEY,
-  PAY_CONFIRMING_STORAGE_KEY,
+  // Literals, not imports: this module is first-load and the budget has no room for another
+  // module. api.test.ts pins both to `CART_UI_STORAGE_KEY` and `PAY_CONFIRMING_STORAGE_KEY`.
+  "aarv-cart-ui-v0",
+  "aarv-pay-confirming-v1",
 ] as const;
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
