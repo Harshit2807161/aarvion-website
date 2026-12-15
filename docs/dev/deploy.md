@@ -244,9 +244,10 @@ With `VERCEL_ENV=production` the production gate (`src/server/production-gate.ts
   build refuses to serve.
 
 Previews, CI, the e2e build (`ALLOW_MOCKS_IN_PROD_BUILD=1`, no `VERCEL_ENV`) and `pnpm dev` are not
-checked. Run `VERCEL_ENV=production pnpm vercel-build` locally to see the list (it reads only the
-exported shell env, never `.env*` files, so unexported keys all fail). Each key below is a
-problem when it fails, in this order:
+checked. Read the gate's `vercel-build gate:` lines in the Vercel build log to see the list; never
+run a production build or export production secrets on a laptop (see
+[deploy-to-production.md](runbooks/deploy-to-production.md), step 2). Each key below is a problem
+when it fails, in this order:
 
 | Key | Refused when |
 | --- | --- |

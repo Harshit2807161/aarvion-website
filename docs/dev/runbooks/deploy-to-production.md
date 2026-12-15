@@ -37,8 +37,8 @@ handoff row numbers). Tick them off here, in the PR or issue tracking the launch
 | G10 copy approvals ([copy-approvals.md](../../owner/copy-approvals.md)) | launch |
 | G11 Safari / iOS and Android check, Preview upload smoke | step 6 |
 | G12 `lighthouse` as a required check | making Lighthouse a merge gate (optional for launch) |
-| G14 GST invoice issuer and HSN codes | not needed for launch (the invoice download stays open) |
 | G13 a team phone number and email, and a staff account on `aarvion_prod` | step 6 |
+| G14 GST invoice issuer and HSN codes | not needed for launch (the invoice download stays open) |
 
 ## 2. Environment per scope
 
