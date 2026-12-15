@@ -1,16 +1,9 @@
 import type { Metadata } from "next";
-import { ADMIN_COPY } from "@/components/admin/admin-copy";
+import { Dashboard } from "@/components/admin/dashboard";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-/** The dashboard's frame; D15 fills in the counts. The shell supplies `main#main`. */
+/** The dashboard. The shell supplies `main#main`; the counts load after hydration, behind the gate. */
 export default function AdminDashboardPage() {
-  return (
-    <div className="page-head">
-      <div>
-        <h1>Dashboard</h1>
-        <p>{ADMIN_COPY.dashboardSub}</p>
-      </div>
-    </div>
-  );
+  return <Dashboard />;
 }
