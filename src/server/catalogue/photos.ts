@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import type Sharp from "sharp";
+import { runImageJob } from "../images/queue.ts";
 import {
   FileExistsError,
   FileTooLargeError,
@@ -13,13 +14,14 @@ import type { FileStore } from "../providers/types.ts";
 // Loaded through createRequire, not `import`, for the reason given in
 // `prescriptions/file-check.ts` (a static import of sharp adds code to every page's first load).
 const sharp = createRequire(import.meta.url)("sharp") as typeof Sharp;
+sharp.concurrency(1); // see `images/queue.ts`: one image job at a time
 
 /**
  * Staff product photos (Phase D, D11): the bytes decide the type (JPEG, PNG or WebP by magic
  * bytes), every image is decoded and re-encoded to WebP with all metadata dropped (EXIF
  * orientation is applied first), and the result is named by its own hash. Pure apart from the
- * file store calls below: no clock, no logging, error names only. H12 will later run this behind
- * an image queue; callers use `processProductPhoto` and `storeProductPhoto` and nothing else.
+ * file store calls below: no clock, no logging, error names only. The decode runs through the per-process image
+ * queue (`images/queue.ts`); a full queue throws `ImageBusyError`. Callers use `processProductPhoto` and `storeProductPhoto` and nothing else.
  */
 export { PRODUCT_PHOTO_MAX_BYTES };
 export const PRODUCT_PHOTO_MAX_PIXELS = 25_000_000;
@@ -48,7 +50,8 @@ function isImage(b: Uint8Array): boolean {
 /**
  * Validates and re-encodes one uploaded photo: WebP q85, longest side at most 1600 px (never
  * enlarged), no metadata. A `photo` is flattened onto white; a `cutout` keeps its alpha.
- * Order: size, type, pixel count (from the header, before any decode), animation, re-encode.
+ * Order: size, type, then (inside the image queue) pixel count (from the header, before any
+ * decode), animation, re-encode. Throws `ImageBusyError` when the queue is full (retryable).
  */
 export async function processProductPhoto(
   bytes: Uint8Array,
@@ -56,6 +59,13 @@ export async function processProductPhoto(
 ): Promise<ProcessedPhoto | { error: ProductPhotoError }> {
   if (bytes.length > PRODUCT_PHOTO_MAX_BYTES) return { error: "too_large" };
   if (!isImage(bytes)) return { error: "unsupported_type" };
+  return runImageJob(() => reencodePhoto(bytes, kind));
+}
+
+async function reencodePhoto(
+  bytes: Uint8Array,
+  kind: ProductPhotoKind,
+): Promise<ProcessedPhoto | { error: ProductPhotoError }> {
   try {
     const options = { limitInputPixels: PRODUCT_PHOTO_MAX_PIXELS, failOn: "error" } as const;
     // `pages: 1` would make the frame count read as 1, so ask for it without that option.

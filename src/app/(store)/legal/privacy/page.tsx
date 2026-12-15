@@ -8,6 +8,7 @@ import {
 } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
 import { SITE_CONFIG } from "@/config/site";
+import { PERSONAL_DATA, RETENTION_NOTICE_APPROVED } from "@/server/privacy/inventory";
 
 const SUB = "How Aarvion Pharmaceuticals collects, uses and protects your personal data.";
 
@@ -89,9 +90,20 @@ export default function PrivacyPage() {
         <p>
           Where your data is stored: <Pending />
         </p>
-        <p>
-          How long we keep each kind of data: <Pending />
-        </p>
+        {RETENTION_NOTICE_APPROVED ? (
+          <>
+            <p>How long we keep each kind of data:</p>
+            <ul>
+              {PERSONAL_DATA.filter((e) => e.personal && !e.devOnly).map((e) => (
+                <li key={e.collection}>{e.notice}</li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p>
+            How long we keep each kind of data: <Pending />
+          </p>
+        )}
       </LegalSection>
 
       <LegalSection title="How we protect it">
