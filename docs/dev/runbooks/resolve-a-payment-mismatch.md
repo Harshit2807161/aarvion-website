@@ -65,7 +65,11 @@ order's `rev` as the screen showed it; a different one is `stale`):
   `released`) and the cron checks the order again. `gateway_unavailable` (503) writes nothing: retry
   later.
 - **cancel_unpaid**: the server asks the gateway first. A captured payment is refused
-  (`payment_captured`, 409): use "Check again", which applies it. An unreachable gateway is
+  (`payment_captured`, 409): use "Check again", which applies it. If that answers `mismatch` (the
+  captured payment is of another amount, or partly refunded, so the order cannot take it), the
+  order stays blocked and cancelling is refused until that payment is **fully refunded in the
+  Razorpay dashboard** (see "Refund it" above; once the gateway shows it refunded, it is no longer
+  captured); then "Cancel unpaid" works. An unreachable gateway is
   `gateway_unavailable` (503) and nothing is cancelled: retry. Only with no captured payment is the
   order cancelled with the reason `payment_not_completed` (and a `payment.check_resolved` row,
   `cancelled`). Residual risk: a payment the customer completes after that check lands on a

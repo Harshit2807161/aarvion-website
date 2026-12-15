@@ -19,7 +19,11 @@ import {
   getOrderNumbers,
   type OrderDoc,
 } from "../orders/orders.ts";
-import { capturePayment, type CaptureOutcome } from "../orders/payment.ts";
+import {
+  capturePayment,
+  recordStatePaymentMismatch,
+  type CaptureOutcome,
+} from "../orders/payment.ts";
 import type { TransitionErrorCode } from "../orders/status.ts";
 import { GatewayError, type GatewayPayment } from "../providers/types.ts";
 import { log } from "../log.ts";
@@ -279,7 +283,7 @@ export async function resolvePaymentCheck(i: {
   }
 
   const outcomes: CaptureOutcome[] = [];
-  for (const payment of captured) {
+  for (const [n, payment] of captured.entries()) {
     try {
       outcomes.push(
         await capturePayment({
@@ -293,8 +297,15 @@ export async function resolvePaymentCheck(i: {
     } catch (e) {
       if (!(e instanceof GatewayError)) throw e;
       log.error("payment recheck", e, { orderId });
-      // What was applied before the error stands; the rest is left for a retry.
-      if (outcomes.length === 0) return { ok: false, error: "gateway_unavailable" };
+      // Nothing placed the order yet: nothing is lost by asking again.
+      if (!outcomes.some((o) => o === "placed" || o === "already")) {
+        return { ok: false, error: "gateway_unavailable" };
+      }
+      // The order is placed and no later check will list it again (it is no longer blocked or
+      // pending), so every payment left is recorded now, from the listing, as the cron would.
+      for (const left of captured.slice(n)) {
+        await recordStatePaymentMismatch({ order, payment: left, source: "staff", now });
+      }
       break;
     }
   }

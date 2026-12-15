@@ -470,6 +470,48 @@ describe("a blocked unpaid check", () => {
     expect(await audits("payment.mismatch")).toHaveLength(1);
   });
 
+  it("recheck still records a later payment when the gateway fails for it after the order was placed", async () => {
+    const order = await blockedCheck();
+    const first = await pay(order);
+    const second = await pay(order);
+    const third = await pay(order);
+    setDepsForTests({
+      payments: {
+        ...fake,
+        fetchPayment: async (id) => {
+          if (id === second.paymentId) throw new GatewayError("unavailable");
+          return fake.fetchPayment(id);
+        },
+      },
+    });
+    const staff = await staffAs("operations");
+    const res = await resolvePaymentCheck({
+      number: order.number,
+      body: check(order, "recheck"),
+      staff,
+      now: clock.now(),
+    });
+    expect(res).toMatchObject({ ok: true, outcome: "placed" });
+    expect((await reread(order)).payment.paymentId).toBe(first.paymentId);
+    const open = (await listOpenMismatches()).rows.map((r) => r.paymentId).sort();
+    expect(open).toEqual([second.paymentId, third.paymentId].sort());
+    expect((await listOpenMismatches()).rows[0]).toMatchObject({
+      reason: "state",
+      source: "staff",
+    });
+
+    // A repeat adds nothing: the order is placed, and the same rows would be deduped anyway.
+    setDepsForTests({ payments: fake });
+    const again = await resolvePaymentCheck({
+      number: order.number,
+      body: check(await reread(order), "recheck"),
+      staff,
+      now: clock.now(),
+    });
+    expect(again).toMatchObject({ ok: false, error: "not_blocked" });
+    expect(await audits("payment.mismatch")).toHaveLength(2);
+  });
+
   it("recheck treats a gateway that does not know the order as holding no payment", async () => {
     const order = await blockedCheck();
     setDepsForTests({
