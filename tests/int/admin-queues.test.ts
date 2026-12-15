@@ -127,7 +127,7 @@ describe("ResolveMismatchBody", () => {
 describe("the mismatch queue", () => {
   it("lists a duplicate captured payment once, however often it was reported", async () => {
     const { order, dupId } = await duplicatePayment(3);
-    expect(await listOpenMismatches()).toEqual([
+    expect((await listOpenMismatches()).rows).toEqual([
       {
         orderNumber: order.number,
         orderId: order._id.toHexString(),
@@ -156,7 +156,7 @@ describe("the mismatch queue", () => {
       ok: false,
       error: "not_refunded_at_gateway",
     });
-    expect(await listOpenMismatches()).toHaveLength(1);
+    expect((await listOpenMismatches()).rows).toHaveLength(1);
     expect(await audits("payment.mismatch_resolved")).toHaveLength(0);
 
     await fake.refund({
@@ -165,7 +165,7 @@ describe("the mismatch queue", () => {
       receipt: "by_hand",
     });
     expect(await resolveMismatch({ body, staff, now: clock.now() })).toEqual({ ok: true });
-    expect(await listOpenMismatches()).toEqual([]);
+    expect((await listOpenMismatches()).rows).toEqual([]);
     expect((await dashboardCounts(clock.now())).queues.mismatches).toBe(0);
     const rows = await audits("payment.mismatch_resolved");
     expect(rows).toHaveLength(1);
@@ -226,7 +226,7 @@ describe("the mismatch queue", () => {
         now: clock.now(),
       }),
     ).toEqual({ ok: false, error: "why_required" });
-    expect(await listOpenMismatches()).toHaveLength(1);
+    expect((await listOpenMismatches()).rows).toHaveLength(1);
 
     expect(
       await resolveMismatch({
@@ -235,7 +235,7 @@ describe("the mismatch queue", () => {
         now: clock.now(),
       }),
     ).toEqual({ ok: true });
-    expect(await listOpenMismatches()).toEqual([]);
+    expect((await listOpenMismatches()).rows).toEqual([]);
     expect((await audits("payment.mismatch_resolved"))[0]).toMatchObject({
       actor: admin.actor,
       meta: { resolution: "no_refund_needed", why: "duplicate_report" },
@@ -441,6 +441,92 @@ describe("a blocked unpaid check", () => {
     expect(await audits("payment.check_resolved")).toHaveLength(0);
   });
 
+  it("recheck reports every captured payment: one places the order, each other is a mismatch row", async () => {
+    const order = await blockedCheck();
+    const first = await pay(order);
+    const second = await pay(order);
+    const staff = await staffAs("operations");
+    const res = await resolvePaymentCheck({
+      number: order.number,
+      body: check(order, "recheck"),
+      staff,
+      now: clock.now(),
+    });
+    expect(res).toMatchObject({ ok: true, outcome: "placed", order: { status: "placed" } });
+    const after = await reread(order);
+    expect(after.payment).toMatchObject({ paymentId: first.paymentId, checkBlocked: false });
+    const rows = (await listOpenMismatches()).rows;
+    expect(rows).toMatchObject([{ paymentId: second.paymentId, reason: "state", source: "staff" }]);
+    expect(await audits("payment.paid")).toHaveLength(1);
+    // Asking again changes nothing: the order is no longer blocked and the mismatch stays one row.
+    expect(
+      await resolvePaymentCheck({
+        number: order.number,
+        body: check(after, "recheck"),
+        staff,
+        now: clock.now(),
+      }),
+    ).toMatchObject({ ok: false, error: "not_blocked" });
+    expect(await audits("payment.mismatch")).toHaveLength(1);
+  });
+
+  it("recheck treats a gateway that does not know the order as holding no payment", async () => {
+    const order = await blockedCheck();
+    setDepsForTests({
+      payments: {
+        ...fake,
+        fetchOrderPayments: async () => {
+          throw new GatewayError("not_found");
+        },
+      },
+    });
+    expect(
+      await resolvePaymentCheck({
+        number: order.number,
+        body: check(order, "recheck"),
+        staff: await staffAs("operations"),
+        now: clock.now(),
+      }),
+    ).toMatchObject({ ok: true, outcome: "released" });
+  });
+
+  it("cancel_unpaid asks the gateway first: a captured payment or an outage cancels nothing", async () => {
+    const order = await blockedCheck();
+    const staff = await staffAs("operations");
+    await pay(order);
+    const refused = await resolvePaymentCheck({
+      number: order.number,
+      body: check(order, "cancel_unpaid"),
+      staff,
+      now: clock.now(),
+    });
+    expect(refused).toMatchObject({
+      ok: false,
+      error: "payment_captured",
+      order: { rev: order.rev },
+    });
+    expect(await reread(order)).toEqual(order);
+
+    setDepsForTests({
+      payments: {
+        ...fake,
+        fetchOrderPayments: async () => {
+          throw new GatewayError("unavailable");
+        },
+      },
+    });
+    expect(
+      await resolvePaymentCheck({
+        number: order.number,
+        body: check(order, "cancel_unpaid"),
+        staff,
+        now: clock.now(),
+      }),
+    ).toEqual({ ok: false, error: "gateway_unavailable" });
+    expect(await reread(order)).toEqual(order);
+    expect(await audits("payment.check_resolved")).toHaveLength(0);
+  });
+
   it("recheck on a gateway outage changes nothing, and logs no amount", async () => {
     for (const m of ["log", "warn", "error"] as const)
       vi.spyOn(console, m).mockImplementation(() => {});
@@ -477,7 +563,9 @@ describe("a blocked unpaid check", () => {
     });
     expect(odd).toMatchObject({ ok: true, outcome: "mismatch" });
     expect((await reread(order)).payment.checkBlocked).toBe(true);
-    expect(await listOpenMismatches()).toMatchObject([{ reason: "amount", source: "staff" }]);
+    expect((await listOpenMismatches()).rows).toMatchObject([
+      { reason: "amount", source: "staff" },
+    ]);
     const logged = [console.log, console.warn, console.error].flatMap((f) =>
       vi.mocked(f).mock.calls.map((c) => c.join(" ")),
     );
@@ -516,5 +604,47 @@ describe("a blocked unpaid check", () => {
         )
       ).status,
     ).toBe(404);
+  });
+});
+
+describe("the open mismatch list and count", () => {
+  it("count and list agree, ignore malformed rows, and say when the list is cut", async () => {
+    const audit = (await db()).collection(AUDIT);
+    const order = await pendingOrder();
+    const good = (n: number) => ({
+      at: new Date(clock.now().getTime() + n),
+      action: "payment.mismatch",
+      actor: { type: "system" },
+      target: { type: "order", id: order._id.toHexString() },
+      meta: {
+        source: "webhook",
+        reason: "state",
+        paymentId: `pay_x${n}`,
+        amountPaise: 1,
+        expectedPaise: 1,
+      },
+      dedupeKey: `payment.mismatch:${order._id.toHexString()}:pay_x${n}`,
+    });
+    await audit.insertMany([
+      good(1),
+      // Malformed: an unknown reason, a missing payment id, a target that is not an order id.
+      { ...good(2), meta: { ...good(2).meta, reason: "other" }, dedupeKey: "k2" },
+      {
+        ...good(3),
+        meta: { source: "webhook", reason: "state", amountPaise: 1, expectedPaise: 1 },
+        dedupeKey: "k3",
+      },
+      { ...good(4), target: { type: "order", id: "not-an-id" }, dedupeKey: "k4" },
+    ]);
+    const listed = await listOpenMismatches();
+    expect(listed).toMatchObject({ truncated: false, rows: [{ paymentId: "pay_x1" }] });
+    expect((await dashboardCounts(clock.now())).queues.mismatches).toBe(1);
+
+    await audit.insertMany(Array.from({ length: 500 }, (_, n) => good(10 + n)));
+    const cut = await listOpenMismatches();
+    expect(cut.rows).toHaveLength(500);
+    expect(cut.truncated).toBe(true);
+    expect((await dashboardCounts(clock.now())).queues.mismatches).toBe(501);
+    expect(cut.rows[0]!.paymentId).toBe("pay_x1");
   });
 });

@@ -8,10 +8,10 @@ import { assertSameOrigin } from "@/server/security/origin";
 
 /**
  * `POST /api/admin/orders/[number]/payment-check` (a `PaymentCheckBody`, cap `queues.act`): for an
- * unpaid order the cron blocked. 200 `{ outcome, order }` (`placed` | `already` | `mismatch` |
- * `released` | `cancelled`; `order` is `staffOrderBrief`, no address or contact); 400 for a body
+ * unpaid order the cron blocked. 200 `{ outcome, order }` (`placed` | `already` | `refunding` |
+ * `mismatch` | `released` | `cancelled`; `order` is `staffOrderBrief`, no address or contact); 400 for a body
  * that fails the schema (before any read); 401; 403 (also a wrong Origin); 404; 409
- * `{ error, order? }` (`stale`, `conflict`, `not_blocked`, `invalid_transition`); 429; 503
+ * `{ error, order? }` (`stale`, `conflict`, `not_blocked`, `payment_captured`, `invalid_transition`); 429; 503
  * `gateway_unavailable` with `Retry-After` (nothing written).
  */
 export const POST = withErrors(

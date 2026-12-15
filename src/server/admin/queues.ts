@@ -8,7 +8,7 @@
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { appendAudit, type AuditEntry } from "../audit.ts";
-import { aggregateAudit, auditKeyExists } from "../audit-read.ts";
+import { auditKeyExists, countOpenMismatchGroups, listOpenMismatchGroups } from "../audit-read.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
 import { isPaid } from "../payments/paid.ts";
@@ -21,7 +21,7 @@ import {
 } from "../orders/orders.ts";
 import { capturePayment, type CaptureOutcome } from "../orders/payment.ts";
 import type { TransitionErrorCode } from "../orders/status.ts";
-import { GatewayError } from "../providers/types.ts";
+import { GatewayError, type GatewayPayment } from "../providers/types.ts";
 import { log } from "../log.ts";
 import type { StaffContext } from "./guard.ts";
 
@@ -30,13 +30,6 @@ const objectIdHex = z.string().regex(/^[0-9a-f]{24}$/);
 // --- Payment mismatches ------------------------------------------------------------------------
 
 export type MismatchReason = "order" | "amount" | "refunded" | "state";
-const REASONS: readonly string[] = [
-  "order",
-  "amount",
-  "refunded",
-  "state",
-] satisfies MismatchReason[];
-
 /** One captured payment `capturePayment` could not apply, still waiting for staff. */
 export type MismatchRow = {
   orderNumber: string;
@@ -51,68 +44,35 @@ export type MismatchRow = {
 
 const MISMATCH = "payment.mismatch" satisfies AuditEntry["action"];
 const RESOLVED = "payment.mismatch_resolved" satisfies AuditEntry["action"];
-/** The most rows one list returns; the dashboard count is not capped. */
+/** The most rows one list returns; `truncated` says there were more. */
 const MISMATCH_LIST_MAX = 500;
 
 /**
  * Open mismatches, oldest first: the `payment.mismatch` rows (one per order and payment, by their
  * dedupe key) less those with a `payment.mismatch_resolved` row of the same order (`target.id`)
- * and `meta.paymentId`. One aggregate on the `action_at` index.
+ * and `meta.paymentId` (`audit-read.ts`, one aggregate on the `action_at` index). At most
+ * `MISMATCH_LIST_MAX` rows; `truncated` is true when more are open. The list and the dashboard's
+ * count read the same groups, so they agree.
  */
-function openMismatches(extra: Record<string, unknown>[]) {
-  return [
-    { $match: { action: { $in: [MISMATCH, RESOLVED] } } },
-    {
-      $group: {
-        _id: { orderId: "$target.id", paymentId: "$meta.paymentId" },
-        resolved: { $max: { $cond: [{ $eq: ["$action", RESOLVED] }, 1, 0] } },
-        mismatch: {
-          $push: { $cond: [{ $eq: ["$action", MISMATCH] }, { at: "$at", meta: "$meta" }, null] },
-        },
-      },
-    },
-    { $match: { resolved: 0 } },
-    ...extra,
-  ];
-}
-
-type Grouped = {
-  _id: { orderId: string; paymentId: string };
-  mismatch: ({ at: Date; meta: Record<string, string | number> } | null)[];
-};
-
-export async function listOpenMismatches(): Promise<MismatchRow[]> {
-  const grouped = await aggregateAudit<Grouped>(openMismatches([]));
-  const found = grouped.flatMap((g) => {
-    const m = g.mismatch.find((x) => x !== null);
-    const { orderId, paymentId } = g._id;
-    if (!m || !ObjectId.isValid(orderId) || typeof paymentId !== "string") return [];
-    const { reason, source, amountPaise, expectedPaise } = m.meta;
-    if (typeof reason !== "string" || !REASONS.includes(reason)) return [];
-    if (typeof amountPaise !== "number" || typeof expectedPaise !== "number") return [];
-    return [
-      {
-        orderId,
-        paymentId,
-        reason: reason as MismatchReason,
-        source: String(source),
-        amountPaise,
-        expectedPaise,
-        at: m.at,
-      },
-    ];
-  });
-  found.sort((a, b) => a.at.getTime() - b.at.getTime() || a.paymentId.localeCompare(b.paymentId));
-  const rows = found.slice(0, MISMATCH_LIST_MAX);
-  const numbers = await getOrderNumbers(rows.map((r) => new ObjectId(r.orderId)));
-  return rows.map((r) => ({ orderNumber: numbers.get(r.orderId) ?? r.orderId, ...r }));
+export async function listOpenMismatches(): Promise<{ rows: MismatchRow[]; truncated: boolean }> {
+  const groups = await listOpenMismatchGroups(MISMATCH_LIST_MAX + 1);
+  const page = groups.slice(0, MISMATCH_LIST_MAX);
+  const numbers = await getOrderNumbers(page.map((g) => new ObjectId(g._id.orderId)));
+  const rows = page.map((g) => ({
+    orderNumber: numbers.get(g._id.orderId) ?? g._id.orderId,
+    orderId: g._id.orderId,
+    paymentId: g._id.paymentId,
+    reason: g.meta.reason as MismatchReason,
+    source: g.meta.source ?? "",
+    amountPaise: g.meta.amountPaise,
+    expectedPaise: g.meta.expectedPaise,
+    at: g.at,
+  }));
+  return { rows, truncated: groups.length > MISMATCH_LIST_MAX };
 }
 
 /** How many mismatches are open (the dashboard's `queues.mismatches`). */
-export async function countOpenMismatches(): Promise<number> {
-  const [row] = await aggregateAudit<{ n: number }>(openMismatches([{ $count: "n" }]));
-  return row?.n ?? 0;
-}
+export const countOpenMismatches = countOpenMismatchGroups;
 
 export const ResolveMismatchBody = z.strictObject({
   orderId: objectIdHex,
@@ -201,7 +161,13 @@ export const PaymentCheckBody = z.strictObject({
 export type PaymentCheckBody = z.infer<typeof PaymentCheckBody>;
 
 export type QueueError =
-  TransitionErrorCode | "not_found" | "stale" | "conflict" | "not_blocked" | "gateway_unavailable";
+  | TransitionErrorCode
+  | "not_found"
+  | "stale"
+  | "conflict"
+  | "not_blocked"
+  | "gateway_unavailable"
+  | "payment_captured";
 
 export type PaymentCheckResult =
   | { ok: true; outcome: CaptureOutcome | "released" | "cancelled"; order: OrderDoc }
@@ -214,12 +180,27 @@ async function lost(read: OrderDoc): Promise<{ ok: false; error: QueueError; ord
   return { ok: false, error: fresh.rev === read.rev ? "conflict" : "stale", order: fresh };
 }
 
-/** The payment to apply: one that pays the order, else any captured one (which records a mismatch). */
-function capturedPayment<P extends { status: string }>(
-  payments: readonly P[],
-  paid: (p: P) => boolean,
-): P | undefined {
-  return payments.find(paid) ?? payments.find((p) => p.status === "captured");
+/**
+ * The captured payments of the order's gateway order, the one that pays it first, then oldest
+ * first (the cron reports them in that order too). An unknown gateway order, or none stored,
+ * holds no payment. Any other gateway error is thrown as a `GatewayError`.
+ */
+async function capturedPayments(order: OrderDoc): Promise<GatewayPayment[]> {
+  const gatewayOrderId = order.payment.gatewayOrderId;
+  if (!gatewayOrderId) return [];
+  let payments: GatewayPayment[];
+  try {
+    payments = await getDeps().payments.fetchOrderPayments(gatewayOrderId);
+  } catch (e) {
+    if (e instanceof GatewayError && e.code === "not_found") return [];
+    throw e;
+  }
+  const captured = payments.filter((p) => p.status === "captured");
+  const payable = order.totals.payablePaise;
+  return [
+    ...captured.filter((p) => isPaid(p, payable)),
+    ...captured.filter((p) => !isPaid(p, payable)),
+  ];
 }
 
 /**
@@ -228,15 +209,20 @@ function capturedPayment<P extends { status: string }>(
  * that is not blocked is `not_blocked`, before anything is read from the gateway or written):
  *
  * - `recheck` asks the gateway for the order's payments (`gateway_unavailable` on any gateway
- *   error, nothing written). A captured payment goes through `capturePayment` as source `staff`
- *   (the same checks and at-most-once rules as the checkout, webhook and cron; its `payment.paid`
- *   row names the staff member), and the capture that places the order also unblocks it in the
- *   same write. `mismatch` (another amount, a partial refund) leaves the order blocked and the
- *   payment in the mismatch queue. With no captured payment, the block is released
+ *   error, nothing written; an unknown gateway order holds none) and reports EVERY captured one to
+ *   `capturePayment` as source `staff` (the one that pays the order first, as the cron does): the
+ *   first places the order and unblocks it in the same write (its `payment.paid` row names the
+ *   staff member), and each further one is recorded as a `payment.mismatch` row (`state`), so a
+ *   duplicate is never lost. The outcome is `placed` if any placed it, else `already`,
+ *   `refunding` or `mismatch` (another amount, a partial refund: the order stays blocked and the
+ *   payment is in the mismatch queue). With no captured payment, the block is released
  *   (`clearPaymentCheckBlock`) and the cron checks the order again.
- * - `cancel_unpaid` cancels it through `applyTransition` (by staff, reason
- *   `payment_not_completed`) with a `payment.check_resolved` row in the same transaction. A payment
- *   that lands later is refunded by the cron's sweep of unpaid cancels.
+ * - `cancel_unpaid` asks the gateway first, the same way: a captured payment is refused
+ *   (`payment_captured`: use "check again", which applies it), a gateway error is
+ *   `gateway_unavailable` and nothing is cancelled. Only then `applyTransition` (by staff, reason
+ *   `payment_not_completed`) with a `payment.check_resolved` row in one transaction. A payment
+ *   captured after that check lands on a cancelled order, and the webhook, checkout callback or
+ *   the cron's sweep of unpaid cancels refunds it (`setLatePaymentRefund`).
  */
 export async function resolvePaymentCheck(i: {
   number: string;
@@ -253,7 +239,17 @@ export async function resolvePaymentCheck(i: {
   }
   const orderId = order._id.toHexString();
 
+  let captured: GatewayPayment[];
+  try {
+    captured = await capturedPayments(order);
+  } catch (e) {
+    if (!(e instanceof GatewayError)) throw e;
+    log.error("payment check", e, { orderId });
+    return { ok: false, error: "gateway_unavailable" };
+  }
+
   if (body.action === "cancel_unpaid") {
+    if (captured.length > 0) return { ok: false, error: "payment_captured", order };
     const res = await withTransaction(async (session) => {
       const r = await applyTransition({
         order,
@@ -282,37 +278,32 @@ export async function resolvePaymentCheck(i: {
     return { ok: false, error: res.error, order };
   }
 
-  const payable = order.totals.payablePaise;
-  let payments;
-  try {
-    payments = order.payment.gatewayOrderId
-      ? await getDeps().payments.fetchOrderPayments(order.payment.gatewayOrderId)
-      : [];
-  } catch (e) {
-    if (!(e instanceof GatewayError)) throw e;
-    log.error("payment recheck", e, { orderId });
-    return { ok: false, error: "gateway_unavailable" };
-  }
-  const captured = capturedPayment(payments, (p) => isPaid(p, payable));
-  if (captured) {
-    let outcome: CaptureOutcome;
+  const outcomes: CaptureOutcome[] = [];
+  for (const payment of captured) {
     try {
-      outcome = await capturePayment({
-        order,
-        paymentId: captured.id,
-        source: "staff",
-        actor: staff.actor,
-        now,
-      });
+      outcomes.push(
+        await capturePayment({
+          order,
+          paymentId: payment.id,
+          source: "staff",
+          actor: staff.actor,
+          now,
+        }),
+      );
     } catch (e) {
       if (!(e instanceof GatewayError)) throw e;
       log.error("payment recheck", e, { orderId });
-      return { ok: false, error: "gateway_unavailable" };
+      // What was applied before the error stands; the rest is left for a retry.
+      if (outcomes.length === 0) return { ok: false, error: "gateway_unavailable" };
+      break;
     }
-    if (outcome !== "not_captured") {
-      const fresh = (await findOrderByNumber(order.number)) ?? order;
-      return { ok: true, outcome, order: fresh };
-    }
+  }
+  const outcome = (["placed", "already", "refunding", "mismatch"] as const).find((o) =>
+    outcomes.includes(o),
+  );
+  if (outcome) {
+    const fresh = (await findOrderByNumber(order.number)) ?? order;
+    return { ok: true, outcome, order: fresh };
   }
   const released = await clearPaymentCheckBlock({
     orderId: order._id,

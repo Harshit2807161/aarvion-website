@@ -60,7 +60,16 @@ it("no other non-test source file touches the audit_logs collection", () => {
   expect(offenders).toEqual([]);
 });
 
-it("the read-only audit module has no write call", () => {
+it("the read-only audit module only reads: no write, drop, rename, index, command or watch call, no other-collection stage", () => {
   const src = readFileSync(resolve(srcDir, READER), "utf8");
-  expect(src).not.toMatch(/\.(?:insert|update|replace|delete|bulkWrite|findOneAnd)\w*\s*\(/);
+  expect(src).not.toMatch(
+    /\.(?:insert|update|replace|delete|bulkWrite|findOneAnd|drop|rename|createIndex|dropIndex|createIndexes|dropIndexes|command|watch|runCommand)\w*\s*\(/,
+  );
+  expect(src).not.toMatch(/\$(?:out|merge|lookup|unionWith|graphLookup)\b/);
+  // Positive check: the only calls made on the collection are these two reads.
+  const calls = [...src.matchAll(/\.collection\("audit_logs"\)\s*\.(\w+)(?:<[^>]*>)?\(/g)].map((m) => m[1]);
+  expect(calls.sort()).toEqual(["aggregate", "aggregate", "findOne"]);
+  expect(calls.every((c) => c === "aggregate" || c === "findOne")).toBe(true);
+  // Nothing exports a pipeline runner or the collection handle.
+  expect(src).not.toMatch(/export\s+(?:async\s+)?function\s+(?:aggregateAudit|auditCollection)/);
 });
