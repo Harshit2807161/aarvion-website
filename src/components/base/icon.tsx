@@ -2,7 +2,8 @@ import { cn } from "@/lib/cn";
 
 /**
  * The storefront icon set: the prototype's sprite symbols (index.src.html plus the login
- * page's additions), one inline SVG each, so no sprite sheet has to be mounted in the page.
+ * and account pages' additions), one inline SVG each, so no sprite sheet has to be mounted in
+ * the page.
  * `hold` follows the index page; the login page draws it slightly differently.
  * Strokes use currentColor; colour and default size come from the `.i` rule in base.css.
  */
@@ -160,6 +161,17 @@ const GLYPHS = {
     <>
       <circle cx="12" cy="12" r="8.5" />
       <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M12 20.5s6.5-5.6 6.5-10.5a6.5 6.5 0 0 0-13 0c0 4.9 6.5 10.5 6.5 10.5z" />
+      <circle cx="12" cy="10" r="2.3" />
+    </>
+  ),
+  out: (
+    <>
+      <path d="M14 4.5h3.5c.8 0 1.5.7 1.5 1.5v12c0 .8-.7 1.5-1.5 1.5H14M10 8l-4 4 4 4M6 12h9" />
     </>
   ),
 } as const;
