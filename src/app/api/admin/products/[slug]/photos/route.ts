@@ -6,9 +6,13 @@ import {
 } from "@/server/catalogue/photos";
 import { slugParam } from "@/server/catalogue/slug-param";
 import { getDeps } from "@/server/deps";
+import { ImageBusyError } from "@/server/images/queue";
 import { HttpError, jsonResponse, readCappedBytes, withErrors } from "@/server/http";
 import { mediaSrcFor } from "@/server/providers/file-keys";
 import { assertSameOrigin } from "@/server/security/origin";
+
+/** `busy` (the image queue is full) clears in seconds; the same value as the prescription routes. */
+const BUSY_RETRY_AFTER_SEC = 5;
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -28,7 +32,7 @@ const ERROR_STATUS = {
  * height } }`; 200 for a file that is already stored; 400 `invalid_request` (slug, or a missing or unknown kind),
  * `invalid_file` (empty), `too_many_pixels`, `animated`, `corrupt`; 413 `payload_too_large`
  * (checked from the declared length and the stream before any decode); 415 `unsupported_type`;
- * 409 `conflict`; 401; 403; 429. Nothing references the file until `PUT .../images` or the
+ * 409 `conflict`; 503 `busy` with `Retry-After: 5` (the image queue is full: retry); 401; 403; 429. Nothing references the file until `PUT .../images` or the
  * product create runs, so no product changes, no audit row and no revalidation here.
  */
 export const POST = withErrors<[Ctx]>(async (req, ctx) => {
@@ -43,7 +47,13 @@ export const POST = withErrors<[Ctx]>(async (req, ctx) => {
 
   const bytes = await readCappedBytes(req, PRODUCT_PHOTO_MAX_BYTES);
   if (bytes.byteLength === 0) throw new HttpError(400, "invalid_file");
-  const photo = await processProductPhoto(bytes, kind);
+  let photo: Awaited<ReturnType<typeof processProductPhoto>>;
+  try {
+    photo = await processProductPhoto(bytes, kind);
+  } catch (e) {
+    if (e instanceof ImageBusyError) throw new HttpError(503, "busy", BUSY_RETRY_AFTER_SEC);
+    throw e;
+  }
   if ("error" in photo) {
     throw new HttpError(
       ERROR_STATUS[photo.error],

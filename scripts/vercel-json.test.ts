@@ -17,6 +17,7 @@ const CRONS = [
   { path: "/api/cron/reconcile", schedule: "*/10 * * * *" },
   { path: "/api/cron/notify", schedule: "* * * * *" },
   { path: "/api/cron/sweep", schedule: "23 * * * *" },
+  { path: "/api/cron/retention", schedule: "41 2 * * *" },
 ];
 
 describe("vercel.json", () => {
@@ -24,7 +25,7 @@ describe("vercel.json", () => {
     expect(config.regions).toEqual(["bom1"]);
   });
 
-  it("schedules exactly the known crons", () => {
+  it("pins every cron entry (a change here must update docs/dev/deploy.md)", () => {
     expect(config.crons).toEqual(CRONS);
   });
 

@@ -203,3 +203,8 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] **Borderline wording to rule on.** The list refuses all of these today; say which should be allowed (for example by a brand-name exception): "For the treatment of …", "Prevents moisture", "Keep away from children to prevent …", "Q-Cure 10", "Cure-X", "Heal-Pro", "Reverse osmosis", "Treated water". (Words inside a longer word, such as "Healix", "Curetab" or "Procure", already pass.)
 - [ ] **Hindi and transliterated terms are not covered yet.** Please send the Hindi (Devanagari) and Roman-script words and phrases to add (for example for cure, treatment, miracle and "no side effects"), and say if any English word above is too strict.
 
+
+## Phase P: sign out
+
+**`src/components/auth/login-copy.ts` (Sign out)**
+- [ ] `signOut`: "Sign out" (the prototype's button); `signOutFailed`: "We could not sign you out. Please try again." (toast)
