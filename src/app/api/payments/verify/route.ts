@@ -52,7 +52,7 @@ export const POST = withErrors(async (req) => {
       }
       return jsonResponse({ error: res.error }, { status: STATUS[res.error], headers });
     }
-    return jsonResponse({ order: await orderViewFor(res.order, now) }, { headers });
+    return jsonResponse({ order: await orderViewFor(res.order, now, auth.user) }, { headers });
   } catch (err) {
     return orderErrorResponse(err, headers);
   }

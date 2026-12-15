@@ -58,6 +58,8 @@ export const CART_COPY = {
     emptyBody:
       "Find your medicine by brand or salt, then add it here. Every pack is its printed MRP less ₹20.",
     browseAll: (countWord: string) => `Browse all ${countWord} medicines`,
+    // Prototype (the empty state's second action); the order list is /account/orders.
+    reorder: "Reorder a past order",
     // NEW (owner approval needed): before the cart is known (the session is still being checked).
     loading: "Loading your cart…",
     // NEW (owner approval needed): a line the server has not priced yet (a quote pending or failing).

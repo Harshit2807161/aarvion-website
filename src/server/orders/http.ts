@@ -7,7 +7,7 @@ import { rxView } from "../prescriptions/review.ts";
 import { hitRateLimit } from "../security/rate-limit.ts";
 import type { OrderDoc } from "./orders.ts";
 import { onlinePaymentsEnabled } from "./payments-config.ts";
-import { toOrderView, type OrderView } from "./view.ts";
+import { toOrderView, type NotifyUser, type OrderView } from "./view.ts";
 import { log } from "../log.ts";
 
 /** The shared edges of the customer order routes (O8 `POST /api/orders`; O10 and O11 reuse them). */
@@ -70,8 +70,15 @@ export function orderErrorResponse(err: unknown, headers: Headers): Response {
   return jsonResponse({ error: "internal_error" }, { status: 500, headers });
 }
 
-/** The customer's view of one of their own orders. The Rx is read with the owner in the filter. */
-export async function orderViewFor(order: OrderDoc, now: Date): Promise<OrderView> {
+/**
+ * The customer's view of one of their own orders. The Rx is read with the owner in the filter;
+ * `user` is the signed-in customer (`auth.user`), whose verified channels become `notify`.
+ */
+export async function orderViewFor(
+  order: OrderDoc,
+  now: Date,
+  user: NotifyUser,
+): Promise<OrderView> {
   const doc = order.rxId ? await getRxForUser(order.rxId, order.userId) : null;
-  return toOrderView(order, doc ? rxView(doc, now) : null, now, onlinePaymentsEnabled());
+  return toOrderView(order, doc ? rxView(doc, now) : null, now, onlinePaymentsEnabled(), user);
 }

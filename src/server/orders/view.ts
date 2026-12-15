@@ -1,5 +1,6 @@
 import type { AddressSnapshot } from "../account/addresses.ts";
 import type { CartTotals } from "../catalogue/cart-totals.ts";
+import { verifiedDestination } from "../notifications/rules.ts";
 import type { RxListItem } from "../prescriptions/review.ts";
 import type { OrderDoc } from "./orders.ts";
 import { canCustomerCancel, type OrderLine } from "./rules.ts";
@@ -112,6 +113,11 @@ export function orderTimeline(order: OrderDoc, rx: RxListItem | null): TimelineS
   return steps;
 }
 
+export type OrderNotify = { sms: boolean; email: boolean };
+
+/** The part of the customer's user document the view reads: which channels are verified. */
+export type NotifyUser = Parameters<typeof verifiedDestination>[0];
+
 export type OrderView = {
   number: string;
   status: OrderStatus;
@@ -124,6 +130,11 @@ export type OrderView = {
   timeline: TimelineStep[];
   canCancel: boolean;
   canPay: boolean;
+  /**
+   * Which channels the customer has verified, so the page can say how they will hear about the
+   * order. Booleans only: the number and address themselves never leave the server here.
+   */
+  notify: OrderNotify;
   /** `by` says who cancelled (the stored actor), so a page never guesses it from the reason code. */
   cancel: { reason: string; note: string | null; by: Actor } | null;
 };
@@ -131,6 +142,7 @@ export type OrderView = {
 /**
  * The order page's model. `onlineEnabled` is `onlinePaymentsEnabled()`, passed in so this stays
  * pure; `canPay` is a prepaid order still awaiting payment while online payments are on.
+ * `user` is the order's customer (the route has it): `notify` is which of their channels are verified.
  * `now` is accepted for symmetry with the other views and not used: nothing here is time-derived.
  */
 export function toOrderView(
@@ -138,6 +150,7 @@ export function toOrderView(
   rx: RxListItem | null,
   _now: Date,
   onlineEnabled: boolean,
+  user: NotifyUser,
 ): OrderView {
   return {
     number: order.number,
@@ -152,6 +165,10 @@ export function toOrderView(
     canCancel: canCustomerCancel(order.status),
     canPay:
       order.payment.method === "prepaid" && order.status === "pending_payment" && onlineEnabled,
+    notify: {
+      sms: verifiedDestination(user, "sms") !== null,
+      email: verifiedDestination(user, "email") !== null,
+    },
     cancel: order.cancel
       ? { reason: order.cancel.reason, note: order.cancel.note, by: order.cancel.by }
       : null,

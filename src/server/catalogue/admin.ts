@@ -6,25 +6,31 @@
  * A placed order keeps its own line snapshot, so no edit here reaches an order. Server only.
  */
 import { isDeepStrictEqual } from "node:util";
-import type { Filter } from "mongodb";
+import { MongoServerError, type Filter } from "mongodb";
 import { z } from "zod";
-import { findStaffCopyClaims } from "../../lib/claims.ts";
+import { findSlugClaims, findStaffCopyClaims } from "../../lib/claims.ts";
 import { MAX_MRP_PAISE, mrpNeedsConfirm } from "../admin/rules.ts";
 import type { StaffContext } from "../admin/guard.ts";
 import { appendAudit } from "../audit.ts";
 import { getDb } from "../db/client.ts";
 import { withTransaction } from "../db/transaction.ts";
+import type { FileStore } from "../providers/types.ts";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "./collections.ts";
-import { MIN_MRP_PAISE, sellingPricePaise } from "./pricing.ts";
+import { storedPhotoSize } from "./photos.ts";
+import { DEFAULT_MRP_PAISE, MIN_MRP_PAISE, sellingPricePaise } from "./pricing.ts";
 import {
   CATEGORY_SLUGS,
   CategoryStatus,
   CompositionItem,
   type Category,
   type CategorySlug,
-  type ImageSource,
+  ImageSource,
+  MediaSrc,
+  Product as ProductSchema,
   type Product,
   type ProductImage,
+  Schedule,
+  Slug,
 } from "./schema.ts";
 
 const products = async () => (await getDb()).collection<Product>(PRODUCTS_COLLECTION);
@@ -282,6 +288,287 @@ export async function updateProduct(i: {
   });
   if (!written) return { ok: false, error: lastActive ? "last_active_product" : "stale" };
   return { ok: true, row: toDetail({ ...current, ...set }) };
+}
+
+/**
+ * The photos of one product, from files already uploaded (`POST .../photos`). Every `src` is a
+ * `/media/products/<slug>/` path; `cutout` is a `cutout-` file or null. Strict: alt text is made
+ * here, never taken from the client. `expectedUpdatedAt` guards against a stale screen.
+ */
+export const ImagesBody = z.strictObject({
+  expectedUpdatedAt: z.iso.datetime(),
+  images: z
+    .array(MediaSrc)
+    .min(1)
+    .max(6)
+    .refine((a) => new Set(a).size === a.length),
+  cutout: MediaSrc.nullable(),
+  imageSource: ImageSource,
+});
+export type ImagesBody = z.infer<typeof ImagesBody>;
+
+export type SetImagesResult =
+  | { ok: true; row: StaffProductDetail }
+  | { ok: false; error: "not_found" | "stale" | "invalid_image" | "image_missing" };
+
+const isCutoutFile = (src: string) => src.split("/").pop()!.startsWith("cutout-");
+
+/**
+ * Checks `photos` and `cutout` against the product's own folder and the file store, and builds
+ * their `ProductImage`s: width and height from the stored file, alt "<name> pack, photo i of N"
+ * and "<name> pack". `invalid_image`: a path of another product, a cutout among the photos or a
+ * photo as the cutout. `image_missing`: not (or no longer) in the store.
+ */
+async function resolveImages(i: {
+  files: FileStore;
+  slug: string;
+  name: string;
+  photos: readonly string[];
+  cutout: string | null;
+}): Promise<
+  | { ok: true; images: ProductImage[]; cutout: ProductImage | null }
+  | { ok: false; error: "invalid_image" | "image_missing" }
+> {
+  const prefix = `/media/products/${i.slug}/`;
+  if (
+    !i.photos.every((s) => s.startsWith(prefix) && !isCutoutFile(s)) ||
+    (i.cutout !== null && !(i.cutout.startsWith(prefix) && isCutoutFile(i.cutout)))
+  ) {
+    return { ok: false, error: "invalid_image" };
+  }
+  const srcs = [...i.photos, ...(i.cutout ? [i.cutout] : [])];
+  // `/media/<key>` → the file store key.
+  const sizes = await Promise.all(
+    srcs.map((src) => storedPhotoSize(i.files, src.slice("/media/".length))),
+  );
+  if (sizes.some((s) => s === null)) return { ok: false, error: "image_missing" };
+  const image = (k: number, alt: string): ProductImage => ({
+    src: srcs[k]!,
+    width: sizes[k]!.width,
+    height: sizes[k]!.height,
+    alt,
+  });
+  return {
+    ok: true,
+    images: i.photos.map((_, k) =>
+      image(k, `${i.name} pack, photo ${k + 1} of ${i.photos.length}`),
+    ),
+    cutout: i.cutout ? image(i.photos.length, `${i.name} pack`) : null,
+  };
+}
+
+/**
+ * Replaces a product's photos, cutout and image source. A `src` of another product's folder, a
+ * cutout among the photos (or a photo as the cutout) is `invalid_image`; one that is not in the
+ * file store is `image_missing`. Width and height come from the stored file, alt text is
+ * "<name> pack, photo i of N" and "<name> pack". Writes `product.photos` (slug, count, whether
+ * there is a cutout, the image source; never a path), and nothing for a refusal.
+ */
+export async function setProductImages(i: {
+  slug: string;
+  body: ImagesBody;
+  files: FileStore;
+  staff: StaffContext;
+  now: Date;
+}): Promise<SetImagesResult> {
+  const { body } = i;
+  const expected = new Date(body.expectedUpdatedAt);
+  const col = await products();
+  const current = await col.findOne({ slug: i.slug });
+  if (!current) return { ok: false, error: "not_found" };
+  if (current.updatedAt.getTime() !== expected.getTime()) return { ok: false, error: "stale" };
+
+  const resolved = await resolveImages({
+    files: i.files,
+    slug: i.slug,
+    name: current.name,
+    photos: body.images,
+    cutout: body.cutout,
+  });
+  if (!resolved.ok) return resolved;
+  const photos = body.images;
+
+  const set: Partial<Product> = {
+    images: resolved.images,
+    cutout: resolved.cutout,
+    imageSource: body.imageSource,
+    updatedAt:
+      i.now.getTime() > current.updatedAt.getTime()
+        ? i.now
+        : new Date(current.updatedAt.getTime() + 1),
+  };
+  const written = await withTransaction(async (session) => {
+    const res = await col.updateOne(
+      { slug: i.slug, updatedAt: expected },
+      { $set: set },
+      { session },
+    );
+    if (res.matchedCount === 0) return false;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "product.photos",
+        actor: i.staff.actor,
+        target: { type: "product", id: i.slug },
+        meta: {
+          slug: i.slug,
+          count: photos.length,
+          cutout: body.cutout !== null,
+          imageSource: body.imageSource,
+        },
+      },
+      { session },
+    );
+    return true;
+  });
+  if (!written) return { ok: false, error: "stale" };
+  return { ok: true, row: toDetail({ ...current, ...set }) };
+}
+
+/**
+ * A new product, always created inactive: staff review it, then switch it on with `PATCH
+ * active: true` (so a public page never appears half-checked). The photos come from
+ * `POST .../photos` under the same slug first. `mrpPaise: null` means "unknown": the default
+ * (₹404, `mrpSource: "default"`); a number is `mrpSource: "admin"`. Strict: `active`,
+ * `sortOrder` and `internalNotes` are not the client's to set.
+ */
+export const ProductCreateBody = z.strictObject({
+  slug: Slug,
+  name: text(80),
+  familySlug: Slug,
+  variantLabel: z.string().trim().min(1).max(20).nullable(),
+  category: z.enum(CATEGORY_SLUGS),
+  composition: z.array(CompositionItem).min(1).max(6),
+  dosageForm: text(40),
+  packLabel: text(40),
+  mrpPaise: z.int().min(MIN_MRP_PAISE).max(MAX_MRP_PAISE).nullable(),
+  schedule: Schedule,
+  rxRequired: z.boolean(),
+  manufacturer: z.string().trim().min(1).max(120).nullable(),
+  marketer: text(120),
+  images: z
+    .array(MediaSrc)
+    .min(1)
+    .max(6)
+    .refine((a) => new Set(a).size === a.length),
+  cutout: MediaSrc.nullable(),
+  imageSource: ImageSource,
+});
+export type ProductCreateBody = z.infer<typeof ProductCreateBody>;
+
+export type CreateProductResult =
+  | { ok: true; row: StaffProductDetail }
+  | {
+      ok: false;
+      error: "slug_taken" | "image_missing" | "invalid_image" | "rx_rule" | "claims_not_allowed";
+    };
+
+/**
+ * Inserts the product (`active: false`, `sortOrder` the highest plus one, read in the transaction, `internalNotes` null)
+ * and its `product.create` audit row in one transaction; `Product.parse` runs first, so nothing
+ * the read side cannot parse is stored. A taken slug is `slug_taken` whether found up front or
+ * by the unique index (two creates at once). The audit row holds the slug, category, MRP and
+ * its source, never the copy.
+ */
+export async function createProduct(i: {
+  body: ProductCreateBody;
+  files: FileStore;
+  staff: StaffContext;
+  now: Date;
+}): Promise<CreateProductResult> {
+  const { body } = i;
+  // The slug and family slug are shopper-visible too (the URL): therapeutic wording only.
+  if (
+    findSlugClaims([body.slug, body.familySlug]).length > 0 ||
+    hasBannedClaims([
+      body.name,
+      body.variantLabel,
+      body.dosageForm,
+      body.packLabel,
+      body.manufacturer,
+      body.marketer,
+      ...body.composition.flatMap((c) => [c.ingredient, c.strength]),
+    ])
+  ) {
+    return { ok: false, error: "claims_not_allowed" };
+  }
+  if ((body.schedule === "H" || body.schedule === "H1") && !body.rxRequired) {
+    return { ok: false, error: "rx_rule" };
+  }
+  const col = await products();
+  if (await col.findOne({ slug: body.slug }, { projection: { _id: 1 } })) {
+    return { ok: false, error: "slug_taken" };
+  }
+  const resolved = await resolveImages({
+    files: i.files,
+    slug: body.slug,
+    name: body.name,
+    photos: body.images,
+    cutout: body.cutout,
+  });
+  if (!resolved.ok) return resolved;
+
+  const mrpSource = body.mrpPaise === null ? "default" : "admin";
+  const build = (sortOrder: number) =>
+    ProductSchema.parse({
+      slug: body.slug,
+      name: body.name,
+      familySlug: body.familySlug,
+      variantLabel: body.variantLabel,
+      category: body.category,
+      composition: body.composition,
+      dosageForm: body.dosageForm,
+      packLabel: body.packLabel,
+      mrpPaise: body.mrpPaise ?? DEFAULT_MRP_PAISE,
+      mrpSource,
+      schedule: body.schedule,
+      rxRequired: body.rxRequired,
+      manufacturer: body.manufacturer,
+      marketer: body.marketer,
+      images: resolved.images,
+      cutout: resolved.cutout,
+      imageSource: body.imageSource,
+      active: false,
+      sortOrder,
+      internalNotes: null,
+      createdAt: i.now,
+      updatedAt: i.now,
+    });
+  let doc!: Product;
+  try {
+    await withTransaction(async (session) => {
+      // Read inside the transaction, so the order is the highest the snapshot holds plus one.
+      // Two creates at once can still tie; no index needs sortOrder unique, and a tie only
+      // leaves the shelf order between those two to the name.
+      const last = await col
+        .find({}, { projection: { sortOrder: 1 }, session })
+        .sort({ sortOrder: -1 })
+        .limit(1)
+        .next();
+      doc = build((last?.sortOrder ?? 0) + 1);
+      await col.insertOne({ ...doc }, { session });
+      await appendAudit(
+        {
+          at: i.now,
+          action: "product.create",
+          actor: i.staff.actor,
+          target: { type: "product", id: doc.slug },
+          meta: {
+            slug: doc.slug,
+            category: doc.category,
+            mrpPaise: doc.mrpPaise,
+            mrpSource,
+          },
+        },
+        { session },
+      );
+    });
+  } catch (e) {
+    if (e instanceof MongoServerError && e.code === 11000)
+      return { ok: false, error: "slug_taken" };
+    throw e;
+  }
+  return { ok: true, row: toDetail(doc) };
 }
 
 /** Name and status of a category (its slug, and so its URL, never changes). */
