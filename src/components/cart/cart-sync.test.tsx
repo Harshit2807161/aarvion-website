@@ -118,12 +118,12 @@ describe("CartSync on load", () => {
     expect(cartStore.getSnapshot()).toEqual({ z: 3 });
   });
 
-  it("forgets the old v0 key", async () => {
+  it("no longer touches the old v0 key (the pre-launch cleanup is gone)", async () => {
     session.mockResolvedValue({ state: "out" });
     sessionStorage.setItem("aarv-cart-ui-v0", "{}");
     setup();
     await settle();
-    expect(sessionStorage.getItem("aarv-cart-ui-v0")).toBeNull();
+    expect(sessionStorage.getItem("aarv-cart-ui-v0")).toBe("{}");
   });
 });
 

@@ -1,0 +1,105 @@
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { ROUTES } from "@/config/routes";
+import { findClaims } from "../../../tests/helpers/claims";
+import { ACCOUNT_COPY } from "./account-copy";
+import { ACCOUNT_ROUTES, ACCOUNT_SECTIONS, type AccountSection } from "./account-routes";
+import { AccountShell } from "./account-shell";
+
+vi.mock("@/components/auth/sign-out-button", () => ({
+  SignOutButton: ({ className }: { className?: string }) => (
+    <button type="button" className={className}>
+      Sign out
+    </button>
+  ),
+}));
+
+const LABELS = ["Profile", "Addresses", "Prescriptions", "Orders", "Privacy"];
+
+describe("account routes", () => {
+  it("lists the five sections in rail order and pins two to ROUTES", () => {
+    expect(ACCOUNT_SECTIONS).toEqual([
+      "profile",
+      "addresses",
+      "prescriptions",
+      "orders",
+      "privacy",
+    ]);
+    expect(ACCOUNT_ROUTES).toEqual({
+      profile: "/account",
+      addresses: "/account/addresses",
+      prescriptions: "/account/prescriptions",
+      orders: "/account/orders",
+      privacy: "/account/privacy",
+    });
+    expect(ACCOUNT_ROUTES.prescriptions).toBe(ROUTES.uploadRx);
+    expect(ACCOUNT_ROUTES.orders).toBe(ROUTES.orders);
+    expect(ACCOUNT_ROUTES.profile).toBe(ROUTES.account);
+  });
+
+  it("has a label for every section", () => {
+    expect(ACCOUNT_SECTIONS.map((s) => ACCOUNT_COPY[s])).toEqual(LABELS);
+  });
+});
+
+describe("AccountShell", () => {
+  it("renders the five links in order with their hrefs", () => {
+    render(
+      <AccountShell current="prescriptions">
+        <p>body</p>
+      </AccountShell>,
+    );
+    const nav = screen.getByRole("navigation", { name: "Your account" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((a) => a.textContent)).toEqual(LABELS);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(
+      ACCOUNT_SECTIONS.map((s) => ACCOUNT_ROUTES[s]),
+    );
+  });
+
+  it.each(ACCOUNT_SECTIONS)("marks only %s as the current page", (current: AccountSection) => {
+    render(
+      <AccountShell current={current}>
+        <p>body</p>
+      </AccountShell>,
+    );
+    const marked = document.querySelectorAll('[aria-current="page"]');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toHaveAttribute("href", ACCOUNT_ROUTES[current]);
+  });
+
+  it("is one main#main with the title, the children and one Sign out under the rail", () => {
+    const { container } = render(
+      <AccountShell current="orders">
+        <p>body text</p>
+      </AccountShell>,
+    );
+    expect(container.querySelectorAll("main#main")).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(ACCOUNT_COPY.title);
+    expect(screen.getAllByRole("button", { name: "Sign out" })).toHaveLength(1);
+    const side = container.querySelector(".acct-grid > .acct-side")!;
+    expect(side.querySelector("nav.tabs")).not.toBeNull();
+    expect(side.querySelector(".acct-signout")).not.toBeNull();
+    expect(container.querySelector(".acct-grid > .tab-panel")).toHaveTextContent("body text");
+  });
+
+  it("says nothing that findClaims flags", () => {
+    const { container } = render(
+      <AccountShell current="profile">
+        <p>x</p>
+      </AccountShell>,
+    );
+    expect(findClaims(container.textContent ?? "")).toEqual([]);
+    expect(findClaims(Object.values(ACCOUNT_COPY).join(" "))).toEqual([]);
+  });
+
+  it("adds no live region of its own", () => {
+    const { container } = render(
+      <AccountShell current="profile">
+        <p>x</p>
+      </AccountShell>,
+    );
+    expect(container.querySelector("[aria-live]")).toBeNull();
+    expect(container.querySelector("[role=status], [role=alert]")).toBeNull();
+  });
+});

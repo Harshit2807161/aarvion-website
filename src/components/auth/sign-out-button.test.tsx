@@ -53,5 +53,6 @@ describe("SignOutButton", () => {
     expect(LOGIN_COPY.signOutFailed).toBe("We could not sign you out. Please try again.");
     expect(assign).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Sign out" })).toHaveFocus();
   });
 });
