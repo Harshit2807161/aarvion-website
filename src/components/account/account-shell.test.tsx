@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ROUTES } from "@/config/routes";
+import { findClaims } from "../../../tests/helpers/claims";
 import { ACCOUNT_COPY } from "./account-copy";
 import { ACCOUNT_ROUTES, ACCOUNT_SECTIONS, type AccountSection } from "./account-routes";
 import { AccountShell } from "./account-shell";
@@ -80,6 +81,16 @@ describe("AccountShell", () => {
     expect(side.querySelector("nav.tabs")).not.toBeNull();
     expect(side.querySelector(".acct-signout")).not.toBeNull();
     expect(container.querySelector(".acct-grid > .tab-panel")).toHaveTextContent("body text");
+  });
+
+  it("says nothing that findClaims flags", () => {
+    const { container } = render(
+      <AccountShell current="profile">
+        <p>x</p>
+      </AccountShell>,
+    );
+    expect(findClaims(container.textContent ?? "")).toEqual([]);
+    expect(findClaims(Object.values(ACCOUNT_COPY).join(" "))).toEqual([]);
   });
 
   it("adds no live region of its own", () => {

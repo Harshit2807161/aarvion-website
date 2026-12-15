@@ -207,9 +207,9 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 ## Phase P: account
 
 **`src/components/account/account-copy.ts` (`ACCOUNT_COPY`)**; the rail label "Your account" and the five labels (Profile, Addresses, Prescriptions, Orders, Privacy) are the prototype's. Not in the prototype:
-- [ ] `title`: "Account" (the band's heading; the prototype's "Hello, <name>" needs the session, and the shell is static)
+- [ ] `title`: "Your account" (the band's heading, the plan's static wording; the prototype's "Hello, <name>" needs the session, and the shell is static)
 - [ ] `signedOutTitle`: "Sign in to see your account"; `signIn`: "Sign in"
-- [ ] `loading`: "Loading your account…"; `failed`: "We couldn’t load this page. Check your connection and try again."; `retry`: "Try again"
+- [ ] `loading`: "Loading your account…"; `failed`: "We couldn’t load this. Check your connection and try again."; `retry`: "Try again"
 
 **`src/components/auth/login-copy.ts` (Sign out)**
 - [ ] `signOut`: "Sign out" (the prototype's button); `signOutFailed`: "We could not sign you out. Please try again." (toast)

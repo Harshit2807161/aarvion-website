@@ -153,7 +153,7 @@ Everything here must be true before the first production deploy. The H4 producti
    shipped): the account pill, the rail and the privacy page link to
    routes that 404 until P (the profile, addresses and privacy pages) builds them. Since #173 a real
    sign-in exists and the account rail's Sign out ends it; `RxPage` clears its list when the session ends elsewhere (both P5). The H4 gate enforces this: a production build and boot are refused while
-   `PENDING_ROUTES` is non-empty. The Sign out action is P5's (preflight R2 struck H6).
+   `PENDING_ROUTES` is non-empty. The Sign out action is P5's (preflight R1 struck H6).
 7. **Online payments stay hidden** while `SITE_CONFIG.onlinePayments` is false (no UPI or card
    claims; the ordering steps, FAQ, footer, trust strip and Terms already branch on it). Flip it
    only with live Razorpay keys.

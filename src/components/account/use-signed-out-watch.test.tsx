@@ -88,4 +88,44 @@ describe("useSignedOutWatch", () => {
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
   });
+
+  describe("who is signed in", () => {
+    it("a different user than the page loaded with counts as signed out", async () => {
+      session.mockResolvedValue({ state: "in", name: "B", id: "bbb" });
+      const onOut = vi.fn();
+      renderHook(() => useSignedOutWatch(onOut, true, "aaa"));
+      await act(async () => show());
+      expect(session).toHaveBeenCalledTimes(1);
+      expect(onOut).toHaveBeenCalledTimes(1);
+    });
+
+    it("the same user changes nothing", async () => {
+      session.mockResolvedValue({ state: "in", name: "A", id: "aaa" });
+      const onOut = vi.fn();
+      renderHook(() => useSignedOutWatch(onOut, true, "aaa"));
+      await act(async () => show());
+      expect(onOut).not.toHaveBeenCalled();
+    });
+
+    it("without a loaded id, the first user seen is the baseline", async () => {
+      const onOut = vi.fn();
+      renderHook(() => useSignedOutWatch(onOut, true));
+      session.mockResolvedValueOnce({ state: "in", name: "A", id: "aaa" });
+      await act(async () => show());
+      session.mockResolvedValueOnce({ state: "in", name: "A", id: "aaa" });
+      await act(async () => show());
+      expect(onOut).not.toHaveBeenCalled();
+      session.mockResolvedValueOnce({ state: "in", name: "B", id: "bbb" });
+      await act(async () => show());
+      expect(onOut).toHaveBeenCalledTimes(1);
+    });
+
+    it("an answer with no id never counts as a different user", async () => {
+      session.mockResolvedValue({ state: "in", name: "A" });
+      const onOut = vi.fn();
+      renderHook(() => useSignedOutWatch(onOut, true, "aaa"));
+      await act(async () => show());
+      expect(onOut).not.toHaveBeenCalled();
+    });
+  });
 });

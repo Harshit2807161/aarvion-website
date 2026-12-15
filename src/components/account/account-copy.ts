@@ -4,8 +4,8 @@
  * (account.html); the rest are NEW and wait for the owner's approval (docs/owner/copy-approvals.md).
  */
 export const ACCOUNT_COPY = {
-  // NEW: the prototype's band says "Hello, <name>", which a static server shell cannot know.
-  title: "Account",
+  // The plan's static band title (the prototype's "Hello, <name>" needs the session).
+  title: "Your account",
   rail: "Your account",
   profile: "Profile",
   addresses: "Addresses",
@@ -17,6 +17,6 @@ export const ACCOUNT_COPY = {
   signIn: "Sign in",
   // NEW: the static fallback while a section asks the session, and a failed read with its retry.
   loading: "Loading your account…",
-  failed: "We couldn’t load this page. Check your connection and try again.",
+  failed: "We couldn’t load this. Check your connection and try again.",
   retry: "Try again",
 } as const;

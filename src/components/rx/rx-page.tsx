@@ -19,7 +19,7 @@ import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
-import { announce } from "@/components/feedback/live-region";
+import { announce, clearAnnouncement } from "@/components/feedback/live-region";
 import { SignInPanel } from "@/components/account/sign-in-panel";
 import { useSignedOutWatch } from "@/components/account/use-signed-out-watch";
 import { ROUTES } from "@/config/routes";
@@ -32,7 +32,10 @@ import { RxLoading } from "./rx-page-loader";
 import type { RxUploadFormProps } from "./rx-upload-form";
 
 type View =
-  { kind: "loading" } | { kind: "out" } | { kind: "failed" } | { kind: "in"; items: RxListItem[] };
+  | { kind: "loading" }
+  | { kind: "out" }
+  | { kind: "failed" }
+  | { kind: "in"; items: RxListItem[]; userId: string | null };
 
 const ID = { heading: "rx-heading", toggle: "rx-open", formTitle: "rx-form-title" } as const;
 
@@ -42,7 +45,7 @@ async function readView(signal: AbortSignal): Promise<View> {
   if (session.state !== "in") return { kind: session.state === "out" ? "out" : "failed" };
   if (signal.aborted) return { kind: "loading" };
   const r = await listRx(signal);
-  if (r.ok) return { kind: "in", items: r.items };
+  if (r.ok) return { kind: "in", items: r.items, userId: session.id ?? null };
   return { kind: r.error === "unauthenticated" ? "out" : "failed" };
 }
 
@@ -113,9 +116,11 @@ export function RxPage() {
     reading.current?.abort();
     setReloadFailed(false);
     setOpen(false);
+    // The upload's "Prescription for <name> sent" is still in the live region: no name may stay.
+    clearAnnouncement();
     setView({ kind: "out" });
   }, []);
-  useSignedOutWatch(onSignedOut, view.kind === "in");
+  useSignedOutWatch(onSignedOut, view.kind === "in", view.kind === "in" ? view.userId : null);
 
   useEffect(() => {
     load();
@@ -148,7 +153,7 @@ export function RxPage() {
 
   function onUploaded(rx: RxListItem) {
     setView((v) =>
-      v.kind === "in" ? { kind: "in", items: [rx, ...v.items.filter((i) => i.id !== rx.id)] } : v,
+      v.kind === "in" ? { ...v, items: [rx, ...v.items.filter((i) => i.id !== rx.id)] } : v,
     );
     closeForm();
     // The form's own success note goes with it, so the outcome is spoken here.

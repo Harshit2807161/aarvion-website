@@ -10,7 +10,7 @@
 .tab .i { color: var(--color-neutral-500); }
 .tab[aria-current="page"] { background: var(--color-forest-50); color: var(--color-forest-900); font-weight: 600; }
 .tab[aria-current="page"] .i { color: var(--color-forest-700); }
-.tab:active { transform: scale(0.98); }
+@media (prefers-reduced-motion: no-preference) { .tab:active { transform: scale(0.98); } }
 @media (hover: hover) and (pointer: fine) { .tab:not([aria-current="page"]):hover { background: var(--color-neutral-50); color: var(--color-ink); } }
 .acct-signout { justify-self: start; }
 .tab-panel { display: grid; gap: 28px; min-width: 0; }

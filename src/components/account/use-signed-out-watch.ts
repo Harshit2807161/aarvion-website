@@ -7,13 +7,22 @@ import { fetchSessionState } from "@/components/auth/session-state";
  * Calls `onSignedOut` when the session has ended somewhere else (another tab signed out, or it
  * expired) while this page, which shows private data, sat open. It asks `fetchSessionState()`
  * when the tab becomes visible and when the window gets focus, never more than one request at
- * a time. Only `out` fires the callback: `unknown` (offline, a 5xx) and `in` change nothing, so
- * a flaky network never blanks the page. `enabled` is false while there is nothing to hide.
+ * a time. `out` fires the callback, and so does `in` with a different user id than the page was
+ * showing (on a shared device someone else signed in): the page must not keep the first person's
+ * data for the second. `userId` is the id the page loaded with; without it the first id seen is the
+ * baseline. `unknown` (offline, a 5xx) and `in` for the same user (or with no id) change nothing,
+ * so a flaky network never blanks the page. `enabled` is false while there is nothing to hide.
  */
-export function useSignedOutWatch(onSignedOut: () => void, enabled: boolean): void {
+export function useSignedOutWatch(
+  onSignedOut: () => void,
+  enabled: boolean,
+  userId?: string | null,
+): void {
   const callback = useRef(onSignedOut);
+  const baseline = useRef<string | null>(userId ?? null);
   useEffect(() => {
     callback.current = onSignedOut;
+    if (userId) baseline.current = userId;
   });
 
   useEffect(() => {
@@ -26,7 +35,12 @@ export function useSignedOutWatch(onSignedOut: () => void, enabled: boolean): vo
       void fetchSessionState().then(
         (s) => {
           asking = false;
-          if (alive && s.state === "out") callback.current();
+          if (!alive) return;
+          if (s.state === "out") callback.current();
+          else if (s.state === "in" && s.id) {
+            if (baseline.current === null) baseline.current = s.id;
+            else if (baseline.current !== s.id) callback.current();
+          }
         },
         () => {
           asking = false;
