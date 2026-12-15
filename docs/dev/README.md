@@ -25,6 +25,7 @@ Each runbook gives exact steps, commands, files touched, tests to run and the CH
 - [Handle a failed deploy](runbooks/handle-a-failed-deploy.md)
 - [Manage staff (first admin, grant, suspend): `pnpm staff`](runbooks/manage-staff.md)
 - [Resolve a payment mismatch](runbooks/resolve-a-payment-mismatch.md)
+- [Handle a privacy request (account deletion): `pnpm privacy`](runbooks/handle-a-privacy-request.md)
 
 ## Keeping these pages true
 
