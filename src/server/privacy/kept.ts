@@ -1,6 +1,7 @@
 import type { ClientSession, ObjectId } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { ORDERS_COLLECTION, type OrderDoc } from "../orders/orders.ts";
+import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
 
 /**
  * What a privacy erase and the retention run must keep (DPDP s.8(7): what other law requires).
@@ -20,6 +21,44 @@ export async function rxReferencedByOrder(
     .collection<OrderDoc>(ORDERS_COLLECTION)
     .findOne({ rxId }, { session, projection: { _id: 1 } });
   return order !== null;
+}
+
+/**
+ * The oldest eligible prescriptions no order references right now, at most `limit`. The
+ * `$lookup` keeps the prescriptions an order references out of the page: most old prescriptions
+ * are referenced and stay forever, so reading oldest-first without it would fill every run with
+ * records that are kept and never reach the deletable ones behind them. It is a read-only hint:
+ * the delete's own transaction (`retention.ts`) decides, with `rxReferencedByOrder`.
+ */
+export async function unreferencedRxCandidates(cutoff: Date, limit: number, now: Date) {
+  return (await getDb())
+    .collection<RxDoc>(PRESCRIPTIONS_COLLECTION)
+    .aggregate<Pick<RxDoc, "_id" | "status" | "file">>([
+      {
+        $match: {
+          createdAt: { $lte: cutoff },
+          // Never a prescription that can still be used: an approved one only after its validity
+          // ended (`validUntil`, which never exceeds `rxDate` + 6 months, so this is at least as
+          // late as `rxEnd`), whatever its age. A prepaid placement does not write the Rx, so the
+          // in-transaction check alone cannot fence an order placed on a still-valid one.
+          $or: [{ status: "rejected" }, { status: "approved", validUntil: { $lte: now } }],
+        },
+      },
+      { $sort: { createdAt: 1, _id: 1 } },
+      {
+        $lookup: {
+          from: ORDERS_COLLECTION,
+          localField: "_id",
+          foreignField: "rxId",
+          pipeline: [{ $limit: 1 }, { $project: { _id: 1 } }],
+          as: "orders",
+        },
+      },
+      { $match: { orders: { $size: 0 } } },
+      { $limit: limit },
+      { $project: { _id: 1, status: 1, file: 1 } },
+    ])
+    .toArray();
 }
 
 /** Orders in these states are finished: nothing more can happen to them or to the customer's money. */

@@ -1,7 +1,9 @@
 import { MongoServerError } from "mongodb";
-import { getDb } from "@/server/db/client";
+import { getDb } from "../db/client.ts";
+import { registerIndexes } from "../db/indexes.ts";
 
 export const COUNTERS_COLLECTION = "counters";
+registerIndexes(COUNTERS_COLLECTION, []); // no indexes: read by _id; registered so the data inventory sees it
 
 type CounterDoc = { _id: string; seq: number };
 
