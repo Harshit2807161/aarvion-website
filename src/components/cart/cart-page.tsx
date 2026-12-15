@@ -109,13 +109,18 @@ export function CartPage({
         count="0"
         title={P.emptyTitle}
         actions={
-          <Link
-            ref={emptyRef}
-            className={buttonClass({ variant: "forest", size: "lg" })}
-            href={ROUTES.medicines}
-          >
-            {P.browseAll(medicineWord)}
-          </Link>
+          <>
+            <Link
+              ref={emptyRef}
+              className={buttonClass({ variant: "forest", size: "lg" })}
+              href={ROUTES.medicines}
+            >
+              {P.browseAll(medicineWord)}
+            </Link>
+            <Link className={buttonClass({ variant: "quiet", size: "lg" })} href={ROUTES.orders}>
+              {P.reorder}
+            </Link>
+          </>
         }
       >
         {P.emptyBody}

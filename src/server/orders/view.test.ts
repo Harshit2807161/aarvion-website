@@ -170,7 +170,26 @@ describe("orderTimeline", () => {
 });
 
 describe("toOrderView", () => {
-  const view = (o: OrderDoc, online = true) => toOrderView(o, null, NOW, online);
+  const BOTH = {
+    phone: "+917000000001",
+    phoneVerifiedAt: T0,
+    email: "asha@example.com",
+    emailVerifiedAt: T0,
+  };
+  const view = (o: OrderDoc, online = true, user: Parameters<typeof toOrderView>[4] = BOTH) =>
+    toOrderView(o, null, NOW, online, user);
+
+  it("notify says which channels the customer has verified, and nothing else about them", () => {
+    expect(view(order()).notify).toEqual({ sms: true, email: true });
+    const phoneOnly = { phone: BOTH.phone, phoneVerifiedAt: T0, email: BOTH.email };
+    expect(view(order(), true, phoneOnly).notify).toEqual({ sms: true, email: false });
+    const emailOnly = { phone: BOTH.phone, email: BOTH.email, emailVerifiedAt: T0 };
+    expect(view(order(), true, emailOnly).notify).toEqual({ sms: false, email: true });
+    expect(view(order(), true, {}).notify).toEqual({ sms: false, email: false });
+    const s = JSON.stringify(view(order()));
+    expect(s).not.toContain("7000000001");
+    expect(s).not.toContain("asha@example.com");
+  });
 
   it("a cancel says who made it, whatever the reason code: staff and the system can use `other` too", () => {
     for (const by of ["customer", "staff", "system"] as const) {

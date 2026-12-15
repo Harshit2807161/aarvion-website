@@ -83,6 +83,8 @@ ones, and never below Sacuwin in cardiology.
 4. Writes `data/product-images.json`: per slug, `photos[]` and `cutout`, each
    `{ src, width, height, from }`, where `from` is the exact repo-relative source string.
 
+**Admin path.** Staff upload photos without a deploy: `POST /api/admin/products/<slug>/photos?kind=photo|cutout` re-encodes the file to WebP and stores it in the file store under `products/<slug>/<sha8>.webp` (`cutout-<sha8>.webp`), served at `/media/products/<slug>/<file>` (`MediaSrc` in `schema.ts`, immutable cache headers). `PUT .../images` then points the product's `images`, `cutout` and `imageSource` at files that exist in the store, with width and height read from the stored file, and writes a `product.photos` audit row. Such a `src` is not under `public/products/` and `pnpm images:sync` neither lists nor deletes it. See [swap-a-product-photo.md](runbooks/swap-a-product-photo.md).
+
 The content hash changes the URL whenever a photo changes, so the CDN can cache images forever
 and a Win2Age → Aarvion swap busts every cache. `scripts/sync-product-images.test.ts` (in
 `pnpm test:unit`) fails if the manifest drifts from the sources, a target file is missing, or a
@@ -111,7 +113,7 @@ It is **insert-only**: an existing document (and any admin edit to it) is never 
 re-runs report everything as `existing`. A product missing from the manifest exits 1 naming the
 slug. Consequence: a change to an existing product or category in the JSON or code does not reach
 a database that already has it. Apply it with a targeted `updateOne` (the runbooks give each), or
-the admin once phase D exists. Dropping data and seeding again is only for a fresh or local
+the staff admin API (`PATCH /api/admin/products/<slug>` for copy, price and availability; `PUT /api/admin/products/<slug>/images` for photos). Dropping data and seeding again is only for a fresh or local
 database with no admin edits, orders or carts, never Preview or Production.
 
 ## Categories

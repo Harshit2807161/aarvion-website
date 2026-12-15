@@ -1,5 +1,33 @@
 # Runbook: swap a product photo (Win2Age → Aarvion)
 
+## Admin path (preferred)
+
+Needs a signed-in admin (`products.edit`). The uploaded photos are served from the file store
+at `/media/products/<slug>/<sha8>.webp`; nothing is committed to git.
+
+1. Photos: JPEG, PNG or WebP, at most 4 MiB and 25 megapixels each (1 to 6 per product, front,
+   back and side, square, 1000 × 1000 or larger, white background). The upload re-encodes each to
+   WebP q85 (longest side at most 1600 px), applies the EXIF rotation, and drops all metadata.
+   The back panel must show the MRP and pack size; if the new pack prints a different MRP, also
+   follow [change-an-mrp.md](change-an-mrp.md).
+2. For each file: `POST /api/admin/products/<slug>/photos?kind=photo` (or `kind=cutout` for the
+   transparent cutout; `kind` is required) with the raw bytes. Answer: `{ image: { src, width, height } }`; the same
+   file again answers 200 with the same `src`. This changes nothing on the site yet.
+3. `PUT /api/admin/products/<slug>/images` with `{ expectedUpdatedAt, images: [src, …], cutout:
+   src | null, imageSource: "aarvion" }` (`expectedUpdatedAt` is the product's `updatedAt` from
+   `GET /api/admin/products/<slug>`). The product leaves the "needs photo swap" list, one
+   `product.photos` audit row is written, and the catalogue cache expires at once.
+4. A refusal is `invalid_image` (a path of another product, or a cutout among the photos),
+   `image_missing` (not uploaded), `stale` (reload and retry), or `payload_too_large` (over 4 MiB,
+   refused before it is decoded).
+5. Uploaded files are never deleted: replacing photos leaves the old files in the store
+   (storage only; they are not served unless a product references them, but the URL still works).
+
+The git path below stays for the committed seed (the first three Sacuwin products and a fresh
+database).
+
+## Git path (the seed)
+
 Only Sacuwin 50, 100 and 200 have Aarvion-printed photos. The other 8 listed products are
 placeholders until Aarvion-branded photos arrive: 7 packs printed under Win2Age Pharma,
 Aarvion's earlier marketer (`imageSource: "win2age"`: `bemptor-r40`, `bemptor-180`,
@@ -57,8 +85,9 @@ only through:
   `data/product-images.json` entry, hero first, and **drop its `from` field** (the public product
   would otherwise expose the repo path). Alt text follows the seed: `"<Name> pack, photo 1 of N"`
   for photos and `"<Name> pack"` for the cutout;
-- **phase D admin (planned):** "upload or replace photos", with the "needs photo swap" filter
-  listing every `win2age` product, and `revalidateCatalogue()` on save;
+- **phase D admin:** the admin path above (`POST .../photos`, `PUT .../images`); the "needs photo
+  swap" filter (`GET /api/admin/products?needsPhotoSwap=1`) lists every product whose
+  `imageSource` is not `aarvion`, and `revalidateCatalogue()` runs on save;
 - **dropping and reseeding:** only your local docker database (or a fresh one) with no admin
   edits, orders or carts to keep; check `db.getName()` first; **never Preview or Production**.
 

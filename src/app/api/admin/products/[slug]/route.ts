@@ -2,18 +2,12 @@ import { connection } from "next/server";
 import { revalidateCatalogue } from "@/lib/catalogue/revalidate";
 import { limitStaff, requireStaff } from "@/server/admin/guard";
 import { ProductEditBody, getProductForStaff, updateProduct } from "@/server/catalogue/admin";
-import { Slug } from "@/server/catalogue/schema";
+import { slugParam } from "@/server/catalogue/slug-param";
 import { getDeps } from "@/server/deps";
 import { HttpError, jsonResponse, readJson, withErrors } from "@/server/http";
 import { assertSameOrigin } from "@/server/security/origin";
 
 type Ctx = { params: Promise<{ slug: string }> };
-
-async function slugParam(ctx: Ctx): Promise<string> {
-  const parsed = Slug.safeParse((await ctx.params).slug);
-  if (!parsed.success) throw new HttpError(400, "invalid_request");
-  return parsed.data;
-}
 
 /** `GET /api/admin/products/[slug]` (capability `products.edit`): `{ product: StaffProductDetail }`; 404 `not_found`. */
 export const GET = withErrors(async (req, ctx: Ctx) => {

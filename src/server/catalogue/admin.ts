@@ -14,7 +14,9 @@ import type { StaffContext } from "../admin/guard.ts";
 import { appendAudit } from "../audit.ts";
 import { getDb } from "../db/client.ts";
 import { withTransaction } from "../db/transaction.ts";
+import type { FileStore } from "../providers/types.ts";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "./collections.ts";
+import { storedPhotoSize } from "./photos.ts";
 import { MIN_MRP_PAISE, sellingPricePaise } from "./pricing.ts";
 import {
   CATEGORY_SLUGS,
@@ -22,7 +24,8 @@ import {
   CompositionItem,
   type Category,
   type CategorySlug,
-  type ImageSource,
+  ImageSource,
+  MediaSrc,
   type Product,
   type ProductImage,
 } from "./schema.ts";
@@ -281,6 +284,141 @@ export async function updateProduct(i: {
     return true;
   });
   if (!written) return { ok: false, error: lastActive ? "last_active_product" : "stale" };
+  return { ok: true, row: toDetail({ ...current, ...set }) };
+}
+
+/**
+ * The photos of one product, from files already uploaded (`POST .../photos`). Every `src` is a
+ * `/media/products/<slug>/` path; `cutout` is a `cutout-` file or null. Strict: alt text is made
+ * here, never taken from the client. `expectedUpdatedAt` guards against a stale screen.
+ */
+export const ImagesBody = z.strictObject({
+  expectedUpdatedAt: z.iso.datetime(),
+  images: z
+    .array(MediaSrc)
+    .min(1)
+    .max(6)
+    .refine((a) => new Set(a).size === a.length),
+  cutout: MediaSrc.nullable(),
+  imageSource: ImageSource,
+});
+export type ImagesBody = z.infer<typeof ImagesBody>;
+
+export type SetImagesResult =
+  | { ok: true; row: StaffProductDetail }
+  | { ok: false; error: "not_found" | "stale" | "invalid_image" | "image_missing" };
+
+const isCutoutFile = (src: string) => src.split("/").pop()!.startsWith("cutout-");
+
+/**
+ * Checks `photos` and `cutout` against the product's own folder and the file store, and builds
+ * their `ProductImage`s: width and height from the stored file, alt "<name> pack, photo i of N"
+ * and "<name> pack". `invalid_image`: a path of another product, a cutout among the photos or a
+ * photo as the cutout. `image_missing`: not (or no longer) in the store.
+ */
+async function resolveImages(i: {
+  files: FileStore;
+  slug: string;
+  name: string;
+  photos: readonly string[];
+  cutout: string | null;
+}): Promise<
+  | { ok: true; images: ProductImage[]; cutout: ProductImage | null }
+  | { ok: false; error: "invalid_image" | "image_missing" }
+> {
+  const prefix = `/media/products/${i.slug}/`;
+  if (
+    !i.photos.every((s) => s.startsWith(prefix) && !isCutoutFile(s)) ||
+    (i.cutout !== null && !(i.cutout.startsWith(prefix) && isCutoutFile(i.cutout)))
+  ) {
+    return { ok: false, error: "invalid_image" };
+  }
+  const srcs = [...i.photos, ...(i.cutout ? [i.cutout] : [])];
+  // `/media/<key>` → the file store key.
+  const sizes = await Promise.all(
+    srcs.map((src) => storedPhotoSize(i.files, src.slice("/media/".length))),
+  );
+  if (sizes.some((s) => s === null)) return { ok: false, error: "image_missing" };
+  const image = (k: number, alt: string): ProductImage => ({
+    src: srcs[k]!,
+    width: sizes[k]!.width,
+    height: sizes[k]!.height,
+    alt,
+  });
+  return {
+    ok: true,
+    images: i.photos.map((_, k) =>
+      image(k, `${i.name} pack, photo ${k + 1} of ${i.photos.length}`),
+    ),
+    cutout: i.cutout ? image(i.photos.length, `${i.name} pack`) : null,
+  };
+}
+
+/**
+ * Replaces a product's photos, cutout and image source. A `src` of another product's folder, a
+ * cutout among the photos (or a photo as the cutout) is `invalid_image`; one that is not in the
+ * file store is `image_missing`. Width and height come from the stored file, alt text is
+ * "<name> pack, photo i of N" and "<name> pack". Writes `product.photos` (slug, count, whether
+ * there is a cutout, the image source; never a path), and nothing for a refusal.
+ */
+export async function setProductImages(i: {
+  slug: string;
+  body: ImagesBody;
+  files: FileStore;
+  staff: StaffContext;
+  now: Date;
+}): Promise<SetImagesResult> {
+  const { body } = i;
+  const expected = new Date(body.expectedUpdatedAt);
+  const col = await products();
+  const current = await col.findOne({ slug: i.slug });
+  if (!current) return { ok: false, error: "not_found" };
+  if (current.updatedAt.getTime() !== expected.getTime()) return { ok: false, error: "stale" };
+
+  const resolved = await resolveImages({
+    files: i.files,
+    slug: i.slug,
+    name: current.name,
+    photos: body.images,
+    cutout: body.cutout,
+  });
+  if (!resolved.ok) return resolved;
+  const photos = body.images;
+
+  const set: Partial<Product> = {
+    images: resolved.images,
+    cutout: resolved.cutout,
+    imageSource: body.imageSource,
+    updatedAt:
+      i.now.getTime() > current.updatedAt.getTime()
+        ? i.now
+        : new Date(current.updatedAt.getTime() + 1),
+  };
+  const written = await withTransaction(async (session) => {
+    const res = await col.updateOne(
+      { slug: i.slug, updatedAt: expected },
+      { $set: set },
+      { session },
+    );
+    if (res.matchedCount === 0) return false;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "product.photos",
+        actor: i.staff.actor,
+        target: { type: "product", id: i.slug },
+        meta: {
+          slug: i.slug,
+          count: photos.length,
+          cutout: body.cutout !== null,
+          imageSource: body.imageSource,
+        },
+      },
+      { session },
+    );
+    return true;
+  });
+  if (!written) return { ok: false, error: "stale" };
   return { ok: true, row: toDetail({ ...current, ...set }) };
 }
 

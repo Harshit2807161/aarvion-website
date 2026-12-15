@@ -22,7 +22,7 @@ export const POST = withErrors(async (req, ctx: { params: Promise<{ number: stri
     const body = await readJson(req, CancelBody);
     const res = await cancelOrderByCustomer({ user: auth.user, number, body, now });
     if (!res.ok) throw new HttpError(res.error === "not_found" ? 404 : 409, res.error);
-    return jsonResponse({ order: await orderViewFor(res.order, now) }, { headers });
+    return jsonResponse({ order: await orderViewFor(res.order, now, auth.user) }, { headers });
   } catch (err) {
     return orderErrorResponse(err, headers);
   }

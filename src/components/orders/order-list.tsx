@@ -1,0 +1,160 @@
+"use client";
+
+/**
+ * The order list at /account/orders (prototype account.html `?state=account-orders`, without the
+ * tab rail): one `a.oitem` row per order, newest first as the API sends them, each a link to the
+ * order's page with the number, what was ordered, the day it was placed, the total payable and a
+ * status tag. It loads after hydration from `GET /api/orders` (it is per-user, so nothing is on the
+ * server). A 401 shows the sign-in panel, whose plain click opens the header's dialog
+ * (`openLogin`; a modified click keeps the /login link); any sign-in re-reads the list and moves
+ * focus to it. Nothing is said about payment here: the tag is the order's status, and the order's
+ * page is the source of truth for what was paid.
+ */
+import Link from "next/link";
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
+import { openLogin } from "@/components/auth/account-pill";
+import { SIGNED_IN_EVENT } from "@/components/auth/events";
+import { StatusTag } from "@/components/base/badge";
+import { buttonClass } from "@/components/base/button-class";
+import { Button } from "@/components/base/button.client";
+import { Icon } from "@/components/base/icon";
+import { EmptyState } from "@/components/shell/empty-state";
+import { ROUTES } from "@/config/routes";
+import { formatRupees } from "@/lib/format/rupees";
+import type { OrderSummary } from "@/server/orders/view";
+import { ORDER_COPY, STATUS_TONE } from "./order-copy";
+import { formatIstDate } from "./order-time";
+import { listOrders } from "./orders-api";
+
+const C = ORDER_COPY.list;
+const LIST_ID = "orders-list";
+const LOGIN_HREF = `${ROUTES.login}?next=${encodeURIComponent(ROUTES.orders)}`;
+
+type View =
+  | { kind: "loading" }
+  | { kind: "out" }
+  | { kind: "failed" }
+  | { kind: "in"; orders: OrderSummary[] };
+
+export function OrderList() {
+  const [view, setView] = useState<View>({ kind: "loading" });
+  const reading = useRef({ n: 0 });
+  const focusList = useRef(false);
+
+  const load = useCallback(() => {
+    const gen = reading.current;
+    const mine = ++gen.n;
+    void listOrders().then((r) => {
+      if (mine !== gen.n) return; // a newer read, or the page is gone
+      if (r.ok) setView({ kind: "in", orders: r.orders });
+      else setView({ kind: r.error === "unauthenticated" ? "out" : "failed" });
+    });
+  }, []);
+
+  useEffect(() => {
+    const gen = reading.current;
+    load();
+    const onSignedIn = () => {
+      focusList.current = true;
+      load();
+    };
+    window.addEventListener(SIGNED_IN_EVENT, onSignedIn);
+    return () => {
+      window.removeEventListener(SIGNED_IN_EVENT, onSignedIn);
+      gen.n++;
+    };
+  }, [load]);
+
+  // After a sign-in that brings the list in place of the panel, focus goes to the list: the
+  // panel's Sign in is gone, so the dialog would otherwise return focus to the header pill.
+  useEffect(() => {
+    if (view.kind === "in" && focusList.current) {
+      focusList.current = false;
+      document.getElementById(LIST_ID)?.focus();
+    }
+  }, [view]);
+
+  function onSignIn(e: MouseEvent<HTMLAnchorElement>) {
+    // A modified or non-primary click keeps the link's own meaning (a new tab of /login).
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    openLogin(ROUTES.orders, { returnFocusId: LIST_ID });
+  }
+
+  if (view.kind === "loading") {
+    return (
+      <p className="co-loading" aria-busy="true">
+        {C.loading}
+      </p>
+    );
+  }
+
+  if (view.kind === "out") {
+    return (
+      <EmptyState
+        count="In"
+        title={C.signInTitle}
+        actions={
+          <Link className={buttonClass()} href={LOGIN_HREF} onClick={onSignIn}>
+            {C.signIn}
+          </Link>
+        }
+      />
+    );
+  }
+
+  if (view.kind === "failed") {
+    return (
+      <div className="ord-msg">
+        <p className="note note--bad">
+          <Icon name="alert" size={22} />
+          <span>{C.failed}</span>
+        </p>
+        <div>
+          <Button
+            variant="quiet"
+            onClick={() => {
+              setView({ kind: "loading" });
+              load();
+            }}
+          >
+            {C.retry}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (view.orders.length === 0) {
+    return (
+      <EmptyState
+        count="0"
+        title={C.emptyTitle}
+        actions={
+          <Link className={buttonClass({ variant: "forest", size: "lg" })} href={ROUTES.medicines}>
+            {C.browse}
+          </Link>
+        }
+      />
+    );
+  }
+
+  return (
+    <div className="olist" id={LIST_ID} tabIndex={-1}>
+      {view.orders.map((o) => (
+        <Link className="oitem" href={ROUTES.order(o.number)} key={o.number}>
+          <span className="oitem-main">
+            <span className="oitem-no">{o.number}</span>
+            <span className="oitem-what">{o.itemsLabel}</span>
+            <span className="oitem-when">{C.placed(formatIstDate(o.placedAt))}</span>
+          </span>
+          <span className="oitem-side">
+            <span className="oitem-total">{formatRupees(o.payablePaise)}</span>
+            <StatusTag tone={STATUS_TONE[o.status]}>{ORDER_COPY.statusLabel[o.status]}</StatusTag>
+          </span>
+          <Icon name="go" className="i-go" />
+        </Link>
+      ))}
+    </div>
+  );
+}
