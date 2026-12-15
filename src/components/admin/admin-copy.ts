@@ -45,7 +45,6 @@ export const ADMIN_COPY = {
     signOut: "Sign out", // plan
     expired: "You were signed out after 30 minutes without activity.", // plan (awaiting owner approval)
   },
-<<<<<<< HEAD
   viewer: {
     title: "Prescription file", // plan
     loading: "Loading the prescription…", // awaiting owner approval
@@ -60,7 +59,7 @@ export const ADMIN_COPY = {
     fit: "Fit", // awaiting owner approval
     zoom100: "100%", // awaiting owner approval
     zoom200: "200%", // awaiting owner approval
-=======
+  },
   notFound: {
     title: "Page not found", // awaiting owner approval
     body: "There is no admin page at this address. Check it for typing mistakes, or go back to the dashboard.", // awaiting owner approval
@@ -111,6 +110,5 @@ export const ADMIN_COPY = {
     review: "Review", // prototype
     online: "Online", // prototype
     cod: "COD", // prototype
->>>>>>> origin/main
   },
 } as const;
