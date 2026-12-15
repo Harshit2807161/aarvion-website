@@ -29,6 +29,7 @@
 @import "../styles/notes.css" layer(components);
 @import "../styles/cart.css" layer(components);
 @import "../styles/rx.css" layer(components);
+@import "../styles/account.css" layer(components);
 @import "../styles/checkout.css" layer(components);
 @import "../styles/orders.css" layer(components);
 

@@ -2,14 +2,18 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
+import { fetchSessionState } from "@/components/auth/session-state";
 import type { OrderSummary } from "@/server/orders/view";
 import { findClaims } from "../../../tests/helpers/claims";
+import { ORDER_COPY } from "./order-copy";
 import { OrderList } from "./order-list";
 import { listOrders } from "./orders-api";
 
 const openLogin = vi.hoisted(() => vi.fn());
 vi.mock("@/components/auth/account-pill", () => ({ openLogin }));
 vi.mock("./orders-api", () => ({ listOrders: vi.fn() }));
+vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
+const session = vi.mocked(fetchSessionState);
 const list = vi.mocked(listOrders);
 
 const summary = (over: Partial<OrderSummary>): OrderSummary => ({
@@ -40,11 +44,44 @@ const THREE = [
   }),
 ];
 
+const C_LIST = ORDER_COPY.list;
 const rows = () => Array.from(document.querySelectorAll<HTMLAnchorElement>("a.oitem"));
 const text = () => document.body.textContent ?? "";
 
 beforeEach(() => {
   vi.resetAllMocks();
+  session.mockResolvedValue({ state: "unknown" });
+});
+
+describe("the order list when the session changes elsewhere", () => {
+  const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+
+  it("drops its rows for the sign-in panel when the session ends in another tab", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
+    list.mockResolvedValue({ ok: true, orders: THREE });
+    render(<OrderList />);
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(text()).toContain("Sacuwin 100");
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    expect(await screen.findByRole("heading", { name: C_LIST.signInTitle })).toBeInTheDocument();
+    expect(rows()).toHaveLength(0);
+    expect(text()).not.toContain("Sacuwin");
+    expect(text()).not.toContain("Bemptor");
+  });
+
+  it("does the same when another user signed in, and nothing for the same user", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
+    list.mockResolvedValue({ ok: true, orders: THREE });
+    render(<OrderList />);
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await wake();
+    expect(rows()).toHaveLength(3);
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    await wake();
+    expect(await screen.findByRole("heading", { name: C_LIST.signInTitle })).toBeInTheDocument();
+    expect(text()).not.toContain("Sacuwin");
+  });
 });
 
 describe("the order list", () => {

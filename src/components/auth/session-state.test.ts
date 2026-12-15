@@ -26,6 +26,11 @@ describe("fetchSessionState", () => {
     expect(await fetchSessionState()).toEqual({ state: "in", name: null });
   });
 
+  it("in carries the user's id when the API sends one", async () => {
+    mockFetch(reply(200, { user: { id: "0123abc", name: "Asha" } }));
+    expect(await fetchSessionState()).toEqual({ state: "in", name: "Asha", id: "0123abc" });
+  });
+
   it("out only on a 200 that says there is no user", async () => {
     mockFetch(reply(200, { user: null }));
     expect(await fetchSessionState()).toEqual({ state: "out" });
