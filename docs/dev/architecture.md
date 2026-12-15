@@ -423,6 +423,7 @@ ported prototype CSS imported by `globals.css`.
 - `merge-gate.sh`
 - `pr-size.ts`
 - `seed.ts`
+- `privacy.ts` (`pnpm privacy list|erase|refuse`: the owner's account erase and refusal, through `privacy/erase.ts`; prints `database: <MONGODB_DB>` on stderr first, ids and counts only on stdout, `erase` needs `--confirm` equal to the request's user id, writes to production need `--confirm-production`, and a production erase refuses with `file_store_required` unless `FILE_STORE=blob` with its token is set; runbook `docs/dev/runbooks/handle-a-privacy-request.md`)
 - `staff.ts` (`pnpm staff grant|suspend|reinstate|profile|list`: the only way staff roles, status and profiles change, through `admin/staff.ts`; prints `database: <MONGODB_DB>` on stderr first (never the URI), refuses a write to production (`isMockForbidden`) without `--confirm-production`, prints ids, roles and a masked identifier only, exits 1 with the error code; runbook `docs/dev/runbooks/manage-staff.md`)
 - `shoot.mjs` (screenshots; `--viewport-only`, `--motion`, `--click <selector>` and `--wait <ms>`)
 - `subset-fonts.ts`
