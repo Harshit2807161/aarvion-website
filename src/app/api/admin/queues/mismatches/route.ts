@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { requireStaff } from "@/server/admin/guard";
 import { listOpenMismatches } from "@/server/admin/queues";
 import { jsonResponse, withErrors } from "@/server/http";
@@ -8,6 +9,7 @@ import { jsonResponse, withErrors } from "@/server/http";
  * paise only, no customer detail); 401; 403. Reads write nothing.
  */
 export const GET = withErrors(async (req: Request) => {
+  await connection();
   await requireStaff(req, "queues.act");
   return jsonResponse({ rows: await listOpenMismatches() });
 });

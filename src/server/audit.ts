@@ -3,10 +3,7 @@ import { getDb } from "./db/client.ts";
 import { registerIndexes } from "./db/indexes.ts";
 import type { Role } from "./auth/roles.ts";
 
-/** The audit collection; written only by `appendAudit`, read by the staff queues. */
-export const AUDIT_COLLECTION = "audit_logs";
-
-registerIndexes(AUDIT_COLLECTION, [
+registerIndexes("audit_logs", [
   { key: { at: -1 }, name: "at_desc" },
   { key: { "actor.userId": 1, at: -1 }, name: "actorUserId_at_desc" },
   // A row that must be written once per event (`appendAudit`'s `dedupeKey`). Partial: most rows
@@ -102,7 +99,7 @@ export async function appendAudit(
     await (
       await getDb()
     )
-      .collection<AuditEntry>(AUDIT_COLLECTION)
+      .collection<AuditEntry>("audit_logs")
       .insertOne({ ...entry }, { session: opts.session });
     return true;
   } catch (e) {

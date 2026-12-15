@@ -7,8 +7,8 @@
  */
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { appendAudit, AUDIT_COLLECTION, type AuditEntry } from "../audit.ts";
-import { getDb } from "../db/client.ts";
+import { appendAudit, type AuditEntry } from "../audit.ts";
+import { aggregateAudit, auditKeyExists } from "../audit-read.ts";
 import { getDeps } from "../deps.ts";
 import { getOrderNumbers } from "../orders/orders.ts";
 import { GatewayError } from "../providers/types.ts";
@@ -72,12 +72,7 @@ type Grouped = {
 };
 
 export async function listOpenMismatches(): Promise<MismatchRow[]> {
-  const grouped = await (
-    await getDb()
-  )
-    .collection(AUDIT_COLLECTION)
-    .aggregate<Grouped>(openMismatches([]))
-    .toArray();
+  const grouped = await aggregateAudit<Grouped>(openMismatches([]));
   const found = grouped.flatMap((g) => {
     const m = g.mismatch.find((x) => x !== null);
     const { orderId, paymentId } = g._id;
@@ -105,12 +100,7 @@ export async function listOpenMismatches(): Promise<MismatchRow[]> {
 
 /** How many mismatches are open (the dashboard's `queues.mismatches`). */
 export async function countOpenMismatches(): Promise<number> {
-  const [row] = await (
-    await getDb()
-  )
-    .collection(AUDIT_COLLECTION)
-    .aggregate<{ n: number }>(openMismatches([{ $count: "n" }]))
-    .toArray();
+  const [row] = await aggregateAudit<{ n: number }>(openMismatches([{ $count: "n" }]));
   return row?.n ?? 0;
 }
 
@@ -158,13 +148,12 @@ export async function resolveMismatch(i: {
     if (staff.role !== "admin") return { ok: false, error: "forbidden" };
     if (why === undefined) return { ok: false, error: "why_required" };
   }
-  const col = (await getDb()).collection<AuditEntry>(AUDIT_COLLECTION);
   const keyOf = (action: string) => `${action}:${orderId}:${paymentId}`;
-  if (!(await col.findOne({ dedupeKey: keyOf(MISMATCH) }, { projection: { _id: 1 } }))) {
+  if (!(await auditKeyExists(keyOf(MISMATCH)))) {
     return { ok: false, error: "not_found" };
   }
   const resolvedKey = keyOf(RESOLVED);
-  if (await col.findOne({ dedupeKey: resolvedKey }, { projection: { _id: 1 } })) {
+  if (await auditKeyExists(resolvedKey)) {
     return { ok: false, error: "already_resolved" };
   }
   if (resolution === "refunded_in_dashboard") {
