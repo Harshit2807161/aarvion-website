@@ -148,15 +148,12 @@ Everything here must be true before the first production deploy. The H4 producti
    cannot be framed), `nosniff` or HSTS. Phase H.
 5. **The database must be seeded** (`pnpm db:indexes && pnpm seed`) in every Vercel scope before
    a build: every build reads the catalogue (owner action 5).
-6. **Account and order tracking are not built, and there is no sign-out.** `/account`
+6. **The account is only partly built.** Sign out is done (P5: the account rail's button, `POST /api/auth/logout`). `/account`
    and `/account/orders` are in `PENDING_ROUTES` (`/checkout`, the order page `/order/…`, the cart, `/cart` and `/account/prescriptions` have
    shipped): the account pill, the footer and the privacy page link to
    routes that 404, and order tracking (part of `/account`, P) does not exist. Since #173 a real
-   sign-in exists, but no UI calls `POST /api/auth/logout`, so a shopper on a shared device has a
-   30-day sliding session, no way to end it and an Account button that 404s. Built in O (the order list, O19)
-   and P (put a Sign out action in the account pill menu or `/account`; `RxPage` must then clear
-   its list on sign-out, so patient names do not stay on a shared screen: R7 review M6, a P1
-   carry). The H4 gate enforces this: a production build and boot are refused while
+   sign-in exists and the account rail's Sign out ends it; the Account button still 404s until `/account` is built (P6). Built in O (the order list, O19)
+   and P (the Sign out action and `RxPage` clearing its list when the session ends elsewhere are done in P5). The H4 gate enforces this: a production build and boot are refused while
    `PENDING_ROUTES` is non-empty. The Sign out action is P5's (preflight R2 struck H6).
 7. **Online payments stay hidden** while `SITE_CONFIG.onlinePayments` is false (no UPI or card
    claims; the ordering steps, FAQ, footer, trust strip and Terms already branch on it). Flip it
