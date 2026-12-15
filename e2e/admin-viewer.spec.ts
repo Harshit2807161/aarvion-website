@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, test, type APIRequestContext, type Frame, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Request,
+  type Frame,
+  type Page,
+} from "@playwright/test";
 import { MongoClient, ObjectId } from "mongodb";
 import { pdf } from "../tests/helpers/rx-fixtures";
 import { collectConsoleErrors } from "./helpers/console";
@@ -180,8 +187,14 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
         const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
         (window as unknown as { __rx: ArrayBuffer }).__rx = bytes.buffer;
       }, files[i]!.toString("base64"));
+    // Every request in any frame, and apart from those the frame's own: the signed-out /admin page
+    // keeps prefetching its sign-in route while the frame draws.
     const requests: string[] = [];
-    const onRequest = (r: { url(): string }) => requests.push(r.url());
+    const frameRequests: string[] = [];
+    const onRequest = (r: Request) => {
+      requests.push(r.url());
+      if (r.frame() !== page.mainFrame()) frameRequests.push(r.url());
+    };
     page.on("request", onRequest);
     const reply = await renderInFrame(page);
 
@@ -222,7 +235,10 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
     page.off("request", onRequest);
 
     // Only our own viewer assets after the file fetch (pdf.html, viewer, pdf.js, decoders, fonts).
-    expect(requests.filter((u) => !new URL(u).pathname.startsWith("/admin-viewer/"))).toEqual([]);
+    expect(frameRequests.length).toBeGreaterThan(3);
+    expect(frameRequests.filter((u) => !new URL(u).pathname.startsWith("/admin-viewer/"))).toEqual(
+      [],
+    );
     expect(requests.some((u) => u.includes("evil.test"))).toBe(false);
     expect(page.url()).toBe(url);
 
