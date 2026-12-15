@@ -43,7 +43,7 @@ export function previewTarget(raw: unknown, hostSuffix: string | undefined): Pre
 }
 
 /**
- * `fork`: every pull request comes from another repository (or a deleted one). `no_pr`: none yet
+ * `fork`: every pull request comes from another repository (or a deleted one) and the commit is no branch head here. `no_pr`: none yet
  * (a push before the pull request). `untrusted`: an outside author, or not a branch head any more.
  * `unknown`: an API error.
  */
@@ -60,7 +60,9 @@ export function judgeSource(input: { repo: string; branches: unknown[]; pulls: P
   if (input.pulls.length === 0) return "no_pr";
   // Fork pull requests pointing at a same-repo commit cannot make it skip: judge the same-repo ones.
   const own = input.pulls.filter((pr) => pr?.head?.repo?.full_name === input.repo);
-  if (own.length === 0) return "fork";
+  // Green skip only for a commit that lives only in a fork. A branch head here with fork PRs alone
+  // may be a collaborator's branch that has no PR yet: an outsider must not turn its check green.
+  if (own.length === 0) return input.branches.length === 0 ? "fork" : "no_pr";
   if (input.branches.length === 0) return "untrusted";
   if (own.some((pr) => !TRUSTED_ASSOCIATIONS.includes(pr.author_association ?? "NONE"))) return "untrusted";
   return "trusted";

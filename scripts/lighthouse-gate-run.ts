@@ -1,6 +1,6 @@
-// Entry for the trusted `lighthouse` workflow (see lighthouse-target.ts). Writes `trusted=true|false` and, when false, `reason=fork|no_pr|untrusted` ( a lookup error exits non-zero) and,
-// when trusted, `url=<origin>` to $GITHUB_OUTPUT. Messages are fixed strings: never a looked-up
-// value.
+// Entry for the trusted `lighthouse` workflow (see lighthouse-target.ts). Writes `trusted=true|false` and, when false, `reason=fork|no_pr|untrusted`; when
+// trusted, `url=<origin>` to $GITHUB_OUTPUT. Messages are fixed strings: never a looked-up
+// value. A lookup error exits non-zero.
 import { appendFileSync } from "node:fs";
 import {
   previewTarget,

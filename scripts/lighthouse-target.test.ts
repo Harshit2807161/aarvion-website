@@ -68,9 +68,14 @@ describe("judgeSource (fail closed)", () => {
   });
 
   it("calls a pull request from another repository, or a deleted one, a fork", () => {
-    expect(judge([pr("OWNER", "someone/aarvion-website")])).toBe("fork");
-    expect(judge([pr("OWNER", null)])).toBe("fork");
+    expect(judge([pr("OWNER", "someone/aarvion-website")], [])).toBe("fork");
+    expect(judge([pr("OWNER", null)], [])).toBe("fork");
     expect(judge([pr("OWNER", "a/x"), pr("NONE", "someone/aarvion-website")], [])).toBe("fork");
+  });
+
+  it("does not turn a branch head green because only fork pull requests exist (no_pr, an error)", () => {
+    expect(judge([pr("OWNER", "someone/aarvion-website")])).toBe("no_pr");
+    expect(judge([pr("NONE", null)])).toBe("no_pr");
   });
 
   it("is not made to skip by a fork pull request aimed at a trusted same-repo commit", () => {
@@ -162,7 +167,8 @@ describe("sourceTrust", () => {
   it("names the case: fork, no_pr, stale head, outsider on a same-repo branch", async () => {
     const fork = [{ author_association: "OWNER", head: { repo: { full_name: "x/r" } } }];
     const outsider = [{ author_association: "NONE", head: { repo: { full_name: "o/r" } } }];
-    expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: fork }))).toBe("fork");
+    expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: fork }))).toBe("no_pr");
+    expect(await sourceTrust(L({ [BR]: [], [PR]: fork }))).toBe("fork");
     expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: [] }))).toBe("no_pr");
     expect(await sourceTrust(L({ [BR]: [], [PR]: mine }))).toBe("untrusted");
     expect(await sourceTrust(L({ [BR]: [{ name: "b" }], [PR]: outsider }))).toBe("untrusted");

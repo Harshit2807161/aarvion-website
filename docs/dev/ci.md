@@ -50,7 +50,7 @@ change the second one. It never reads anything the first run produced:
    repository); and every such same-repo pull request's `author_association` is OWNER, MEMBER or COLLABORATOR. **Fork pull
    requests get no Lighthouse run**: the job posts `lighthouse` = success "Skipped: fork pull request"
    only for a confirmed fork (every pull request on the commit has another or a deleted head
-   repository; fork pull requests next to a same-repo one are ignored, so they cannot suppress a run) and stops before any secret is used; it never overwrites an earlier failure or error
+   repository; fork pull requests next to a same-repo one are ignored, so they cannot suppress a run, and only when the commit is no branch head here: a branch head with fork pull requests alone counts as "no PR yet") and stops before any secret is used; it never overwrites an earlier failure or error
    status (it reads the combined `commits/<sha>/status`). Every other refusal posts `error` with a
    fixed hint: "Open a PR, then re-run Lighthouse" (a push before its pull request),
    "Needs a maintainer re-run" (an outside author on a same-repo branch, or a commit that is no
