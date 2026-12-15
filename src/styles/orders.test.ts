@@ -29,6 +29,10 @@ describe("orders.css", () => {
       ".tl-item.is-cancel .tl-dot",
       ".track",
       ".reasons .opt",
+      ".olist",
+      ".oitem",
+      ".oitem-side",
+      ".oitem:first-child",
     ]) {
       expect(selectors, s).toContain(s);
     }

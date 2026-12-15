@@ -41,7 +41,7 @@ import { cartStore } from "@/lib/cart/store";
 import { formatRupees } from "@/lib/format/rupees";
 import type { OrderView } from "@/server/orders/view";
 import { CancelDialog } from "./cancel-dialog";
-import { ORDER_COPY as C } from "./order-copy";
+import { notifyClause, ORDER_COPY as C, STATUS_TONE } from "./order-copy";
 import { formatIstDate } from "./order-time";
 import { OrderTimeline } from "./order-timeline";
 import { getOrder, payOrder, reorder } from "./orders-api";
@@ -69,8 +69,14 @@ function headOf(o: OrderView, confirming: boolean): Head {
   switch (o.status) {
     case "pending_payment":
       return confirming ? C.head.confirming : C.head.awaitingPayment;
-    case "placed":
-      return rxNeeded(o) ? C.head.rx : C.head.placed;
+    case "placed": {
+      if (!rxNeeded(o)) return C.head.placed;
+      const clause = notifyClause(o.notify);
+      return {
+        title: C.head.rx.title,
+        sub: `${C.head.rx.sub} ${clause ?? C.head.rx.subNoMessage}`,
+      };
+    }
     case "on_hold":
       return C.head.hold;
     case "confirmed":
@@ -107,17 +113,6 @@ function headOf(o: OrderView, confirming: boolean): Head {
     }
   }
 }
-
-const TAG: Record<OrderView["status"], StatusTone> = {
-  pending_payment: "wait",
-  placed: "wait",
-  on_hold: "hold",
-  confirmed: "ok",
-  packed: "ok",
-  shipped: "ok",
-  delivered: "done",
-  cancelled: "off",
-};
 
 function paymentTag(o: OrderView, confirming: boolean): { tone: StatusTone; label: string } {
   const P = C.payment;
@@ -496,7 +491,9 @@ export function OrderDetail() {
                   <h2 className="h-title" id="st-title">
                     {C.status.heading}
                   </h2>
-                  <StatusTag tone={TAG[order.status]}>{C.statusLabel[order.status]}</StatusTag>
+                  <StatusTag tone={STATUS_TONE[order.status]}>
+                    {C.statusLabel[order.status]}
+                  </StatusTag>
                 </div>
                 <OrderTimeline order={order} confirming={view.confirming} />
               </section>

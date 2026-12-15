@@ -283,6 +283,9 @@ describe("CartPage without lines", () => {
     );
     const browse = screen.getByRole("link", { name: "Browse all eleven medicines" });
     expect(browse.getAttribute("href")).toBe("/#medicines");
+    expect(screen.getByRole("link", { name: "Reorder a past order" }).getAttribute("href")).toBe(
+      "/account/orders",
+    );
     expect(findClaims(text())).toEqual([]);
     expect(document.querySelector("[aria-live], output")).toBe(document.getElementById("live"));
   });

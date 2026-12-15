@@ -152,6 +152,8 @@ describe("GET /api/orders/[number]", () => {
       number: o.number,
       canCancel: true,
       rx: { id: s.rx._id.toHexString() },
+      // A phone sign-in verifies the phone, not an email.
+      notify: { sms: true, email: false },
     });
     expect(order.timeline.length).toBeGreaterThan(0);
   });
