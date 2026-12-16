@@ -405,6 +405,19 @@ describe("ChannelRow: the session is too old to change a channel (reauth_require
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("sends nothing when the page knows its user but the session has no id", async () => {
+    send.mockResolvedValueOnce({ ok: false, error: "reauth_required" });
+    render(<Harness kind="email" userId="aaa" />);
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await typeId("Email address", "asha@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await waitFor(() => expect(openLogin).toHaveBeenCalled());
+    session.mockResolvedValue({ state: "in", name: "Asha" });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("sends nothing when a different user signed in", async () => {
     await toReauth();
     session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
