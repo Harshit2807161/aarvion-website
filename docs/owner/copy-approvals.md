@@ -115,6 +115,9 @@ Added late (the O16 review noticed the address step's new strings were never lis
 
 ## Phase O: checkout, payment and review steps (O17)
 
+**`src/components/checkout/checkout-copy.ts` (`CHECKOUT_COPY.railDone`)**
+- [ ] `railDone`: "done" (the prototype's word; read after the label of a completed step on the progress rail, for example "Address, done")
+
 **`src/components/checkout/checkout-copy.ts` (`CHECKOUT_COPY.pay`)**
 - [ ] `codOnlyOver(limit, total)`: "Cash on delivery is available for orders up to <₹5,000>. This order is <₹X>; remove some packs to place it." (online payments off, order over the COD limit; no Continue)
 
