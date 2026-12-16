@@ -177,6 +177,7 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `signInTitle`: "Sign in to see your orders" with the button "Sign in"
 - [ ] `emptyTitle`: "No orders yet" with "Browse medicines" (to the home page's medicines section)
 - [ ] `loading`: "Loading your orders…"; `failed`: "We couldn’t load your orders. Check your connection and try again." with "Try again"
+- [ ] `capped`: "Showing your 50 most recent orders" (O21 finish review: the line under the list when older orders exist)
 
 **`src/components/cart/cart-copy.ts` (`CART_COPY.page.reorder`)**
 - [ ] "Reorder a past order" on the empty cart, to the order list (the prototype's words; the prototype's refresh icon is left out)
