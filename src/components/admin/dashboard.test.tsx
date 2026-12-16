@@ -23,6 +23,7 @@ const COUNTS = {
   rxPending: 7,
   toPack: 3,
   toShip: 2,
+  needsConfirm: 4,
   today: { total: 12, cod: 5, prepaid: 7 },
   queues: {
     mismatches: 2,
@@ -127,12 +128,13 @@ afterEach(() => {
 });
 
 describe("Dashboard counts", () => {
-  it("renders the four cells from the response, with the online and COD split", async () => {
+  it("renders the five cells from the response, with the online and COD split", async () => {
     mockApi();
     await mount();
     const cells = within(screen.getByRole("list", { name: "Work waiting" }));
     const cell = (label: string) => cells.getByText(label).closest("a")!;
     expect(cell("Rx awaiting review")).toHaveTextContent("7");
+    expect(cell("Orders to confirm")).toHaveTextContent("4");
     expect(cell("Orders to pack")).toHaveTextContent("3");
     expect(cell("Orders to ship")).toHaveTextContent("2");
     expect(cell("Today's orders")).toHaveTextContent("12");
@@ -140,6 +142,19 @@ describe("Dashboard counts", () => {
     expect(cell("Today's orders")).toHaveTextContent("unpaid and cancelled");
     expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
     expect(screen.getByText(/Saturday, 12 December 2026/)).toBeInTheDocument();
+  });
+
+  it("links Orders to confirm to the list filtered to placed orders, and each pack row to its order", async () => {
+    mockApi();
+    await mount();
+    expect(screen.getByText("Orders to confirm").closest("a")).toHaveAttribute(
+      "href",
+      "/admin/orders?status=placed",
+    );
+    expect(screen.getByRole("link", { name: "AAR-2026-00050" })).toHaveAttribute(
+      "href",
+      "/admin/orders/AAR-2026-00050",
+    );
   });
 
   it("has no Recent activity feed", async () => {

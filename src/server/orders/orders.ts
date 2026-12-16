@@ -219,6 +219,7 @@ export async function listOrdersForStaffPage(i: {
   status?: OrderStatus;
   queue?: StaffQueue;
   number?: string;
+  method?: PaymentMethod;
   after?: { updatedAt: Date; id: ObjectId };
   limit: number;
 }): Promise<OrderDoc[]> {
@@ -227,6 +228,7 @@ export async function listOrdersForStaffPage(i: {
   if (i.status) and.push({ status: i.status });
   if (i.queue) and.push(QUEUE_FILTER[i.queue]);
   if (i.number) and.push({ number: i.number });
+  if (i.method) and.push({ "payment.method": i.method });
   if (i.after) {
     and.push({
       $or: [

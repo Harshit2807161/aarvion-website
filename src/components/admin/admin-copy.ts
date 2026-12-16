@@ -73,6 +73,7 @@ export const ADMIN_COPY = {
     loadFailed: "The dashboard could not be loaded. Check your connection and try again.", // awaiting owner approval
     countsLabel: "Work waiting", // prototype
     rx: "Rx awaiting review", // plan
+    confirm: "Orders to confirm", // awaiting owner approval
     pack: "Orders to pack", // plan
     ship: "Orders to ship", // plan
     todayLabel: "Today's orders", // plan

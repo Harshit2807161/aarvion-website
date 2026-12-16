@@ -265,6 +265,8 @@ export const StaffOrderFilter = z.strictObject({
     .string()
     .regex(/^AAR-\d{4}-\d{5,}$/)
     .optional(),
+  /** How the order is paid: `prepaid` is the staff screen's "Online". */
+  method: z.enum(["cod", "prepaid"]).optional(),
   after: z.string().optional(),
 });
 export type StaffOrderFilter = z.infer<typeof StaffOrderFilter>;
@@ -349,6 +351,7 @@ export async function listOrdersForStaff(
     ...(filter.status ? { status: filter.status } : {}),
     ...(filter.queue ? { queue: filter.queue } : {}),
     ...(filter.number ? { number: filter.number } : {}),
+    ...(filter.method ? { method: filter.method } : {}),
     ...(after ? { after } : {}),
     limit: STAFF_PAGE_SIZE,
   });
@@ -483,6 +486,8 @@ export type DashboardCounts = {
   rxPending: number;
   toPack: number;
   toShip: number;
+  /** Placed orders waiting for a staff member to confirm them (status `placed`). */
+  needsConfirm: number;
   today: { total: number; cod: number; prepaid: number };
   queues: {
     /** Open payment mismatches (D8, `countOpenMismatches`). */
@@ -503,6 +508,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     rxPending,
     toPack,
     toShip,
+    needsConfirm,
     today,
     checkBlocked,
     refundsBlocked,
@@ -514,6 +520,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     countPendingRx(),
     countOrdersInStatus("confirmed"),
     countOrdersInStatus("packed"),
+    countOrdersInStatus("placed"),
     countOrdersCreatedBetween(start, end),
     countStaffQueue("check_blocked"),
     countStaffQueue("refund_blocked"),
@@ -526,6 +533,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     rxPending,
     toPack,
     toShip,
+    needsConfirm,
     today,
     queues: {
       mismatches,

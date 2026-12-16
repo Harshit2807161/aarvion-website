@@ -96,6 +96,14 @@ describe("dashboardCounts", () => {
     });
   });
 
+  it("counts the placed orders that wait for a staff confirm (needsConfirm)", async () => {
+    await mk("placed");
+    await mk("placed");
+    await mk("confirmed");
+    await mk("on_hold");
+    expect((await dashboardCounts(clock.now())).needsConfirm).toBe(2);
+  });
+
   it("counts the queues and leaves D8's and D13's counts at 0 and null", async () => {
     const base = { rxId: null, rxRequired: false } as const;
     await mk("pending_payment", { ...base }).then((o) =>
@@ -185,6 +193,20 @@ describe("listOrdersForStaff and GET /api/admin/orders", () => {
     expect((await list(cookie, "?bogus=1")).status).toBe(400);
     expect((await list(cookie, "?status=nope")).status).toBe(400);
     expect((await list(cookie, "?number=AAR-1")).status).toBe(400);
+  });
+
+  it("filters by payment method, alone and with a status, and refuses an unknown method", async () => {
+    const { cookie } = await seedStaff("operations");
+    const cod = await mk("confirmed");
+    const online = await mk("confirmed");
+    await setOrder(online, { "payment.method": "prepaid", "payment.status": "paid" });
+    await mk("placed");
+    const numbers = async (qs: string) =>
+      ((await (await list(cookie, qs)).json()).rows as { number: string }[]).map((r) => r.number);
+    expect(await numbers("?method=prepaid")).toEqual([online.number]);
+    expect(await numbers("?method=cod&status=confirmed")).toEqual([cod.number]);
+    expect(await numbers("?method=prepaid&status=placed")).toEqual([]);
+    expect((await list(cookie, "?method=online")).status).toBe(400);
   });
 
   it("shows the Rx as a status only, expired derived, and no patient name", async () => {
