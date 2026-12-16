@@ -210,6 +210,16 @@
 .admin-root .timeline .meta { display: block; font-size: 0.75rem; color: var(--color-text-muted); font-weight: 400 }
 .admin-root .timeline time { font-size: 0.75rem; color: var(--color-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums }
 
+/* ── Orders actions: next steps, forms, result notice ── */
+.admin-root .notice-ok { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1.75rem; margin: 0 -1.75rem 1rem; background: var(--color-forest-50); color: var(--color-forest-800); font-weight: 500 }
+.admin-root .actions-box { background: var(--color-forest-50); border: 1px solid var(--color-forest-200); border-radius: var(--radius-sm); padding: 0.875rem; display: grid; gap: 0.75rem }
+.admin-root .actions-box h2 { font: 600 0.8125rem/1.3 var(--font-sans); color: var(--color-text-muted); margin: 0 }
+.admin-root .action-row { display: flex; flex-wrap: wrap; gap: 0.5rem }
+.admin-root .inline-form { display: grid; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px dashed var(--color-forest-300) }
+.admin-root .inline-form fieldset.bare { display: grid; gap: 0.75rem }
+.admin-root .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem 1rem }
+.admin-root .form-grid .full { grid-column: 1 / -1 }
+
 /* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
 .admin-root .idle-warning-wrap { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90; width: min(24rem, calc(100vw - 2rem)) }
 .admin-root .idle-warning { display: grid; grid-template-columns: auto 1fr; gap: 0.625rem; align-items: start; padding: 0.75rem 0.875rem; border-radius: var(--radius-sm); background: var(--color-forest-950); color: var(--color-white); box-shadow: var(--shadow-md); animation: adm-toast-in 240ms var(--ease-out) }
@@ -244,6 +254,8 @@
   .admin-root .search { max-width: none }
   .admin-root .kv { grid-template-columns: 1fr; gap: 0 }
   .admin-root .kv dd { margin-bottom: 0.5rem }
+  .admin-root .form-grid { grid-template-columns: minmax(0, 1fr) }
+  .admin-root .notice-ok { margin-inline: -0.75rem; padding-inline: 0.75rem }
   .admin-root .counts { grid-template-columns: minmax(0, 1fr) }
   .admin-root .counts li + li { border-top: 1px solid var(--adm-line) }
   .admin-root .counts li + li > .count::before { display: none }

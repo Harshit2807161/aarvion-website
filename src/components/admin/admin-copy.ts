@@ -269,5 +269,73 @@ export const ADMIN_COPY = {
     returnStatus: (s: string) => `Return ${s}`, // awaiting owner approval
     otherTitle: "Other orders from this customer", // awaiting owner approval
     duplicate: "Possible duplicate: same cart", // awaiting owner approval
+    // Actions
+    act: {
+      confirm: "Confirm order",
+      hold: "Put on hold",
+      holdReason: "Reason: Prescription query",
+      pack: "Mark packed",
+      ship: "Ship order",
+      deliver: "Mark delivered",
+      cod_collected: "Mark cash collected",
+      cancel: "Cancel order",
+    }, // prototype (rest awaiting owner approval)
+    shipForm: {
+      courier: "Courier",
+      courierHint: "Choose one or type another.",
+      awb: "AWB",
+      tracking: "Tracking link (https)",
+      trackingHint: "The customer gets this link by SMS and email.", // prototype
+      submit: "Mark shipped",
+      back: "Not yet", // prototype
+      couriers: ["Delhivery", "Blue Dart", "DTDC", "India Post", "Ekart"],
+      courierBad: "Courier can use letters, numbers, spaces, dots, & and hyphens, up to 30.",
+      awbMissing: "Enter the AWB.",
+      awbBad: "AWB can use letters, numbers and hyphens, 4 to 30 once spaces are removed.",
+      trackingBad: "The tracking link must start with https:// and be a plain web address.",
+    }, // awaiting owner approval
+    deliverForm: {
+      legend: "Cash collected?", // plan
+      yes: "Yes, cash collected",
+      no: "No, not yet",
+      choose: "Say whether the cash was collected.",
+      submit: "Confirm delivery",
+      back: "Not yet", // prototype
+    }, // awaiting owner approval (legend from the plan)
+    cancelForm: {
+      reason: "Reason",
+      note: "Note (optional)", // plan
+      submit: "Cancel this order",
+      back: "Keep this order",
+      reasons: {
+        customer_request: "Customer asked to cancel",
+        out_of_stock: "Out of stock",
+        undeliverable: "Cannot deliver to this address",
+        prescription_not_approved: "Prescription not approved",
+        payment_not_completed: "Payment not completed",
+        other: "Other",
+      },
+    }, // awaiting owner approval
+    done: {
+      confirm: "Order confirmed.",
+      hold: "Order put on hold.",
+      pack: "Order marked as packed.",
+      ship: "Order marked as shipped.",
+      deliver: "Order marked as delivered.",
+      cod_collected: "Cash recorded as collected.",
+      cancel: "Order cancelled.",
+    }, // awaiting owner approval
+    errors: {
+      stale: "This order changed while you were looking at it. Check it and try again.", // plan (awaiting owner approval)
+      invalid_transition: "This order cannot take that step now. Check it and try again.",
+      rx_not_valid: "The prescription on this order is not valid now. Check it before going on.",
+      payment_required: "This order is not paid yet.",
+      not_cod: "Cash can only be collected on a cash on delivery order.",
+      already_collected: "The cash for this order is already recorded.",
+      rx_not_required: "This order has no prescription to query.",
+      forbidden: "You do not have access to change orders.",
+      rate_limited: "Too many changes in a short time. Wait a minute and try again.",
+      network: "That did not work. Check your connection and try again.",
+    }, // awaiting owner approval
   },
 } as const;
