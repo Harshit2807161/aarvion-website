@@ -213,6 +213,14 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] Filters: "Unpaid" (status button), the "Order number" search with "Find", its placeholder "AAR-2026-00041" and the error "Enter the full order number, like AAR-2026-00041.", the "Queue" select and its options ("Unpaid orders that cannot be checked", "Refunds blocked", "Refunds waiting", "COD cash to collect", "Open returns")
 - [ ] List: "Awaiting payment" (status chip), the Rx chips "Under review" and "Expired", the payment words "Unpaid", "To collect", "Collected", "Refund due", "Refunded" beside Online or COD, "Showing N orders", "Load more orders", "Loading orders…", "The orders could not be loaded. Check your connection and try again."
 
+## Phase D: staff order detail (D18 part B)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.orders`, detail strings)**. Wording from the prototype is used as written ("Status timeline", "Order placed"-style steps "Confirmed", "Packed", "Shipped", "Delivered", "Cancelled", "Shipment", "Courier", "AWB", "Tracking page", "Placed <date>", "Items", "Medicine", "Qty", "Amount", "Payment and prescription"). These are mine:
+- [ ] Detail: "All orders", "This order could not be loaded. Check your connection and try again.", "There is no order with this number.", "Working…", "Order history", "Payment received", "Awaiting payment", the actors "Customer", "Staff", "System", the reasons in words ("Prescription query", "Prescription rejected", "Prescription revoked", "Prescription not approved", "Customer asked to cancel", "Out of stock", "Cannot deliver to this address", "Payment not completed", "Other")
+- [ ] Hold: "If this is not resolved, the order is cancelled and refunded on <date>."
+- [ ] Totals and panels: "MRP total", "Discount", "Delivery", "Free", "Total", "Customer and address", "Cancellation", "Cancelled by <who>: <reason>", "Return", "Return <status>", "Other orders from this customer", "Possible duplicate: same cart"
+- [ ] Payment: "Paid", "Cash", "Refund", "Blocked", "Not collected yet", "Collected <date>", the refund words "Refund requested", "Refunded", "Refund will be retried automatically", "Refund blocked: needs staff" (the plan's four), "Refund waits while the order is on hold", the block reasons ("the gateway shows a different amount", "the payment is already refunded", "the gateway refused the refund", "online payments are switched off"), "The gateway could not be asked about this payment: needs staff.", "Open the queues"
+
 ## Phase D: therapeutic-claims list (admin write path)
 
 **`src/lib/claims.ts` (`THERAPEUTIC_CLAIMS`)**: awaiting owner/legal approval. The admin API refuses staff-edited shopper-visible text (product name, dosage form, pack, composition, category name) that matches any of these, after the text is normalised (NFKC; zero-width characters and soft hyphens removed). Matching is whole-word and case-insensitive.

@@ -157,3 +157,25 @@ test("the orders API answers a signed-out request 401 and no order data", async 
   expect(res.status()).toBe(401);
   expect(await res.text()).not.toMatch(/AAR-\d{4}|customerName|address/);
 });
+
+test("/admin/orders/<number>: hydrates under the admin CSP and shows only the sign-in panel signed out", async ({
+  page,
+}) => {
+  const errors = collectConsoleErrors(page);
+  const violations = await watchViolations(page);
+  const res = await page.goto("/admin/orders/AAR-2026-00041");
+  expect(res!.headers()["content-security-policy"]).toMatch(/script-src 'self' 'nonce-[^']+'/);
+  await expect(page.getByRole("heading", { name: "Sign in to the staff admin" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /AAR-2026-00041/ })).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  expect(await violations()).toEqual([]);
+  expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+});
+
+test("the order detail API answers a signed-out request 401 and no order data", async ({
+  request,
+}) => {
+  const res = await request.get("/api/admin/orders/AAR-2026-00041");
+  expect(res.status()).toBe(401);
+  expect(await res.text()).not.toMatch(/AAR-\d{4}|customerName|address/);
+});
