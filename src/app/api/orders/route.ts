@@ -8,22 +8,23 @@ import {
   orderViewFor,
   PAYMENT_RETRY_AFTER_SEC,
 } from "@/server/orders/http";
-import { findOrderForUser, listOrdersForUser } from "@/server/orders/orders";
+import { findOrderForUser, listOrdersForUser, ORDER_LIST_LIMIT } from "@/server/orders/orders";
 import { ensureGatewayOrder, PlaceOrderInput, placeOrder } from "@/server/orders/place";
 import { toOrderSummary } from "@/server/orders/view";
 import { assertSameOrigin } from "@/server/security/origin";
 
 /**
- * `GET /api/orders`: 200 `{ orders: OrderSummary[] }`, the signed-in user's orders newest first
- * (50 at most); 401. Every response after the session is read carries `sessionRefreshHeaders`.
+ * `GET /api/orders`: 200 `{ orders: OrderSummary[], more: boolean }`, the signed-in user's orders
+ * newest first (`ORDER_LIST_LIMIT`, 50, at most; `more` when older ones exist); 401. Every response after the session is read carries `sessionRefreshHeaders`.
  */
 export const GET = withErrors(async (req) => {
   await connection();
   const auth = await requireUser(req);
   const headers = sessionRefreshHeaders(auth);
   try {
-    const orders = await listOrdersForUser(auth.user._id);
-    return jsonResponse({ orders: orders.map(toOrderSummary) }, { headers });
+    const found = await listOrdersForUser(auth.user._id, ORDER_LIST_LIMIT + 1);
+    const orders = found.slice(0, ORDER_LIST_LIMIT).map(toOrderSummary);
+    return jsonResponse({ orders, more: found.length > ORDER_LIST_LIMIT }, { headers });
   } catch (err) {
     return orderErrorResponse(err, headers);
   }

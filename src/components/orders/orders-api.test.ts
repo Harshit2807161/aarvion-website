@@ -82,6 +82,8 @@ describe("orders api", () => {
 
   it("listOrders returns the summaries", async () => {
     fetchMock.mockResolvedValue(reply(200, { orders: [{ number: NUMBER }] }));
-    expect(await listOrders()).toEqual({ ok: true, orders: [{ number: NUMBER }] });
+    expect(await listOrders()).toEqual({ ok: true, orders: [{ number: NUMBER }], more: false });
+    fetchMock.mockResolvedValue(reply(200, { orders: [{ number: NUMBER }], more: true }));
+    expect(await listOrders()).toEqual({ ok: true, orders: [{ number: NUMBER }], more: true });
   });
 });

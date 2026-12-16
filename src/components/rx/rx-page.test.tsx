@@ -196,6 +196,17 @@ describe("RxPage", () => {
     expect(await screen.findByRole("heading", { name: C.emptyTitle })).toBeInTheDocument();
   });
 
+  it("Try again puts focus in the result, and every failure is announced", async () => {
+    session.mockResolvedValue({ state: "unknown" });
+    render(<RxPage />);
+    await userEvent.click(await screen.findByRole("button", { name: C.retry }));
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe("rx-failed"));
+    expect(announce.mock.calls.filter(([m]) => m === C.loadFailed)).toHaveLength(2);
+    signedIn([]);
+    await userEvent.click(screen.getByRole("button", { name: C.retry }));
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe("rx-heading"));
+  });
+
   it("toggles the form and moves focus to its heading", async () => {
     signedIn([]);
     render(<RxPage />);

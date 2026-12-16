@@ -161,8 +161,14 @@ export async function findOrderByGatewayOrderId(id: string): Promise<OrderDoc | 
   return (await orders()).findOne({ "payment.gatewayOrderId": { $eq: id, $type: "string" } });
 }
 
+/** How many orders the list shows; the route reads one more to know whether older ones exist. */
+export const ORDER_LIST_LIMIT = 50;
+
 /** The user's orders, newest first. */
-export async function listOrdersForUser(userId: ObjectId, limit = 50): Promise<OrderDoc[]> {
+export async function listOrdersForUser(
+  userId: ObjectId,
+  limit = ORDER_LIST_LIMIT,
+): Promise<OrderDoc[]> {
   return (await orders()).find({ userId }).sort({ createdAt: -1 }).limit(limit).toArray();
 }
 
@@ -338,13 +344,15 @@ export async function getRxSnapshot(
 }
 
 /**
- * Why an order was cancelled: the customer's reason codes, the two the system uses and the staff
- * codes (`admin/rules.ts` `STAFF_CANCEL_CODES`).
+ * Why an order was cancelled: the customer's reason codes, the three the system uses
+ * (`superseded`: a newer placement of the same cart replaced it unpaid) and the staff codes
+ * (`admin/rules.ts` `STAFF_CANCEL_CODES`).
  */
 export const CANCEL_CODES = [
   ...CANCEL_REASONS,
   "payment_not_completed",
   "prescription_not_approved",
+  "superseded",
   ...STAFF_CANCEL_CODES,
 ] as const;
 
@@ -624,6 +632,20 @@ export async function holdForRejectedRx(
 }
 
 // ── placement (O6) ──
+
+/**
+ * The user's `pending_payment` orders placed from cart revision `cartRev`, in `session`'s
+ * transaction (a placement supersedes them, `place.ts`).
+ */
+export async function listUnpaidForCartRev(
+  userId: ObjectId,
+  cartRev: number,
+  session: ClientSession,
+): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({ userId, cartRev, status: "pending_payment" }, { session })
+    .toArray();
+}
 
 /**
  * Links a prepaid `pending_payment` order to its gateway order, once: only while none is stored,

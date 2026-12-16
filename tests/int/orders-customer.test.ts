@@ -135,6 +135,28 @@ describe("GET /api/orders", () => {
     expect(out.orders[0]).toMatchObject({ status: "placed", itemsLabel: "Sacuwin 100 × 2" });
   });
 
+  it("caps the list at 50 and says there are older orders (`more`), only then", async () => {
+    for (let n = 0; n < 51; n++) await mine({ createdAt: new Date(Date.UTC(2026, 0, 1, 0, n)) });
+    const full = await body(
+      await list(jsonReq("GET", "/api/orders", undefined, { cookie: s.cookie })),
+    );
+    expect(full.orders).toHaveLength(50);
+    expect(full.more).toBe(true);
+    const db = await getDb();
+    const oldest = await db
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .find({ userId: s.user._id })
+      .sort({ createdAt: 1 })
+      .limit(1)
+      .next();
+    await db.collection<OrderDoc>(ORDERS_COLLECTION).deleteOne({ _id: oldest!._id });
+    const exact = await body(
+      await list(jsonReq("GET", "/api/orders", undefined, { cookie: s.cookie })),
+    );
+    expect(exact.orders).toHaveLength(50);
+    expect(exact.more).toBe(false);
+  });
+
   it("answers 401 without a session", async () => {
     expect((await list(jsonReq("GET", "/api/orders"))).status).toBe(401);
   });

@@ -119,6 +119,8 @@ export const ORDER_COPY = {
     reason: (label: string) => `Reason: ${label}.`,
     // NEW: the system cancelled an unpaid order.
     notPaid: "The payment was not completed in time.",
+    // NEW: a newer order from the same cart replaced an unpaid one.
+    superseded: "Replaced by a newer order",
     track: "Track shipment",
     trackingNo: "Tracking link",
   },
@@ -149,6 +151,8 @@ export const ORDER_COPY = {
     // NEW: the list could not be read.
     failed: "We couldn’t load your orders. Check your connection and try again.",
     retry: "Try again",
+    // NEW: the list holds the 50 most recent orders and older ones exist.
+    capped: "Showing your 50 most recent orders",
     // Prototype.
     placed: (day: string) => `Placed ${day}`,
   },
