@@ -9,13 +9,18 @@ import "@/server/db/register-all.ts";
 import { getDeps, resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { resetEnvForTests } from "@/server/env";
 import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { capturePayment } from "@/server/orders/payment";
 import { placeOrder, type PlaceOrderInput } from "@/server/orders/place";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
-import { createFakePayments, FAKE_GATEWAY_COLLECTION } from "@/server/providers/fake-payments";
+import {
+  createFakePayments,
+  FAKE_GATEWAY_COLLECTION,
+  simulateFakePayment,
+} from "@/server/providers/fake-payments";
 import { GatewayError } from "@/server/providers/types";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
-import { placeInput, seedShopper, type Shopper } from "../helpers/orders";
+import { placeInput, seedOrder, seedShopper, type Shopper } from "../helpers/orders";
 
 /**
  * `hooks.beforeNumber` runs as placement takes its number: after every check, before the
@@ -270,13 +275,134 @@ describe("placeOrder: prepaid (ONLINE_PAYMENTS_PREVIEW=1)", () => {
     expect(await readCart(s.user._id)).toMatchObject({ rev: 1 });
   });
 
-  it("two keys on one prepaid cart give two pending_payment orders and keep the cart (ruling)", async () => {
+  it("two keys racing on one prepaid cart: the later commit supersedes the earlier unpaid order", async () => {
     const [i, j] = [await input({ method: "prepaid" }), await input({ method: "prepaid" })];
     barrier(2);
     const [a, b] = await Promise.all([place(i), place(j)]);
-    expect(a).toMatchObject({ ok: true, replay: false, order: { status: "pending_payment" } });
-    expect(b).toMatchObject({ ok: true, replay: false, order: { status: "pending_payment" } });
-    expect(await orderCount()).toBe(2);
+    expect(a).toMatchObject({ ok: true, replay: false });
+    expect(b).toMatchObject({ ok: true, replay: false });
+    const all = await stored();
+    expect(all).toHaveLength(2);
+    expect(all.filter((o) => o.status === "pending_payment")).toHaveLength(1);
+    expect(all.filter((o) => o.cancel?.reason === "superseded")).toHaveLength(1);
     expect(await readCart(s.user._id)).toMatchObject({ lines: [{ slug: "sacuwin-100" }], rev: 1 });
+  });
+});
+
+describe("placeOrder: at most one unpaid order per cart revision (I1)", () => {
+  beforeEach(() => {
+    process.env.ONLINE_PAYMENTS_PREVIEW = "1";
+    resetEnvForTests();
+  });
+  const first = async () => {
+    const res = await place(await input({ method: "prepaid" }));
+    if (!res.ok) throw new Error("first placement must succeed");
+    return res.order;
+  };
+  const reread = async (o: OrderDoc) =>
+    (await stored()).find((x) => x._id.equals(o._id)) as OrderDoc;
+
+  it("prepaid, dismiss, then COD: one live order, the first cancelled `superseded` by the system", async () => {
+    const a = await first();
+    const res = await place(await input({ method: "cod" }));
+    expect(res).toMatchObject({ ok: true, replay: false, order: { status: "placed" } });
+    const old = await reread(a);
+    expect(old).toMatchObject({
+      status: "cancelled",
+      cancel: { reason: "superseded", note: null, by: "system" },
+      payment: { status: "pending", paymentId: null },
+    });
+    expect(old.statusHistory.map((h) => h.to)).toEqual(["cancelled"]);
+    const live = (await stored()).filter((o) => o.status !== "cancelled");
+    expect(live).toHaveLength(1);
+    // No customer message for an unpaid cancel.
+    expect(
+      await (await getDb()).collection("notifications").countDocuments({ orderId: a._id }),
+    ).toBe(0);
+  });
+
+  it("prepaid, change the address, prepaid again: the first is superseded", async () => {
+    const a = await first();
+    const res = await place(await input({ method: "prepaid" }));
+    expect(res).toMatchObject({ ok: true, order: { status: "pending_payment" } });
+    expect((await reread(a)).cancel?.reason).toBe("superseded");
+  });
+
+  it("a late capture on the superseded order is refunded, not kept", async () => {
+    const a = await first();
+    await place(await input({ method: "cod" }));
+    const { paymentId } = await simulateFakePayment({
+      gatewayOrderId: a.payment.gatewayOrderId!,
+      outcome: "captured",
+    });
+    const outcome = await capturePayment({
+      order: a,
+      paymentId,
+      source: "webhook",
+      now: clock.now(),
+    });
+    expect(outcome).toBe("refunding");
+    expect(await reread(a)).toMatchObject({
+      status: "cancelled",
+      payment: { paymentId, refund: { requestedAt: expect.any(Date) } },
+    });
+  });
+
+  it("a capture that committed before the new placement: the cart is gone (cart_empty), no new order", async () => {
+    const a = await first();
+    const stale = await input({ method: "cod" });
+    const { paymentId } = await simulateFakePayment({
+      gatewayOrderId: a.payment.gatewayOrderId!,
+      outcome: "captured",
+    });
+    expect(await capturePayment({ order: a, paymentId, source: "webhook", now: clock.now() })).toBe(
+      "placed",
+    );
+    expect(await place(stale)).toMatchObject({ ok: false, error: "cart_empty" });
+    expect(await orderCount()).toBe(1);
+    expect((await reread(a)).status).toBe("placed");
+  });
+
+  it("a capture committing between the checks and the transaction aborts the placement", async () => {
+    const a = await first();
+    const stale = await input({ method: "cod" });
+    hooks.beforeNumber = async () => {
+      hooks.beforeNumber = null;
+      const { paymentId } = await simulateFakePayment({
+        gatewayOrderId: a.payment.gatewayOrderId!,
+        outcome: "captured",
+      });
+      await capturePayment({ order: a, paymentId, source: "webhook", now: clock.now() });
+    };
+    expect(await place(stale)).toMatchObject({ ok: false, error: "cart_changed" });
+    expect(await orderCount()).toBe(1);
+    expect((await reread(a)).status).toBe("placed");
+  });
+
+  it("a different cart revision leaves the earlier unpaid order alone", async () => {
+    const a = await first();
+    await addToCart(s.user._id, "sacuwin-100", 1, clock.now());
+    const res = await place(await input({ method: "prepaid" }));
+    expect(res).toMatchObject({ ok: true, order: { cartRev: 2 } });
+    expect((await reread(a)).status).toBe("pending_payment");
+  });
+
+  it("another user's unpaid order is never touched", async () => {
+    const other = await seedOrder({ status: "pending_payment", cartRev: 1 });
+    await first();
+    await place(await input({ method: "cod" }));
+    expect((await reread(other)).status).toBe("pending_payment");
+  });
+
+  it("replays stay idempotent: the superseded order's key answers it, nothing is cancelled twice", async () => {
+    const i = await input({ method: "prepaid" });
+    const a = await place(i);
+    await place(await input({ method: "cod" }));
+    const again = await place(i);
+    expect(again).toMatchObject({ ok: true, replay: true });
+    const old = await reread(a.ok ? a.order : (null as never));
+    expect(old.statusHistory).toHaveLength(1);
+    expect(old.rev).toBeGreaterThan(0);
+    expect(await orderCount()).toBe(2);
   });
 });

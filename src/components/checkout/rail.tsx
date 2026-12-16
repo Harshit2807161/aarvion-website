@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/base/icon";
 import { cn } from "@/lib/cn";
 import { CHECKOUT_COPY as C } from "./checkout-copy";
 import { useCheckoutFlow } from "./checkout-flow";
@@ -36,7 +37,16 @@ export function Rail() {
               aria-current={current ? "step" : undefined}
               onClick={() => send({ type: "goto", step: n })}
             >
-              <span className="prog-dot">{n}</span>
+              <span className="prog-dot">
+                {done ? (
+                  <>
+                    <Icon name="check" />
+                    <span className="sr-only">done</span>
+                  </>
+                ) : (
+                  n
+                )}
+              </span>
               <span className="prog-label">{label}</span>
             </button>
           </li>

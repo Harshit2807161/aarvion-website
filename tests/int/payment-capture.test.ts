@@ -83,7 +83,10 @@ function install(fetchPayment = fake.fetchPayment.bind(fake)): void {
 }
 
 /** A prepaid `pending_payment` order placed through `placeOrder`, with its gateway order. */
-async function prepaidOrder(): Promise<OrderDoc> {
+async function prepaidOrder(newCartRev = false): Promise<OrderDoc> {
+  // A second unpaid order of one cart revision supersedes the first (O21), so a test that needs
+  // two live orders edits the cart between them.
+  if (newCartRev) await addToCart(s.user._id, "sacuwin-100", 1, clock.now());
   const input = await placeInput(s, { method: "prepaid" });
   const placed = await placeOrder({ user: s.user, input, now: clock.now() });
   if (!placed.ok || placed.order.payment.gatewayOrderId === null) throw new Error("not placed");
@@ -311,7 +314,7 @@ describe("capturePayment", () => {
     install(async (id) => ({ ...(await fake.fetchPayment(id)), amountRefundedPaise: 100 }));
     expect(await capture(order, paymentId)).toBe("mismatch");
     install();
-    const other = await prepaidOrder();
+    const other = await prepaidOrder(true);
     const foreign = await pay(other);
     expect(await capture(order, foreign.paymentId)).toBe("mismatch");
     expect(await reread(order)).toMatchObject({ status: "pending_payment", rev: order.rev });
@@ -377,7 +380,7 @@ describe("POST /api/payments/verify", () => {
   it("refuses a flipped signature or another gateway order id with 400 bad_signature, writing nothing", async () => {
     const order = await prepaidOrder();
     const b = await paidBody(order);
-    const other = await prepaidOrder();
+    const other = await prepaidOrder(true);
     for (const bad of [
       { ...b, signature: flip(b.signature) },
       { ...b, gatewayOrderId: other.payment.gatewayOrderId! },
@@ -513,7 +516,8 @@ describe("POST /api/orders/[number]/pay", () => {
 
   it("answers 409 not_payable for a paid order, a COD order and while online payments are off", async () => {
     const pending = await prepaidOrder();
-    const order = await prepaidOrder();
+    const order = await prepaidOrder(true);
+    await addToCart(s.user._id, "sacuwin-100", 1, clock.now());
     const cod = await placeOrder({ user: s.user, input: await placeInput(s), now: clock.now() });
     if (!cod.ok) throw new Error("cod not placed");
     const { paymentId } = await pay(order);

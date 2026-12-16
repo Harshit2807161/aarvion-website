@@ -116,7 +116,13 @@ function Step({
         ? CANCEL_REASON_LABELS[reason as keyof typeof CANCEL_REASON_LABELS]
         : null;
     title = byYou ? S.steps.cancelledByYou : S.steps.cancelled;
-    body = label ? S.reason(label) : reason === "payment_not_completed" ? S.notPaid : null;
+    body = label
+      ? S.reason(label)
+      : reason === "payment_not_completed"
+        ? S.notPaid
+        : reason === "superseded"
+          ? S.superseded
+          : null;
   } else if (key === "confirmed" && state === "bad") {
     cls = "is-hold";
     icon = "hold";

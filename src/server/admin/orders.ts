@@ -312,10 +312,6 @@ export type StaffOrderRow = {
   rev: number;
 };
 
-/** `return` belongs to the returns task (D9); until it lands on `OrderDoc` this reads it loosely. */
-type WithReturn = OrderDoc & { return?: { status?: string } | null };
-const returnOf = (o: OrderDoc) => (o as WithReturn).return ?? null;
-
 function toRow(o: OrderDoc, rxStatus: RxListItem["status"] | null): StaffOrderRow {
   return {
     number: o.number,
@@ -333,7 +329,7 @@ function toRow(o: OrderDoc, rxStatus: RxListItem["status"] | null): StaffOrderRo
       refundBlocked: o.payment.refund?.blocked ?? null,
       codToCollect:
         o.status === "delivered" && o.payment.method === "cod" && o.payment.codCollectedAt === null,
-      returnOpen: o.status === "delivered" && returnOf(o)?.status === "open",
+      returnOpen: o.status === "delivered" && o.return?.status === "open",
     },
     updatedAt: o.updatedAt.toISOString(),
     rev: o.rev,
@@ -390,7 +386,7 @@ export type StaffOrderView = StaffOrderRow & {
   };
   shipment: NonNullable<OrderDoc["shipment"]> | null;
   cancel: OrderDoc["cancel"];
-  return: unknown;
+  return: OrderDoc["return"] | null;
   history: (Omit<StatusHistoryEntry, "at"> & { at: string })[];
   /** The Rx as ops may see it: its id and status, never the patient or the file (ruling R16). */
   rx: { id: string; status: RxListItem["status"] } | null;
@@ -424,7 +420,7 @@ export async function buildStaffOrderView(order: OrderDoc, now: Date): Promise<S
     },
     shipment: order.shipment,
     cancel: order.cancel,
-    return: returnOf(order),
+    return: order.return ?? null,
     history: order.statusHistory.map((h) => ({ ...h, at: h.at.toISOString() })),
     rx: order.rxId && rxStatus ? { id: order.rxId.toHexString(), status: rxStatus } : null,
     actions: offeredActions(order),
