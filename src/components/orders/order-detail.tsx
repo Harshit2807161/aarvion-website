@@ -34,6 +34,7 @@ import { CartSummary } from "@/components/cart/cart-summary";
 import { PinIcon } from "@/components/checkout/checkout-glyphs";
 import { payOnline } from "@/components/checkout/pay-online";
 import { RxTag } from "@/components/checkout/rx-option";
+import { CART_COPY } from "@/components/cart/cart-copy";
 import { announce } from "@/components/feedback/live-region";
 import { RX_REJECT_REASONS } from "@/components/rx/rx-page-copy";
 import { ROUTES } from "@/config/routes";
@@ -178,6 +179,11 @@ function Lines({ order }: { order: OrderView }) {
               <span className="sr-only">{C.line.youPay}</span>
               <Rupees paise={l.unitPaise * l.qty} />
             </b>
+            {l.qty > 1 && (
+              <span className="each mono">
+                <Rupees paise={l.unitPaise} /> {CART_COPY.each}
+              </span>
+            )}
           </p>
           <p className="line-ctl line-qty">
             {C.line.qty} <b>{l.qty}</b>
@@ -251,6 +257,16 @@ export function OrderDetail() {
   );
 
   const reading = useRef({ n: 0 });
+  // Try again unmounts its own button: focus lands in the result (the headline, or the failure
+  // message), and every failure is spoken, a second one included.
+  const focusResult = useRef(false);
+  useEffect(() => {
+    if (load.kind === "failed") announce(C.failed);
+    if (!focusResult.current || load.kind === "loading") return;
+    focusResult.current = false;
+    if (load.kind === "ready") headline.current?.focus();
+    else document.getElementById("order-failed")?.focus();
+  }, [load]);
   const fetchOrder = useCallback(
     (quiet: boolean) => {
       if (!number) return;
@@ -360,10 +376,11 @@ export function OrderDetail() {
     return (
       <OrderShell
         body={
-          <Message title={C.failed}>
+          <Message title={C.failed} id="order-failed">
             <Button
               variant="forest"
               onClick={() => {
+                focusResult.current = true;
                 setLoad({ kind: "loading" });
                 fetchOrder(false);
               }}
@@ -625,10 +642,21 @@ export function OrderDetail() {
 }
 
 /** A title and its way out, for the pages that have no order to show. */
-function Message({ title, children }: { title: string; children: React.ReactNode }) {
+function Message({
+  title,
+  id,
+  children,
+}: {
+  title: string;
+  /** Makes the title focusable, for a message that focus moves to. */
+  id?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="ord-msg">
-      <h2 className="h-title">{title}</h2>
+      <h2 className="h-title" id={id} tabIndex={id ? -1 : undefined}>
+        {title}
+      </h2>
       {children}
     </div>
   );

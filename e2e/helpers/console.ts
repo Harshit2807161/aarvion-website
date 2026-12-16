@@ -20,11 +20,17 @@ export function isExpectedNotFound(pageUrl: string, text: string, url: string): 
  * `page.goto`; call the returned function at the end of the test to read what was collected
  * (`expect(errors()).toEqual([])`). Only the message text is kept.
  */
-export function collectConsoleErrors(page: Page): () => string[] {
+export function collectConsoleErrors(
+  page: Page,
+  /** One more message to let through, judged on its text and the URL it names (`location().url`). */
+  allow?: (text: string, url: string) => boolean,
+): () => string[] {
   const errors: string[] = [];
   page.on("console", (msg) => {
     if (msg.type() !== "error") return;
-    if (!isExpectedNotFound(page.url(), msg.text(), msg.location().url)) errors.push(msg.text());
+    const { url } = msg.location();
+    if (isExpectedNotFound(page.url(), msg.text(), url) || allow?.(msg.text(), url)) return;
+    errors.push(msg.text());
   });
   page.on("pageerror", (err) => errors.push(err.message));
   return () => [...errors];
