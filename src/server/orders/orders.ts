@@ -161,8 +161,14 @@ export async function findOrderByGatewayOrderId(id: string): Promise<OrderDoc | 
   return (await orders()).findOne({ "payment.gatewayOrderId": { $eq: id, $type: "string" } });
 }
 
+/** How many orders the list shows; the route reads one more to know whether older ones exist. */
+export const ORDER_LIST_LIMIT = 50;
+
 /** The user's orders, newest first. */
-export async function listOrdersForUser(userId: ObjectId, limit = 50): Promise<OrderDoc[]> {
+export async function listOrdersForUser(
+  userId: ObjectId,
+  limit = ORDER_LIST_LIMIT,
+): Promise<OrderDoc[]> {
   return (await orders()).find({ userId }).sort({ createdAt: -1 }).limit(limit).toArray();
 }
 
@@ -338,13 +344,15 @@ export async function getRxSnapshot(
 }
 
 /**
- * Why an order was cancelled: the customer's reason codes, the two the system uses and the staff
- * codes (`admin/rules.ts` `STAFF_CANCEL_CODES`).
+ * Why an order was cancelled: the customer's reason codes, the three the system uses
+ * (`superseded`: a newer placement of the same cart replaced it unpaid) and the staff codes
+ * (`admin/rules.ts` `STAFF_CANCEL_CODES`).
  */
 export const CANCEL_CODES = [
   ...CANCEL_REASONS,
   "payment_not_completed",
   "prescription_not_approved",
+  "superseded",
   ...STAFF_CANCEL_CODES,
 ] as const;
 
@@ -624,6 +632,20 @@ export async function holdForRejectedRx(
 }
 
 // ── placement (O6) ──
+
+/**
+ * The user's `pending_payment` orders placed from cart revision `cartRev`, in `session`'s
+ * transaction (a placement supersedes them, `place.ts`).
+ */
+export async function listUnpaidForCartRev(
+  userId: ObjectId,
+  cartRev: number,
+  session: ClientSession,
+): Promise<OrderDoc[]> {
+  return (await orders())
+    .find({ userId, cartRev, status: "pending_payment" }, { session })
+    .toArray();
+}
 
 /**
  * Links a prepaid `pending_payment` order to its gateway order, once: only while none is stored,
@@ -1430,6 +1452,124 @@ export async function recordCodCollected(i: {
         action: "order.cod_collected",
         actor: i.actor,
         target: { type: "order", id: i.orderId.toHexString() },
+      },
+      { session },
+    );
+    return updated;
+  });
+}
+
+// ── staff returns (D9) ──
+
+/**
+ * Opens a return on a delivered order, in one transaction with its `return.open` row (meta
+ * `{ reason }`; the note is never audited). Conditional on `{ _id, rev }` as read, `delivered` and
+ * no return yet, and `$inc`s `rev`, so of two callers exactly one writes. Null when nothing
+ * matched (re-read to see why). The caller has checked the window; no status change, no message.
+ */
+export async function openReturn(i: {
+  orderId: ObjectId;
+  rev: number;
+  reason: ReturnReason;
+  reportedAt: Date;
+  note: string | null;
+  now: Date;
+  actor: Extract<AuditEntry["actor"], { type: "user" }>;
+}): Promise<OrderDoc | null> {
+  return withTransaction(async (session) => {
+    const ret: OrderReturn = {
+      reason: i.reason,
+      reportedAt: i.reportedAt,
+      openedAt: i.now,
+      openedBy: i.actor.userId,
+      status: "open",
+      decidedAt: null,
+      decidedBy: null,
+      settlement: null,
+      note: i.note,
+    };
+    const updated = await (
+      await orders()
+    ).findOneAndUpdate(
+      { _id: i.orderId, rev: i.rev, status: "delivered", return: { $exists: false } },
+      { $set: { return: ret, updatedAt: i.now }, $inc: { rev: 1 } },
+      { returnDocument: "after", session },
+    );
+    if (!updated) return null;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "return.open",
+        actor: i.actor,
+        target: { type: "order", id: i.orderId.toHexString() },
+        meta: { reason: i.reason, reportedAt: i.reportedAt.toISOString() },
+      },
+      { session },
+    );
+    return updated;
+  });
+}
+
+/**
+ * Decides the open return of a delivered order, in one transaction with its `return.decide` row
+ * (meta `{ decision, settlement }`). Conditional on `{ _id, rev }`, `delivered` and
+ * `return.status: "open"`. Approving a paid prepaid order also makes its refund due
+ * (`payment.status` `refund_pending`, an empty `payment.refund`, settlement `gateway`); approving a
+ * COD order settles `offline` and leaves the payment alone; rejecting changes no money. Approving a
+ * prepaid order that is not `paid` is null (fail closed). Nothing
+ * here moves money: `executeRefund` does, after this commits. Null when nothing matched.
+ */
+export async function decideReturn(i: {
+  orderId: ObjectId;
+  rev: number;
+  decision: "approve" | "reject";
+  now: Date;
+  actor: Extract<AuditEntry["actor"], { type: "user" }>;
+}): Promise<OrderDoc | null> {
+  return withTransaction(async (session) => {
+    const col = await orders();
+    const match = {
+      _id: i.orderId,
+      rev: i.rev,
+      status: "delivered" as const,
+      "return.status": "open" as const,
+    };
+    const before = await col.findOne(match, { session });
+    if (!before) return null;
+    const approve = i.decision === "approve";
+    const { method, status, paymentId } = before.payment;
+    // Fail closed: approving a prepaid order whose payment is not `paid` would record an approval
+    // that moves no money.
+    if (approve && method !== "cod" && !(status === "paid" && paymentId !== null)) return null;
+    const settlement: OrderReturn["settlement"] = !approve
+      ? null
+      : method === "cod"
+        ? "offline"
+        : "gateway";
+    const set: Record<string, unknown> = {
+      "return.status": approve ? "approved" : "rejected",
+      "return.decidedAt": i.now,
+      "return.decidedBy": i.actor.userId,
+      "return.settlement": settlement,
+      updatedAt: i.now,
+    };
+    if (settlement === "gateway") {
+      set["payment.status"] = "refund_pending";
+      set["payment.refund"] = { id: null, claimUntil: null, requestedAt: null, processedAt: null };
+    }
+    const updated = await col.findOneAndUpdate(
+      match,
+      { $set: set, $inc: { rev: 1 } },
+      { returnDocument: "after", session },
+    );
+    if (!updated) return null;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "return.decide",
+        actor: i.actor,
+        target: { type: "order", id: i.orderId.toHexString() },
+        meta: { decision: i.decision, settlement },
       },
       { session },
     );

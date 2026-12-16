@@ -43,6 +43,17 @@ beforeEach(() => {
 });
 
 describe("the order page", () => {
+  it("a line of several packs shows the price each, as the prototype does; one pack shows none", async () => {
+    await show();
+    expect(document.querySelector(".line-price .each")?.textContent).toBe("₹387 each");
+    const { unmount } = render(<span />);
+    unmount();
+    document.body.innerHTML = "";
+    const one = orderViewOf("placed");
+    await show({ ...one, lines: one.lines.map((l) => ({ ...l, qty: 1 })) });
+    expect(document.querySelector(".line-price .each")).toBeNull();
+  });
+
   it("a placed order: the prescription head, the slip and Cancel order", async () => {
     await show();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
@@ -314,6 +325,17 @@ describe("the order page", () => {
     get.mockResolvedValue({ ok: true, order: orderViewOf("placed") });
     await userEvent.click(retry);
     expect(await screen.findByRole("heading", { name: "Order status" })).toBeInTheDocument();
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe("ord-title"));
+  });
+
+  it("announces a failed load every time, and a failed retry keeps focus on the message", async () => {
+    get.mockResolvedValue({ ok: false, error: "network" });
+    render(<OrderDetail />);
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe("order-failed"));
+    expect(
+      vi.mocked(announce).mock.calls.filter(([m]) => m.includes("couldn’t load")),
+    ).toHaveLength(2);
   });
 });
 
