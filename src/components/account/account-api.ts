@@ -5,12 +5,13 @@
  * becomes `{ ok: false, error: "network" }`. A 401 is `unauthenticated` and a 429 is
  * `rate_limited` (with `retryAfterSec` from the body), whichever
  * route answered; a route's own codes are listed per function. Nothing here logs: a name, phone
- * and email are personal data. P7 to P9 add their functions below.
+ * and email are personal data. P7 to P9 add their functions below. An address is personal data too.
  */
 import { call } from "@/components/auth/api";
+import type { AddressInput, AddressView } from "@/server/account/addresses";
 import type { ProfileView } from "@/server/account/profile";
 
-export type { ProfileView };
+export type { AddressInput, AddressView, ProfileView };
 
 /** What every account route can answer besides its own codes. */
 export type CommonError = "unauthenticated" | "rate_limited" | "network";
@@ -186,4 +187,90 @@ export async function verifyChannelCode(
   const profile = r?.status === 200 ? toProfile(r.body) : null;
   if (profile && (change === "added" || change === "changed")) return { ok: true, change, profile };
   return failure(r, VERIFY_CODES);
+}
+
+const STR_FIELDS = ["id", "name", "mobile", "line1", "line2", "pincode", "city", "state"] as const;
+
+/** One address as the routes send it (`AddressView`); anything else is not a success. */
+function isAddress(v: unknown): v is AddressView {
+  if (!v || typeof v !== "object") return false;
+  const a = v as Record<string, unknown>;
+  return (
+    STR_FIELDS.every((f) => typeof a[f] === "string") &&
+    typeof a.isDefault === "boolean" &&
+    (a.landmark === undefined || typeof a.landmark === "string")
+  );
+}
+
+/** The `addresses` array of a body, or null unless every entry is an address. */
+function toBook(v: unknown): AddressView[] | null {
+  return Array.isArray(v) && v.every(isAddress) ? v : null;
+}
+
+export type AddressBookResult = { ok: true; addresses: AddressView[] } | Failure;
+export type AddressSaveResult<E extends string = never> =
+  | { ok: true; address: AddressView; addresses: AddressView[] }
+  | Failure<E>;
+
+/** A 2xx body that carries `address` and `addresses`, else the failure for the reply. */
+function savedOr<E extends string>(r: Reply, own: readonly E[]): AddressSaveResult<E> {
+  const address = r && r.status >= 200 && r.status < 300 && r.body?.address;
+  const addresses = r && toBook(r.body?.addresses);
+  return isAddress(address) && addresses ? { ok: true, address, addresses } : failure(r, own);
+}
+
+/** A 200 body that carries `addresses`, else the failure for the reply. */
+function bookOr<E extends string>(
+  r: Reply,
+  own: readonly E[],
+): { ok: true; addresses: AddressView[] } | Failure<E> {
+  const addresses = r?.status === 200 ? toBook(r.body?.addresses) : null;
+  return addresses ? { ok: true, addresses } : failure(r, own);
+}
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
+const addressPath = (id: string) => `/api/account/addresses/${encodeURIComponent(id)}`;
+
+/** `GET /api/account/addresses`: 200 `{ addresses }`, the default first; 401. */
+export async function listAddresses(signal?: AbortSignal): Promise<AddressBookResult> {
+  return bookOr(await send("/api/account/addresses", { method: "GET", cache: "no-store" }, signal), []);
+}
+
+/**
+ * `POST /api/account/addresses` (an `AddressInput`): 201 `{ address, addresses }`, or 200 with the
+ * same body when an identical address is already stored (a retry adds nothing; both are
+ * successes); 409 `address_limit`; 400 `invalid_request`; 401; 429.
+ */
+export async function addAddress(
+  input: AddressInput,
+): Promise<AddressSaveResult<"address_limit" | "invalid_request">> {
+  const r = await send("/api/account/addresses", {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(input),
+  });
+  return savedOr(r, ["address_limit", "invalid_request"] as const);
+}
+
+/** `PUT /api/account/addresses/[id]` (an `AddressInput`): 200 `{ address, addresses }`; 404 `not_found`; 400; 401; 429. */
+export async function updateAddress(
+  id: string,
+  input: AddressInput,
+): Promise<AddressSaveResult<"not_found" | "invalid_request">> {
+  const r = await send(addressPath(id), {
+    method: "PUT",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(input),
+  });
+  return savedOr(r, ["not_found", "invalid_request"] as const);
+}
+
+/** `DELETE /api/account/addresses/[id]`: 200 `{ addresses }` (the book that is left); 404 `not_found`; 401; 429. */
+export async function deleteAddress(id: string) {
+  return bookOr(await send(addressPath(id), { method: "DELETE" }), ["not_found"] as const);
+}
+
+/** `POST /api/account/addresses/[id]/default` (no body): 200 `{ addresses }`; 404 `not_found`; 401; 429. */
+export async function setDefaultAddress(id: string) {
+  return bookOr(await send(`${addressPath(id)}/default`, { method: "POST" }), ["not_found"] as const);
 }
