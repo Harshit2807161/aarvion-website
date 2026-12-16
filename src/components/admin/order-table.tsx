@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Rupees } from "@/components/base/rupees";
 import type { StaffOrderRow } from "@/server/admin/orders";
-import { ORDER_STATUSES, type OrderStatus } from "@/server/orders/status";
+import type { OrderStatus } from "@/server/orders/status";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { formatAge } from "./dashboard";
@@ -15,6 +15,8 @@ const COPY = ADMIN_COPY.orders;
 
 /** The order number the server accepts, so a typo is caught before a request. */
 const NUMBER_RE = /^AAR-\d{4}-\d{5,}$/;
+/** The order statuses, in the screen's order: `statusChip` is typed over every `OrderStatus`. */
+const ORDER_STATUSES = Object.keys(ADMIN_COPY.orders.statusChip) as OrderStatus[];
 const METHODS = ["prepaid", "cod"] as const;
 type Method = (typeof METHODS)[number];
 const QUEUES = [
