@@ -241,6 +241,19 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
   - `verifying`: "Checking…" (the Verify button while it runs; the prototype's wording, new in this place).
   - Not done, and the owner's call: telling the old phone or email about a change needs a new message template.
   - The prototype's optional date of birth and gender fields are not built: the plan's profile is the name only, and the server stores neither.
+- [ ] The privacy section (`/account/privacy`, `PrivacyPage`, `DeleteDialog`, `ACCOUNT_COPY`). From the prototype (account.html `#panel-privacy`, flows.js), verbatim: "Privacy", "Your data and the messages you get from us.", "Messages from Aarvion", "Tell me about new Aarvion medicines by SMS and email", "Sign-in codes and updates about your orders are always sent. This covers everything else, and it’s off unless you turn it on.", the two toasts "You’ll hear about new Aarvion medicines" and "We won’t send you news about new medicines", "Download your data", "Get a copy of your profile, addresses, orders and prescription records.", "Delete your account", the paragraph "We delete your profile, addresses and saved prescriptions. Some records, such as invoices, may have to be kept for as long as the law requires; we’ll tell you which.", "Request deletion", "Delete your account?", "Keep my account". The plan's wording, not in the prototype (please confirm each):
+  - `agreedTitle`: "What you agreed to"; `termsLink` + `policyLink` + `termsTail`: "Terms of Use and Privacy Policy (version <v>), accepted <d MMM yyyy>" (the two names are links to the legal pages); `adultLine`: "You confirmed you are 18 or older on <d MMM yyyy>"; `notRecorded`: "Not recorded" (an account with no sign-up consent on file shows no switch)
+  - `exportButton`: "Download a copy"; `exporting`: "Preparing your file…"; `exportLimited`: "You can download your data 5 times a day. Try again in <wait>."; `exportFailed`: "We couldn’t prepare your file. Please try again." (replaces the prototype's "Request a copy" and "We’ll text a download link": the file is made at once)
+  - `deleteDialogBody`: "We’ll review your request and finish it within 30 days. You can keep using your account until then." (replaces the prototype's "You’ll be signed out…": nothing is deleted when you ask, the owner decides)
+  - `deleteStatus`: "Deletion requested on <d MMM yyyy>. We’ll finish it within 30 days."; `deleteRefusedOrders`: "We couldn’t delete your account because an order is still open. Ask again once it’s delivered or cancelled."; `deleteRefusedHead` + `deleteRefusedLink` + `deleteRefusedTail`: "We couldn’t delete your account. Contact us for help." ("Contact us" links to /contact)
+- [ ] NEW, written by the build (not in the prototype or the plan):
+  - `exportTooLarge`: "Your data is too large to download here. Contact us and we’ll send it to you." (the export refuses a very large account with 409)
+  - `exportReady`: "Your file is ready" (spoken, as a toast, when the download starts)
+  - `deleteLimited`: "You’ve asked a few times today. Try again in <wait>." (3 requests a day)
+  - `deleteFailed`: "We couldn’t send your request. Please try again."
+  - `deleteClose`: "Close" (the dialog's close button) and `deleting`: "Requesting…" (the prototype's busy word)
+  - A failed switch change uses `saveRateLimited` ("Too many changes in a short time. Try again in <wait>.") or the login line "Something went wrong. Check your connection and try again."
+  - There is no cancel for a deletion request: the server has no way to withdraw one, so the page offers none. Your call if you want one.
 
 **`src/components/rx/rx-page.tsx`**
 - [ ] The line "A pharmacist checks each one. Approved prescriptions stay valid for 6 months from their date." moves from the band to the section heading, where the prototype has it (`RX_PAGE_COPY.sub`, text unchanged).
