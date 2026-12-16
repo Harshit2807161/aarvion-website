@@ -225,5 +225,86 @@ export const ADMIN_COPY = {
     more: "Load more orders", // awaiting owner approval
     loadFailed: "The orders could not be loaded. Check your connection and try again.", // awaiting owner approval
     loading: "Loading orders…", // awaiting owner approval
+    // Detail
+    back: "All orders", // awaiting owner approval
+    placedOn: (when: string) => `Placed ${when}`, // prototype
+    detailLoadFailed: "This order could not be loaded. Check your connection and try again.", // awaiting owner approval
+    notFound: "There is no order with this number.", // awaiting owner approval
+    working: "Working…", // awaiting owner approval
+    nextSteps: "Next steps", // prototype ("Next step")
+    noActions: "Nothing more to do on this order.", // awaiting owner approval
+    needRole: "Operations or Admin role needed to change orders.", // prototype
+    historyLabel: "Order history", // awaiting owner approval
+    timelineTitle: "Status timeline", // prototype
+    orderPlaced: "Order placed", // prototype
+    steps: {
+      placed: "Payment received",
+      confirmed: "Confirmed",
+      on_hold: "Put on hold",
+      packed: "Packed",
+      shipped: "Shipped",
+      delivered: "Delivered",
+      cancelled: "Cancelled",
+      pending_payment: "Awaiting payment",
+    }, // prototype (Payment received and Awaiting payment are new)
+    actors: { customer: "Customer", staff: "Staff", system: "System" }, // awaiting owner approval
+    reasons: {
+      rx_query: "Prescription query",
+      rx_rejected: "Prescription rejected",
+      rx_revoked: "Prescription revoked",
+      prescription_not_approved: "Prescription not approved",
+      customer_request: "Customer asked to cancel",
+      out_of_stock: "Out of stock",
+      undeliverable: "Cannot deliver to this address",
+      payment_not_completed: "Payment not completed",
+      other: "Other",
+    }, // awaiting owner approval
+    holdEnds: (when: string) =>
+      `If this is not resolved, the order is cancelled and refunded on ${when}.`, // awaiting owner approval
+    itemsTitle: "Items", // prototype
+    cols2: { medicine: "Medicine", qty: "Qty", amount: "Amount" }, // prototype
+    totals: {
+      mrp: "MRP total",
+      discount: "Discount",
+      delivery: "Delivery",
+      free: "Free",
+      total: "Total",
+    }, // awaiting owner approval
+    customerTitle: "Customer and address", // awaiting owner approval
+    paymentTitle: "Payment and prescription", // prototype
+    kv: {
+      payment: "Payment",
+      paidAt: "Paid",
+      cash: "Cash",
+      refund: "Refund",
+      prescription: "Prescription",
+      blocked: "Blocked",
+      other: "Other orders",
+    }, // prototype (rest awaiting owner approval)
+    cashNotCollected: "Not collected yet", // awaiting owner approval
+    cashCollected: (when: string) => `Collected ${when}`, // awaiting owner approval
+    refundWords: {
+      requested: "Refund requested",
+      processed: "Refunded",
+      retry: "Refund will be retried automatically",
+      blocked: "Refund blocked: needs staff",
+      waiting: "Refund waits while the order is on hold",
+    }, // plan (awaiting owner approval)
+    blockReasons: {
+      amount_mismatch: "the gateway shows a different amount",
+      already_refunded: "the payment is already refunded",
+      rejected: "the gateway refused the refund",
+      payments_disabled: "online payments are switched off",
+    }, // awaiting owner approval
+    queuesLink: "Open the queues", // awaiting owner approval
+    checkBlocked: "The gateway could not be asked about this payment: needs staff.", // awaiting owner approval
+    shipmentTitle: "Shipment", // prototype
+    shipment: { courier: "Courier", awb: "AWB", tracking: "Tracking page" }, // prototype
+    cancelTitle: "Cancellation", // awaiting owner approval
+    cancelledBy: (who: string, why: string) => `Cancelled by ${who.toLowerCase()}: ${why}`, // awaiting owner approval
+    returnTitle: "Return", // awaiting owner approval
+    returnStatus: (s: string) => `Return ${s}`, // awaiting owner approval
+    otherTitle: "Other orders from this customer", // awaiting owner approval
+    duplicate: "Possible duplicate: same cart", // awaiting owner approval
   },
 } as const;
