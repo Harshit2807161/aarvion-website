@@ -1,0 +1,472 @@
+"use client";
+
+/**
+ * One row of "Sign-in and updates" with its add or change flow (prototype account.html
+ * `[data-channel]` and flows.js): the value and "Verified", a button that opens an inline form
+ * under the row, the identifier step, then the code step. `ChannelRow` owns the flow; `ProfilePage`
+ * owns the profile and gets the new one through `onChanged`.
+ *
+ * The server asks for a sign-in from the last 10 minutes before it adds or changes a channel
+ * (403 `reauth_required`, on send or verify). The row then keeps what was typed, opens the header's
+ * sign-in dialog (`openLogin("/account")`) and, once the SAME user signs in (`SIGNED_IN_EVENT`, then
+ * the session's user id is compared with `userId`), sends the code itself. A different user
+ * sending nothing keeps one person's number from being sent a code under another's session.
+ *
+ * Personal values (the typed number or email, the code, "We sent a code to <value>") live only in
+ * this component. It stays mounted only while `ProfilePage` shows the profile, so a sign-out or a
+ * user switch drops all of it, and every answer that arrives after it unmounted is ignored (no
+ * toast, no announcement, no `onChanged`). A cancel while a request is in flight drops that answer
+ * too, except a verify that succeeded: the account did change, so that one is still shown. Speech
+ * goes through the page's single live region (`announce`, `toast`); this adds none.
+ */
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { openLogin } from "@/components/auth/account-pill";
+import { SIGNED_IN_EVENT } from "@/components/auth/events";
+import { LOGIN_COPY, mmss, waitText } from "@/components/auth/login-copy";
+import { EMAIL_RE, MOBILE_RE, formatMobile, normMobile } from "@/components/auth/phone";
+import { fetchSessionState } from "@/components/auth/session-state";
+import { Button } from "@/components/base/button.client";
+import { Icon } from "@/components/base/icon";
+import { announce } from "@/components/feedback/live-region";
+import { toast } from "@/components/feedback/toast";
+import { OTP_LENGTH, OtpField, type OtpState } from "@/components/form/otp-field";
+import { TextField } from "@/components/form/text-field";
+import {
+  type ChannelKind,
+  type ProfileView,
+  type SendChannelResult,
+  sendChannelCode,
+  verifyChannelCode,
+} from "./account-api";
+import { ACCOUNT_COPY as C } from "./account-copy";
+
+const NEXT = "/account";
+const RESEND_MS = 30_000;
+
+type Step = "closed" | "id" | "code";
+type Sent = { identifier: string; display: string; at: number };
+
+/** `+919876543210` as the prototype writes it, `+91 98765 43210`; anything else is shown as stored. */
+export function showMobile(value: string): string {
+  return /^\+91\d{10}$/.test(value) ? formatMobile(value.slice(3)) : value;
+}
+
+export function ChannelRow({
+  kind,
+  value,
+  userId,
+  onChanged,
+  onSignedOut,
+}: {
+  kind: ChannelKind;
+  /** The stored value (`+91XXXXXXXXXX` or the email), or null when the account has none. */
+  value: string | null;
+  /** The user the profile belongs to; a sign-in as anyone else sends nothing. */
+  userId: string | null;
+  onChanged: (profile: ProfileView) => void;
+  /** A 401 from either call: the session is gone. */
+  onSignedOut: () => void;
+}) {
+  const mobile = kind === "mobile";
+  const P = `ch-${kind}`;
+  const [step, setStep] = useState<Step>("closed");
+  const [idValue, setIdValue] = useState("");
+  const [idError, setIdError] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [codeMsg, setCodeMsg] = useState<string | null>(null);
+  const [otpState, setOtpState] = useState<OtpState>("idle");
+  const [busy, setBusy] = useState<"send" | "verify" | "resend" | null>(null);
+  const [sent, setSent] = useState<Sent | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  const alive = useRef(true);
+  const gen = useRef(0);
+  const working = useRef(false);
+  const rejected = useRef<string | null>(null);
+  const reauth = useRef<{ identifier: string; display: string } | null>(null);
+  const focusNext = useRef<"id" | "otp" | "button" | null>(null);
+  const live = useRef({ onChanged, onSignedOut, userId });
+  useEffect(() => {
+    live.current = { onChanged, onSignedOut, userId };
+  });
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const target = focusNext.current;
+    if (!target) return;
+    focusNext.current = null;
+    const id = target === "id" ? `${P}-in` : target === "otp" ? `${P}-otp` : `${P}-open`;
+    document.getElementById(id)?.focus();
+  });
+
+  // The resend countdown ticks only while the code step shows.
+  useEffect(() => {
+    if (step !== "code") return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [step]);
+
+  function collapse() {
+    gen.current++;
+    reauth.current = null;
+    rejected.current = null;
+    setStep("closed");
+    setIdValue("");
+    setIdError(null);
+    setCode("");
+    setCodeMsg(null);
+    setOtpState("idle");
+    setBusy(null);
+    setSent(null);
+    working.current = false;
+    focusNext.current = "button";
+  }
+
+  function open() {
+    gen.current++;
+    setStep("id");
+    setIdError(null);
+    focusNext.current = "id";
+  }
+
+  /** What the identifier field holds as the number or address to send, or why it cannot be. */
+  function readIdentifier(): { identifier: string; display: string } | { error: string } {
+    const raw = idValue.trim();
+    if (mobile) {
+      if (!raw) return { error: C.mobileRequired };
+      const digits = normMobile(raw);
+      return MOBILE_RE.test(digits)
+        ? { identifier: digits, display: formatMobile(digits) }
+        : { error: LOGIN_COPY.mobileInvalid };
+    }
+    if (!raw) return { error: LOGIN_COPY.emailRequired };
+    return EMAIL_RE.test(raw)
+      ? { identifier: raw.toLowerCase(), display: raw.toLowerCase() }
+      : { error: LOGIN_COPY.emailInvalid };
+  }
+
+  function sendFailure(r: Extract<SendChannelResult, { ok: false }>): string {
+    switch (r.error) {
+      case "invalid_identifier":
+        return mobile ? LOGIN_COPY.mobileInvalid : LOGIN_COPY.emailInvalid;
+      case "unchanged":
+        return mobile ? C.unchangedMobile : C.unchangedEmail;
+      case "rate_limited":
+      case "resend_cooldown":
+        return LOGIN_COPY.rateLimited(waitText(r.retryAfterSec));
+      case "delivery_failed":
+        return LOGIN_COPY.deliveryFailed(mobile ? "phone" : "email");
+      default:
+        return LOGIN_COPY.network;
+    }
+  }
+
+  /** The session is too old: keep what was typed, ask for a sign-in, and send once it is back. */
+  function askToSignIn(target: { identifier: string; display: string }) {
+    reauth.current = target;
+    setStep("id");
+    setIdError(C.reauth);
+    setCodeMsg(null);
+    focusNext.current = "id";
+    openLogin(NEXT, { returnFocusId: `${P}-in` });
+  }
+
+  const send = useCallback(
+    async (target: { identifier: string; display: string }, mode: "first" | "resend") => {
+      if (working.current) return;
+      working.current = true;
+      const mine = gen.current;
+      setBusy(mode === "resend" ? "resend" : "send");
+      setIdError(null);
+      const r = await sendChannelCode(kind, target.identifier);
+      if (!alive.current) return;
+      working.current = false;
+      if (mine !== gen.current) return;
+      setBusy(null);
+      if (r.ok) {
+        reauth.current = null;
+        const at = Date.now();
+        setSent({ ...target, at });
+        setNow(at);
+        setStep("code");
+        setCode("");
+        setCodeMsg(null);
+        setOtpState("idle");
+        rejected.current = null;
+        focusNext.current = "otp";
+        if (mode === "resend") toast(LOGIN_COPY.newCodeToast(target.display));
+        else announce(C.sentAnnounce(target.display));
+        return;
+      }
+      if (r.error === "unauthenticated") return live.current.onSignedOut();
+      if (r.error === "reauth_required") return askToSignIn(target);
+      const message = sendFailure(r);
+      if (mode === "resend") {
+        setCodeMsg(message);
+        announce(message);
+      } else {
+        setStep("id");
+        setIdError(message);
+        focusNext.current = "id";
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers read only kind and refs
+    [kind],
+  );
+
+  // After a sign-in that answered a reauth_required, the same user gets the code without retyping.
+  useEffect(() => {
+    const onSignedIn = () => {
+      const target = reauth.current;
+      if (!target) return;
+      void fetchSessionState().then((s) => {
+        if (!alive.current || reauth.current !== target || s.state !== "in") return;
+        const expected = live.current.userId;
+        if (expected !== null && s.id !== expected) return;
+        reauth.current = null;
+        void send(target, "first");
+      });
+    };
+    window.addEventListener(SIGNED_IN_EVENT, onSignedIn);
+    return () => window.removeEventListener(SIGNED_IN_EVENT, onSignedIn);
+  }, [send]);
+
+  function submitId(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const r = readIdentifier();
+    if ("error" in r) {
+      setIdError(r.error);
+      return;
+    }
+    void send(r, "first");
+  }
+
+  function say(message: string, state: OtpState = "invalid") {
+    setCodeMsg(message);
+    setOtpState(state);
+    announce(message);
+  }
+
+  async function verify(entered: string) {
+    if (!sent || working.current || otpState === "locked") return;
+    if (entered.length < OTP_LENGTH) {
+      say(LOGIN_COPY.incomplete);
+      focusNext.current = "otp";
+      return;
+    }
+    if (entered === rejected.current) {
+      if (codeMsg) announce(codeMsg);
+      return;
+    }
+    working.current = true;
+    const mine = gen.current;
+    setBusy("verify");
+    const r = await verifyChannelCode(kind, sent.identifier, entered);
+    if (!alive.current) return;
+    working.current = false;
+    if (r.ok) {
+      // Even after a Cancel: the account did change, so say so and hand over the profile.
+      gen.current++;
+      setBusy(null);
+      setStep("closed");
+      setIdValue("");
+      setCode("");
+      setCodeMsg(null);
+      setSent(null);
+      focusNext.current = "button";
+      const base =
+        r.change === "changed"
+          ? mobile
+            ? C.toastMobileChanged
+            : C.toastEmailChanged
+          : mobile
+            ? C.toastMobileAdded
+            : C.toastEmailAdded;
+      toast(r.change === "changed" ? base + C.signedOutElsewhere : base);
+      live.current.onChanged(r.profile);
+      return;
+    }
+    if (mine !== gen.current) return;
+    setBusy(null);
+    switch (r.error) {
+      case "unauthenticated":
+        return live.current.onSignedOut();
+      case "reauth_required":
+        return askToSignIn(sent);
+      case "identifier_taken":
+        setStep("id");
+        setIdError(mobile ? C.takenMobile : C.takenEmail);
+        focusNext.current = "id";
+        return;
+      case "invalid_code":
+        rejected.current = entered;
+        say(C.mismatch);
+        focusNext.current = "otp";
+        return;
+      case "too_many_attempts":
+        return say(LOGIN_COPY.lockedWait(waitText(r.retryAfterSec)), "locked");
+      case "rate_limited":
+        return say(LOGIN_COPY.rateLimited(waitText(r.retryAfterSec)));
+      default:
+        return say(LOGIN_COPY.network);
+    }
+  }
+
+  const label = mobile ? C.mobile : C.email;
+  const left = sent ? Math.max(0, Math.ceil((sent.at + RESEND_MS - now) / 1000)) : 0;
+  const openLabel = value ? (
+    <>
+      {C.change}
+      {mobile ? <span className="sr-only">{C.changeMobileSr}</span> : null}
+    </>
+  ) : mobile ? (
+    C.addMobile
+  ) : (
+    C.addEmail
+  );
+  const expanded = step !== "closed";
+
+  return (
+    <div className="row" data-channel={kind}>
+      <div>
+        <p className="row-label">{label}</p>
+        <p className="row-value">
+          <span className={mobile && value ? "mono" : undefined}>
+            {value ? (mobile ? showMobile(value) : value) : C.notAdded}
+          </span>
+          {value ? <span className="tag tag--ok">{C.verified}</span> : null}
+        </p>
+      </div>
+      <button
+        className="link"
+        type="button"
+        id={`${P}-open`}
+        aria-expanded={expanded}
+        aria-controls={P}
+        onClick={() => (expanded ? collapse() : open())}
+      >
+        {openLabel}
+      </button>
+      <div
+        className="row-more inline-otp"
+        id={P}
+        hidden={!expanded}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && expanded) {
+            e.stopPropagation();
+            collapse();
+          }
+        }}
+      >
+        {step === "id" ? (
+          <form className="form" noValidate onSubmit={submitId}>
+            <TextField
+              id={`${P}-in`}
+              label={mobile ? C.newMobileLabel : LOGIN_COPY.emailLabel}
+              value={idValue}
+              error={idError}
+              onChange={(e) => {
+                setIdValue(e.target.value);
+                setIdError(null);
+              }}
+              {...(mobile
+                ? {
+                    prefix: "+91",
+                    mono: true,
+                    type: "tel",
+                    inputMode: "numeric" as const,
+                    autoComplete: "tel-national",
+                  }
+                : {
+                    type: "email",
+                    inputMode: "email" as const,
+                    autoComplete: "email",
+                    autoCapitalize: "none",
+                    spellCheck: false,
+                    placeholder: LOGIN_COPY.emailPlaceholder,
+                  })}
+            />
+            <div className="cstep-actions">
+              <Button
+                type="submit"
+                variant="forest"
+                busy={busy === "send" ? LOGIN_COPY.sending : false}
+              >
+                {LOGIN_COPY.send}
+              </Button>
+              <Button variant="quiet" onClick={collapse}>
+                {C.cancel}
+              </Button>
+            </div>
+          </form>
+        ) : null}
+        {step === "code" && sent ? (
+          <form
+            className="form"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              void verify(code);
+            }}
+          >
+            <div className="field">
+              <label className="label" htmlFor={`${P}-otp`}>
+                {C.codeSentTo} <b className="mono">{sent.display}</b>
+              </label>
+              <OtpField
+                id={`${P}-otp`}
+                value={code}
+                state={otpState}
+                describedBy={codeMsg ? `${P}-err` : undefined}
+                onChange={(v) => {
+                  setCode(v);
+                  if (otpState === "invalid") {
+                    setOtpState("idle");
+                    setCodeMsg(null);
+                  }
+                }}
+                onComplete={(v) => void verify(v)}
+              />
+              {codeMsg ? (
+                <p className="auth-alert" id={`${P}-err`}>
+                  <Icon name="alert" size={18} />
+                  <span>{codeMsg}</span>
+                </p>
+              ) : null}
+            </div>
+            <div className="cstep-actions">
+              <Button type="submit" variant="forest" busy={busy === "verify" ? C.verifying : false}>
+                {C.verify}
+              </Button>
+              <Button variant="quiet" onClick={collapse}>
+                {C.cancel}
+              </Button>
+            </div>
+            {left > 0 ? (
+              <p className="resend-line">
+                {LOGIN_COPY.resendIn} <span className="mono">{mmss(left)}</span>
+              </p>
+            ) : (
+              <div>
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  busy={busy === "resend" ? LOGIN_COPY.sending : false}
+                  onClick={() => void send(sent, "resend")}
+                >
+                  {LOGIN_COPY.resend}
+                </Button>
+              </div>
+            )}
+          </form>
+        ) : null}
+      </div>
+    </div>
+  );
+}
