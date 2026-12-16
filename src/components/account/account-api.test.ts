@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchProfile, saveName } from "./account-api";
+import { fetchProfile, saveName, sendChannelCode, verifyChannelCode } from "./account-api";
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(typeof body === "string" ? body : JSON.stringify(body), {
@@ -133,5 +133,114 @@ describe("account api: saveName", () => {
     expect(await saveName("Asha")).toEqual({ ok: false, error: "network" });
     fetchMock.mockRejectedValueOnce(new TypeError("offline"));
     expect(await saveName("Asha")).toEqual({ ok: false, error: "network" });
+  });
+});
+
+describe("account api: sendChannelCode", () => {
+  it("POSTs the server's channel name (mobile is phone) and the identifier", async () => {
+    fetchMock.mockResolvedValue(reply(200, { ok: true, resendAfterSec: 30 }));
+    expect(await sendChannelCode("mobile", "9876543210")).toEqual({ ok: true });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/account/channels/send");
+    expect(init).toMatchObject({ method: "POST", credentials: "same-origin" });
+    expect(JSON.parse(init.body)).toEqual({ channel: "phone", identifier: "9876543210" });
+    await sendChannelCode("email", "a@b.co");
+    expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual({
+      channel: "email",
+      identifier: "a@b.co",
+    });
+  });
+
+  it("a 200 that is not { ok: true } is network", async () => {
+    fetchMock.mockResolvedValue(reply(200, { fine: 1 }));
+    expect(await sendChannelCode("email", "a@b.co")).toEqual({ ok: false, error: "network" });
+  });
+
+  it("maps each route code, with the wait on a 429", async () => {
+    const cases: [number, Record<string, unknown>, string][] = [
+      [400, { error: "invalid_identifier" }, "invalid_identifier"],
+      [403, { error: "reauth_required" }, "reauth_required"],
+      [403, { error: "staff_account" }, "staff_account"],
+      [409, { error: "unchanged" }, "unchanged"],
+      [503, { error: "delivery_failed" }, "delivery_failed"],
+      [401, { error: "unauthenticated" }, "unauthenticated"],
+      [403, { error: "forbidden" }, "network"],
+      [500, { error: "internal_error" }, "network"],
+    ];
+    for (const [status, body, error] of cases) {
+      fetchMock.mockResolvedValueOnce(reply(status, body));
+      expect(await sendChannelCode("email", "a@b.co")).toEqual({ ok: false, error });
+    }
+    fetchMock.mockResolvedValueOnce(reply(429, { error: "resend_cooldown", retryAfterSec: 20 }));
+    expect(await sendChannelCode("email", "a@b.co")).toEqual({
+      ok: false,
+      error: "resend_cooldown",
+      retryAfterSec: 20,
+    });
+    fetchMock.mockResolvedValueOnce(reply(429, { error: "rate_limited", retryAfterSec: 120 }));
+    expect(await sendChannelCode("email", "a@b.co")).toEqual({
+      ok: false,
+      error: "rate_limited",
+      retryAfterSec: 120,
+    });
+  });
+
+  it("a thrown fetch is network", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    expect(await sendChannelCode("email", "a@b.co")).toEqual({ ok: false, error: "network" });
+  });
+});
+
+describe("account api: verifyChannelCode", () => {
+  it("POSTs channel, identifier and code, and returns the change and the profile", async () => {
+    fetchMock.mockResolvedValue(reply(200, { change: "changed", profile: PROFILE }));
+    expect(await verifyChannelCode("mobile", "9876543210", "123456")).toEqual({
+      ok: true,
+      change: "changed",
+      profile: PROFILE,
+    });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/account/channels/verify");
+    expect(JSON.parse(init.body)).toEqual({
+      channel: "phone",
+      identifier: "9876543210",
+      code: "123456",
+    });
+  });
+
+  it("a 200 without a known change or a profile is network", async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, { change: "moved", profile: PROFILE }));
+    expect(await verifyChannelCode("email", "a@b.co", "123456")).toEqual({
+      ok: false,
+      error: "network",
+    });
+    fetchMock.mockResolvedValueOnce(reply(200, { change: "added" }));
+    expect(await verifyChannelCode("email", "a@b.co", "123456")).toEqual({
+      ok: false,
+      error: "network",
+    });
+  });
+
+  it("maps invalid_code, identifier_taken, reauth_required and the 429 codes", async () => {
+    const cases: [number, Record<string, unknown>, Record<string, unknown>][] = [
+      [400, { error: "invalid_code" }, { error: "invalid_code" }],
+      [409, { error: "identifier_taken" }, { error: "identifier_taken" }],
+      [403, { error: "reauth_required" }, { error: "reauth_required" }],
+      [401, { error: "unauthenticated" }, { error: "unauthenticated" }],
+      [
+        429,
+        { error: "too_many_attempts", retryAfterSec: 3600 },
+        { error: "too_many_attempts", retryAfterSec: 3600 },
+      ],
+      [
+        429,
+        { error: "rate_limited", retryAfterSec: 60 },
+        { error: "rate_limited", retryAfterSec: 60 },
+      ],
+    ];
+    for (const [status, body, want] of cases) {
+      fetchMock.mockResolvedValueOnce(reply(status, body));
+      expect(await verifyChannelCode("email", "a@b.co", "123456")).toEqual({ ok: false, ...want });
+    }
   });
 });
