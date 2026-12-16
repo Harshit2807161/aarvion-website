@@ -54,7 +54,7 @@ export type PersonalExport = {
     address: AddressSnapshot;
     payment: { method: string; status: string };
     history: { status: string; at: string }[];
-    /** Null until a return exists on the order (Phase D9 has not stored one yet). */
+    /** Null when the order has no return. Staff notes and ids are never exported. */
     return: { status: string; reason: string; requestedAt: string } | null;
   }[];
   prescriptions: {
@@ -89,7 +89,13 @@ function exportOrder(o: OrderDoc): PersonalExport["orders"][number] {
     address: o.address,
     payment: { method: o.payment.method, status: o.payment.status },
     history: o.statusHistory.map((h) => ({ status: h.to, at: h.at.toISOString() })),
-    return: null,
+    return: o.return
+      ? {
+          status: o.return.status,
+          reason: o.return.reason,
+          requestedAt: o.return.reportedAt.toISOString(),
+        }
+      : null,
   };
 }
 

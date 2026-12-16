@@ -1,6 +1,6 @@
 import type { ClientSession, ObjectId } from "mongodb";
 import { getDb } from "../db/client.ts";
-import { ORDERS_COLLECTION, type OrderDoc } from "../orders/orders.ts";
+import { COD_CASH_DUE, ORDERS_COLLECTION, type OrderDoc } from "../orders/orders.ts";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
 
 /**
@@ -67,7 +67,9 @@ export const FINISHED_ORDER_STATUSES = ["delivered", "cancelled"] as const;
 /**
  * Whether the user has an order that is not finished: any status but `delivered` or `cancelled`,
  * or one whose refund is still owed (the customer's account is still needed to settle it), or a
- * delivered one with an open return (staff have yet to decide it). The erase refuses `open_orders` on it. Uses `userId_createdAt_desc`.
+ * delivered one with an open return (staff have yet to decide it) or an approved COD return whose
+ * cash-back is not yet recorded (`COD_CASH_DUE`). The erase refuses `open_orders` on it. Uses
+ * `userId_createdAt_desc`.
  */
 export async function hasUnfinishedOrder(
   userId: ObjectId,
@@ -80,6 +82,7 @@ export async function hasUnfinishedOrder(
         { status: { $nin: [...FINISHED_ORDER_STATUSES] } },
         { "payment.status": "refund_pending" },
         { "return.status": "open" },
+        COD_CASH_DUE,
       ],
     },
     { session, projection: { _id: 1 } },
