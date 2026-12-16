@@ -9,7 +9,7 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { NOTIFICATIONS_COLLECTION } from "@/server/notifications/outbox";
-import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { decideReturn, ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
   FAKE_GATEWAY_COLLECTION,
@@ -607,5 +607,30 @@ describe("approving and refunding", () => {
     expect(after.payment.refund?.id).toEqual(expect.any(String));
     expect(after.status).toBe("delivered");
     expect(await fakeRefunds()).toHaveLength(1);
+  });
+});
+
+describe("decideReturn (store)", () => {
+  it("fails closed for an unpaid prepaid order: null, nothing written", async () => {
+    const staff = await staffCtx();
+    const o = await seedDelivered("prepaid");
+    const opened = await openReturn(o, staff);
+    await (
+      await db()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .updateOne({ _id: o._id }, { $set: { "payment.status": "pending" } });
+    const fresh = await reread(o);
+    const res = await decideReturn({
+      orderId: o._id,
+      rev: fresh.rev,
+      decision: "approve",
+      now: clock.now(),
+      actor: staff.actor,
+    });
+    expect(res).toBeNull();
+    expect(await reread(o)).toEqual(fresh);
+    expect(opened.return?.status).toBe("open");
+    expect(await audits("return.decide")).toHaveLength(0);
   });
 });
