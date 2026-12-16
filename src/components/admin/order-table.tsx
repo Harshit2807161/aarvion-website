@@ -25,6 +25,7 @@ const QUEUES = [
   "refund_pending",
   "cod_to_collect",
   "return_open",
+  "needs_confirm",
 ] as const;
 type Queue = (typeof QUEUES)[number];
 

@@ -153,6 +153,7 @@ export const ADMIN_COPY = {
       refund_pending: "Refunds waiting",
       cod_to_collect: "COD cash to collect",
       return_open: "Open returns",
+      needs_confirm: "Orders to confirm",
     }, // awaiting owner approval
     tableLabel: "Orders, scrollable", // prototype
     cols: {

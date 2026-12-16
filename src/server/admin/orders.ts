@@ -486,7 +486,7 @@ export type DashboardCounts = {
   rxPending: number;
   toPack: number;
   toShip: number;
-  /** Placed orders waiting for a staff member to confirm them (status `placed`). */
+  /** Placed orders only a staff confirm can move: no Rx, or an approved one (queue `needs_confirm`). */
   needsConfirm: number;
   today: { total: number; cod: number; prepaid: number };
   queues: {
@@ -520,7 +520,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     countPendingRx(),
     countOrdersInStatus("confirmed"),
     countOrdersInStatus("packed"),
-    countOrdersInStatus("placed"),
+    countStaffQueue("needs_confirm"),
     countOrdersCreatedBetween(start, end),
     countStaffQueue("check_blocked"),
     countStaffQueue("refund_blocked"),

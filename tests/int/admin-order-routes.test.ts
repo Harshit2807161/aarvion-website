@@ -96,12 +96,21 @@ describe("dashboardCounts", () => {
     });
   });
 
-  it("counts the placed orders that wait for a staff confirm (needsConfirm)", async () => {
-    await mk("placed");
-    await mk("placed");
-    await mk("confirmed");
-    await mk("on_hold");
+  it("counts placed orders only a staff confirm can move: no Rx, or an approved one (needsConfirm)", async () => {
+    const uid = new ObjectId();
+    const noRx = await mk("placed", { rxId: null, rxRequired: false });
+    const approved = await mk("placed", { rxId: (await seedRx(uid, { status: "approved" }))._id });
+    await mk("placed", { rxId: (await seedRx(uid, { status: "pending" }))._id });
+    await mk("placed", { rxId: (await seedRx(uid, { status: "rejected" }))._id });
+    await mk("confirmed", { rxId: null, rxRequired: false });
+    await mk("on_hold", { rxId: null, rxRequired: false });
     expect((await dashboardCounts(clock.now())).needsConfirm).toBe(2);
+    // The cell's link lands on exactly this set.
+    const { cookie } = await seedStaff("operations");
+    const rows = (await (await list(cookie, "?queue=needs_confirm")).json()).rows as {
+      number: string;
+    }[];
+    expect(rows.map((r) => r.number).sort()).toEqual([noRx.number, approved.number].sort());
   });
 
   it("counts the queues and leaves D8's and D13's counts at 0 and null", async () => {

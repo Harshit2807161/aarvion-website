@@ -10,7 +10,7 @@ import { enqueueOrderNotifications, enqueueRefunded } from "../notifications/enq
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
 import type { RxSnapshot } from "../prescriptions/validity.ts";
 import { CANCEL_NOTE_MAX, CANCEL_REASONS, type OrderLine } from "./rules.ts";
-import { STAFF_CANCEL_CODES } from "../admin/rules.ts";
+import { RX_STATUS_AWAITING_CONFIRM, STAFF_CANCEL_CODES } from "../admin/rules.ts";
 import {
   transition,
   type Actor,
@@ -152,6 +152,7 @@ export const STAFF_QUEUES = [
   "refund_pending",
   "cod_to_collect",
   "return_open",
+  "needs_confirm",
 ] as const;
 export type StaffQueue = (typeof STAFF_QUEUES)[number];
 
@@ -160,13 +161,42 @@ export type StaffQueue = (typeof STAFF_QUEUES)[number];
  * must not sit in it). `return.status` is written by the returns task; until then no order
  * matches `return_open`.
  */
-const QUEUE_FILTER: Record<StaffQueue, Filter<OrderDoc>> = {
+const QUEUE_FILTER: Record<Exclude<StaffQueue, "needs_confirm">, Filter<OrderDoc>> = {
   check_blocked: { status: "pending_payment", "payment.checkBlocked": true },
   refund_blocked: { "payment.refund.blocked": { $type: "string" } },
   refund_pending: { "payment.status": "refund_pending" },
   cod_to_collect: { status: "delivered", "payment.method": "cod", "payment.codCollectedAt": null },
   return_open: { status: "delivered", "return.status": "open" } as Filter<OrderDoc>,
 };
+
+/**
+ * `needs_confirm`: `placed` orders that only a staff confirm can move: those with no Rx, and those
+ * on an Rx that is already approved (a pending one moves with the pharmacist's decision and is
+ * counted under "Rx awaiting review"). The Rx statuses are read for the placed orders' own Rx ids,
+ * a small set, so there is one filter and no join.
+ */
+async function needsConfirmFilter(): Promise<Filter<OrderDoc>> {
+  const rxIds = await (await orders()).distinct("rxId", { status: "placed", rxId: { $ne: null } });
+  const approved =
+    rxIds.length === 0
+      ? []
+      : await (
+          await getDb()
+        )
+          .collection<RxDoc>(PRESCRIPTIONS_COLLECTION)
+          .find(
+            {
+              _id: { $in: rxIds.flatMap((id) => (id ? [id] : [])) },
+              status: RX_STATUS_AWAITING_CONFIRM,
+            },
+            { projection: { _id: 1 } },
+          )
+          .toArray();
+  return { status: "placed", $or: [{ rxId: null }, { rxId: { $in: approved.map((r) => r._id) } }] };
+}
+
+const queueFilter = async (queue: StaffQueue): Promise<Filter<OrderDoc>> =>
+  queue === "needs_confirm" ? needsConfirmFilter() : QUEUE_FILTER[queue];
 
 /** The order numbers of the orders `ids`, by hex id; an unknown id is absent. */
 export async function getOrderNumbers(ids: readonly ObjectId[]): Promise<Map<string, string>> {
@@ -181,7 +211,7 @@ export async function getOrderNumbers(ids: readonly ObjectId[]): Promise<Map<str
 
 /** How many orders are in `queue`. */
 export async function countStaffQueue(queue: StaffQueue): Promise<number> {
-  return (await orders()).countDocuments(QUEUE_FILTER[queue]);
+  return (await orders()).countDocuments(await queueFilter(queue));
 }
 
 /** How many orders are in `status`. */
@@ -226,7 +256,7 @@ export async function listOrdersForStaffPage(i: {
   const col = await orders();
   const and: Filter<OrderDoc>[] = [];
   if (i.status) and.push({ status: i.status });
-  if (i.queue) and.push(QUEUE_FILTER[i.queue]);
+  if (i.queue) and.push(await queueFilter(i.queue));
   if (i.number) and.push({ number: i.number });
   if (i.method) and.push({ "payment.method": i.method });
   if (i.after) {

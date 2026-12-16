@@ -145,7 +145,7 @@ export function Dashboard() {
           </Link>
         </li>
         <li>
-          <Link className="count" href="/admin/orders?status=placed" prefetch={false}>
+          <Link className="count" href="/admin/orders?queue=needs_confirm" prefetch={false}>
             <span className="count-l">{COPY.confirm}</span>
             <span className="count-n">{n(counts?.needsConfirm)}</span>
             <span className="count-s" />

@@ -144,12 +144,12 @@ describe("Dashboard counts", () => {
     expect(screen.getByText(/Saturday, 12 December 2026/)).toBeInTheDocument();
   });
 
-  it("links Orders to confirm to the list filtered to placed orders, and each pack row to its order", async () => {
+  it("links Orders to confirm to the needs_confirm queue of the list, and each pack row to its order", async () => {
     mockApi();
     await mount();
     expect(screen.getByText("Orders to confirm").closest("a")).toHaveAttribute(
       "href",
-      "/admin/orders?status=placed",
+      "/admin/orders?queue=needs_confirm",
     );
     expect(screen.getByRole("link", { name: "AAR-2026-00050" })).toHaveAttribute(
       "href",
