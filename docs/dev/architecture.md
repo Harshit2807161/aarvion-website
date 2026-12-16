@@ -434,7 +434,7 @@ ported prototype CSS imported by `globals.css`.
 
 ### scripts/
 
-- `copy-pdfjs.ts` (`copyPdfjs(outDir?)`, `assertPdfjsVersion`, `MIN_PDFJS_VERSION` 4.2.67; run by `predev`, `prebuild` and `vercel-build`, since Vercel does not run `prebuild`): replaces the gitignored `public/admin-viewer/pdfjs/` with the pinned `pdfjs-dist` legacy `pdf.min.mjs`, `pdf.worker.min.mjs`, `standard_fonts/` and a `version.json`; only the two plain-JS image decoders from `wasm/` (no `.wasm`, no cmaps), no version file (the folder is public). `copy-pdfjs.test.ts` pins the copy to `package.json` by reading the version back out of the copied build
+- `copy-pdfjs.ts` (`copyPdfjs(outDir?)`, `assertPdfjsVersion`, `MIN_PDFJS_VERSION` 4.2.67; run by `predev`, `prebuild` and `vercel-build`, since Vercel does not run `prebuild`): replaces the gitignored `public/admin-viewer/pdfjs/` with the pinned `pdfjs-dist` legacy `pdf.min.mjs`, `pdf.worker.min.mjs`, `standard_fonts/`; only the two plain-JS image decoders from `wasm/` (no `.wasm`, no cmaps), no version file (the folder is public). `copy-pdfjs.test.ts` pins the copy to `package.json` by reading the version back out of the copied build
 - `check-rx-trace.ts` and its entry `check-rx-trace-run.ts` (`pnpm check:rx-trace`, run by CI after `pnpm build`: fails unless all five rx routes' traces ship pdf-lib, sharp, their hashed `.next/node_modules/<pkg>-<hash>` links and the PDF worker asset)
 - `db-indexes.ts` (`pnpm db:indexes`; `--check` prints `findIndexDrift` and exits 1 on any, writing nothing)
 - `lighthouse-bypass.cjs` (with `lighthouse-bypass.d.cts`): lhci's `puppeteerScript`; reads and deletes the secret file, then fetches the Vercel bypass cookie for one Preview host with request interception (`docs/dev/ci.md`)

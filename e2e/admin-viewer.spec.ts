@@ -218,9 +218,18 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
       // ...and a click through the link, launch and button annotations goes nowhere.
       // Real mouse clicks at page coordinates (a locator click waits on scrolling into a frame that
       // sits far below the fold, which WebKit never finishes).
+      // No annotation layer was ever built: nothing in the frame can be a link or a control.
+      expect(await frame.locator("a, section, input, button, form, select, textarea").count()).toBe(
+        0,
+      );
+      // Scroll the parent (the frame sits at top:3000px) and make sure the canvas is on screen, or
+      // the clicks below would land on nothing.
+      await page.evaluate(() => document.querySelector("iframe")!.scrollIntoView());
       const canvas = frame.locator("canvas").first();
-      await canvas.evaluate((el) => el.scrollIntoView());
       const box = (await canvas.boundingBox())!;
+      const view = page.viewportSize()!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(view.height);
       for (const [fx, fy] of [
         [0.5, 0.5],
         [0.9, 0.9],
@@ -236,9 +245,13 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
 
     // Only our own viewer assets after the file fetch (pdf.html, viewer, pdf.js, decoders, fonts).
     expect(frameRequests.length).toBeGreaterThan(3);
-    expect(frameRequests.filter((u) => !new URL(u).pathname.startsWith("/admin-viewer/"))).toEqual(
-      [],
-    );
+    const ours = (u: string) => {
+      const url = new URL(u);
+      return url.origin === new URL(baseURL!).origin && url.pathname.startsWith("/admin-viewer/");
+    };
+    expect(frameRequests.filter((u) => !ours(u))).toEqual([]);
+    // Where a staff session exists the parent is quiet too: nothing at all leaves but viewer assets.
+    if (staff) expect(requests.filter((u) => !ours(u))).toEqual([]);
     expect(requests.some((u) => u.includes("evil.test"))).toBe(false);
     expect(page.url()).toBe(url);
 

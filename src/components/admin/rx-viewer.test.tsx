@@ -147,6 +147,21 @@ describe("RxViewer (pdf)", () => {
     }
   });
 
+  it("gives up on a frame that never even loads", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchBytes.mockResolvedValue(ok("application/pdf"));
+      render(<RxViewer rxId="a1" kind="pdf" pages={1} />);
+      await act(async () => {});
+      expect(screen.getByTitle("Prescription file")).toBeTruthy(); // mounted, no `load` ever fired
+      await act(async () => void vi.advanceTimersByTime(RENDER_TIMEOUT_MS + 1));
+      expect(screen.getByRole("alert").textContent).toBe(ADMIN_COPY.viewer.unshown);
+      expect(screen.queryByTitle("Prescription file")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("never shows the previous prescription after rxId changes, and sends the new bytes", async () => {
     const first = new Uint8Array([1]).buffer;
     const second = new Uint8Array([2]).buffer;

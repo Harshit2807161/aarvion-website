@@ -91,6 +91,17 @@ function Viewer({ rxId, kind, pages }: { rxId: string; kind: "image" | "pdf"; pa
     return () => window.removeEventListener("message", onMessage);
   }, [state.status]);
 
+  // The give-up clock starts when the frame is mounted, not when it loads: a frame whose page or
+  // script never arrives must still end in the error state, not in "Drawing the pages…" for ever.
+  useEffect(() => {
+    if (state.status !== "pdf") return;
+    timer.current = setTimeout(
+      () => setState({ status: "failed", why: "unshown" }),
+      RENDER_TIMEOUT_MS,
+    );
+    return stopTimer;
+  }, [state.status]);
+
   const V = ADMIN_COPY.viewer;
   if (state.status === "loading") return <p role="status">{V.loading}</p>;
   if (state.status === "failed") return <p role="alert">{V[state.why]}</p>;
@@ -117,10 +128,6 @@ function Viewer({ rxId, kind, pages }: { rxId: string; kind: "image" | "pdf"; pa
               { type: "render", bytes, scale: PDF_SCALE },
               "*",
               [bytes],
-            );
-            timer.current = setTimeout(
-              () => setState({ status: "failed", why: "unshown" }),
-              RENDER_TIMEOUT_MS,
             );
           }}
         />
