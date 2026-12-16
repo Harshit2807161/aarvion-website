@@ -50,7 +50,7 @@ const text = () => document.body.textContent ?? "";
 
 beforeEach(() => {
   vi.resetAllMocks();
-  session.mockResolvedValue({ state: "unknown" });
+  session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
 });
 
 describe("the order list when the session changes elsewhere", () => {
@@ -77,6 +77,55 @@ describe("the order list when the session changes elsewhere", () => {
     await waitFor(() => expect(rows()).toHaveLength(3));
     await wake();
     expect(rows()).toHaveLength(3);
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    await wake();
+    expect(await screen.findByRole("heading", { name: C_LIST.signInTitle })).toBeInTheDocument();
+    expect(text()).not.toContain("Sacuwin");
+  });
+});
+
+describe("the order list reads the session before it shows anyone's orders", () => {
+  const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+
+  it("shows no rows, and asks for none, while the session read is slow", async () => {
+    let answer!: (s: Awaited<ReturnType<typeof fetchSessionState>>) => void;
+    session.mockReturnValue(new Promise((r) => (answer = r)));
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
+    render(<OrderList />);
+    await act(async () => {});
+    expect(screen.getByText("Loading your orders…")).toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(0);
+    await act(async () => answer({ state: "in", name: "Asha", id: "aaa" }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+  });
+
+  it("a failed session read shows the failure with no rows and never asks for the list", async () => {
+    session.mockResolvedValue({ state: "unknown" });
+    render(<OrderList />);
+    expect(await screen.findByText(/couldn’t load your orders/)).toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(0);
+    // Try again reads the session again, then the list.
+    session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+  });
+
+  it("a signed-out session shows the panel without asking for the list", async () => {
+    session.mockResolvedValue({ state: "out" });
+    render(<OrderList />);
+    expect(await screen.findByRole("heading", { name: C_LIST.signInTitle })).toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("the watch compares with the user the rows were read for, never one it sees later", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
+    render(<OrderList />);
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    // Someone else signed in before the first wake-up: their id must not become the baseline.
     session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
     await wake();
     expect(await screen.findByRole("heading", { name: C_LIST.signInTitle })).toBeInTheDocument();

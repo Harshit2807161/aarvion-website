@@ -72,3 +72,49 @@ export async function adminFetch<T>(path: string, init: AdminInit = {}): Promise
     clearTimeout(timer);
   }
 }
+
+/** The error code of a failed binary GET: the body's own (`rate_limited`), else by status. */
+async function errorCode(res: Response): Promise<string> {
+  try {
+    const code = ((await res.json()) as { error?: unknown }).error;
+    if (typeof code === "string" && /^[a-z_]{1,40}$/.test(code)) return code;
+  } catch {
+    // not JSON: fall through to the status
+  }
+  if (res.status === 401) return "unauthenticated";
+  if (res.status === 403) return "forbidden";
+  if (res.status === 404) return "not_found";
+  if (res.status === 429) return "rate_limited";
+  return res.status >= 500 ? "server" : "network";
+}
+
+/**
+ * `GET` of a binary body (the prescription file): the bytes and the response's own type. A 401
+ * signals sign-out like `adminFetch`; any failure is `{ ok: false }` with the status, never a
+ * throw. The bytes are the caller's to hold and drop: nothing is cached or logged.
+ */
+export async function adminFetchBytes(
+  path: string,
+): Promise<AdminResult<{ bytes: ArrayBuffer; type: string }>> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ADMIN_REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(path, {
+      credentials: "same-origin",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+      signal: ctl.signal,
+    });
+    if (res.status === 401 && typeof window !== "undefined")
+      window.dispatchEvent(new Event(ADMIN_SIGNED_OUT_EVENT));
+    if (!res.ok) return { ok: false, status: res.status, error: await errorCode(res) };
+    return {
+      ok: true,
+      data: { bytes: await res.arrayBuffer(), type: res.headers.get("content-type") ?? "" },
+    };
+  } catch {
+    return NETWORK;
+  } finally {
+    clearTimeout(timer);
+  }
+}

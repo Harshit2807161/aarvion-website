@@ -10,7 +10,8 @@
  * focus to it. Nothing is said about payment here: the tag is the order's status, and the order's
  * page is the source of truth for what was paid. While the rows show, `useSignedOutWatch` drops
  * them for the sign-in panel when the session ended in another tab or someone else signed in, so
- * no order (and no medicine name) stays on a shared screen.
+ * no order (and no medicine name) stays on a shared screen. The session is read before the list
+ * and the rows wait for it, so the watch's baseline is always the user the rows were read for.
  */
 import Link from "next/link";
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -47,19 +48,26 @@ export function OrderList() {
   const reading = useRef({ n: 0 });
   /** Set when focus must land in the result of a read (a sign-in, or Try again). */
   const focusList = useRef(false);
-  /** Who the rows belong to, from the session read next to the list (null until known). */
+  /** Who the rows belong to: the id of the session read that came before the list (null until known). */
   const [userId, setUserId] = useState<string | null>(null);
 
+  /**
+   * The session first, then (signed in only) the list, as RxPage does: no rows show before the
+   * user id is known, so `useSignedOutWatch` never adopts a different user as its baseline. A
+   * failed or slow session read shows the loading line or the failure, never rows.
+   */
   const load = useCallback(() => {
     const gen = reading.current;
     const mine = ++gen.n;
-    void fetchSessionState().then((s) => {
-      if (mine === gen.n && s.state === "in" && s.id) setUserId(s.id);
-    });
-    void listOrders().then((r) => {
+    void fetchSessionState().then(async (s) => {
+      if (mine !== gen.n) return;
+      if (s.state !== "in") return setView({ kind: s.state === "out" ? "out" : "failed" });
+      const r = await listOrders();
       if (mine !== gen.n) return; // a newer read, or the page is gone
-      if (r.ok) setView({ kind: "in", orders: r.orders, more: r.more });
-      else setView({ kind: r.error === "unauthenticated" ? "out" : "failed" });
+      if (r.ok) {
+        setUserId(s.id ?? null);
+        setView({ kind: "in", orders: r.orders, more: r.more });
+      } else setView({ kind: r.error === "unauthenticated" ? "out" : "failed" });
     });
   }, []);
 

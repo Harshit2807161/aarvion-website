@@ -745,6 +745,12 @@ Copied from the Phase P plan's "Decisions taken in this plan" (`docs/superpowers
 - Ruling (D14 C1, controller): Home ratchet raised 250 B, from 174,150 to 174,400, as a temporary exception. CI measures about 230 B above local builds, and the admin route group grew a shared manifest (CI read 174,159 B with C1). Admin code stays out of store first load, as `boundary.test.ts` enforces. H15 must recover the 250 B and make the budget spec log the measured bytes. Cost if wrong: the home page may carry up to 250 B more first-load JS than the old ratchet allowed.
 - Ruling (O18 A, coordinator): Product ratchet raised 250 B, from 169,900 to 170,150, as a temporary exception. CI measures about 240 B above local builds, and `ROUTES.orders` adds 14 B of first-load code (CI read 169,912 B). H15 must recover it. Cost if wrong: the product page may carry up to 250 B more first-load JS than the old ratchet allowed.
 
+## Phase D, D16 fix round 1 (2026-12-15)
+- Ruling (supersedes the provisional "images may render blank" line): the frame CSP stays without `'wasm-unsafe-eval'`. pdf.js's plain-JS fallbacks (`openjpeg_nowasm_fallback.js`, `jbig2_nowasm_fallback.js`) are copied beside the build and used with `useWasm: false` and the absolute `wasmUrl: "/admin-viewer/pdfjs/wasm/"`, so JPEG 2000, JBIG2 and CCITT scans decode. An e2e fixture with a CCITT image pins it. No "part of this file could not be shown" notice: pdf.js gives no reliable signal — cost if wrong: ICC colours are approximate.
+- Ruling: the viewer bounds a hostile or huge file: images over 25 MP are refused by pdf.js, a page's canvas is at most 12 MP and all canvases 100 MP (the scale shrinks, then pages stop with a visible "Showing the first N of M pages"), the page cap stays 20, and the parent removes a frame that has not answered in 30 s and shows "This file could not be shown. Ask the customer for a new upload." — cost: a very large scan is drawn smaller.
+- Ruling (amends the plan): `annotationMode` is `AnnotationMode.ENABLE`: annotation appearance streams (signatures, stamps, handwritten dosage) are painted onto the canvas only; there is still no annotation layer, link, form or action — cost if wrong: an annotation's appearance could be misleading, though it is inert pixels.
+- Ruling: Firefox and WebKit run `e2e/admin-viewer.spec.ts` in CI (`e2e-browsers`); a real Safari check is H16's preview-smoke item, with `curl -sI <preview>/admin-viewer/pdfjs/pdf.min.mjs` → 200.
+
 ## Phase O finish review (O21, 2026-12-16)
 
 **Orders and payments**

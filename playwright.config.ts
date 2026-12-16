@@ -15,7 +15,20 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: { baseURL: `http://localhost:${PORT}`, trace: "on-first-retry" },
-  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    // Safari's and Firefox's engines differ from Chrome's on what the prescription viewer depends
+    // on (module CORS in an opaque-origin frame, animation-frame and timer throttling of an
+    // offscreen frame, whether a sandboxed frame shares the page's process), so CI's `e2e-browsers`
+    // job runs that one spec on them. Off by default: `pnpm test:e2e` needs only Chromium installed.
+    ...(process.env.E2E_BROWSERS === "all"
+      ? (["firefox", "webkit"] as const).map((browserName) => ({
+          name: browserName,
+          testMatch: /admin-viewer\.spec\.ts/,
+          use: { browserName },
+        }))
+      : []),
+  ],
   webServer: {
     command: "pnpm build && pnpm start",
     url: `http://localhost:${PORT}/api/health`,
@@ -30,6 +43,10 @@ export default defineConfig({
       APP_URL: `http://localhost:${PORT}`,
       OTP_PEPPER: randomBytes(32).toString("hex"),
       ALLOW_MOCKS_IN_PROD_BUILD: "1",
+      // A disk store (gitignored), so admin-viewer.spec.ts can put files the upload check would
+      // refuse straight into the store the server reads.
+      FILE_STORE: "local",
+      FILE_STORE_LOCAL_DIR: ".data/e2e-files",
       // The fake gateway (/dev/pay) and the prepaid option, which are off unless a preview asks.
       ONLINE_PAYMENTS_PREVIEW: "1",
       FAKE_PAYMENTS_SECRET: process.env.FAKE_PAYMENTS_SECRET,
