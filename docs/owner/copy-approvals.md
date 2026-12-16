@@ -198,6 +198,14 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `notFound`: "Page not found", "There is no admin page at this address. Check it for typing mistakes, or go back to the dashboard.", "Back to the dashboard"
 - Kept from the prototype: "Rx awaiting review", "Orders to pack", "Orders to ship", "Today's orders", "Oldest waiting <age>", "Queue is clear", "No prescriptions waiting.", "Nothing to pack.", "Review", the table headings. From the plan: "Prescriptions waiting longest", "Open queue", "Ready to pack", "Open orders", "Needs attention", "Refresh", "N online, M COD".
 
+## Phase D: prescription viewer (D16)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.viewer`)**
+- [ ] `title`: "Prescription file" (the frame's and the image's accessible name; the plan's); `loading`: "Loading the prescription…"; `rendering`: "Drawing the pages…" (until the PDF frame has drawn)
+- [ ] `failed`: "The prescription file could not be loaded. Check your connection and try again."; `notFound`: "This prescription file was not found."; `rateLimited`: "Too many prescription files were opened this hour. Wait a few minutes, then try again."
+- [ ] `unshown`: "This file could not be shown. Ask the customer for a new upload." (the frame failed or took over 30 s; given in the D16 fix-round ruling); `truncated`: "Showing the first N of M pages." (given in the same ruling)
+- [ ] `zoomLabel`: "Zoom"; `fit`: "Fit"; `zoom100`: "100%"; `zoom200`: "200%" (the image zoom buttons)
+
 ## Phase D: therapeutic-claims list (admin write path)
 
 **`src/lib/claims.ts` (`THERAPEUTIC_CLAIMS`)**: awaiting owner/legal approval. The admin API refuses staff-edited shopper-visible text (product name, dosage form, pack, composition, category name) that matches any of these, after the text is normalised (NFKC; zero-width characters and soft hyphens removed). Matching is whole-word and case-insensitive.
@@ -220,6 +228,12 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `title`: "Your account" (the band's heading, the plan's static wording; the prototype's "Hello, <name>" needs the session, and the shell is static)
 - [ ] `signedOutTitle`: "Sign in to see your account"; `signIn`: "Sign in"
 - [ ] `loading`: "Loading your account…"; `failed`: "We couldn’t load this. Check your connection and try again."; `retry`: "Try again"
+- [ ] The profile section (`/account`). From the prototype (account.html `#panel-profile`, flows.js), verbatim: "Profile", "Your name and how we reach you.", "Full name", "Save changes", "Enter your full name.", "Profile saved", "Sign-in and updates", "Mobile", "Email", "Verified", "Not added yet", "You can sign in with either one. Each changes only after we verify it with a code." Not in the prototype (the plan's wording, which the owner approves):
+  - `nameInvalid`: "Enter your full name, at least 2 letters." (the server refused the name)
+  - `saving`: "Saving…" (the Save changes button while the save runs)
+  - `saveRateLimited`: "Too many changes in a short time. Try again in <wait>." (<wait> as the login screens say it: "2 minutes", "1 hour")
+  - A failed save with no connection uses the login line "Something went wrong. Check your connection and try again."
+  - The prototype's optional date of birth and gender fields are not built: the plan's profile is the name only, and the server stores neither.
 
 **`src/components/rx/rx-page.tsx`**
 - [ ] The line "A pharmacist checks each one. Approved prescriptions stay valid for 6 months from their date." moves from the band to the section heading, where the prototype has it (`RX_PAGE_COPY.sub`, text unchanged).
