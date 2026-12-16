@@ -140,6 +140,7 @@ describe("pages that do not exist yet", () => {
     expect(ADMIN_LIVE_PAGES).toEqual([
       "/admin",
       "/admin/prescriptions",
+      "/admin/prescriptions/[id]",
       "/admin/orders",
       "/admin/orders/[number]",
     ]);

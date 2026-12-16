@@ -2,6 +2,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
+import { ObjectId } from "mongodb";
+import type { OrderReturn } from "@/server/orders/orders";
 import type { StaffOrderView } from "@/server/admin/orders";
 import type { StaffCap } from "@/server/admin/permissions";
 import { ADMIN_LIVE_PAGES, AdminShell, type StaffMe } from "./admin-shell";
@@ -14,6 +16,18 @@ const OPERATIONS: StaffMe = {
   role: "operations",
   caps: ["dashboard.read", "orders.read", "orders.act", "queues.act"] satisfies StaffCap[],
   idleMs: 1_800_000,
+};
+
+const RETURN: OrderReturn = {
+  reason: "damaged",
+  reportedAt: new Date("2026-12-13T05:00:00Z"),
+  openedAt: new Date("2026-12-13T06:00:00Z"),
+  openedBy: new ObjectId("b".repeat(24)),
+  status: "approved",
+  decidedAt: new Date("2026-12-13T07:00:00Z"),
+  decidedBy: new ObjectId("c".repeat(24)),
+  settlement: "gateway",
+  note: null,
 };
 
 const at = (h: number) => `2026-12-12T0${h}:00:00.000Z`;
@@ -187,7 +201,7 @@ describe("the order detail", () => {
   });
 
   it("shows the status of a return, typed, with no raw code", async () => {
-    mockApi([view({ status: "delivered", actions: [], return: { status: "approved" } as never })]);
+    mockApi([view({ status: "delivered", actions: [], return: RETURN })]);
     await mount();
     expect(screen.getByText("Return approved")).toBeInTheDocument();
   });

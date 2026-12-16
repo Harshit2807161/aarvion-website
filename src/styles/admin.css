@@ -154,6 +154,31 @@
 .admin-root fieldset.bare { border: 0; margin: 0; padding: 0; min-width: 0 }
 .admin-root fieldset.bare:disabled .input, .admin-root fieldset.bare:disabled .select { background: var(--color-neutral-100) }
 
+/* ── Prescription review (D17; the prototype's Prescription review section) ── */
+.admin-root .notice { margin: 0; padding: 0.625rem 0.875rem; border-radius: var(--radius-xs); background: var(--adm-warn-bg); color: var(--adm-warn-fg); font-weight: 500 }
+.admin-root .kv { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0.375rem 1rem; margin: 0 }
+.admin-root .kv dt { color: var(--color-text-muted) }
+.admin-root .kv dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.admin-root .mini-tbl { table-layout: fixed; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.admin-root .mini-tbl th { text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); padding: 0.375rem 0.5rem 0.375rem 0; border-bottom: 1px solid var(--adm-line) }
+.admin-root .mini-tbl td { padding: 0.5rem 0.5rem 0.5rem 0; border-bottom: 1px solid var(--adm-line); vertical-align: top }
+.admin-root .mini-tbl .r { text-align: right; padding-right: 0; width: 3.5rem }
+.admin-root .rv-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem }
+.admin-root .rv-head h1 { font: 600 1.25rem/1.15 var(--font-mono); letter-spacing: -0.02em }
+.admin-root .back { display: inline-flex; align-items: center; gap: 0.25rem; font-weight: 600; text-decoration: none; padding: 0.125rem 0.25rem 0.125rem 0 }
+.admin-root .back::before { content: "\2039"; font-size: 1.25rem; line-height: 1 }
+.admin-root .back:hover { text-decoration: underline }
+.admin-root .rv-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start }
+.admin-root .rv-grid > * { min-width: 0 }
+.admin-root .viewer { background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md); padding: 0.75rem; overflow: hidden }
+.admin-root .viewer-note { margin: 0.5rem 0 0; font-size: 0.75rem; color: var(--color-text-muted) }
+.admin-root .items { display: grid; gap: 0.75rem; padding: 0.75rem 1rem }
+.admin-root .items-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0 0 0.375rem }
+.admin-root .decision .panel-head { padding: 0.5rem 0.75rem 0.5rem 1rem }
+.admin-root .decided { display: grid; gap: 0.75rem }
+@media (max-width: 1100px) { .admin-root .rv-grid { grid-template-columns: minmax(0, 1fr) } }
+@media (max-width: 560px) { .admin-root .kv { grid-template-columns: minmax(0, 1fr); gap: 0 } .admin-root .kv dd { margin-bottom: 0.5rem } }
+
 /* ── Dashboard ─────────────────────────────────────────────────────────── */
 .admin-root .muted { color: var(--color-text-muted) }
 .admin-root .tbl td.num, .admin-root .tbl th.num { font-variant-numeric: tabular-nums }
