@@ -1,37 +1,21 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { LiveRegion } from "@/components/feedback/live-region";
 import type { ProfileView } from "@/server/account/profile";
-import {
-  type DeletionRequestView,
-  downloadExport,
-  fetchProfile,
-  getDeletionRequest,
-  requestDeletion,
-  setMarketing,
-} from "./account-api";
+import { fetchProfile, setMarketing } from "./account-api";
 import { ACCOUNT_COPY as C } from "./account-copy";
 import { PrivacyPage } from "./privacy-page";
 
 const openLogin = vi.hoisted(() => vi.fn());
 vi.mock("@/components/auth/account-pill", () => ({ openLogin }));
 vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
-vi.mock("./account-api", () => ({
-  fetchProfile: vi.fn(),
-  setMarketing: vi.fn(),
-  downloadExport: vi.fn(),
-  getDeletionRequest: vi.fn(),
-  requestDeletion: vi.fn(),
-}));
+vi.mock("./account-api", () => ({ fetchProfile: vi.fn(), setMarketing: vi.fn() }));
 const session = vi.mocked(fetchSessionState);
 const getProfile = vi.mocked(fetchProfile);
 const mark = vi.mocked(setMarketing);
-const exportFile = vi.mocked(downloadExport);
-const getDeletion = vi.mocked(getDeletionRequest);
-const askDeletion = vi.mocked(requestDeletion);
 
 const PROFILE: ProfileView = {
   name: "Asha Rao",
@@ -44,27 +28,18 @@ const PROFILE: ProfileView = {
     marketing: { optedIn: false, at: "2026-11-02T10:00:00.000Z" },
   },
 };
-const OPEN: DeletionRequestView = {
-  id: "a".repeat(24),
-  status: "open",
-  reason: null,
-  createdAt: "2026-12-01T05:00:00.000Z",
-  closedAt: null,
-};
 const IN = { state: "in", name: "Asha", id: "aaa" } as const;
 const text = () => document.body.textContent!.replace(/\s+/g, " ");
 const live = () => document.getElementById("live")!;
 const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
 const switchEl = () => screen.getByRole("switch", { name: C.newsLabel });
-const deleteButton = () => screen.getByRole("button", { name: C.deleteButton });
 
-function signedIn(profile: ProfileView = PROFILE, request: DeletionRequestView | null = null) {
+function signedIn(profile: ProfileView = PROFILE) {
   session.mockResolvedValue(IN);
   getProfile.mockResolvedValue({ ok: true, profile });
-  getDeletion.mockResolvedValue({ ok: true, request });
 }
-async function renderLoaded(profile?: ProfileView, request?: DeletionRequestView | null) {
-  signedIn(profile, request);
+async function renderLoaded(profile?: ProfileView) {
+  signedIn(profile);
   const view = render(
     <>
       <PrivacyPage />
@@ -75,41 +50,24 @@ async function renderLoaded(profile?: ProfileView, request?: DeletionRequestView
   return view;
 }
 
-let created: Blob[];
-let clicks: { download: string; href: string }[];
 beforeEach(() => {
   vi.resetAllMocks();
-  created = [];
-  clicks = [];
-  URL.createObjectURL = vi.fn((b: Blob | MediaSource) => {
-    created.push(b as Blob);
-    return "blob:aarvion-test";
-  });
-  URL.revokeObjectURL = vi.fn();
-  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
-    clicks.push({ download: this.download, href: this.href });
-  });
 });
-afterEach(() => vi.restoreAllMocks());
 
 describe("PrivacyPage: loading", () => {
-  it("never asks for the profile or the request when signed out", async () => {
+  it("never asks for the profile when signed out", async () => {
     session.mockResolvedValue({ state: "out" });
     render(<PrivacyPage />);
     expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
     expect(getProfile).not.toHaveBeenCalled();
-    expect(getDeletion).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: C.signIn }).getAttribute("href")).toBe(
       "/login?next=%2Faccount%2Fprivacy",
     );
   });
 
-  it("a 401 from either read shows the sign-in panel", async () => {
+  it("a 401 from the profile shows the sign-in panel", async () => {
     session.mockResolvedValue(IN);
-    getProfile.mockResolvedValue({ ok: true, profile: PROFILE });
-    getDeletion.mockResolvedValue({ ok: false, error: "unauthenticated" });
+    getProfile.mockResolvedValue({ ok: false, error: "unauthenticated" });
     render(<PrivacyPage />);
     expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
   });
@@ -117,7 +75,6 @@ describe("PrivacyPage: loading", () => {
   it("a failed read says so, and Try again reads once more", async () => {
     session.mockResolvedValue(IN);
     getProfile.mockResolvedValue({ ok: false, error: "network" });
-    getDeletion.mockResolvedValue({ ok: true, request: null });
     render(<PrivacyPage />);
     expect(await screen.findByText(C.failed)).toBeInTheDocument();
     getProfile.mockResolvedValue({ ok: true, profile: PROFILE });
@@ -125,15 +82,10 @@ describe("PrivacyPage: loading", () => {
     expect(await screen.findByRole("heading", { name: "Privacy" })).toBeInTheDocument();
   });
 
-  it("shows the heading, its line and the four boxes", async () => {
+  it("shows the heading, its line and the two boxes", async () => {
     await renderLoaded();
     expect(screen.getByText("Your data and the messages you get from us.")).toBeInTheDocument();
-    for (const name of [
-      "Messages from Aarvion",
-      "What you agreed to",
-      "Download your data",
-      "Delete your account",
-    ])
+    for (const name of ["Messages from Aarvion", "What you agreed to"])
       expect(screen.getByRole("heading", { name })).toBeInTheDocument();
     expect(text()).toContain(C.newsNote);
   });
@@ -238,171 +190,6 @@ describe("PrivacyPage: messages and consents", () => {
   });
 });
 
-describe("PrivacyPage: download", () => {
-  it("saves the file through an object URL and an a[download] click, then revokes the URL", async () => {
-    await renderLoaded();
-    const blob = new Blob(["{}"], { type: "application/json" });
-    exportFile.mockResolvedValue({ ok: true, blob, filename: "aarvion-data-2026-11-30.json" });
-    await userEvent.click(screen.getByRole("button", { name: "Download a copy" }));
-    await waitFor(() => expect(clicks).toHaveLength(1));
-    expect(created).toEqual([blob]);
-    expect(clicks[0]).toEqual({
-      download: "aarvion-data-2026-11-30.json",
-      href: "blob:aarvion-test",
-    });
-    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:aarvion-test"));
-    expect(document.querySelector("a[download]")).toBeNull();
-    await waitFor(() => expect(live()).toHaveTextContent(C.exportReady));
-  });
-
-  it("is busy while it prepares, and one click sends one request", async () => {
-    await renderLoaded();
-    let done!: (v: Awaited<ReturnType<typeof downloadExport>>) => void;
-    exportFile.mockReturnValue(new Promise((r) => (done = r)));
-    await userEvent.click(screen.getByRole("button", { name: "Download a copy" }));
-    const busy = await screen.findByRole("button", { name: "Preparing your file…" });
-    await userEvent.click(busy);
-    expect(exportFile).toHaveBeenCalledTimes(1);
-    await act(async () => done({ ok: false, error: "network" }));
-    expect(await screen.findByText(C.exportFailed)).toBeInTheDocument();
-    expect(clicks).toHaveLength(0);
-  });
-
-  it("a 429 says five a day and the wait", async () => {
-    await renderLoaded();
-    exportFile.mockResolvedValue({ ok: false, error: "rate_limited", retryAfterSec: 3600 });
-    await userEvent.click(screen.getByRole("button", { name: "Download a copy" }));
-    expect(
-      await screen.findByText("You can download your data 5 times a day. Try again in 1 hour."),
-    ).toBeInTheDocument();
-    expect(created).toHaveLength(0);
-  });
-
-  it("a file too large for one download and a 401 are said and handled", async () => {
-    await renderLoaded();
-    exportFile.mockResolvedValueOnce({ ok: false, error: "export_too_large" });
-    await userEvent.click(screen.getByRole("button", { name: "Download a copy" }));
-    expect(await screen.findByText(C.exportTooLarge)).toBeInTheDocument();
-    exportFile.mockResolvedValueOnce({ ok: false, error: "unauthenticated" });
-    await userEvent.click(screen.getByRole("button", { name: "Download a copy" }));
-    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
-  });
-});
-
-describe("PrivacyPage: deletion", () => {
-  it("the button opens the dialog; Keep closes it with no request and focus back on the button", async () => {
-    await renderLoaded();
-    expect(deleteButton()).toHaveAttribute("aria-haspopup", "dialog");
-    expect(deleteButton()).toHaveClass("btn-danger-quiet");
-    await userEvent.click(deleteButton());
-    const dialog = await screen.findByRole("dialog", { name: "Delete your account?" });
-    expect(dialog).toHaveTextContent(C.deleteDialogBody);
-    await userEvent.click(within(dialog).getByRole("button", { name: "Keep my account" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(askDeletion).not.toHaveBeenCalled();
-    await waitFor(() => expect(document.activeElement).toBe(deleteButton()));
-  });
-
-  it("Confirm posts once, closes, shows the open status with its date and focuses it", async () => {
-    await renderLoaded();
-    askDeletion.mockResolvedValue({ ok: true });
-    getDeletion.mockResolvedValue({ ok: true, request: OPEN });
-    await userEvent.click(deleteButton());
-    const dialog = await screen.findByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Request deletion" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(askDeletion).toHaveBeenCalledTimes(1);
-    const status = screen.getByText(
-      "Deletion requested on 1 Dec 2026. We’ll finish it within 30 days.",
-    );
-    expect(status).toHaveAttribute("tabindex", "-1");
-    await waitFor(() => expect(document.activeElement).toBe(status));
-    expect(screen.queryByRole("button", { name: C.deleteButton })).toBeNull();
-  });
-
-  it("says the owner reviews it: no instant deletion, no cancel", async () => {
-    await renderLoaded(PROFILE, OPEN);
-    expect(text()).toContain("We’ll finish it within 30 days");
-    expect(screen.queryByRole("button", { name: /cancel/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: C.deleteButton })).toBeNull();
-  });
-
-  it("an open request from an earlier visit shows its status instead of the button", async () => {
-    await renderLoaded(PROFILE, OPEN);
-    expect(screen.getByText(/Deletion requested on 1 Dec 2026/)).toBeInTheDocument();
-  });
-
-  it("refused for an open order says so and lets them ask again", async () => {
-    await renderLoaded(PROFILE, {
-      ...OPEN,
-      status: "refused",
-      reason: "open_orders",
-      closedAt: OPEN.createdAt,
-    });
-    expect(text()).toContain(
-      "We couldn’t delete your account because an order is still open. Ask again once it’s delivered or cancelled.",
-    );
-    expect(deleteButton()).toBeInTheDocument();
-  });
-
-  it("refused for any other reason says to contact us, with a link, and no button", async () => {
-    for (const reason of ["staff_account", "legal_hold", "other"] as const) {
-      const { unmount } = await renderLoaded(PROFILE, {
-        ...OPEN,
-        status: "refused",
-        reason,
-        closedAt: OPEN.createdAt,
-      });
-      expect(text()).toContain("We couldn’t delete your account. Contact us for help.");
-      expect(screen.getByRole("link", { name: "Contact us" })).toHaveAttribute("href", "/contact");
-      expect(screen.queryByRole("button", { name: C.deleteButton })).toBeNull();
-      unmount();
-    }
-  });
-
-  it("a finished request (the account was erased and made again) shows the button", async () => {
-    await renderLoaded(PROFILE, { ...OPEN, status: "done", closedAt: OPEN.createdAt });
-    expect(deleteButton()).toBeInTheDocument();
-  });
-
-  it("a 429 stays in the dialog with its wait and sends nothing more", async () => {
-    await renderLoaded();
-    askDeletion.mockResolvedValue({ ok: false, error: "rate_limited", retryAfterSec: 7200 });
-    await userEvent.click(deleteButton());
-    const dialog = await screen.findByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Request deletion" }));
-    expect(await within(dialog).findByText(C.deleteLimited("2 hours"))).toBeInTheDocument();
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-  });
-
-  it("a network failure stays in the dialog; a 401 shows the sign-in panel", async () => {
-    await renderLoaded();
-    askDeletion.mockResolvedValueOnce({ ok: false, error: "network" });
-    await userEvent.click(deleteButton());
-    let dialog = await screen.findByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Request deletion" }));
-    expect(await within(dialog).findByText(C.deleteFailed)).toBeInTheDocument();
-    askDeletion.mockResolvedValueOnce({ ok: false, error: "unauthenticated" });
-    dialog = screen.getByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Request deletion" }));
-    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("when the status read after a request fails, it still shows the request as open today", async () => {
-    await renderLoaded();
-    askDeletion.mockResolvedValue({ ok: true });
-    getDeletion.mockResolvedValue({ ok: false, error: "network" });
-    await userEvent.click(deleteButton());
-    await userEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Request deletion" }),
-    );
-    expect(
-      await screen.findByText(/Deletion requested on \d{1,2} \w{3} \d{4}\./),
-    ).toBeInTheDocument();
-  });
-});
-
 describe("PrivacyPage: signed out elsewhere", () => {
   it("the watch replaces the page, clears the live region, and drops late answers", async () => {
     await renderLoaded();
@@ -419,36 +206,17 @@ describe("PrivacyPage: signed out elsewhere", () => {
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
-  it("a different user replaces the page, and a download finishing after that is not saved", async () => {
+  it("a different user replaces the page, and a change answered after that shows nothing", async () => {
     await renderLoaded();
-    let done!: (v: Awaited<ReturnType<typeof downloadExport>>) => void;
-    exportFile.mockReturnValue(new Promise((r) => (done = r)));
-    await userEvent.click(screen.getByRole("button", { name: "Download a copy" }));
+    let done!: (v: Awaited<ReturnType<typeof setMarketing>>) => void;
+    mark.mockReturnValue(new Promise((r) => (done = r)));
+    await userEvent.click(switchEl());
     session.mockResolvedValue({ state: "in", name: "Ravi", id: "bbb" });
     await wake();
     expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
-    await act(async () =>
-      done({ ok: true, blob: new Blob(["{}"]), filename: "aarvion-data-2026-11-30.json" }),
-    );
-    expect(clicks).toHaveLength(0);
-    expect(created).toHaveLength(0);
-  });
-
-  it("a deletion confirmed after the session ended shows nothing of the account", async () => {
-    await renderLoaded();
-    let done!: (v: Awaited<ReturnType<typeof requestDeletion>>) => void;
-    askDeletion.mockReturnValue(new Promise((r) => (done = r)));
-    await userEvent.click(deleteButton());
-    await userEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Request deletion" }),
-    );
-    session.mockResolvedValue({ state: "out" });
-    await wake();
-    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
-    getDeletion.mockClear();
-    await act(async () => done({ ok: true }));
-    expect(getDeletion).not.toHaveBeenCalled();
-    expect(text()).not.toContain("Deletion requested");
+    await act(async () => done({ ok: true, profile: PROFILE }));
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(live()).not.toHaveTextContent("You’ll hear");
   });
 });
 
