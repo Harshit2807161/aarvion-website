@@ -35,7 +35,7 @@ export function assertPdfjsVersion(version: string): void {
   }
 }
 
-/** Replaces `outDir` with the pinned build and a `version.json`. */
+/** Replaces `outDir` with the pinned build (no version file: the folder is public). */
 export function copyPdfjs(outDir: string = VIEWER_PDFJS_DIR): void {
   const { version } = JSON.parse(readFileSync(path.join(PACKAGE, "package.json"), "utf8")) as {
     version: string;

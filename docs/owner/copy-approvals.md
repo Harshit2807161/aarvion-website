@@ -198,6 +198,14 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `notFound`: "Page not found", "There is no admin page at this address. Check it for typing mistakes, or go back to the dashboard.", "Back to the dashboard"
 - Kept from the prototype: "Rx awaiting review", "Orders to pack", "Orders to ship", "Today's orders", "Oldest waiting <age>", "Queue is clear", "No prescriptions waiting.", "Nothing to pack.", "Review", the table headings. From the plan: "Prescriptions waiting longest", "Open queue", "Ready to pack", "Open orders", "Needs attention", "Refresh", "N online, M COD".
 
+## Phase D: prescription viewer (D16)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.viewer`)**
+- [ ] `title`: "Prescription file" (the frame's and the image's accessible name; the plan's); `loading`: "Loading the prescription…"; `rendering`: "Drawing the pages…" (until the PDF frame has drawn)
+- [ ] `failed`: "The prescription file could not be loaded. Check your connection and try again."; `notFound`: "This prescription file was not found."; `rateLimited`: "Too many prescription files were opened this hour. Wait a few minutes, then try again."
+- [ ] `unshown`: "This file could not be shown. Ask the customer for a new upload." (the frame failed or took over 30 s; given in the D16 fix-round ruling); `truncated`: "Showing the first N of M pages." (given in the same ruling)
+- [ ] `zoomLabel`: "Zoom"; `fit`: "Fit"; `zoom100`: "100%"; `zoom200`: "200%" (the image zoom buttons)
+
 ## Phase D: therapeutic-claims list (admin write path)
 
 **`src/lib/claims.ts` (`THERAPEUTIC_CLAIMS`)**: awaiting owner/legal approval. The admin API refuses staff-edited shopper-visible text (product name, dosage form, pack, composition, category name) that matches any of these, after the text is normalised (NFKC; zero-width characters and soft hyphens removed). Matching is whole-word and case-insensitive.

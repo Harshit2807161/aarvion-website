@@ -94,6 +94,39 @@ jobs:
       # The upload routes must ship pdf-lib, sharp and the PDF worker (scripts/check-rx-trace.ts).
       - run: pnpm check:rx-trace
 
+  # The staff prescription viewer on WebKit (Safari's engine) and Firefox (D16): same server, same
+  # database setup as e2e, only e2e/admin-viewer.spec.ts. The full suite stays on Chromium.
+  e2e-browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MONGODB_URI: mongodb://localhost:27017/?replicaSet=rs0&directConnection=true
+      MONGODB_DB: aarvion_e2e
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps firefox webkit
+      - run: pnpm db:up
+      - run: pnpm db:indexes
+      - run: pnpm seed
+      - run: pnpm exec playwright test --project=firefox --project=webkit
+        env:
+          CI: "true"
+          E2E_BROWSERS: all
+      - if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-browsers
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

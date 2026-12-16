@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ADMIN_SIGNED_OUT_EVENT, adminFetch } from "./admin-api.ts";
+import { ADMIN_SIGNED_OUT_EVENT, adminFetch, adminFetchBytes } from "./admin-api.ts";
 
 function reply(status: number, body: unknown): Response {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), {
@@ -125,5 +125,52 @@ describe("adminFetch", () => {
     mockFetch(async () => reply(403, { error: "forbidden" }));
     await adminFetch("/api/admin/x");
     expect(seen).not.toHaveBeenCalled();
+  });
+});
+
+describe("adminFetchBytes", () => {
+  it("returns the bytes and the response's own type, same-origin, uncached, no referrer", async () => {
+    const fn = mockFetch(
+      async () =>
+        new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/webp" } }),
+    );
+    const res = await adminFetchBytes("/api/admin/prescriptions/a/file");
+    expect(res.ok && new Uint8Array(res.data.bytes)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(res.ok && res.data.type).toBe("image/webp");
+    expect(fn.mock.calls[0]![1]).toMatchObject({
+      credentials: "same-origin",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+    });
+  });
+
+  it("answers an error status without a throw, and signals sign-out on 401", async () => {
+    mockFetch(async () => reply(404, { error: "not_found" }));
+    expect(await adminFetchBytes("/x")).toEqual({ ok: false, status: 404, error: "not_found" });
+    const target = new EventTarget();
+    vi.stubGlobal("window", target);
+    const signedOut = vi.fn();
+    target.addEventListener(ADMIN_SIGNED_OUT_EVENT, signedOut);
+    mockFetch(async () => reply(401, { error: "unauthorized" }));
+    await adminFetchBytes("/x");
+    expect(signedOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells 403, 404, 429 and 5xx apart, from the body's code or else the status", async () => {
+    mockFetch(async () => reply(429, { error: "rate_limited" }));
+    expect(await adminFetchBytes("/x")).toEqual({ ok: false, status: 429, error: "rate_limited" });
+    mockFetch(async () => new Response("<html>", { status: 429 }));
+    expect(await adminFetchBytes("/x")).toMatchObject({ status: 429, error: "rate_limited" });
+    mockFetch(async () => new Response("", { status: 403 }));
+    expect(await adminFetchBytes("/x")).toMatchObject({ status: 403, error: "forbidden" });
+    mockFetch(async () => new Response("", { status: 502 }));
+    expect(await adminFetchBytes("/x")).toMatchObject({ status: 502, error: "server" });
+    mockFetch(async () => new Response("", { status: 418 }));
+    expect(await adminFetchBytes("/x")).toMatchObject({ status: 418, error: "network" });
+  });
+
+  it("turns a transport failure into network", async () => {
+    mockFetch(async () => Promise.reject(new TypeError("offline")));
+    expect(await adminFetchBytes("/x")).toEqual({ ok: false, status: 0, error: "network" });
   });
 });
