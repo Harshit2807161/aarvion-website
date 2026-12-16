@@ -62,6 +62,8 @@ export function ChannelRow({
   userId,
   onChanged,
   onSignedOut,
+  onOpenChange,
+  yieldTo = false,
 }: {
   kind: ChannelKind;
   /** The stored value (`+91XXXXXXXXXX` or the email), or null when the account has none. */
@@ -71,6 +73,10 @@ export function ChannelRow({
   onChanged: (profile: ProfileView) => void;
   /** A 401 from either call: the session is gone. */
   onSignedOut: () => void;
+  /** Told when the form opens or closes, so the panel can keep one row open at a time. */
+  onOpenChange?: (open: boolean) => void;
+  /** The other row opened: close this form without taking focus. */
+  yieldTo?: boolean;
 }) {
   const mobile = kind === "mobile";
   const P = `ch-${kind}`;
@@ -84,11 +90,15 @@ export function ChannelRow({
   const [sent, setSent] = useState<Sent | null>(null);
   const [idNote, setIdNote] = useState<string | null>(null);
   const [staff, setStaff] = useState(false);
-  /** A wait the server named: `send` blocks asking for a code, `verify` and `locked` block checking one. */
-  const [block, setBlock] = useState<{ until: number; kind: "send" | "verify" | "locked" } | null>(
-    null,
-  );
+  // The waits the server named, kept apart because the server limits them apart: asking for a code
+  // (`sendUntil`), and checking one (`verifyBlock`; `locked` after too many wrong codes, a per-user
+  // cap for a day, so it also blocks asking for a new code until then). They survive a Cancel:
+  // they are times, not timers.
+  const [sendUntil, setSendUntil] = useState<number | null>(null);
+  const [verifyBlock, setVerifyBlock] = useState<{ until: number; locked: boolean } | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const activeSend = sendUntil !== null && now < sendUntil ? sendUntil : null;
+  const activeVerify = verifyBlock && now < verifyBlock.until ? verifyBlock : null;
 
   const alive = useRef(true);
   const gen = useRef(0);
@@ -98,10 +108,19 @@ export function ChannelRow({
   const requests = useRef(0);
   const rejected = useRef<string | null>(null);
   const reauth = useRef<{ identifier: string; display: string } | null>(null);
-  const focusNext = useRef<"id" | "otp" | "button" | null>(null);
-  const live = useRef({ onChanged, onSignedOut, userId, block, staff });
+  const focusNext = useRef<"id" | "otp" | "msg" | "button" | null>(null);
+  const lockedUntil = verifyBlock?.locked ? verifyBlock.until : null;
+  const live = useRef({
+    onChanged,
+    onSignedOut,
+    onOpenChange,
+    userId,
+    sendUntil,
+    lockedUntil,
+    staff,
+  });
   useEffect(() => {
-    live.current = { onChanged, onSignedOut, userId, block, staff };
+    live.current = { onChanged, onSignedOut, onOpenChange, userId, sendUntil, lockedUntil, staff };
   });
   useEffect(() => {
     alive.current = true;
@@ -114,19 +133,27 @@ export function ChannelRow({
     const target = focusNext.current;
     if (!target) return;
     focusNext.current = null;
-    const id = target === "id" ? `${P}-in` : target === "otp" ? `${P}-otp` : `${P}-open`;
+    const id =
+      target === "id"
+        ? `${P}-in`
+        : target === "otp"
+          ? `${P}-otp`
+          : target === "msg"
+            ? `${P}-err`
+            : `${P}-open`;
     document.getElementById(id)?.focus();
   });
 
   // One tick drives the resend countdown and any wait the server named.
-  const ticking = step === "code" || block !== null;
+  // It stops by itself once the code step is left and every wait has passed.
+  const ticking = step === "code" || activeSend !== null || activeVerify !== null;
   useEffect(() => {
     if (!ticking) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [ticking]);
 
-  function collapse() {
+  function collapse(quiet = false) {
     gen.current++;
     reauth.current = null;
     rejected.current = null;
@@ -140,10 +167,18 @@ export function ChannelRow({
     setSent(null);
     working.current = null;
     setIdNote(null);
-    setBlock(null);
-    setStaff(false);
-    focusNext.current = "button";
+    if (!quiet) focusNext.current = "button";
   }
+
+  const expanded = step !== "closed";
+  useEffect(() => {
+    live.current.onOpenChange?.(expanded);
+  }, [expanded]);
+  useEffect(() => {
+    // Closing in answer to the other row opening is a reaction to a prop, so it is an effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (yieldTo && step !== "closed") collapse(true);
+  }, [yieldTo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function open() {
     gen.current++;
@@ -197,11 +232,24 @@ export function ChannelRow({
     openLogin(NEXT, { returnFocusId: `${P}-in` });
   }
 
+  function startSend(secs: number) {
+    const at = Date.now();
+    setNow(at);
+    setSendUntil(at + secs * 1000);
+  }
+
+  function startVerify(secs: number, locked: boolean) {
+    const at = Date.now();
+    setNow(at);
+    setVerifyBlock({ until: at + secs * 1000, locked });
+  }
+
   const send = useCallback(
     async (target: { identifier: string; display: string }, mode: "first" | "resend") => {
-      const { block: wait, staff: isStaff } = live.current;
+      const { sendUntil: wait, lockedUntil: lock, staff: isStaff } = live.current;
       if (working.current !== null || isStaff) return;
-      if (wait?.kind === "send" && Date.now() < wait.until) return;
+      // The wrong-code cap is per user for a day, so a new code would not be checked either.
+      if ((wait !== null && Date.now() < wait) || (lock !== null && Date.now() < lock)) return;
       const id = ++requests.current;
       working.current = id;
       const mine = gen.current;
@@ -214,6 +262,7 @@ export function ChannelRow({
       setBusy(null);
       if (r.ok) {
         reauth.current = null;
+        setIdNote(null);
         const at = Date.now();
         setSent({ ...target, at });
         setNow(at);
@@ -231,11 +280,14 @@ export function ChannelRow({
       if (r.error === "reauth_required") return askToSignIn(target);
       if (r.error === "rate_limited" || r.error === "resend_cooldown") {
         const secs = r.retryAfterSec ?? FALLBACK_LOCK_MS / 1000;
-        startBlock("send", secs);
-        announce(LOGIN_COPY.rateLimited(waitText(secs)));
+        startSend(secs);
         if (mode === "first") {
+          announce(LOGIN_COPY.rateLimited(waitText(secs)));
           setStep("id");
           focusNext.current = "id";
+        } else {
+          // The button that had focus is replaced by the message; the focus read is the announcement.
+          focusNext.current = "msg";
         }
         return;
       }
@@ -271,15 +323,9 @@ export function ChannelRow({
     return () => window.removeEventListener(SIGNED_IN_EVENT, onSignedIn);
   }, [send]);
 
-  function startBlock(kind: "send" | "verify" | "locked", secs: number) {
-    const at = Date.now();
-    setNow(at);
-    setBlock({ until: at + secs * 1000, kind });
-  }
-
   function submitId(e: FormEvent) {
     e.preventDefault();
-    if (busy || staff || activeBlock?.kind === "send") return;
+    if (busy || staff || activeSend !== null || activeVerify?.locked) return;
     const r = readIdentifier();
     if ("error" in r) {
       setIdError(r.error);
@@ -296,8 +342,8 @@ export function ChannelRow({
 
   async function verify(entered: string) {
     if (!sent || working.current !== null || staff) return;
-    if (activeBlock && activeBlock.kind !== "send") {
-      if (blockMsg) announce(blockMsg);
+    if (activeVerify) {
+      if (verifyMsg) announce(verifyMsg);
       return;
     }
     if (entered.length < OTP_LENGTH) {
@@ -363,13 +409,15 @@ export function ChannelRow({
         return;
       case "too_many_attempts": {
         const secs = r.retryAfterSec ?? FALLBACK_LOCK_MS / 1000;
-        startBlock("locked", secs);
-        announce(LOGIN_COPY.lockedWait(waitText(secs)));
+        startVerify(secs, true);
+        // The field is disabled while locked: focus goes to the reason, and that read is the
+        // announcement (a live-region copy would speak it twice).
+        focusNext.current = "msg";
         return;
       }
       case "rate_limited": {
         const secs = r.retryAfterSec ?? FALLBACK_LOCK_MS / 1000;
-        startBlock("verify", secs);
+        startVerify(secs, false);
         announce(LOGIN_COPY.rateLimited(waitText(secs)));
         focusNext.current = "otp";
         return;
@@ -381,21 +429,21 @@ export function ChannelRow({
     }
   }
 
-  const activeBlock = block && now < block.until ? block : null;
-  const blockLeft = activeBlock ? Math.ceil((activeBlock.until - now) / 1000) : 0;
-  const blockMsg = !activeBlock
+  const sendMsg =
+    activeSend !== null
+      ? LOGIN_COPY.rateLimited(waitText(Math.ceil((activeSend - now) / 1000)))
+      : null;
+  const verifyLeft = activeVerify ? Math.ceil((activeVerify.until - now) / 1000) : 0;
+  const verifyMsg = !activeVerify
     ? null
-    : activeBlock.kind === "locked"
-      ? LOGIN_COPY.lockedWait(waitText(blockLeft))
-      : LOGIN_COPY.rateLimited(waitText(blockLeft));
-  const idErrorShown = staff ? C.staffAccount : activeBlock?.kind === "send" ? blockMsg : idError;
-  const codeMsgShown = blockMsg ?? codeMsg;
-  const otpShown: OtpState =
-    activeBlock?.kind === "locked"
-      ? "locked"
-      : activeBlock?.kind === "verify"
-        ? "invalid"
-        : otpState;
+    : activeVerify.locked
+      ? LOGIN_COPY.lockedWait(waitText(verifyLeft))
+      : LOGIN_COPY.rateLimited(waitText(verifyLeft));
+  const idErrorShown = staff
+    ? C.staffAccount
+    : (sendMsg ?? (activeVerify?.locked ? verifyMsg : null) ?? idError);
+  const codeMsgShown = verifyMsg ?? sendMsg ?? codeMsg;
+  const otpShown: OtpState = activeVerify?.locked ? "locked" : activeVerify ? "invalid" : otpState;
   const label = mobile ? C.mobile : C.email;
   const left = sent ? Math.max(0, Math.ceil((sent.at + RESEND_MS - now) / 1000)) : 0;
   const openLabel = value ? (
@@ -408,8 +456,6 @@ export function ChannelRow({
   ) : (
     C.addEmail
   );
-  const expanded = step !== "closed";
-
   return (
     <div className="row" data-channel={kind}>
       <div>
@@ -476,11 +522,13 @@ export function ChannelRow({
                 type="submit"
                 variant="forest"
                 busy={busy === "send" ? LOGIN_COPY.sending : false}
-                aria-disabled={staff || activeBlock?.kind === "send" ? true : undefined}
+                aria-disabled={
+                  staff || activeSend !== null || activeVerify?.locked ? true : undefined
+                }
               >
                 {LOGIN_COPY.send}
               </Button>
-              <Button variant="quiet" onClick={collapse}>
+              <Button variant="quiet" onClick={() => collapse()}>
                 {C.cancel}
               </Button>
             </div>
@@ -514,7 +562,7 @@ export function ChannelRow({
                 onComplete={(v) => void verify(v)}
               />
               {codeMsgShown ? (
-                <p className="auth-alert" id={`${P}-err`}>
+                <p className="auth-alert" id={`${P}-err`} tabIndex={-1}>
                   <Icon name="alert" size={18} />
                   <span>{codeMsgShown}</span>
                 </p>
@@ -525,11 +573,11 @@ export function ChannelRow({
                 type="submit"
                 variant="forest"
                 busy={busy === "verify" ? C.verifying : false}
-                aria-disabled={activeBlock && activeBlock.kind !== "send" ? true : undefined}
+                aria-disabled={activeVerify ? true : undefined}
               >
                 {C.verify}
               </Button>
-              <Button variant="quiet" onClick={collapse}>
+              <Button variant="quiet" onClick={() => collapse()}>
                 {C.cancel}
               </Button>
             </div>
@@ -537,7 +585,7 @@ export function ChannelRow({
               <p className="resend-line">
                 {LOGIN_COPY.resendIn} <span className="mono">{mmss(left)}</span>
               </p>
-            ) : activeBlock ? null : (
+            ) : activeSend !== null || activeVerify?.locked ? null : (
               <div>
                 <Button
                   variant="quiet"
