@@ -22,17 +22,21 @@ created **inactive**, so nothing is public until you switch it on.
    - `schedule` from the pack; Schedule H and H1 need `rxRequired: true` (else 400 `rx_rule`);
    - `familySlug` and `variantLabel` join an existing family (e.g. another strength);
    - `imageSource` honestly (`aarvion`, `win2age`, `unbranded`, `placeholder`);
-   - copy is screened for banned claims (cures, "100%", "best price", ratings and so on: 400
-     `claims_not_allowed`), the same list the page tests use.
-3. Refusals: 409 `slug_taken`; 400 `image_missing` (a photo is not uploaded) or `invalid_image`
-   (a path of another product, or a cutout among the photos).
+   - text is checked before anything is stored: a name, label, composition line or maker that
+     holds an invisible character (zero-width or soft-hyphen characters, variation selectors,
+     Hangul fillers) is a 400 `invalid_request`; one that makes a banned or therapeutic claim
+     (cure, "100%", "best price", ratings, "no side effects" and so on) is a 400
+     `claims_not_allowed`. The staff path uses the banned list **plus** the therapeutic list
+     (the page tests use the banned list only), after the text is normalised (NFKD, combining
+     marks and invisible characters removed); the slug and family slug get the therapeutic list
+     only, with "-" read as a space (a slug may name a therapy area).
+3. Refusals: 400 `claims_not_allowed` (step 2: reword and retry); 409 `slug_taken`; 400
+   `image_missing` (a photo is not uploaded) or `invalid_image` (a path of another product, or a
+   cutout among the photos); 400 `rx_rule`.
 4. Review it with `GET /api/admin/products/<slug>`, then switch it on with `PATCH
    /api/admin/products/<slug>` `{ expectedUpdatedAt, active: true }`. The category must be
    **live** with at least one active product (the category route refuses otherwise); see
    [add-a-category.md](add-a-category.md). The catalogue cache expires at each write.
-   A create is refused with 400 `claims_not_allowed` when any copy field makes a banned or
-   therapeutic claim ("cure", "heals", "no side effects", "100%", "best price"), or when the slug or
-   family slug contains therapeutic wording (`cure-sugar-50`); reword and retry.
 5. The seed never overwrites an admin-created product, and `data/products.json` does not list it.
    If the catalogue is ever rebuilt from scratch, re-create it with these steps (the audit row
    `product.create` records who added it and when).

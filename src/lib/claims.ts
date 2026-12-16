@@ -88,13 +88,31 @@ export const THERAPEUTIC_CLAIMS: RegExp[] = [
 ];
 
 /**
- * The text as a shopper reads it, so a disguised word cannot slip past a pattern: NFKC (fullwidth
- * and mathematical letters become plain ones) and every format character (`\p{Cf}`: zero-width
- * space and joiners, soft hyphen, word joiner, byte-order mark, bidi marks) removed. Look-alike
- * letters from another script (a Cyrillic "с") are not mapped; the owner list covers them.
+ * Characters that draw nothing: format characters (`\p{Cf}`: zero-width space and joiners, soft
+ * hyphen, word joiner, byte-order mark, bidi marks, tag characters), the combining grapheme
+ * joiner, variation selectors, and the Hangul fillers (letters that render blank).
+ */
+const INVISIBLE = /[\p{Cf}\u034f\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u115f\u1160\u3164\uffa0]/u;
+
+/**
+ * True when `text` holds an invisible character (see `INVISIBLE`). Staff text may not store one:
+ * it has no use in a product name, pack or category name, and it is how a banned word is
+ * disguised, so the admin write path refuses it (400 `invalid_request`) as well as screening
+ * past it. A visible combining mark (the accent in "Café") is allowed.
+ */
+export function hasInvisibleChars(text: string): boolean {
+  return INVISIBLE.test(text);
+}
+
+/**
+ * The text as a shopper reads it, so a disguised word cannot slip past a pattern: NFKD (fullwidth
+ * and mathematical letters become plain ones, an accented letter splits into letter and mark),
+ * then every combining mark (`\p{M}`: accents, variation selectors, the grapheme joiner) and
+ * every invisible character removed. Look-alike letters from another script (a Cyrillic "с") are
+ * not mapped; the owner list covers them. For screening only: never store the result.
  */
 export function normalizeCopy(text: string): string {
-  return text.normalize("NFKC").replace(/[\p{Cf}͏]/gu, "");
+  return text.normalize("NFKD").replace(new RegExp(INVISIBLE.source + "|\\p{M}", "gu"), "");
 }
 
 /**

@@ -314,8 +314,8 @@ describe("PATCH /api/admin/products/[slug]", () => {
   it("screens therapeutic wording, including text disguised with invisible characters", async () => {
     for (const body of [
       { name: "Reverses diabetes" },
-      { name: "Hea\u200bls the heart" },
-      { packLabel: "Pre\u00advents heart attack" },
+      { name: "Hea\u0301ls the heart" },
+      { packLabel: "Pre\u0327vents heart attack" },
       { dosageForm: "Tablet, no side effects" },
       { composition: [{ ingredient: "Metformin", strength: "Permanent relief" }] },
     ]) {
@@ -324,6 +324,32 @@ describe("PATCH /api/admin/products/[slug]", () => {
       expect(await res.json()).toEqual({ error: "claims_not_allowed" });
     }
     expect(await auditOf("product.update")).toHaveLength(0);
+  });
+
+  it("refuses text with an invisible character (400 invalid_request) and writes nothing", async () => {
+    for (const body of [
+      { name: "Hea\u200bls the heart" },
+      { name: "Pre\u00advents" },
+      { packLabel: "Strip\ufe0f of 10" },
+      { dosageForm: "Tab\u3164let" },
+      { dosageForm: "Tab\u034flet" },
+      { composition: [{ ingredient: "Metformin", strength: "500\u2060 mg" }] },
+    ]) {
+      const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, ...body });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+    }
+    const cat = await patchCategory("cardiology", { name: "Heart\u200b care" });
+    expect(cat.status).toBe(400);
+    expect(await cat.json()).toEqual({ error: "invalid_request" });
+    expect(await auditOf("product.update")).toHaveLength(0);
+    expect(await auditOf("category.update")).toHaveLength(0);
+    // A visible accent is stored as typed.
+    const ok = await patch("bemptor-r40", {
+      expectedUpdatedAt: SEEDED_AT,
+      packLabel: "Caf\u00e9 strip",
+    });
+    expect(ok.status).toBe(200);
   });
 
   it("answers 404 for an unknown product and 400 for a malformed slug", async () => {
@@ -522,7 +548,7 @@ describe("PATCH /api/admin/categories/[slug]", () => {
   });
 
   it("refuses a rename that makes a banned or therapeutic claim, and writes nothing", async () => {
-    for (const name of ["Cardiology", "Diabetes therapy", "Heart cure", "Heals\u200b the heart"]) {
+    for (const name of ["Cardiology", "Diabetes therapy", "Heart cure", "Heals\u0301 the heart"]) {
       const res = await patchCategory("urology", { name });
       expect(res.status, name).toBe(400);
       expect(await res.json()).toEqual({ error: "claims_not_allowed" });

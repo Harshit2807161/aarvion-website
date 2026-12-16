@@ -248,8 +248,8 @@ describe("POST /api/admin/products", () => {
     const src = await uploadPhoto();
     for (const over of [
       { name: "Reverses diabetes" },
-      { name: "Hea\u200bls the heart" },
-      { packLabel: "Pre\u00advents attack" },
+      { name: "Hea\u0301ls the heart" },
+      { packLabel: "Pre\u0327vents attack" },
       { dosageForm: "Tablet, no side effects" },
       { slug: "cure-sugar-50" },
       { familySlug: "heal-pro" },
@@ -260,6 +260,22 @@ describe("POST /api/admin/products", () => {
       expect(await res.json()).toEqual({ error: "claims_not_allowed" });
     }
     expect(await auditOf("product.create")).toHaveLength(0);
+  });
+
+  it("refuses text with an invisible character before anything is written", async () => {
+    const src = await uploadPhoto();
+    for (const over of [
+      { name: "Vildage\u200b M" },
+      { variantLabel: "50\ufe0f/1000" },
+      { marketer: "Aarvion\u3164 Pharma" },
+      { manufacturer: "Maker\u00ad Ltd" },
+      { composition: [{ ingredient: "Vildagliptin\u034f", strength: "50 mg" }] },
+    ]) {
+      const res = await create(body([src], over));
+      expect(res.status, JSON.stringify(over)).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+    }
+    expect(await productDoc(SLUG)).toBeNull();
   });
 
   it("does not screen a slug with the banned list: a slug may name a therapy area", async () => {

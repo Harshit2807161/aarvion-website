@@ -4,6 +4,7 @@ import {
   findClaims,
   findSlugClaims,
   findStaffCopyClaims,
+  hasInvisibleChars,
   normalizeCopy,
   THERAPEUTIC_CLAIMS,
 } from "./claims";
@@ -132,6 +133,46 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
       "Cardio\u200blogy",
     ]) {
       expect(findStaffCopyClaims([sneaky]).length, JSON.stringify(sneaky)).toBeGreaterThan(0);
+    }
+  });
+
+  it("screens text with variation selectors, combining marks and Hangul fillers removed", () => {
+    for (const sneaky of [
+      "cu\ufe0fre",
+      "he\u{e0100}aling",
+      "cu\u034fres",
+      "tr\u0301eats",
+      "cu\u3164re",
+      "he\u115fal\u1160ing",
+      "pre\uffa0vents",
+      "no\u3164 side effects",
+      "c\u0327ures",
+    ]) {
+      expect(findStaffCopyClaims([sneaky]).length, JSON.stringify(sneaky)).toBeGreaterThan(0);
+    }
+  });
+
+  it("hasInvisibleChars names what staff text may not store", () => {
+    for (const bad of [
+      "a\u200bb",
+      "a\u00adb",
+      "a\ufe0fb",
+      "a\u034fb",
+      "a\u3164b",
+      "a\u115fb",
+      "\ufeffa",
+    ]) {
+      expect(hasInvisibleChars(bad), JSON.stringify(bad)).toBe(true);
+    }
+    // Visible text, including a letter with its accent and a non-Latin name, is stored as typed.
+    for (const ok of [
+      "Tablet 10 mg",
+      "Café",
+      "e\u0301",
+      "\u0939\u093f\u0902\u0926\u0940",
+      "A\u00a0B",
+    ]) {
+      expect(hasInvisibleChars(ok), JSON.stringify(ok)).toBe(false);
     }
   });
 
