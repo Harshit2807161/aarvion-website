@@ -140,8 +140,14 @@ export async function findOrderByGatewayOrderId(id: string): Promise<OrderDoc | 
   return (await orders()).findOne({ "payment.gatewayOrderId": { $eq: id, $type: "string" } });
 }
 
+/** How many orders the list shows; the route reads one more to know whether older ones exist. */
+export const ORDER_LIST_LIMIT = 50;
+
 /** The user's orders, newest first. */
-export async function listOrdersForUser(userId: ObjectId, limit = 50): Promise<OrderDoc[]> {
+export async function listOrdersForUser(
+  userId: ObjectId,
+  limit = ORDER_LIST_LIMIT,
+): Promise<OrderDoc[]> {
   return (await orders()).find({ userId }).sort({ createdAt: -1 }).limit(limit).toArray();
 }
 

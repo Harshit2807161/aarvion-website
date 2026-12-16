@@ -151,6 +151,8 @@ export const ORDER_COPY = {
     // NEW: the list could not be read.
     failed: "We couldn’t load your orders. Check your connection and try again.",
     retry: "Try again",
+    // NEW: the list holds the 50 most recent orders and older ones exist.
+    capped: "Showing your 50 most recent orders",
     // Prototype.
     placed: (day: string) => `Placed ${day}`,
   },

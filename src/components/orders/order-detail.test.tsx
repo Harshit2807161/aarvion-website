@@ -314,6 +314,17 @@ describe("the order page", () => {
     get.mockResolvedValue({ ok: true, order: orderViewOf("placed") });
     await userEvent.click(retry);
     expect(await screen.findByRole("heading", { name: "Order status" })).toBeInTheDocument();
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe("ord-title"));
+  });
+
+  it("announces a failed load every time, and a failed retry keeps focus on the message", async () => {
+    get.mockResolvedValue({ ok: false, error: "network" });
+    render(<OrderDetail />);
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe("order-failed"));
+    expect(
+      vi.mocked(announce).mock.calls.filter(([m]) => m.includes("couldn’t load")),
+    ).toHaveLength(2);
   });
 });
 

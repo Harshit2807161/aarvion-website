@@ -2,7 +2,7 @@
 
 /**
  * The order list at /account/orders (prototype account.html `?state=account-orders`, without the
- * tab rail): one `a.oitem` row per order, newest first as the API sends them, each a link to the
+ * tab rail): one `li > a.oitem` row per order in a `ul`, newest first as the API sends them, each a link to the
  * order's page with the number, what was ordered, the day it was placed, the total payable and a
  * status tag. It loads after hydration from `GET /api/orders` (it is per-user, so nothing is on the
  * server). A 401 shows the sign-in panel, whose plain click opens the header's dialog
@@ -18,7 +18,7 @@ import { openLogin } from "@/components/auth/account-pill";
 import { useSignedOutWatch } from "@/components/account/use-signed-out-watch";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { fetchSessionState } from "@/components/auth/session-state";
-import { clearAnnouncement } from "@/components/feedback/live-region";
+import { announce, clearAnnouncement } from "@/components/feedback/live-region";
 import { StatusTag } from "@/components/base/badge";
 import { buttonClass } from "@/components/base/button-class";
 import { Button } from "@/components/base/button.client";
@@ -33,17 +33,19 @@ import { listOrders } from "./orders-api";
 
 const C = ORDER_COPY.list;
 const LIST_ID = "orders-list";
+const FAILED_ID = "orders-failed";
 const LOGIN_HREF = `${ROUTES.login}?next=${encodeURIComponent(ROUTES.orders)}`;
 
 type View =
   | { kind: "loading" }
   | { kind: "out" }
   | { kind: "failed" }
-  | { kind: "in"; orders: OrderSummary[] };
+  | { kind: "in"; orders: OrderSummary[]; more: boolean };
 
 export function OrderList() {
   const [view, setView] = useState<View>({ kind: "loading" });
   const reading = useRef({ n: 0 });
+  /** Set when focus must land in the result of a read (a sign-in, or Try again). */
   const focusList = useRef(false);
   /** Who the rows belong to, from the session read next to the list (null until known). */
   const [userId, setUserId] = useState<string | null>(null);
@@ -56,7 +58,7 @@ export function OrderList() {
     });
     void listOrders().then((r) => {
       if (mine !== gen.n) return; // a newer read, or the page is gone
-      if (r.ok) setView({ kind: "in", orders: r.orders });
+      if (r.ok) setView({ kind: "in", orders: r.orders, more: r.more });
       else setView({ kind: r.error === "unauthenticated" ? "out" : "failed" });
     });
   }, []);
@@ -85,10 +87,14 @@ export function OrderList() {
 
   // After a sign-in that brings the list in place of the panel, focus goes to the list: the
   // panel's Sign in is gone, so the dialog would otherwise return focus to the header pill.
+  // Try again unmounts its own button, so focus would fall to the page: it lands in the result
+  // instead, the list or the failure note. A failure is also spoken, every time it happens.
   useEffect(() => {
-    if (view.kind === "in" && focusList.current) {
+    if (view.kind === "failed") announce(C.failed);
+    const target = view.kind === "in" ? LIST_ID : view.kind === "failed" ? FAILED_ID : null;
+    if (target && focusList.current) {
       focusList.current = false;
-      document.getElementById(LIST_ID)?.focus();
+      document.getElementById(target)?.focus();
     }
   }, [view]);
 
@@ -124,7 +130,7 @@ export function OrderList() {
   if (view.kind === "failed") {
     return (
       <div className="ord-msg">
-        <p className="note note--bad">
+        <p className="note note--bad" id={FAILED_ID} tabIndex={-1}>
           <Icon name="alert" size={22} />
           <span>{C.failed}</span>
         </p>
@@ -132,6 +138,7 @@ export function OrderList() {
           <Button
             variant="quiet"
             onClick={() => {
+              focusList.current = true;
               setView({ kind: "loading" });
               load();
             }}
@@ -158,21 +165,28 @@ export function OrderList() {
   }
 
   return (
-    <div className="olist" id={LIST_ID} tabIndex={-1}>
-      {view.orders.map((o) => (
-        <Link className="oitem" href={ROUTES.order(o.number)} key={o.number}>
-          <span className="oitem-main">
-            <span className="oitem-no">{o.number}</span>
-            <span className="oitem-what">{o.itemsLabel}</span>
-            <span className="oitem-when">{C.placed(formatIstDate(o.placedAt))}</span>
-          </span>
-          <span className="oitem-side">
-            <span className="oitem-total">{formatRupees(o.payablePaise)}</span>
-            <StatusTag tone={STATUS_TONE[o.status]}>{ORDER_COPY.statusLabel[o.status]}</StatusTag>
-          </span>
-          <Icon name="go" className="i-go" />
-        </Link>
-      ))}
-    </div>
+    <>
+      <ul className="olist" id={LIST_ID} tabIndex={-1}>
+        {view.orders.map((o) => (
+          <li key={o.number}>
+            <Link className="oitem" href={ROUTES.order(o.number)}>
+              <span className="oitem-main">
+                <span className="oitem-no">{o.number}</span>
+                <span className="oitem-what">{o.itemsLabel}</span>
+                <span className="oitem-when">{C.placed(formatIstDate(o.placedAt))}</span>
+              </span>
+              <span className="oitem-side">
+                <span className="oitem-total">{formatRupees(o.payablePaise)}</span>
+                <StatusTag tone={STATUS_TONE[o.status]}>
+                  {ORDER_COPY.statusLabel[o.status]}
+                </StatusTag>
+              </span>
+              <Icon name="go" className="i-go" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {view.more ? <p className="olist-more">{C.capped}</p> : null}
+    </>
   );
 }

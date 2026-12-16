@@ -251,6 +251,16 @@ export function OrderDetail() {
   );
 
   const reading = useRef({ n: 0 });
+  // Try again unmounts its own button: focus lands in the result (the headline, or the failure
+  // message), and every failure is spoken, a second one included.
+  const focusResult = useRef(false);
+  useEffect(() => {
+    if (load.kind === "failed") announce(C.failed);
+    if (!focusResult.current || load.kind === "loading") return;
+    focusResult.current = false;
+    if (load.kind === "ready") headline.current?.focus();
+    else document.getElementById("order-failed")?.focus();
+  }, [load]);
   const fetchOrder = useCallback(
     (quiet: boolean) => {
       if (!number) return;
@@ -360,10 +370,11 @@ export function OrderDetail() {
     return (
       <OrderShell
         body={
-          <Message title={C.failed}>
+          <Message title={C.failed} id="order-failed">
             <Button
               variant="forest"
               onClick={() => {
+                focusResult.current = true;
                 setLoad({ kind: "loading" });
                 fetchOrder(false);
               }}
@@ -625,10 +636,21 @@ export function OrderDetail() {
 }
 
 /** A title and its way out, for the pages that have no order to show. */
-function Message({ title, children }: { title: string; children: React.ReactNode }) {
+function Message({
+  title,
+  id,
+  children,
+}: {
+  title: string;
+  /** Makes the title focusable, for a message that focus moves to. */
+  id?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="ord-msg">
-      <h2 className="h-title">{title}</h2>
+      <h2 className="h-title" id={id} tabIndex={id ? -1 : undefined}>
+        {title}
+      </h2>
       {children}
     </div>
   );
