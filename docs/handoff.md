@@ -12,9 +12,16 @@ PRs ([project plan](plan/project-plan.md), Context, point 3); every ruling made 
 
 ## Current state
 
-**As of 2026-11-29, `main` is at `e95f469` (#278).** The UI phase (44 tasks) and Phase K+R
-(server cart and prescriptions, K1–K7 and R1–R7) are complete; K+R's finish-review gate (KR8) is
-in its fix wave (see "In flight"). Phase O (orders and payments) is under way. Nothing is deployed.
+**As of 2026-12-16, `main` is at `a7ccd749` (#447).** The UI phase and Phase K+R are complete.
+Phase O (orders and payments) is built and its finish-review gate (O21) is applied in
+`fix/o-finish-review`: one unpaid order per cart revision (a newer placement cancels the earlier
+unpaid one as `superseded`), the order list's focus, list markup and 50-order note, reduced-motion
+hover nudges, the fake gateway's pay buttons, and the checkout step checks and the price each on
+order lines found by the visual pass against the prototype. The execution ledger is
+[decisions/phase-o-ledger.md](decisions/phase-o-ledger.md). Phase N (notifications) is built; its
+gate (N12) follows in `fix/n-finish-review`. The O21 live smokes (a Razorpay test-key order, cancel
+with refund, webhook delivered and re-sent as `duplicate`) are blocked on the owner's test keys
+(owner action 6). Nothing is deployed.
 
 What a visitor sees on a local build: the store chrome (announcement bar, header with search,
 sign-in dialog, cart pill and cart drawer, category bar, footer); a complete home page (hero
@@ -135,9 +142,12 @@ Everything here must be true before the first production deploy (the step-by-ste
 [deploy.md](dev/deploy.md#production-gates)) checks as many as can be checked in code, failing
 `pnpm vercel-build` and refusing to boot with `VERCEL_ENV=production`.
 
-1. **No real providers.** `msg91`, `resend` and `razorpay` are accepted by the env schema but
-   throw "not implemented yet", and mocks are refused in production, so nobody can sign in. Built
-   in N and O.
+1. **Set `PAYMENTS_PROVIDER=none` or the Razorpay keys.** The Razorpay adapter and the reconcile
+   cron are built (O); the fake gateway is refused in production. With `none`, prepaid checkout
+   is off and only cash on delivery places orders; online payments also need
+   `SITE_CONFIG.onlinePayments` (blocker 7). SMS and email providers are built (N) and need the
+   owner's accounts (owner actions 2 and 3); mocks are refused in production, so nobody can sign in
+   until they exist.
 2. **Legal facts are "To be added"** (drug licence numbers, registered pharmacist, grievance
    officer, GSTIN, customer care, data storage and retention, liability and governing law).
    The H4 gate (`pendingLegalFields()`) covers `SITE_CONFIG` only, not page copy (owner actions 7,
@@ -207,6 +217,7 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 28 | **Preview smoke (manual), after the first Preview deploy** (script in #268's PR body): upload a photo and a one-page PDF with `FILE_STORE=blob`, and an 8 MiB multi-page scan (times the PDF check, KR8 I1); View both; see only private `rx-staging/…` and `rx/…` keys in the Blob dashboard; confirm a public-access client upload into the private store is refused; confirm a second account's fetch of the file is 404 | e2e runs with memory files and direct uploads, so the Blob path and the store's privacy are only checked by hand | production deploy |
 | 29 | **Safari / iOS and Android Chrome check** of the prescription file view (`/api/prescriptions/[id]/file`) for a photo and a PDF under the `sandbox` CSP | only Chromium and Firefox were checked | production deploy |
 | 30 | **Copy approval:** the cart and prescription sentences in [owner/copy-approvals.md](owner/copy-approvals.md), including one pick between two wordings of the 10-pack limit | new customer copy not in the approved prototype | launch |
+| 31 | **O21 gate follow-ups:** (a) the Razorpay test-key smoke on a preview (one paid order, one cancel with refund, the webhook delivered then re-sent from the dashboard and answered `duplicate`) needs owner action 6 first; (b) delete the stray remote branches `feat/order-rules-b`, `feat/order-rules-b2`, `feat/payment-gateway-contract`, `-a` and `-b` (deleting remote branches needs the owner's OK); (c) approve the new order strings in [owner/copy-approvals.md](owner/copy-approvals.md) ("Replaced by a newer order", "Showing your 50 most recent orders"), and rule on the open ones (the review button, "Placed <date>" on unpaid orders, a "Pharmacist check" tag on a no-prescription order, a refund-blocked sentence); (d) decide whether order lines should show the salt composition (the order snapshot does not store it) | the gate's visual pass and review left these to the owner | launch |
 
 ## What is next
 
