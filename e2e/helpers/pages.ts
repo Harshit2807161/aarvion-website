@@ -13,4 +13,5 @@ export const START_PAGES: string[] = [
   ROUTES.uploadRx,
   ROUTES.checkout,
   ROUTES.orders,
+  ROUTES.account,
 ];
