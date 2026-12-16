@@ -17,7 +17,7 @@ Task O3: complete (#267 #270). Parked M2 (201 re-read), M4 (deleted user → add
 O4 #271 re-review: 2I (skip flags let adapter fake pass; import-time env read). Fix round 2. Carry → O5: known-answer test vs Razorpay signature format; use payments isPaid.
 Task O4: complete (#265 #271). O5 next (sonnet) with carries: known-answer Razorpay signature test; harness produces all 4 payment cases; PAYMENTS_PROVIDER=none.
 O2: A #272 + local B e9c8b22, C f782978. Rulings: explicit rev field ($inc, match {_id,status,rev}); Rx snapshot read inside txn; caller set allowlist per event (payment.status only on payment_captured). Then opus review of A–C.
-O5: #273 (A, none gateway+env) + local 8311404 (B, to split B1 adapter/MSW/contract/KAT, B2 deps/key refusal/docs). Review (opus, acfa8c1).
+O5: #273 (A, none gateway+env) + local 8311404 (B, to split B1 adapter/MSW/contract/KAT, B2 deps/key refusal/docs). Review (opus).
 O5 review: A ✅ merge; B 3I (failed refund reused forever; MSW 404 vs real 400; split over cap), 7M. Ruling: a payment with amount_refunded>0 is not 'paid' (partial refunds can come from the Razorpay dashboard) — cost if wrong: a dashboard partial refund needs staff action.
 Ruling (O2): Phase D Rx revocation must bump rev on every order attached to that rxId (via rxId_status index), so in-flight transitions conflict and re-decide — avoids a lock field on prescriptions — cost if wrong: one updateMany in D's revoke path.
 O2 review: ✅ spec; A,B approved; 3I (D: set values unchecked; D: payment_captured may omit/any status; C: session w/o txn). Rulings: per-event zod payload, applyTransition sets paid & builds cancel record; external session must be inTransaction else throw; test forbids order writes outside the store module (enforces rev).

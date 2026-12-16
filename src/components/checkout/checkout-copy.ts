@@ -10,6 +10,8 @@ export const CHECKOUT_COPY = {
   back: "Back to cart",
   secure: "Secure checkout",
   railLabel: "Checkout steps",
+  // NEW: said after the label of a completed step on the rail (screen readers only).
+  railDone: "done",
   /** The rail's labels, then the section headings under them. */
   rail: ["Address", "Prescription", "Payment", "Review"],
   headings: ["Delivery address", "Prescription", "Payment", "Review and place order"],

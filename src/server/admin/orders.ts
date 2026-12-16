@@ -19,6 +19,7 @@ import {
   countOrdersCreatedBetween,
   countOrdersInStatus,
   countPendingRx,
+  countReturnsCashDue,
   countStaffQueue,
   findOrderByNumber,
   getRxSnapshots,
@@ -493,6 +494,8 @@ export type DashboardCounts = {
     refundsBlocked: number;
     codToCollect: number;
     returnsOpen: number;
+    /** Approved COD returns whose cash-back is not yet recorded (D9, `settleReturn`). */
+    returnsCashDue: number;
     /** Dead notifications (D13, `countDeadNotifications`). */
     deadNotifications: number;
   };
@@ -511,6 +514,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     refundsBlocked,
     codToCollect,
     returnsOpen,
+    returnsCashDue,
     deadNotifications,
     mismatches,
   ] = await Promise.all([
@@ -523,6 +527,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     countStaffQueue("refund_blocked", now),
     countStaffQueue("cod_to_collect", now),
     countStaffQueue("return_open", now),
+    countReturnsCashDue(),
     countDeadNotifications(),
     countOpenMismatches(),
   ]);
@@ -538,6 +543,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
       refundsBlocked,
       codToCollect,
       returnsOpen,
+      returnsCashDue,
       deadNotifications,
     },
   };

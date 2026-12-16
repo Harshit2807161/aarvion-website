@@ -10,7 +10,7 @@ import { getDb } from "@/server/db/client";
 import "@/server/db/register-all";
 import { resetDepsForTests } from "@/server/deps";
 import { NOTIFICATIONS_COLLECTION } from "@/server/notifications/outbox";
-import { ORDERS_COLLECTION } from "@/server/orders/orders";
+import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { buildExport, EXPORT_MAX_RECORDS } from "@/server/privacy/export";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
@@ -103,6 +103,39 @@ async function seedMember() {
 }
 
 describe("GET /api/account/privacy/export", () => {
+  it("exports a return's status, reason and report time, never the staff note or ids", async () => {
+    const { cookie, order } = await seedMember();
+    const staffId = new ObjectId();
+    await (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).updateOne(
+      { _id: order._id },
+      {
+        $set: {
+          return: {
+            reason: "damaged",
+            reportedAt: new Date("2026-12-01T19:00:00Z"),
+            openedAt: new Date("2026-12-01T19:30:00Z"),
+            openedBy: staffId,
+            status: "approved",
+            decidedAt: new Date("2026-12-01T19:45:00Z"),
+            decidedBy: staffId,
+            settlement: "offline",
+            note: "STAFF-ONLY-NOTE",
+            settledAt: null,
+            settledBy: null,
+          },
+        },
+      },
+    );
+    const text = await (await get(cookie)).text();
+    expect(JSON.parse(text).orders[0].return).toEqual({
+      status: "approved",
+      reason: "damaged",
+      requestedAt: "2026-12-01T19:00:00.000Z",
+    });
+    expect(text).not.toContain("STAFF-ONLY-NOTE");
+    expect(text).not.toContain(staffId.toHexString());
+  });
+
   it("answers the caller's own data with the download headers and audits it", async () => {
     const { user, cookie, order, rx } = await seedMember();
     const res = await get(cookie);

@@ -84,6 +84,12 @@ export type OrderReturn = {
   settlement: "gateway" | "offline" | null;
   /** At most 500 characters. Staff only: never logged, never in an audit row or a message. */
   note: string | null;
+  /**
+   * When staff handed the cash back for an approved COD return (`settleReturn`); null (or absent
+   * on a return stored before this field) until then. Only an `offline` settlement has one.
+   */
+  settledAt?: Date | null;
+  settledBy?: ObjectId | null;
 };
 
 export type OrderDoc = {
@@ -175,6 +181,16 @@ export async function listOrdersForUser(
 ): Promise<OrderDoc[]> {
   return (await orders()).find({ userId }).sort({ createdAt: -1 }).limit(limit).toArray();
 }
+
+/**
+ * An approved COD return whose cash-back staff have not recorded (`settleReturn`). `null` also
+ * matches a return with no `settledAt` stored. The erase guard and `returnsCashDue` use it.
+ */
+export const COD_CASH_DUE = {
+  "return.status": "approved" as const,
+  "return.settlement": "offline" as const,
+  "return.settledAt": null,
+};
 
 /** The staff queues (`admin/orders.ts`): each is one predicate over the stored order. */
 export const STAFF_QUEUES = [
@@ -1518,6 +1534,8 @@ export async function openReturn(i: {
       decidedBy: null,
       settlement: null,
       note: i.note,
+      settledAt: null,
+      settledBy: null,
     };
     const updated = await (
       await orders()
@@ -1546,9 +1564,9 @@ export async function openReturn(i: {
  * (meta `{ decision, settlement }`). Conditional on `{ _id, rev }`, `delivered` and
  * `return.status: "open"`. Approving a paid prepaid order also makes its refund due
  * (`payment.status` `refund_pending`, an empty `payment.refund`, settlement `gateway`); approving a
- * COD order settles `offline` and leaves the payment alone; rejecting changes no money. Approving a
- * prepaid order that is not `paid` is null (fail closed). Nothing
- * here moves money: `executeRefund` does, after this commits. Null when nothing matched.
+ * COD order settles `offline` and leaves the payment alone; rejecting changes no money.
+ * Approving a prepaid order that is not `paid` is null (fail closed). Nothing here moves money:
+ * `executeRefund` does, after this commit. Null when nothing matched.
  */
 export async function decideReturn(i: {
   orderId: ObjectId;
@@ -1606,4 +1624,52 @@ export async function decideReturn(i: {
     );
     return updated;
   });
+}
+
+/**
+ * Records that staff handed the cash back for an approved COD return (`return.settledAt`,
+ * `settledBy`), in one transaction with its `return.settle` row (meta `{ settlement }`). Conditional
+ * on `{ _id, rev }`, `delivered`, an approved `offline` return not yet settled, and `$inc`s `rev`,
+ * so of two callers exactly one writes. Null when nothing matched (re-read to see why). No money
+ * moves here and no message goes out.
+ */
+export async function settleReturn(i: {
+  orderId: ObjectId;
+  rev: number;
+  now: Date;
+  actor: Extract<AuditEntry["actor"], { type: "user" }>;
+}): Promise<OrderDoc | null> {
+  return withTransaction(async (session) => {
+    const updated = await (
+      await orders()
+    ).findOneAndUpdate(
+      { _id: i.orderId, rev: i.rev, status: "delivered", ...COD_CASH_DUE },
+      {
+        $set: {
+          "return.settledAt": i.now,
+          "return.settledBy": i.actor.userId,
+          updatedAt: i.now,
+        },
+        $inc: { rev: 1 },
+      },
+      { returnDocument: "after", session },
+    );
+    if (!updated) return null;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "return.settle",
+        actor: i.actor,
+        target: { type: "order", id: i.orderId.toHexString() },
+        meta: { settlement: "offline" },
+      },
+      { session },
+    );
+    return updated;
+  });
+}
+
+/** Delivered orders whose approved COD return is not yet settled (`returnsCashDue`). */
+export async function countReturnsCashDue(): Promise<number> {
+  return (await orders()).countDocuments({ status: "delivered", ...COD_CASH_DUE });
 }

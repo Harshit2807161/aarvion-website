@@ -161,7 +161,7 @@ export type NotifyVars = z.infer<typeof NotifyVarsShape>;
 
 const DEV_APP_URL = "http://localhost:3000";
 /** Hosts an `http` `APP_URL` may name outside production (`URL.hostname` keeps IPv6 brackets). */
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
+export const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /**
  * The whole message payload, strict: an extra key (say `items`) is a bug, not data to pass along.
