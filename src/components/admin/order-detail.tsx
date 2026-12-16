@@ -57,8 +57,6 @@ function refundState(o: StaffOrderView): string | null {
   return null;
 }
 
-const humanStatus = (s: unknown) => (typeof s === "string" ? words({}, s).toLowerCase() : "");
-
 /**
  * One order for staff (`/admin/orders/[number]`): the history in words, the items and totals, the
  * payment (with the refund state and what is blocked), the address, the shipment, the
@@ -128,7 +126,6 @@ export function OrderDetail({ number }: { number: string }) {
   const blocked = !!order.payment.refund?.blocked || order.payment.checkBlocked;
   const url = order.shipment?.trackingUrl;
   const addr = order.address;
-  const returnStatus = (order.return as { status?: unknown } | null)?.status;
 
   return (
     <>
@@ -356,13 +353,13 @@ export function OrderDetail({ number }: { number: string }) {
               </div>
             </section>
           )}
-          {order.return != null && (
+          {order.return && (
             <section className="panel" aria-labelledby="h-return">
               <div className="panel-head">
                 <h2 id="h-return">{COPY.returnTitle}</h2>
               </div>
               <div className="panel-body">
-                <p>{COPY.returnStatus(humanStatus(returnStatus))}</p>
+                <p>{COPY.returnStates[order.return.status]}</p>
               </div>
             </section>
           )}

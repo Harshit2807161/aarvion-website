@@ -303,7 +303,7 @@ export const ADMIN_COPY = {
     cancelTitle: "Cancellation", // awaiting owner approval
     cancelledBy: (who: string, why: string) => `Cancelled by ${who.toLowerCase()}: ${why}`, // awaiting owner approval
     returnTitle: "Return", // awaiting owner approval
-    returnStatus: (s: string) => `Return ${s}`, // awaiting owner approval
+    returnStates: { open: "Return open", approved: "Return approved", rejected: "Return rejected" }, // awaiting owner approval
     otherTitle: "Other orders from this customer", // awaiting owner approval
     duplicate: "Possible duplicate: same cart", // awaiting owner approval
   },

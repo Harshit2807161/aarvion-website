@@ -186,6 +186,12 @@ describe("the order detail", () => {
     expect(screen.queryByRole("button", { name: /refund/i })).toBeNull();
   });
 
+  it("shows the status of a return, typed, with no raw code", async () => {
+    mockApi([view({ status: "delivered", actions: [], return: { status: "approved" } as never })]);
+    await mount();
+    expect(screen.getByText("Return approved")).toBeInTheDocument();
+  });
+
   it("shows when an order on hold is cancelled for good", async () => {
     mockApi([view({ status: "on_hold", actions: ["confirm", "cancel"], holdAutoCancelAt: at(9) })]);
     await mount();
