@@ -18,7 +18,7 @@ export async function signInByApi(
   origin: string,
   ip: string,
   email = `e2e-rx-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`,
-) {
+): Promise<string> {
   const headers = rxHeaders(origin, ip);
   const send = await request.post("/api/auth/otp/send", {
     headers,

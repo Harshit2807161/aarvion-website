@@ -3,6 +3,12 @@ import { defineConfig } from "@playwright/test";
 
 const PORT = 3100;
 
+// Secrets are generated here, never committed. The spec process reads CRON_SECRET from process.env
+// (workers inherit the runner's env, so one value is shared); a value already in the shell wins,
+// which is how a run against a server that was started earlier (reuseExistingServer) matches it.
+process.env.CRON_SECRET ??= randomBytes(32).toString("hex");
+process.env.FAKE_PAYMENTS_SECRET ??= randomBytes(32).toString("hex");
+
 export default defineConfig({
   testDir: "./e2e",
   forbidOnly: !!process.env.CI,
@@ -41,6 +47,11 @@ export default defineConfig({
       // refuse straight into the store the server reads.
       FILE_STORE: "local",
       FILE_STORE_LOCAL_DIR: ".data/e2e-files",
+      // The fake gateway (/dev/pay) and the prepaid option, which are off unless a preview asks.
+      ONLINE_PAYMENTS_PREVIEW: "1",
+      FAKE_PAYMENTS_SECRET: process.env.FAKE_PAYMENTS_SECRET,
+      // GET /api/cron/notify needs `Authorization: Bearer <CRON_SECRET>`.
+      CRON_SECRET: process.env.CRON_SECRET,
     },
   },
 });

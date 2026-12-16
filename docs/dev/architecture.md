@@ -430,7 +430,7 @@ ported prototype CSS imported by `globals.css`.
 
 ### e2e/
 
-- `e2e/`: Playwright specs (`helpers/csp.ts` `watchCspViolations`, `helpers/rx-api.ts` sign-in and prescription upload over the API)
+- `e2e/`: Playwright specs (`helpers/csp.ts` `watchCspViolations`, `helpers/rx-api.ts` sign-in and prescription upload over the API, `helpers/checkout.ts` a signed-in shopper through checkout and the fake gateway, `helpers/outbox.ts` the dev outbox and the notify cron)
 
 ### scripts/
 
