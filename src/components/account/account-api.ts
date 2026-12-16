@@ -111,3 +111,79 @@ export async function saveName(name: string): Promise<SaveNameResult> {
   const profile = r?.status === 200 ? toProfile(r.body) : null;
   return profile ? { ok: true, profile } : failure(r, ["invalid_request"] as const);
 }
+
+/** The UI's names for the two channels; the server calls the first one `phone` (mapped here only). */
+export type ChannelKind = "mobile" | "email";
+const SERVER_CHANNEL: Record<ChannelKind, "phone" | "email"> = { mobile: "phone", email: "email" };
+
+const SEND_CODES = [
+  "invalid_identifier",
+  "unchanged",
+  "resend_cooldown",
+  "delivery_failed",
+  "reauth_required",
+  "staff_account",
+] as const;
+export type SendChannelResult = { ok: true } | Failure<(typeof SEND_CODES)[number]>;
+
+/**
+ * `POST /api/account/channels/send`: a link code to a phone or email to add or switch to. 200
+ * `{ ok: true }`; 400 `invalid_identifier`; 403 `reauth_required` (the session is over 10 minutes
+ * old: sign in again) or `staff_account`; 409 `unchanged`; 429 `resend_cooldown` or `rate_limited`;
+ * 503 `delivery_failed`. `identifier` is the 10 digits for a mobile.
+ */
+export async function sendChannelCode(
+  kind: ChannelKind,
+  identifier: string,
+  signal?: AbortSignal,
+): Promise<SendChannelResult> {
+  const r = await send(
+    "/api/account/channels/send",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel: SERVER_CHANNEL[kind], identifier }),
+    },
+    signal,
+  );
+  if (r?.status === 200) return r.body?.ok === true ? { ok: true } : failure(null);
+  return failure(r, SEND_CODES);
+}
+
+const VERIFY_CODES = [
+  "invalid_code",
+  "identifier_taken",
+  "too_many_attempts",
+  "reauth_required",
+  "staff_account",
+] as const;
+export type VerifyChannelResult =
+  | { ok: true; change: "added" | "changed"; profile: ProfileView }
+  | Failure<(typeof VERIFY_CODES)[number]>;
+
+/**
+ * `POST /api/account/channels/verify`: checks the code and moves the channel to the account. 200
+ * `{ change, profile }` (a change ends the other sessions); 400 `invalid_code`; 403
+ * `reauth_required` or `staff_account`; 409 `identifier_taken`; 429 `too_many_attempts` or
+ * `rate_limited`.
+ */
+export async function verifyChannelCode(
+  kind: ChannelKind,
+  identifier: string,
+  code: string,
+  signal?: AbortSignal,
+): Promise<VerifyChannelResult> {
+  const r = await send(
+    "/api/account/channels/verify",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel: SERVER_CHANNEL[kind], identifier, code }),
+    },
+    signal,
+  );
+  const change = r?.body?.change;
+  const profile = r?.status === 200 ? toProfile(r.body) : null;
+  if (profile && (change === "added" || change === "changed")) return { ok: true, change, profile };
+  return failure(r, VERIFY_CODES);
+}
