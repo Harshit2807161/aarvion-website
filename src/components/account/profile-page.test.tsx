@@ -7,17 +7,24 @@ import { fetchSessionState } from "@/components/auth/session-state";
 import { LiveRegion } from "@/components/feedback/live-region";
 import { LOGIN_COPY } from "@/components/auth/login-copy";
 import type { ProfileView } from "@/server/account/profile";
-import { fetchProfile, saveName } from "./account-api";
+import { fetchProfile, saveName, sendChannelCode, verifyChannelCode } from "./account-api";
 import { ACCOUNT_COPY as C } from "./account-copy";
 import { ProfilePage } from "./profile-page";
 
 const openLogin = vi.hoisted(() => vi.fn());
 vi.mock("@/components/auth/account-pill", () => ({ openLogin }));
 vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
-vi.mock("./account-api", () => ({ fetchProfile: vi.fn(), saveName: vi.fn() }));
+vi.mock("./account-api", () => ({
+  fetchProfile: vi.fn(),
+  saveName: vi.fn(),
+  sendChannelCode: vi.fn(),
+  verifyChannelCode: vi.fn(),
+}));
 const session = vi.mocked(fetchSessionState);
 const get = vi.mocked(fetchProfile);
 const save = vi.mocked(saveName);
+const send = vi.mocked(sendChannelCode);
+const verify = vi.mocked(verifyChannelCode);
 
 const PROFILE: ProfileView = {
   name: "Asha Rao",
@@ -266,6 +273,73 @@ describe("ProfilePage when the session changes elsewhere", () => {
     await wake();
     expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
     expect(text()).not.toContain("98765");
+  });
+});
+
+describe("ProfilePage channels", () => {
+  const AT = "2026-11-01T00:00:00.000Z";
+  const open = async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await userEvent.type(screen.getByLabelText("Email address"), "asha@example.com");
+    send.mockResolvedValue({ ok: true });
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    return screen.findByLabelText(/Code sent to/);
+  };
+
+  it("a verified change replaces the row's value", async () => {
+    const field = await open();
+    verify.mockResolvedValue({
+      ok: true,
+      change: "added",
+      profile: { ...PROFILE, email: { value: "asha@example.com", verifiedAt: AT } },
+    });
+    await userEvent.type(field, "123456");
+    await waitFor(() =>
+      expect(document.querySelector("[data-channel=email]")).toHaveTextContent("asha@example.com"),
+    );
+    expect(document.querySelector("[data-channel=email]")).toHaveTextContent("Verified");
+  });
+
+  it("a session that ended elsewhere drops the open form, the typed address and the code", async () => {
+    await open();
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
+    expect(text()).not.toContain("asha@example.com");
+    expect(text()).not.toContain("98765");
+    expect(live()).toHaveTextContent("");
+  });
+
+  it("a verify that lands after the sign-out brings nothing back", async () => {
+    const field = await open();
+    let done!: (r: Awaited<ReturnType<typeof verifyChannelCode>>) => void;
+    verify.mockReturnValue(new Promise((r) => (done = r)));
+    await userEvent.type(field, "123456");
+    await waitFor(() => expect(verify).toHaveBeenCalled());
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    await screen.findByRole("heading", { name: C.signedOutTitle });
+    await act(async () =>
+      done({
+        ok: true,
+        change: "added",
+        profile: { ...PROFILE, email: { value: "asha@example.com", verifiedAt: AT } },
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 120));
+    expect(text()).not.toContain("asha@example.com");
+    expect(text()).not.toContain("98765");
+    expect(live()).toHaveTextContent("");
+  });
+
+  it("a 401 from a channel call shows the sign-in panel", async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await userEvent.type(screen.getByLabelText("Email address"), "asha@example.com");
+    send.mockResolvedValue({ ok: false, error: "unauthenticated" });
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
   });
 });
 
