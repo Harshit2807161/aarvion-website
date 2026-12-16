@@ -41,8 +41,9 @@ function set(next: ToastState | null) {
 // `id` pins the call to one toast: an action that raises a new toast must not dismiss that one.
 function startLeaving(only?: number) {
   if (only !== undefined && current?.id !== only) return;
-  clearTimeout(timer);
+  // A toast already leaving keeps its removal timer: clearing it here would strand the toast.
   if (!current || current.leaving) return;
+  clearTimeout(timer);
   const id = current.id;
   set({ ...current, leaving: true });
   timer = setTimeout(() => {
