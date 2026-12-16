@@ -159,11 +159,11 @@ describe("ChannelRow: change the mobile", () => {
     await userEvent.type(await screen.findByLabelText(/Code sent to/), "123456");
     await waitFor(() =>
       expect(live()).toHaveTextContent(
-        "Mobile number changed and verified We signed you out on other devices.",
+        "Mobile number changed and verified. We signed you out on other devices.",
       ),
     );
     expect(live().textContent).toBe(
-      "Mobile number changed and verified We signed you out on other devices.",
+      "Mobile number changed and verified. We signed you out on other devices.",
     );
     expect(document.querySelector("[data-channel=mobile]")).toHaveTextContent("+91 91234 56780");
   });
@@ -377,6 +377,21 @@ describe("ChannelRow: the session is too old to change a channel (reauth_require
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(send).toHaveBeenLastCalledWith("email", "asha@example.com");
     expect(await screen.findByText("Code sent to")).toBeInTheDocument();
+  });
+
+  it("sends nothing when the page has no user id to compare with (fails closed)", async () => {
+    send.mockResolvedValueOnce({ ok: false, error: "reauth_required" });
+    render(<Harness kind="email" userId={null} />);
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await typeId("Email address", "asha@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await waitFor(() => expect(openLogin).toHaveBeenCalled());
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    session.mockResolvedValue({ state: "in", name: "Asha" }); // no id either
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("sends nothing when a different user signed in", async () => {

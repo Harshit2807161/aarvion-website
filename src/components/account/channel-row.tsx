@@ -10,7 +10,8 @@
  * (403 `reauth_required`, on send or verify). The row then keeps what was typed, opens the header's
  * sign-in dialog (`openLogin("/account")`) and, once the SAME user signs in (`SIGNED_IN_EVENT`, then
  * the session's user id is compared with `userId`), sends the code itself. A different user
- * sending nothing keeps one person's number from being sent a code under another's session.
+ * sending nothing keeps one person's number from being sent a code under another's session; with
+ * no user id to compare, nothing is sent at all (it fails closed).
  *
  * Personal values (the typed number or email, the code, "We sent a code to <value>") live only in
  * this component. It stays mounted only while `ProfilePage` shows the profile, so a sign-out or a
@@ -227,7 +228,7 @@ export function ChannelRow({
       void fetchSessionState().then((s) => {
         if (!alive.current || reauth.current !== target || s.state !== "in") return;
         const expected = live.current.userId;
-        if (expected !== null && s.id !== expected) return;
+        if (expected === null || s.id !== expected) return; // no id to compare: fail closed
         reauth.current = null;
         void send(target, "first");
       });
@@ -288,7 +289,7 @@ export function ChannelRow({
           : mobile
             ? C.toastMobileAdded
             : C.toastEmailAdded;
-      toast(r.change === "changed" ? base + C.signedOutElsewhere : base);
+      toast(r.change === "changed" ? `${base}.${C.signedOutElsewhere}` : base);
       live.current.onChanged(r.profile);
       return;
     }
