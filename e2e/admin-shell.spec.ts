@@ -133,3 +133,29 @@ test("an unknown /admin/<path> stays inside the admin layout, not the store's 40
     "NEXT_HTTP_ERROR_FALLBACK;404",
   );
 });
+
+test("/admin/prescriptions: hydrates under the admin CSP and shows only the sign-in panel signed out", async ({
+  page,
+}) => {
+  const errors = collectConsoleErrors(page);
+  const violations = await watchViolations(page);
+  const res = await page.goto("/admin/prescriptions");
+  const headers = res!.headers();
+  expect(headers["content-security-policy"]).toMatch(/script-src 'self' 'nonce-[^']+'/);
+  expect(headers["x-robots-tag"]).toBe("noindex, nofollow");
+  await expect(page.getByRole("heading", { name: "Sign in to the staff admin" })).toBeVisible();
+  // No patient data and no prescription UI reach a visitor who is not staff.
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Prescriptions" })).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  expect(await violations()).toEqual([]);
+  expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+});
+
+test("the prescription queue API answers a signed-out request 401 and no patient data", async ({
+  request,
+}) => {
+  const res = await request.get("/api/admin/prescriptions?status=pending");
+  expect(res.status()).toBe(401);
+  expect(await res.text()).not.toMatch(/patientName|doctorName/);
+});
