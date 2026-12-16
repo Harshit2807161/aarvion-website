@@ -211,14 +211,8 @@
 
 /* ── Orders detail: facts, items, timeline (ported from the prototype's Drawer) ── */
 .admin-root .page-head h1 .id { font: 600 1.25rem/1.15 var(--font-mono); letter-spacing: -0.01em; margin-right: 0.375rem }
-.admin-root .kv { display: grid; grid-template-columns: 8.5rem 1fr; gap: 0.375rem 1rem; margin: 0 }
-.admin-root .kv dt { color: var(--color-text-muted) }
-.admin-root .kv dd { margin: 0; font-variant-numeric: tabular-nums }
 .admin-root .why { font-size: 0.75rem; color: var(--color-text-muted); display: flex; align-items: flex-start; gap: 0.375rem }
-.admin-root .mini-tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
-.admin-root .mini-tbl th { text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); padding: 0.375rem 0; border-bottom: 1px solid var(--adm-line) }
-.admin-root .mini-tbl td { padding: 0.5rem 0; border-bottom: 1px solid var(--adm-line); vertical-align: top }
-.admin-root .mini-tbl .r { text-align: right }
+.admin-root .order-items .r { width: 5.5rem } /* amounts are wider than D17's quantity column */
 .admin-root .mini-tbl tfoot td { font-weight: 600; border-bottom: 0 }
 .admin-root .timeline { list-style: none; margin: 0; padding: 0; display: grid }
 .admin-root .timeline li { display: grid; grid-template-columns: 1.25rem 1fr auto; gap: 0.625rem; position: relative; padding-bottom: 0.875rem; align-items: start }
@@ -266,8 +260,6 @@
   .admin-root .page, .admin-root .topbar { padding-inline: 0.75rem }
   .admin-root .me-text { display: none }
   .admin-root .search { max-width: none }
-  .admin-root .kv { grid-template-columns: 1fr; gap: 0 }
-  .admin-root .kv dd { margin-bottom: 0.5rem }
   .admin-root .counts { grid-template-columns: minmax(0, 1fr) }
   .admin-root .counts li + li { border-top: 1px solid var(--adm-line) }
   .admin-root .counts li + li > .count::before { display: none }

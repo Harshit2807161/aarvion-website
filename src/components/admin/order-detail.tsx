@@ -175,7 +175,7 @@ export function OrderDetail({ number }: { number: string }) {
               <h2 id="h-items">{COPY.itemsTitle}</h2>
             </div>
             <div className="panel-body">
-              <table className="mini-tbl">
+              <table className="mini-tbl order-items">
                 <thead>
                   <tr>
                     <th scope="col">{COPY.cols2.medicine}</th>
