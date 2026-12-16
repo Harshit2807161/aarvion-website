@@ -343,6 +343,51 @@ describe("ProfilePage channels", () => {
   });
 });
 
+describe("ProfilePage channels: who and which row", () => {
+  it("a session without a user id is a failure: no profile is asked for or shown", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha" });
+    render(<ProfilePage />);
+    expect(await screen.findByText(C.failed)).toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Add email" })).toBeNull();
+  });
+
+  it("opening one row collapses the other, and closing one leaves the other open", async () => {
+    await renderLoaded();
+    const email = screen.getByRole("button", { name: "Add email" });
+    const mobile = screen.getByRole("button", { name: "Change mobile number" });
+    await userEvent.click(email);
+    await userEvent.type(screen.getByLabelText("Email address"), "asha@example.com");
+    await userEvent.click(mobile);
+    expect(mobile).toHaveAttribute("aria-expanded", "true");
+    expect(email).toHaveAttribute("aria-expanded", "false");
+    expect(document.activeElement).toBe(screen.getByLabelText("New mobile number"));
+    await userEvent.click(email);
+    expect(screen.getByLabelText("Email address")).toHaveValue("");
+    expect(mobile).toHaveAttribute("aria-expanded", "false");
+    expect(email).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("another user signing in in this tab replaces the page and clears what #live said", async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await userEvent.type(screen.getByLabelText("Email address"), "asha@example.com");
+    send.mockResolvedValue({ ok: true });
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await waitFor(() => expect(live()).toHaveTextContent("asha@example.com"));
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    get.mockResolvedValue({
+      ok: true,
+      profile: { ...PROFILE, name: "Bo Lee", phone: null },
+    });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    expect(await screen.findByRole("textbox", { name: "Full name" })).toHaveValue("Bo Lee");
+    expect(live()).toHaveTextContent("");
+    expect(text()).not.toContain("asha@example.com");
+    expect(screen.queryByText(/Code sent to/)).toBeNull();
+  });
+});
+
 describe("ProfilePage copy", () => {
   it("makes no health or efficacy claims", async () => {
     await renderLoaded();

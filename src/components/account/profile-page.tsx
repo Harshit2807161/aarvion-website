@@ -34,7 +34,7 @@ type View =
   | { kind: "loading" }
   | { kind: "out" }
   | { kind: "failed" }
-  | { kind: "in"; profile: ProfileView; userId: string | null };
+  | { kind: "in"; profile: ProfileView; userId: string };
 
 const HEADING_ID = "profile-heading";
 const NEXT = "/account";
@@ -45,9 +45,12 @@ const NAME_MAX = 80;
 async function readView(signal: AbortSignal): Promise<View> {
   const session = await fetchSessionState();
   if (session.state !== "in") return { kind: session.state === "out" ? "out" : "failed" };
+  // Without the user's id the page could not tell a user switch from the same user, so it shows
+  // nothing personal: the channel rows and the sign-out watch both need it.
+  if (!session.id) return { kind: "failed" };
   if (signal.aborted) return { kind: "loading" };
   const r = await fetchProfile(signal);
-  if (r.ok) return { kind: "in", profile: r.profile, userId: session.id ?? null };
+  if (r.ok) return { kind: "in", profile: r.profile, userId: session.id };
   return { kind: r.error === "unauthenticated" ? "out" : "failed" };
 }
 
@@ -136,10 +139,15 @@ function ChannelRows({
   onSignedOut,
 }: {
   profile: ProfileView;
-  userId: string | null;
+  userId: string;
   onChanged: (profile: ProfileView) => void;
   onSignedOut: () => void;
 }) {
+  // One row open at a time: opening one closes the other (two one-time-code fields at once would let
+  // the keyboard's autofill fill the wrong one).
+  const [openRow, setOpenRow] = useState<"mobile" | "email" | null>(null);
+  const track = (kind: "mobile" | "email") => (open: boolean) =>
+    setOpenRow((cur) => (open ? kind : cur === kind ? null : cur));
   return (
     <section className="panel" aria-labelledby="ch-title">
       <div className="panel-head">
@@ -150,6 +158,8 @@ function ChannelRows({
       <div className="rows">
         <ChannelRow
           kind="mobile"
+          onOpenChange={track("mobile")}
+          yieldTo={openRow === "email"}
           value={profile.phone?.value ?? null}
           userId={userId}
           onChanged={onChanged}
@@ -157,6 +167,8 @@ function ChannelRows({
         />
         <ChannelRow
           kind="email"
+          onOpenChange={track("email")}
+          yieldTo={openRow === "mobile"}
           value={profile.email?.value ?? null}
           userId={userId}
           onChanged={onChanged}
@@ -172,10 +184,13 @@ export function ProfilePage() {
   const [view, setView] = useState<View>({ kind: "loading" });
   const reading = useRef<AbortController | null>(null);
   const shown = useRef<View["kind"]>("loading");
+  /** Whose profile is on screen (null when none): a read for anyone else is a user switch. */
+  const shownUser = useRef<string | null>(null);
   const focusHeading = useRef(false);
   useEffect(() => {
     shown.current = view.kind;
-  }, [view.kind]);
+    shownUser.current = view.kind === "in" ? view.userId : null;
+  }, [view]);
 
   // After a sign-in that brings the profile in place of the panel, focus goes to its heading: the
   // panel's Sign in is gone, so the dialog would otherwise return focus to the header pill.
@@ -195,6 +210,11 @@ export function ProfilePage() {
       // A failed re-read after a sign-in event keeps what is showing.
       if (v.kind === "failed" && shown.current === "in") return;
       if (afterSignIn && shown.current === "out" && v.kind === "in") focusHeading.current = true;
+      // Someone else signed in over this page: what was spoken for the first user ("We sent a code
+      // to <their number>") must not stay in the live region.
+      if (v.kind === "in" && shownUser.current !== null && v.userId !== shownUser.current) {
+        clearAnnouncement();
+      }
       setView(v);
     });
   }, []);
@@ -260,13 +280,13 @@ export function ProfilePage() {
         <p>{C.profileSub}</p>
       </div>
       <NameForm
-        key={view.userId ?? "user"}
+        key={`name-${view.userId}`}
         name={view.profile.name}
         onSaved={applyProfile}
         onSignedOut={onSignedOut}
       />
       <ChannelRows
-        key={view.userId ?? "user"}
+        key={`channels-${view.userId}`}
         profile={view.profile}
         userId={view.userId}
         onChanged={applyProfile}
