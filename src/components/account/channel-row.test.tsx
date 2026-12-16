@@ -265,6 +265,11 @@ describe("ChannelRow: errors", () => {
     await addEmail();
     await userEvent.type(otp(), "123456");
     expect(await screen.findByText(LOGIN_COPY.lockedWait("25 minutes"))).toBeInTheDocument();
+    expect(otp()).toBeDisabled();
+    // Verify on a locked field says why instead of doing nothing.
+    await userEvent.click(screen.getByRole("button", { name: "Verify" }));
+    await waitFor(() => expect(live()).toHaveTextContent(LOGIN_COPY.lockedWait("25 minutes")));
+    expect(verify).toHaveBeenCalledTimes(1);
   });
 
   it("a verify 429 for the network says so, and a lost connection says so", async () => {
@@ -272,9 +277,12 @@ describe("ChannelRow: errors", () => {
     await addEmail();
     await userEvent.type(otp(), "123456");
     expect(await screen.findByText(LOGIN_COPY.rateLimited("1 minute"))).toBeInTheDocument();
+  });
+
+  it("a lost connection on verify says so", async () => {
     verify.mockResolvedValueOnce({ ok: false, error: "network" });
-    await userEvent.clear(otp());
-    await userEvent.type(otp(), "654321");
+    await addEmail();
+    await userEvent.type(otp(), "123456");
     expect(await screen.findByText(LOGIN_COPY.network)).toBeInTheDocument();
   });
 
@@ -366,7 +374,10 @@ describe("ChannelRow: the session is too old to change a channel (reauth_require
   it("opens the sign-in dialog back to /account, keeps what was typed, and explains", async () => {
     await toReauth();
     expect(openLogin).toHaveBeenCalledWith("/account", expect.anything());
-    expect(screen.getByRole("alert")).toHaveTextContent(C.reauth);
+    // A note under the field, not an error: the field is not invalid and nothing competes with the dialog.
+    expect(screen.getByText(C.reauth)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Email address")).not.toHaveAttribute("aria-invalid");
     expect(screen.getByLabelText("Email address")).toHaveValue("asha@example.com");
   });
 
@@ -394,6 +405,19 @@ describe("ChannelRow: the session is too old to change a channel (reauth_require
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("sends nothing when the page knows its user but the session has no id", async () => {
+    send.mockResolvedValueOnce({ ok: false, error: "reauth_required" });
+    render(<Harness kind="email" userId="aaa" />);
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await typeId("Email address", "asha@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await waitFor(() => expect(openLogin).toHaveBeenCalled());
+    session.mockResolvedValue({ state: "in", name: "Asha" });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("sends nothing when a different user signed in", async () => {
     await toReauth();
     session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
@@ -408,7 +432,7 @@ describe("ChannelRow: the session is too old to change a channel (reauth_require
     await userEvent.type(otp(), "123456");
     await waitFor(() => expect(openLogin).toHaveBeenCalledWith("/account", expect.anything()));
     expect(screen.getByLabelText("Email address")).toHaveValue("asha@example.com");
-    expect(screen.getByRole("alert")).toHaveTextContent(C.reauth);
+    expect(screen.getByText(C.reauth)).toBeInTheDocument();
   });
 });
 
@@ -444,5 +468,123 @@ describe("ChannelRow: late results", () => {
     // The page clears #live itself on sign-out; what this row must not add is the result.
     expect(live().textContent).not.toContain("verified");
     expect(document.querySelector(".toast")).toBeNull();
+  });
+});
+
+describe("ChannelRow: waits the server names (Retry-After)", () => {
+  const clock = () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    return userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+  };
+  const tick = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+
+  it("after a 429 on send, Send code does nothing until the wait has passed, and the message counts down", async () => {
+    const user = clock();
+    send.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 120 });
+    render(<Harness kind="email" />);
+    await user.click(screen.getByRole("button", { name: "Add email" }));
+    await user.type(screen.getByLabelText("Email address"), "asha@example.com");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again in 2 minutes.");
+    const button = screen.getByRole("button", { name: "Send code" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await user.click(button);
+    expect(send).toHaveBeenCalledTimes(1);
+    await tick(70_000);
+    expect(screen.getByRole("alert")).toHaveTextContent("Try again in 1 minute.");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    expect(send).toHaveBeenCalledTimes(1);
+    await tick(51_000);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Send code" })).not.toHaveAttribute("aria-disabled");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("a 429 on Send a new code replaces the button with the wait, then brings it back", async () => {
+    const user = clock();
+    render(<Harness kind="email" />);
+    await user.click(screen.getByRole("button", { name: "Add email" }));
+    await user.type(screen.getByLabelText("Email address"), "asha@example.com");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    await screen.findByText("Code sent to");
+    await tick(30_500);
+    send.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 90 });
+    await user.click(screen.getByRole("button", { name: LOGIN_COPY.resend }));
+    expect(await screen.findByText(LOGIN_COPY.rateLimited("2 minutes"))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: LOGIN_COPY.resend })).toBeNull();
+    await tick(91_000);
+    expect(screen.getByRole("button", { name: LOGIN_COPY.resend })).toBeInTheDocument();
+  });
+
+  it("a verify 429 pauses the auto-submit: a new complete code is not sent until the wait passes", async () => {
+    const user = clock();
+    verify.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 60 });
+    render(<Harness kind="email" />);
+    await user.click(screen.getByRole("button", { name: "Add email" }));
+    await user.type(screen.getByLabelText("Email address"), "asha@example.com");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    await screen.findByText("Code sent to");
+    await user.type(otp(), "123456");
+    expect(await screen.findByText(LOGIN_COPY.rateLimited("1 minute"))).toBeInTheDocument();
+    expect(verify).toHaveBeenCalledTimes(1);
+    await user.clear(otp());
+    await user.type(otp(), "654321");
+    expect(verify).toHaveBeenCalledTimes(1);
+    await tick(61_000);
+    verify.mockResolvedValue({ ok: false, error: "invalid_code" });
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+    expect(verify).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("ChannelRow: staff accounts (403 staff_account)", () => {
+  it("send: its own message, not a connection error, and Send code does not try again", async () => {
+    send.mockResolvedValue({ ok: false, error: "staff_account" });
+    render(<Harness kind="email" />);
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await typeId("Email address", "asha@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(C.staffAccount);
+    expect(text()).not.toContain(LOGIN_COPY.network);
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("verify: back to the identifier step with the same message", async () => {
+    verify.mockResolvedValue({ ok: false, error: "staff_account" });
+    await addEmail();
+    await userEvent.type(otp(), "123456");
+    expect(await screen.findByRole("alert")).toHaveTextContent(C.staffAccount);
+    expect(screen.queryByText("Code sent to")).toBeNull();
+  });
+});
+
+describe("ChannelRow: requests that outlive a Cancel", () => {
+  it("a Cancel and a new Send while the first is pending: the first answer changes nothing", async () => {
+    const answers: ((r: { ok: true }) => void)[] = [];
+    send.mockImplementation(() => new Promise((r) => answers.push(r)));
+    render(<Harness kind="email" />);
+    const open = screen.getByRole("button", { name: "Add email" });
+    await userEvent.click(open);
+    await typeId("Email address", "asha@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(open);
+    await typeId("Email address", "bo@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    expect(send).toHaveBeenCalledTimes(2);
+    await act(async () => answers[0]!({ ok: true }));
+    expect(screen.queryByText("Code sent to")).toBeNull();
+    await act(async () => answers[1]!({ ok: true }));
+    expect(await screen.findByText("bo@example.com")).toBeInTheDocument();
+  });
+
+  it("a lost connection on verify puts focus back in the code field", async () => {
+    verify.mockResolvedValue({ ok: false, error: "network" });
+    await addEmail();
+    await userEvent.type(otp(), "123456");
+    expect(await screen.findByText(LOGIN_COPY.network)).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(otp()));
   });
 });

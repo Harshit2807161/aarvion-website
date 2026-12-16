@@ -236,7 +236,8 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
   - `saveRateLimited`: "Too many changes in a short time. Try again in <wait>." (<wait> as the login screens say it: "2 minutes", "1 hour")
   - A failed save with no connection uses the login line "Something went wrong. Check your connection and try again."
 - [ ] Adding or changing a mobile or email (`ChannelRow`, `ACCOUNT_COPY`). From the prototype (account.html, flows.js), verbatim: "Change", "Add email", "New mobile number", "Email address", "Send code", "Cancel", "Code sent to", "Verify", "Enter the new 10-digit mobile number.", "That code doesn’t match. Check it and try again.", "Mobile number changed and verified", "Email added and verified", "We sent a 6-digit code to <value>.". From the plan: "Add mobile", "Mobile number added and verified", "Email changed and verified", the sentence "We signed you out on other devices." (added after a change, so the toast reads "Mobile number changed and verified. We signed you out on other devices."), "That’s already your number.", "That’s already your email.", "This number is linked to another Aarvion account.", "This email is linked to another Aarvion account." Reused from the login screens: the field errors, "Enter all 6 digits of the code.", "Too many codes requested. Try again in <wait>." (asking for a code), "Too many wrong codes, so this code no longer works. You can ask for a new one in <wait>." (too many wrong tries), "Resend code in", "Send a new code", "New code sent to <value>", the delivery and connection failures. NEW:
-  - `reauth`: "For your security, sign in again to change this. We’ll send the code once you’re back." Shown when the server wants a sign-in from the last 10 minutes before it adds or changes a phone or email (it applies to adding too); the sign-in dialog opens at once and the code is sent when the same person has signed in.
+  - `reauth`: "For your security, sign in again first. We’ll send the code once you’re back." Shown when the server wants a sign-in from the last 10 minutes before it adds or changes a phone or email (it applies to adding too); the sign-in dialog opens at once and the code is sent when the same person has signed in.
+  - `staffAccount`: "Staff accounts can’t change their sign-in details here. Please ask the Aarvion team." (a staff account asked to add or change a phone or email; staff change them through the team)
   - `verifying`: "Checking…" (the Verify button while it runs; the prototype's wording, new in this place).
   - Not done, and the owner's call: telling the old phone or email about a change needs a new message template.
   - The prototype's optional date of birth and gender fields are not built: the plan's profile is the name only, and the server stores neither.
@@ -244,4 +245,19 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 **`src/components/rx/rx-page.tsx`**
 - [ ] The line "A pharmacist checks each one. Approved prescriptions stay valid for 6 months from their date." moves from the band to the section heading, where the prototype has it (`RX_PAGE_COPY.sub`, text unchanged).
 
+**`src/components/account/account-copy.ts`: the addresses section (`/account/addresses`)**
+From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addresses", "Add address", "<n> of 10 saved. The default is picked first at checkout.", "New address", "Edit address", "Save address", "Cancel", "Default", "Edit", "Set as default", "Remove" (with the screen-reader suffixes " <name>’s address" and ": <name>"), "Address saved", "Address updated", "<name>’s address is now the default", "Address removed" and "Undo". Not in the prototype:
+- [ ] `noAddresses`: "No saved addresses yet" (the empty book)
+- [ ] `alreadyRemoved`: "This address was already removed." (a 404 on edit, set as default or remove; the page re-reads the list)
+- [ ] `undoFull`: "Your address book is full, so the address couldn’t be put back." (Undo met the limit of 10)
+- [ ] `bookFull`: "You have 10 saved addresses, the most we keep. Remove one to add another." (a save met the limit; the checkout's own sentence says "Choose one of them", which does not fit here)
+- [ ] `actionFailed`: "We couldn’t do that. Check your connection and try again." (set as default, remove or Undo with no connection); a 429 uses `saveRateLimited`
+- [ ] The toast of a removed address has no trash icon (the prototype's `ic: "trash"`): the store's icon set has none, so it shows the check.
+
 ## Phase P: sign out
+
+## Phase D: prescription queue (D17 part A)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.rx`, staff-facing).** Wording the prototype or the plan gives is used as given; the lines below are new and wait for your approval.
+- [ ] Queue: `noAccess` "Your role cannot open prescriptions."; `pdf` "PDF, N pages" (the prototype says only "PDF"); the empty tabs "No approved prescriptions yet." and "No rejected prescriptions yet." (Awaiting review keeps the prototype's "No prescriptions waiting."); `loading` "Loading the prescriptions…"; `loadFailed` "The prescriptions could not be loaded. Check your connection and try again."; `retry` "Try again"; `more` "Load more"; the footer count "N shown, oldest first" and, on the decided tabs, "N shown, newest decision first". There is no search box: the API has none.
+- Kept from the prototype: "Prescriptions", "Oldest first. Open one to check the file against the order, then approve or reject.", the three tab labels, the table headings, "Awaiting review", "Approved", "Rejected", "No prescriptions waiting.", "Photo", the key hint "Up and down move · Enter opens".

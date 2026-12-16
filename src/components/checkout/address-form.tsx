@@ -18,6 +18,12 @@
  *   value is right; a field is not scolded before the first submit.
  * - The mobile number is normalised like the login's (`normMobile`: +91, spaces, a leading 0) and
  *   sent as ten digits; the pincode field takes digits only, six at most.
+ *
+ * The account's addresses page (P8, ruling R8) reuses the form to add and to edit. Every prop it
+ * needs is optional and defaults to the checkout's behaviour, so the checkout is unchanged:
+ * `initial` (the address being edited), `title`, `focusTitle`, `submitLabel`, `submit` (the save
+ * call: a PUT for an edit), `announceSaved` (the page says "Address saved" in its own toast) and
+ * `onRefused` (the page may take a refusal, such as a 404 or a sign-out, and say it itself).
  */
 import Link from "next/link";
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
@@ -30,7 +36,7 @@ import { SelectField } from "@/components/form/select-field";
 import { TextField } from "@/components/form/text-field";
 import { STATES, UNION_TERRITORIES } from "@/lib/india-states";
 import { normMobile } from "@/components/auth/phone";
-import type { AddressView } from "@/server/account/addresses";
+import type { AddressInput, AddressView } from "@/server/account/addresses";
 import {
   type Errors,
   type Field,
@@ -67,19 +73,56 @@ function refusal(error: string, retryAfterSec?: number): string {
 }
 
 export type Added = { address: AddressView; addresses: AddressView[] };
+/** What a save call answers: the stored address and the whole book, or a refusal. */
+export type AddressResult =
+  | ({ ok: true } & Added)
+  | { ok: false; error: string; retryAfterSec?: number };
+
+/** The form's fields for an address that is being edited. */
+function valuesOf(a: AddressView): Values {
+  return {
+    name: a.name,
+    mobile: a.mobile,
+    line1: a.line1,
+    line2: a.line2,
+    landmark: a.landmark ?? "",
+    pincode: a.pincode,
+    city: a.city,
+    state: a.state,
+  };
+}
 
 export function AddressForm({
   onSaved,
   onCancel,
   onLimit,
+  initial,
+  title = C.formTitle,
+  focusTitle = false,
+  submitLabel = C.save,
+  submit: save = addAddress,
+  announceSaved = true,
+  onRefused,
 }: {
   onSaved(r: Added): void;
   onCancel(): void;
   /** The server says the book is full: re-read the list. */
   onLimit(): void;
+  /** The address being edited: the fields start from it, and the default box from its flag. */
+  initial?: AddressView;
+  title?: string;
+  /** Move focus to the title when the form opens (the title takes `tabindex="-1"` either way). */
+  focusTitle?: boolean;
+  submitLabel?: string;
+  /** The save call; the checkout's `addAddress` unless given. */
+  submit?: (input: AddressInput) => Promise<AddressResult>;
+  /** Say "Address saved." in the live region; a page that toasts its own sentence turns it off. */
+  announceSaved?: boolean;
+  /** Called with a refusal's code first; `true` means the page took it: no note, no announcement. */
+  onRefused?: (error: string) => boolean;
 }) {
-  const [values, setValues] = useState<Values>(EMPTY);
-  const [makeDefault, setMakeDefault] = useState(false);
+  const [values, setValues] = useState<Values>(() => (initial ? valuesOf(initial) : EMPTY));
+  const [makeDefault, setMakeDefault] = useState(initial?.isDefault ?? false);
   const [errors, setErrors] = useState<Errors>({});
   const [submits, setSubmits] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -87,8 +130,12 @@ export function AddressForm({
   const [summary, setSummary] = useState(false);
   const sending = useRef(false);
   const note = useRef<HTMLParagraphElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   const shown = ORDER.filter((f) => errors[f]);
+  useEffect(() => {
+    if (focusTitle) heading.current?.focus();
+  }, [focusTitle]);
   // A refusal takes focus once its note is on screen.
   useEffect(() => {
     if (refused) note.current?.focus();
@@ -128,14 +175,15 @@ export function AddressForm({
     setRefused(null);
     sending.current = true;
     setBusy(true);
-    const res = await addAddress(r.input);
+    const res = await save(r.input);
     sending.current = false;
     setBusy(false);
     if (res.ok) {
-      announce(C.saved);
+      if (announceSaved) announce(C.saved);
       onSaved({ address: res.address, addresses: res.addresses });
       return;
     }
+    if (onRefused?.(res.error)) return;
     const message = refusal(res.error, res.retryAfterSec);
     if (res.error === "address_limit") onLimit();
     setRefused({ message, signedOut: res.error === "unauthenticated" });
@@ -144,7 +192,9 @@ export function AddressForm({
 
   return (
     <form className="addr-form" id="co-form" noValidate onSubmit={submit}>
-      <h3 className="h-sub">{C.formTitle}</h3>
+      <h3 className="h-sub" tabIndex={-1} ref={heading}>
+        {title}
+      </h3>
       <ErrorSummary
         errors={summary ? shown.map((f) => ({ id: ID[f], message: errors[f]! })) : []}
         focusKey={submits}
@@ -219,7 +269,7 @@ export function AddressForm({
       ) : null}
       <div className="cstep-actions">
         <Button type="submit" variant="forest" busy={busy ? C.saving : false}>
-          {C.save}
+          {submitLabel}
         </Button>
         <Button variant="quiet" onClick={onCancel}>
           {C.cancel}
