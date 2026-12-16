@@ -5,6 +5,8 @@
  * staff copy.
  */
 import type { StaffRole } from "@/server/auth/roles";
+import type { OrderStatus } from "@/server/orders/status";
+import type { RxRejectReason } from "@/server/prescriptions/review";
 
 export const ADMIN_COPY = {
   skip: "Skip to content", // prototype
@@ -95,6 +97,53 @@ export const ADMIN_COPY = {
     more: "Load more", // awaiting owner approval
     shown: (n: number) => `${n} shown, oldest first`, // awaiting owner approval (prototype: "n of m prescriptions, oldest first")
     shownDecided: (n: number) => `${n} shown, newest decision first`, // awaiting owner approval
+    review: {
+      back: "Queue", // prototype
+      loadFailed: "This prescription could not be loaded. Check your connection and try again.", // awaiting owner approval
+      notFound: "This prescription was not found.", // awaiting owner approval
+      uploaded: (when: string) => `uploaded ${when}`, // prototype
+      waiting: (age: string) => `waiting ${age}`, // prototype
+      viewerNote: "Compare the doctor, date and every medicine with the order items.", // prototype
+      itemsTitle: "Order items", // prototype
+      cols: { medicine: "Medicine", pack: "Pack", qty: "Qty" }, // prototype (Pack: awaiting owner approval)
+      decisionTitle: "Decision", // prototype
+      noOrders: "No orders are linked to this prescription.", // awaiting owner approval
+      reasons: {
+        unreadable: "Illegible or blurry", // prototype
+        outdated: "Prescription expired", // prototype
+        incomplete: "Doctor's name, registration number, signature or stamp missing", // awaiting owner approval
+        patient_mismatch: "Patient's name does not match the prescription", // awaiting owner approval
+        not_prescription: "Not a prescription", // awaiting owner approval
+        other: "Other (explain in the note)", // prototype
+      } satisfies Record<RxRejectReason, string>,
+      record: {
+        doctor: "Doctor", // prototype
+        doctorRegNo: "Doctor reg. no.", // prototype
+        rxDate: "Rx date", // prototype
+        validUntil: "Valid until", // prototype
+        pharmacist: "Pharmacist", // prototype
+        checked: "Checked", // prototype
+        checkedValue: "Patient, medicines and strengths match the order items", // prototype
+        decided: "Decided", // prototype
+        reason: "Reason", // prototype
+        note: "Note sent", // prototype
+        revoked: "Revoked", // awaiting owner approval
+        noNote: "No note", // awaiting owner approval
+        regNo: (name: string, reg: string) => `${name}, reg. ${reg}`, // prototype
+        expired: "This approval has expired. Orders cannot be confirmed, packed or shipped on it.", // awaiting owner approval
+        final: "Decisions are final here and are written to the audit trail.", // prototype
+      },
+      orderStatus: {
+        pending_payment: "Awaiting payment",
+        placed: "Placed",
+        confirmed: "Confirmed",
+        packed: "Packed",
+        shipped: "Shipped",
+        delivered: "Delivered",
+        on_hold: "On hold",
+        cancelled: "Cancelled",
+      } satisfies Record<OrderStatus, string>, // prototype where it has the status, else awaiting owner approval
+    },
   },
   notFound: {
     title: "Page not found", // awaiting owner approval
