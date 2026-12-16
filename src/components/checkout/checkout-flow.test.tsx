@@ -74,6 +74,22 @@ describe("the rail and the steps share one state", () => {
     expect(document.querySelector(".cstep.is-current")?.getAttribute("data-cstep")).toBe("3");
   });
 
+  it("shows a check, not the number, on a done step's dot and heading badge (as the prototype does)", async () => {
+    open(at3);
+    await screen.findByText("Total payable");
+    const dot = (n: number) => document.querySelector(`.prog-item[data-prog="${n}"] .prog-dot`)!;
+    const num = (n: number) => document.querySelector(`.cstep[data-cstep="${n}"] .cstep-num`)!;
+    for (const n of [1, 2]) {
+      expect(dot(n).querySelector("svg")).not.toBeNull();
+      expect(dot(n).textContent).toBe("done");
+      expect(num(n).querySelector("svg")).not.toBeNull();
+      expect(num(n).textContent).toBe("");
+    }
+    expect([dot(3).textContent, dot(4).textContent]).toEqual(["3", "4"]);
+    expect([num(3).textContent, num(4).textContent]).toEqual(["3", "4"]);
+    expect(dot(3).querySelector("svg")).toBeNull();
+  });
+
   it("going back to a done step moves the current step and focuses its heading, with no extra speech", async () => {
     open(at3);
     await screen.findByText("Total payable");
@@ -171,7 +187,8 @@ describe("the flow before and after the checkout loads", () => {
     await userEvent.click(screen.getByText("begin"));
     expect(goto(1).disabled).toBe(true);
     await userEvent.click(screen.getByText("back"));
-    const current = () => document.querySelector(".prog [aria-current]")?.closest("li")?.dataset.prog;
+    const current = () =>
+      document.querySelector(".prog [aria-current]")?.closest("li")?.dataset.prog;
     expect(current()).toBe("3");
     expect(screen.getByTestId("second").textContent).toBe("true");
     await userEvent.click(screen.getByText("release"));

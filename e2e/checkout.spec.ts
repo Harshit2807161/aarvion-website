@@ -69,7 +69,9 @@ test("prepaid: Pay on the fake gateway page places the order as paid online", as
   await expect(page.getByText("₹774")).toBeVisible();
   // H2's carry: the fake gateway page, a document of the store class, carries its headers once.
   expect(classify(new URL(page.url()).pathname)).toBe("store");
-  expectHeaderSet(await page.request.get(page.url(), { maxRedirects: 0 }), "store");
+  const gatewayPage = await page.request.get(page.url(), { maxRedirects: 0 });
+  expect(gatewayPage.status()).toBe(200);
+  expectHeaderSet(gatewayPage, "store");
   await pressOnFakeGateway(page, "Pay");
 
   await page.waitForURL(/\/order\/AAR-\d{4}-\d{5,}$/);

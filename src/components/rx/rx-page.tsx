@@ -37,7 +37,12 @@ type View =
   | { kind: "failed" }
   | { kind: "in"; items: RxListItem[]; userId: string | null };
 
-const ID = { heading: "rx-heading", toggle: "rx-open", formTitle: "rx-form-title" } as const;
+const ID = {
+  heading: "rx-heading",
+  toggle: "rx-open",
+  formTitle: "rx-form-title",
+  failed: "rx-failed",
+} as const;
 
 /** The session first, then (signed in only) the list: a signed-out visitor never asks for it. */
 async function readView(signal: AbortSignal): Promise<View> {
@@ -94,7 +99,7 @@ export function RxPage() {
    * a sign-in that brings the list in place of the panel, focus goes to its heading (M2): the
    * panel's Sign in is gone, so the dialog would otherwise return focus to the header pill.
    */
-  const load = useCallback((afterSignIn = false) => {
+  const load = useCallback((afterSignIn = false, retry = false) => {
     reading.current?.abort();
     const ctrl = new AbortController();
     reading.current = ctrl;
@@ -103,10 +108,14 @@ export function RxPage() {
       const was = shown.current;
       if (v.kind === "failed" && was === "in") {
         setReloadFailed(true);
+        announce(C.loadFailed);
         return;
       }
       setReloadFailed(false);
       if (afterSignIn && was === "out" && v.kind === "in") focusNext.current = ID.heading;
+      // Try again unmounts its own button: focus lands in the result, and every failure is spoken.
+      if (retry) focusNext.current = v.kind === "in" ? ID.heading : ID.failed;
+      if (v.kind === "failed") announce(C.loadFailed);
       setView(v);
     });
   }, []);
@@ -181,7 +190,7 @@ export function RxPage() {
   if (view.kind === "failed") {
     return (
       <div className="rx-page">
-        <p className="note note--bad">
+        <p className="note note--bad" id={ID.failed} tabIndex={-1}>
           <Icon name="alert" size={22} />
           <span>{C.loadFailed}</span>
         </p>
@@ -190,7 +199,7 @@ export function RxPage() {
             variant="quiet"
             onClick={() => {
               setView({ kind: "loading" });
-              load();
+              load(false, true);
             }}
           >
             {C.retry}

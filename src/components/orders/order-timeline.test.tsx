@@ -139,6 +139,9 @@ describe("OrderTimeline", () => {
     render1({ reason: "payment_not_completed", note: null, by: "system" });
     expect(text()).toContain("The payment was not completed in time.");
     expect(text()).not.toContain("Cancelled by you");
+    render1({ reason: "superseded", note: null, by: "system" });
+    expect(text()).toContain("Replaced by a newer order");
+    expect(text()).not.toContain("Cancelled by you");
   });
 
   it("never says money is still to pay when the payment is confirming or the order was cancelled unconfirmed", () => {

@@ -58,7 +58,7 @@ describe("the order list when the session changes elsewhere", () => {
 
   it("drops its rows for the sign-in panel when the session ends in another tab", async () => {
     session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
-    list.mockResolvedValue({ ok: true, orders: THREE });
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
     render(<OrderList />);
     await waitFor(() => expect(rows()).toHaveLength(3));
     expect(text()).toContain("Sacuwin 100");
@@ -72,7 +72,7 @@ describe("the order list when the session changes elsewhere", () => {
 
   it("does the same when another user signed in, and nothing for the same user", async () => {
     session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
-    list.mockResolvedValue({ ok: true, orders: THREE });
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
     render(<OrderList />);
     await waitFor(() => expect(rows()).toHaveLength(3));
     await wake();
@@ -90,7 +90,7 @@ describe("the order list reads the session before it shows anyone's orders", () 
   it("shows no rows, and asks for none, while the session read is slow", async () => {
     let answer!: (s: Awaited<ReturnType<typeof fetchSessionState>>) => void;
     session.mockReturnValue(new Promise((r) => (answer = r)));
-    list.mockResolvedValue({ ok: true, orders: THREE });
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
     render(<OrderList />);
     await act(async () => {});
     expect(screen.getByText("Loading your orders…")).toBeInTheDocument();
@@ -108,7 +108,7 @@ describe("the order list reads the session before it shows anyone's orders", () 
     expect(rows()).toHaveLength(0);
     // Try again reads the session again, then the list.
     session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
-    list.mockResolvedValue({ ok: true, orders: THREE });
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(rows()).toHaveLength(3));
   });
@@ -122,7 +122,7 @@ describe("the order list reads the session before it shows anyone's orders", () 
 
   it("the watch compares with the user the rows were read for, never one it sees later", async () => {
     session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
-    list.mockResolvedValue({ ok: true, orders: THREE });
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
     render(<OrderList />);
     await waitFor(() => expect(rows()).toHaveLength(3));
     // Someone else signed in before the first wake-up: their id must not become the baseline.
@@ -135,7 +135,7 @@ describe("the order list reads the session before it shows anyone's orders", () 
 
 describe("the order list", () => {
   it("links each order to its page, in the order given, as the prototype's rows", async () => {
-    list.mockResolvedValue({ ok: true, orders: THREE });
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
     render(<OrderList />);
     await waitFor(() => expect(rows()).toHaveLength(3));
     expect(rows().map((a) => a.getAttribute("href"))).toEqual([
@@ -154,7 +154,7 @@ describe("the order list", () => {
   });
 
   it("tags the status with the prototype's tone and words", async () => {
-    list.mockResolvedValue({ ok: true, orders: THREE });
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
     render(<OrderList />);
     await waitFor(() => expect(rows()).toHaveLength(3));
     const tag = (i: number) => rows()[i]!.querySelector(".tag")!;
@@ -170,7 +170,7 @@ describe("the order list", () => {
     ["packed", "Packed"],
     ["shipped", "Shipped"],
   ] as const)("says %s as %s", async (status, label) => {
-    list.mockResolvedValue({ ok: true, orders: [summary({ status })] });
+    list.mockResolvedValue({ ok: true, orders: [summary({ status })], more: false });
     render(<OrderList />);
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(rows()[0]!.querySelector(".tag")!.textContent).toBe(label);
@@ -180,6 +180,7 @@ describe("the order list", () => {
     list.mockResolvedValue({
       ok: true,
       orders: [summary({ status: "pending_payment" }), summary({ status: "cancelled" })],
+      more: false,
     });
     render(<OrderList />);
     await waitFor(() => expect(rows()).toHaveLength(2));
@@ -192,7 +193,7 @@ describe("the order list", () => {
     const link = await screen.findByRole("link", { name: "Sign in" });
     expect(link.getAttribute("href")).toBe("/login?next=%2Faccount%2Forders");
     await userEvent.click(link);
-    expect(openLogin).toHaveBeenCalledWith("/account/orders", expect.anything());
+    expect(openLogin).toHaveBeenCalledWith("/account/orders", { returnFocusId: "orders-list" });
     expect(rows()).toHaveLength(0);
   });
 
@@ -200,14 +201,14 @@ describe("the order list", () => {
     list.mockResolvedValueOnce({ ok: false, error: "unauthenticated" });
     render(<OrderList />);
     await screen.findByRole("link", { name: "Sign in" });
-    list.mockResolvedValue({ ok: true, orders: THREE });
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
     await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
     await waitFor(() => expect(rows()).toHaveLength(3));
     await waitFor(() => expect(document.activeElement?.id).toBe("orders-list"));
   });
 
   it("no orders is the empty state with a way to browse", async () => {
-    list.mockResolvedValue({ ok: true, orders: [] });
+    list.mockResolvedValue({ ok: true, orders: [], more: false });
     render(<OrderList />);
     expect(await screen.findByRole("heading", { name: "No orders yet" })).toBeInTheDocument();
     const browse = screen.getByRole("link", { name: "Browse medicines" });
@@ -215,13 +216,42 @@ describe("the order list", () => {
     expect(rows()).toHaveLength(0);
   });
 
-  it("a failed read says so and can be tried again", async () => {
+  it("a failed read says so and can be tried again, with focus landing in the result", async () => {
     list.mockResolvedValueOnce({ ok: false, error: "network" });
     render(<OrderList />);
     expect(await screen.findByText(/couldn’t load your orders/)).toBeInTheDocument();
-    list.mockResolvedValue({ ok: true, orders: THREE });
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(rows()).toHaveLength(3));
+    await waitFor(() => expect(document.activeElement?.id).toBe("orders-list"));
+  });
+
+  it("announces every failure, and a second failed try puts focus on the message, not on the page", async () => {
+    const live = document.createElement("div");
+    live.id = "live";
+    document.body.append(live);
+    list.mockResolvedValue({ ok: false, error: "network" });
+    render(<OrderList />);
+    await waitFor(() => expect(live.textContent).toBe(C_LIST.failed));
+    live.textContent = "";
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(live.textContent).toBe(C_LIST.failed));
+    await waitFor(() => expect(document.activeElement?.id).toBe("orders-failed"));
+    live.remove();
+  });
+
+  it("is a list of links, with a note when only the 50 most recent are shown", async () => {
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
+    const { unmount } = render(<OrderList />);
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(screen.getByRole("list")).toHaveAttribute("id", "orders-list");
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(text()).not.toContain(C_LIST.capped);
+    unmount();
+    list.mockResolvedValue({ ok: true, orders: THREE, more: true });
+    render(<OrderList />);
+    expect(await screen.findByText(C_LIST.capped)).toBeInTheDocument();
+    expect(C_LIST.capped).toBe("Showing your 50 most recent orders");
   });
 
   it("shows a loading line, not the empty state, while the list is read", () => {
