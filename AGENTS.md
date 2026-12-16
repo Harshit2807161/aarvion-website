@@ -203,6 +203,9 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   matches `delivered` + `return.status: "approved"`), the status stays `delivered`, and COD
   settles `offline` (nothing moves through the gateway). Widen `DUE_REFUND` only through its
   `$and`: `listDueRefunds` adds its own `$or`.
+  Staff open, decide and settle a return through `POST /api/admin/orders/[number]/return`; an
+  approved COD return stays cash due (`COD_CASH_DUE`, the dashboard's `returnsCashDue`, and an
+  unfinished order for the account erase) until staff record the cash-back (`settle`).
 - `ship` needs an AWB and courier; then the Rx is checked; then payment (precedence
   `awb_required → rx_not_valid → payment_required`). `confirm` and `ship` need COD or a paid
   order (one exception: `confirm` from `on_hold` also accepts `refund_pending`, below); `pack` checks the Rx only. `hold` and `cancel` need a 1–500 character reason.

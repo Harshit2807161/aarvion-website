@@ -114,6 +114,7 @@ describe("dashboardCounts", () => {
       refundsBlocked: 1,
       codToCollect: 1,
       returnsOpen: 0,
+      returnsCashDue: 0,
       deadNotifications: 0,
     });
   });

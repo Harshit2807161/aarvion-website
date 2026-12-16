@@ -6,7 +6,13 @@
  */
 import { z } from "zod";
 import { plainText } from "../account/addresses.ts";
-import { decideReturn, findOrderByNumber, openReturn, type OrderDoc } from "../orders/orders.ts";
+import {
+  decideReturn,
+  findOrderByNumber,
+  openReturn,
+  settleReturn,
+  type OrderDoc,
+} from "../orders/orders.ts";
 import { executeRefund, type RefundOutcome } from "../orders/refunds.ts";
 import { log } from "../log.ts";
 import type { StaffContext } from "./guard.ts";
@@ -25,6 +31,7 @@ export const ReturnBody = z.discriminatedUnion("action", [
   }),
   z.strictObject({ action: z.literal("approve"), expectedRev }),
   z.strictObject({ action: z.literal("reject"), expectedRev }),
+  z.strictObject({ action: z.literal("settle"), expectedRev }),
 ]);
 export type ReturnBody = z.infer<typeof ReturnBody>;
 
@@ -34,11 +41,24 @@ export type ActOnReturnError =
   | "not_delivered"
   | "return_exists"
   | "no_open_return"
+  | "not_refundable"
+  | "not_settleable"
   | Exclude<ReturnType<typeof returnWindow>, "ok">;
 
 export type ActOnReturnResult =
   | { ok: true; order: OrderDoc; refund: RefundOutcome | null }
   | { ok: false; error: ActOnReturnError; order?: OrderDoc };
+
+/** What a return answer says of the return: its state, never the note or a staff id. */
+export function returnBrief(order: OrderDoc): {
+  status: "open" | "approved" | "rejected";
+  settlement: "gateway" | "offline" | null;
+  settled: boolean;
+} | null {
+  const r = order.return;
+  if (!r) return null;
+  return { status: r.status, settlement: r.settlement, settled: (r.settledAt ?? null) !== null };
+}
 
 /** When the order was delivered: the `at` of the last history entry that moved it there. */
 function deliveredAt(order: OrderDoc): Date | null {
@@ -52,7 +72,10 @@ function deliveredAt(order: OrderDoc): Date | null {
  *    fresh order, before anything else is judged;
  * 2. `open` needs a `delivered` order (`not_delivered`) with no return (`return_exists`), and a
  *    report inside the window measured from its delivery (`returnWindow`);
- *    `approve` and `reject` need an open return (`no_open_return`);
+ *    `approve` and `reject` need an open return (`no_open_return`), and approving a prepaid order
+ *    that is not `paid` is `not_refundable` (nothing written);
+ *    `settle` records the cash-back of an approved COD return (`not_settleable` otherwise); on one
+ *    already settled it answers ok and writes nothing (before the rev check: a double click);
  * 3. the store function writes conditionally on `rev`; a lost race is `stale`;
  * 4. after an approved prepaid return commits, `executeRefund` runs and its outcome is `refund`.
  *    A throw is logged by error name and answered `failed`: the order is `refund_pending` and the
@@ -67,7 +90,28 @@ export async function actOnReturn(i: {
   const { body, staff, now } = i;
   const order = await findOrderByNumber(i.number);
   if (!order) return { ok: false, error: "not_found" };
+  if (body.action === "settle" && order.return?.settledAt) {
+    return { ok: true, order, refund: null };
+  }
   if (order.rev !== body.expectedRev) return { ok: false, error: "stale", order };
+
+  if (body.action === "settle") {
+    const cashDue =
+      order.status === "delivered" &&
+      order.return?.status === "approved" &&
+      order.return.settlement === "offline";
+    if (!cashDue) return { ok: false, error: "not_settleable", order };
+    const settled = await settleReturn({
+      orderId: order._id,
+      rev: order.rev,
+      now,
+      actor: staff.actor,
+    });
+    if (settled) return { ok: true, order: settled, refund: null };
+    // Lost the race: if the winner was another settle, this one is a repeat.
+    const fresh = await findOrderByNumber(order.number);
+    return fresh?.return?.settledAt ? { ok: true, order: fresh, refund: null } : lost(order);
+  }
 
   if (body.action === "open") {
     if (order.status !== "delivered") return { ok: false, error: "not_delivered", order };
@@ -91,6 +135,10 @@ export async function actOnReturn(i: {
 
   if (order.status !== "delivered" || order.return?.status !== "open") {
     return { ok: false, error: "no_open_return", order };
+  }
+  const { method, status, paymentId } = order.payment;
+  if (body.action === "approve" && method !== "cod" && !(status === "paid" && paymentId !== null)) {
+    return { ok: false, error: "not_refundable", order };
   }
   const decided = await decideReturn({
     orderId: order._id,

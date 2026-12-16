@@ -104,7 +104,7 @@ const run = () => reconcile(clock.now());
  * need 51 to 60 orders, and seeding them one await at a time made the setup alone outlast the
  * 30 s test timeout on a loaded machine (each seed is several Mongo round trips).
  */
-const many = <T>(n: number, make: (i: number) => Promise<T>): Promise<T[]> =>
+const many = <T,>(n: number, make: (i: number) => Promise<T>): Promise<T[]> =>
   Promise.all(Array.from({ length: n }, (_, i) => make(i)));
 const setOrder = async (o: OrderDoc, set: Record<string, unknown>) =>
   (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).updateOne({ _id: o._id }, { $set: set });

@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as RETURN } from "@/app/api/admin/orders/[number]/return/route";
+import { dashboardCounts } from "@/server/admin/orders";
+import { resolveBlockedRefund } from "@/server/admin/queues";
 import { actOnReturn, ReturnBody } from "@/server/admin/returns";
 import { requireStaff, type StaffContext } from "@/server/admin/guard";
 import type { AuditEntry } from "@/server/audit";
@@ -15,7 +17,7 @@ import {
   createFakePayments,
   simulateFakePayment,
 } from "@/server/providers/fake-payments";
-import type { PaymentGateway } from "@/server/providers/types";
+import { GatewayError, type PaymentGateway } from "@/server/providers/types";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { seedOrder } from "../helpers/orders";
@@ -147,6 +149,7 @@ describe("ReturnBody", () => {
       { action: "open", reason: "wrong_item", reportedAt: at },
       { action: "approve" },
       { action: "reject" },
+      { action: "settle" },
     ]) {
       expect(ReturnBody.safeParse({ ...b, expectedRev: 0 }).success).toBe(true);
       expect(ReturnBody.safeParse(b).success).toBe(false);
@@ -184,7 +187,7 @@ describe("a prepaid return", () => {
     expect(openRow).toMatchObject({
       actor: staff.actor,
       target: { type: "order", id: o._id.toHexString() },
-      meta: { reason: "damaged" },
+      meta: { reason: "damaged", reportedAt: new Date(T().getTime() + HOUR).toISOString() },
     });
     expect(JSON.stringify(openRow)).not.toContain("Strip torn");
 
@@ -490,6 +493,32 @@ describe("POST /api/admin/orders/[number]/return", () => {
     ).toBe(404);
   });
 
+  it("answers the return state, and a stale rev as 409 with the fresh order brief", async () => {
+    const o = await seedDelivered("cod");
+    clock.advance(HOUR);
+    const { cookie } = await seedStaff("operations");
+    const at = new Date(T().getTime() + HOUR).toISOString();
+    const open = await call(cookie, o.number, {
+      action: "open",
+      reason: "damaged",
+      reportedAt: at,
+      expectedRev: o.rev,
+    });
+    const opened = await open.json();
+    expect(opened.order.return).toEqual({ status: "open", settlement: null, settled: false });
+    const stale = await call(cookie, o.number, { action: "approve", expectedRev: o.rev });
+    expect(stale.status).toBe(409);
+    const body = await stale.json();
+    expect(body).toMatchObject({ error: "stale", order: { number: o.number, rev: o.rev + 1 } });
+    expect(JSON.stringify(body)).not.toContain("address");
+    const approve = await call(cookie, o.number, { action: "approve", expectedRev: o.rev + 1 });
+    expect((await approve.json()).order.return).toEqual({
+      status: "approved",
+      settlement: "offline",
+      settled: false,
+    });
+  });
+
   it("is 403 for a pharmacist and 400 for a bad body, before any read", async () => {
     const pharmacist = await seedStaff("pharmacist");
     const { cookie } = await seedStaff("operations");
@@ -506,5 +535,157 @@ describe("POST /api/admin/orders/[number]/return", () => {
     );
     expect(cross.status).toBe(403);
     expect((await reread(o)).return).toBeUndefined();
+  });
+});
+
+const act = (o: OrderDoc, staff: StaffContext, b: unknown) =>
+  actOnReturn({ number: o.number, body: body({ ...(b as object) }), staff, now: clock.now() });
+
+/** A COD order delivered at T whose return is approved (offline), not yet settled. */
+async function approvedCod(staff: StaffContext): Promise<OrderDoc> {
+  const o = await seedDelivered("cod");
+  const opened = await openReturn(o, staff);
+  const res = await act(o, staff, { action: "approve", expectedRev: opened.rev });
+  if (!res.ok) throw new Error(res.error);
+  return res.order;
+}
+
+describe("settling a COD return (B-I1)", () => {
+  it("records the cash-back once, with one return.settle row, and is idempotent", async () => {
+    const staff = await staffCtx();
+    const approved = await approvedCod(staff);
+    expect(approved.return).toMatchObject({ settlement: "offline", settledAt: null });
+    expect((await dashboardCounts(clock.now())).queues.returnsCashDue).toBe(1);
+
+    clock.advance(HOUR);
+    const res = await act(approved, staff, { action: "settle", expectedRev: approved.rev });
+    expect(res).toMatchObject({ ok: true, refund: null });
+    if (!res.ok) throw new Error(res.error);
+    expect(res.order.return).toMatchObject({ settledAt: clock.now(), settledBy: staff.user._id });
+    expect(res.order.payment).toEqual(approved.payment);
+    const rows = await audits("return.settle");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      actor: staff.actor,
+      target: { type: "order", id: approved._id.toHexString() },
+      meta: { settlement: "offline" },
+    });
+    expect((await dashboardCounts(clock.now())).queues.returnsCashDue).toBe(0);
+
+    // A repeat (even with the old rev: a double click) answers ok and writes nothing.
+    const again = await act(approved, staff, { action: "settle", expectedRev: approved.rev });
+    expect(again).toMatchObject({ ok: true });
+    expect(await audits("return.settle")).toHaveLength(1);
+    expect((await reread(approved)).rev).toBe(res.order.rev);
+  });
+
+  it("refuses an open, rejected or prepaid return, and a stale rev", async () => {
+    const staff = await staffCtx();
+    const cod = await seedDelivered("cod");
+    const opened = await openReturn(cod, staff);
+    expect(await act(cod, staff, { action: "settle", expectedRev: opened.rev })).toMatchObject({
+      ok: false,
+      error: "not_settleable",
+    });
+    const noReturn = await seedDelivered("cod");
+    expect(await act(noReturn, staff, { action: "settle", expectedRev: 0 })).toMatchObject({
+      ok: false,
+      error: "not_settleable",
+    });
+    const prepaid = await seedDelivered("prepaid");
+    const po = await openReturn(prepaid, staff);
+    const decided = await act(prepaid, staff, { action: "approve", expectedRev: po.rev });
+    if (!decided.ok) throw new Error(decided.error);
+    expect(
+      await act(prepaid, staff, { action: "settle", expectedRev: (await reread(prepaid)).rev }),
+    ).toMatchObject({ ok: false, error: "not_settleable" });
+
+    const approved = await approvedCod(staff);
+    expect(
+      await act(approved, staff, { action: "settle", expectedRev: approved.rev - 1 }),
+    ).toMatchObject({ ok: false, error: "stale" });
+    expect((await reread(approved)).return?.settledAt).toBeNull();
+    expect(await audits("return.settle")).toHaveLength(0);
+  });
+
+  it("lets only one of two concurrent settles write", async () => {
+    const staff = await staffCtx();
+    const approved = await approvedCod(staff);
+    const go = () => act(approved, staff, { action: "settle", expectedRev: approved.rev });
+    const results = await Promise.all([go(), go()]);
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(await audits("return.settle")).toHaveLength(1);
+  });
+});
+
+describe("approving and refunding", () => {
+  it("fails closed on a delivered prepaid order that is not paid, writing nothing", async () => {
+    const staff = await staffCtx();
+    const o = await seedDelivered("prepaid");
+    const opened = await openReturn(o, staff);
+    await (
+      await db()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .updateOne({ _id: o._id }, { $set: { "payment.status": "pending" } });
+    const fresh = await reread(o);
+    expect(await act(o, staff, { action: "approve", expectedRev: fresh.rev })).toMatchObject({
+      ok: false,
+      error: "not_refundable",
+    });
+    expect((await reread(o)).return?.status).toBe("open");
+    expect(opened.return?.status).toBe("open");
+    expect(await audits("return.decide")).toHaveLength(0);
+    expect(gatewayRefunds).toBe(0);
+  });
+
+  it("answers failed when the refund call throws, leaving the approved return due for the cron", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const staff = await staffCtx();
+    const o = await seedDelivered("prepaid");
+    const opened = await openReturn(o, staff);
+    installGateway({
+      ...fake,
+      refund: async () => {
+        throw new Error("boom");
+      },
+    });
+    const res = await act(o, staff, { action: "approve", expectedRev: opened.rev });
+    expect(res).toMatchObject({ ok: true, refund: "failed" });
+    const stored = await reread(o);
+    expect(stored.return?.status).toBe("approved");
+    expect(stored.payment).toMatchObject({ status: "refund_pending", refund: { id: null } });
+  });
+
+  it("composes with D8: a blocked return refund is retried through resolveBlockedRefund", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const staff = await staffCtx();
+    const o = await seedDelivered("prepaid");
+    const opened = await openReturn(o, staff);
+    installGateway({
+      ...fake,
+      refund: async () => {
+        throw new GatewayError("rejected");
+      },
+    });
+    const res = await act(o, staff, { action: "approve", expectedRev: opened.rev });
+    expect(res).toMatchObject({ ok: true, refund: "blocked" });
+    const blocked = await reread(o);
+    expect(blocked.payment.refund?.blocked).toBe("rejected");
+    expect(blocked.status).toBe("delivered");
+
+    installGateway(fake);
+    const retry = await resolveBlockedRefund({
+      number: o.number,
+      body: { action: "retry", expectedRev: blocked.rev },
+      staff,
+      now: clock.now(),
+    });
+    expect(retry).toMatchObject({ ok: true });
+    const after = await reread(o);
+    expect(["requested", "processed"]).toContain(retry.ok ? retry.refund : null);
+    expect(after.payment.refund?.id).toEqual(expect.any(String));
+    expect(after.status).toBe("delivered");
+    expect(await fakeRefunds()).toHaveLength(1);
   });
 });
