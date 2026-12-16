@@ -1,6 +1,6 @@
 import type { ReactNode, SelectHTMLAttributes } from "react";
 import { Icon } from "@/components/base/icon";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 
 export type SelectFieldProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "id"> & {
   id: string;
@@ -31,14 +31,14 @@ export function SelectField({
   const hasError = Boolean(error);
   const describedBy = [hasError ? `${id}-err` : null, extraDescribedBy].filter(Boolean).join(" ");
   return (
-    <div className={cn("field", hasError && "is-invalid")}>
+    <div className={cx("field", hasError && "is-invalid")}>
       <label className="label" htmlFor={id}>
         {label}
       </label>
       <select
         {...select}
         id={id}
-        className={cn("field-box", "select", className)}
+        className={cx("field-box", "select", className)}
         aria-describedby={describedBy || undefined}
         aria-invalid={hasError ? true : undefined}
       >

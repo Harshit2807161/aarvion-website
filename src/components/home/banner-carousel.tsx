@@ -2,7 +2,7 @@
 
 import { useRef, type ReactNode } from "react";
 import { Icon } from "@/components/base/icon";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import type { BannerSlide } from "@/lib/catalogue/banners";
 import { liveMode, playLabel } from "./carousel";
 import { useCarousel } from "./use-carousel";
@@ -42,7 +42,7 @@ export function BannerCarousel({
   return (
     <section
       ref={rootRef}
-      className={cn(
+      className={cx(
         "hero wrap",
         state.ready && "is-ready",
         state.ready && state.motion && "is-auto",
