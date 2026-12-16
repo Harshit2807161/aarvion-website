@@ -66,15 +66,20 @@ test("another account opening the order URL sees that it was not found", async (
   const other = await browser.newContext({ baseURL });
   try {
     const otherPage = await other.newPage();
-    const errors = collectConsoleErrors(otherPage);
+    // Chrome logs the page's own failed fetch of the order API (the 404 below); that one URL is
+    // allowed and nothing else.
+    const errors = collectConsoleErrors(
+      otherPage,
+      (text, url) =>
+        text.includes("status of 404") && new URL(url).pathname === `/api/orders/${number}`,
+    );
     await newShopper(otherPage, baseURL);
     await otherPage.goto(`/order/${number}`);
     await expect(otherPage.getByText("We couldn’t find this order.")).toBeVisible();
     await expect(otherPage.getByText(number)).toHaveCount(0);
     // The server side: the order API answers the same 404 as for an order that does not exist.
     expect((await otherPage.request.get(`/api/orders/${number}`)).status()).toBe(404);
-    // Chrome logs the page's own failed fetch (the 404 above); nothing else may be logged.
-    expect(errors().filter((e) => !/status of 404/.test(e))).toEqual([]);
+    expect(errors()).toEqual([]);
   } finally {
     await other.close();
   }

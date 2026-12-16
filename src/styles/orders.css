@@ -64,9 +64,10 @@
 .track-url { overflow-wrap: anywhere; }
 
 /* The order list (prototype flows.css 753-763, and 869-870 at 720px) */
-.olist { display: grid; }
+.olist { display: grid; list-style: none; margin: 0; padding: 0; }
+.olist-more { margin-top: 16px; font-size: var(--text-sm); color: var(--color-text-muted); }
 .oitem { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 24px; padding: 20px 8px 20px 0; border-bottom: 1px solid var(--color-neutral-200); text-decoration: none; color: inherit; border-radius: 4px; transition: background-color var(--duration-fast) ease; }
-.oitem:first-child { border-top: 1px solid var(--color-neutral-200); }
+.olist > li:first-child > .oitem { border-top: 1px solid var(--color-neutral-200); }
 .oitem-no { font: 600 1rem/1.3 var(--font-mono); color: var(--color-ink); }
 .oitem-what { font-size: 0.9375rem; color: var(--color-neutral-700); overflow-wrap: anywhere; }
 .oitem-when { font-size: var(--text-sm); color: var(--color-text-muted); }
@@ -74,7 +75,8 @@
 .oitem .i-go { width: 20px; height: 20px; color: var(--color-neutral-500); transition: transform var(--duration-base) var(--ease-out); }
 .oitem-main { display: grid; gap: 4px; min-width: 0; }
 .oitem-side { display: grid; justify-items: end; gap: 8px; }
-@media (hover: hover) and (pointer: fine) { .oitem:hover { background: var(--color-neutral-50); } .oitem:hover .i-go { transform: translateX(3px); } }
+@media (hover: hover) and (pointer: fine) { .oitem:hover { background: var(--color-neutral-50); } }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) { .oitem:hover .i-go { transform: translateX(3px); } }
 @media (max-width: 720px) {
   .oitem { grid-template-columns: minmax(0, 1fr) auto; }
   .oitem .i-go { display: none; }

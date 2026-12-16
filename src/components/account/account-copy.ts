@@ -38,4 +38,30 @@ export const ACCOUNT_COPY = {
   nameInvalid: "Enter your full name, at least 2 letters.",
   saving: "Saving…",
   saveRateLimited: (wait: string) => `Too many changes in a short time. Try again in ${wait}.`,
+  // The channel rows (account.html `[data-channel]`, flows.js): the button, field and toast words
+  // are the prototype's, except where marked NEW. Plan wording: "Add mobile", "Mobile number
+  // added and verified", "Email changed and verified", the other-devices suffix, "already your".
+  change: "Change",
+  changeMobileSr: " mobile number",
+  addMobile: "Add mobile",
+  addEmail: "Add email",
+  newMobileLabel: "New mobile number",
+  mobileRequired: "Enter the new 10-digit mobile number.",
+  codeSentTo: "Code sent to",
+  cancel: "Cancel",
+  verify: "Verify",
+  verifying: "Checking…",
+  mismatch: "That code doesn’t match. Check it and try again.",
+  unchangedMobile: "That’s already your number.",
+  unchangedEmail: "That’s already your email.",
+  takenMobile: "This number is linked to another Aarvion account.",
+  takenEmail: "This email is linked to another Aarvion account.",
+  sentAnnounce: (to: string) => `We sent a 6-digit code to ${to}.`,
+  toastMobileChanged: "Mobile number changed and verified",
+  toastMobileAdded: "Mobile number added and verified",
+  toastEmailChanged: "Email changed and verified",
+  toastEmailAdded: "Email added and verified",
+  signedOutElsewhere: " We signed you out on other devices.",
+  // NEW: the server wants a sign-in from the last 10 minutes before it adds or changes a channel.
+  reauth: "For your security, sign in again to change this. We’ll send the code once you’re back.",
 } as const;

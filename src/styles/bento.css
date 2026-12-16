@@ -44,7 +44,7 @@ a.tile:active .tile-in { transform: scale(0.98); }
 .tile-resp .tile-list { color: var(--color-neutral-800); }
 .tile-diab .tile-name, .tile-resp .tile-name { font-size: clamp(1.375rem, 1rem + 0.8vw, 1.875rem); }
 .tile-eye .tile-text { max-width: 42%; }
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   a.tile:hover .tile-go { transform: translateX(3px); }
   a.tile:hover .ta-3, .tile-diab:hover .ta-1, .tile-resp:hover .ta-1 { translate: 0 -6px; }
 }

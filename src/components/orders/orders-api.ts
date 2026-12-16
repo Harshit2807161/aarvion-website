@@ -29,7 +29,9 @@ const orderOf = (b: Record<string, unknown>) =>
 /** The customer's orders, newest first (the list page, O19). */
 export const listOrders = () =>
   run("/api/orders", "GET", undefined, (_s, b) =>
-    Array.isArray(b.orders) ? { orders: b.orders as OrderSummary[] } : undefined,
+    Array.isArray(b.orders)
+      ? { orders: b.orders as OrderSummary[], more: b.more === true }
+      : undefined,
   );
 
 /** One of the customer's own orders. */
