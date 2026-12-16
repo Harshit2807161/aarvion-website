@@ -43,11 +43,13 @@ const products = async () => (await getDb()).collection<Product>(PRODUCTS_COLLEC
 type CategoryDoc = Category & { guardRev?: number };
 const categories = async () => (await getDb()).collection<CategoryDoc>(CATEGORIES_COLLECTION);
 
-/** One line of the staff product list. `thumb` is the cutout, else the first photo. */
+/** One line of the staff product list, with what the edit form shows. `thumb` is the cutout, else the first photo. */
 export type StaffProductRow = {
   slug: string;
   name: string;
   packLabel: string;
+  composition: Product["composition"];
+  dosageForm: string;
   category: CategorySlug;
   mrpPaise: number;
   mrpSource: Product["mrpSource"];
@@ -61,10 +63,8 @@ export type StaffProductRow = {
   updatedAt: string;
 };
 
-/** The row plus what the edit form shows. */
+/** The row plus the photos' page's data. */
 export type StaffProductDetail = StaffProductRow & {
-  composition: Product["composition"];
-  dosageForm: string;
   schedule: Product["schedule"];
   rxRequired: boolean;
   images: ProductImage[];
@@ -75,6 +75,8 @@ function toRow(p: Product): StaffProductRow {
     slug: p.slug,
     name: p.name,
     packLabel: p.packLabel,
+    composition: p.composition,
+    dosageForm: p.dosageForm,
     category: p.category,
     mrpPaise: p.mrpPaise,
     mrpSource: p.mrpSource,
@@ -90,8 +92,6 @@ function toRow(p: Product): StaffProductRow {
 function toDetail(p: Product): StaffProductDetail {
   return {
     ...toRow(p),
-    composition: p.composition,
-    dosageForm: p.dosageForm,
     schedule: p.schedule,
     rxRequired: p.rxRequired,
     images: p.images,

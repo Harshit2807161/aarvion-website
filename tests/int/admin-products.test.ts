@@ -116,6 +116,13 @@ describe("GET /api/admin/products", () => {
       updatedAt: SEEDED_AT,
     });
     expect(row.thumb.src).toMatch(/^\/products\/bemptor-r40\//);
+    // The list shows the composition and the form, so the edit form needs no second read.
+    expect(row.composition.length).toBeGreaterThan(0);
+    expect(row.composition[0]).toEqual({
+      ingredient: expect.any(String),
+      strength: expect.any(String),
+    });
+    expect(typeof row.dosageForm).toBe("string");
   });
 
   it("needsPhotoSwap=1 lists exactly the 8 products whose photos are not Aarvion's", async () => {
