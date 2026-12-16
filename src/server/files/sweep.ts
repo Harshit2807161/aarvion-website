@@ -210,16 +210,27 @@ export async function sweepRxFiles(
     final: zero(),
     done: { staging: false, final: false },
   };
-  let prefix: SweepPrefix = "rx-staging/";
-  try {
-    result.done.staging = await sweepPrefix(run, prefix, result.staging);
-    prefix = "rx/";
-    result.done.final = await sweepPrefix(run, prefix, result.final);
-  } catch (e) {
-    // The prefix without its slash: `rx/` fails the logged code shape.
-    log.error("rx sweep failed", e, { prefix: prefix.slice(0, -1) });
-    if (typeof e === "object" && e !== null) partials.set(e, result);
-    throw e;
+  // Each prefix has its own try, so a persistent error in `rx-staging/` does not leave erased
+  // prescription files in `rx/` unswept (the P1 ruling leaves them to this sweep). Each stays
+  // fail-closed; the first error is rethrown after both ran, with the partial counts.
+  let failure: { error: unknown } | null = null;
+  for (const prefix of ["rx-staging/", "rx/"] as const) {
+    const staging = prefix === "rx-staging/";
+    try {
+      const finished = await sweepPrefix(run, prefix, staging ? result.staging : result.final);
+      if (staging) result.done.staging = finished;
+      else result.done.final = finished;
+    } catch (e) {
+      // The prefix without its slash: `rx/` fails the logged code shape.
+      log.error("rx sweep failed", e, { prefix: prefix.slice(0, -1) });
+      failure ??= { error: e };
+    }
+  }
+  if (failure) {
+    if (typeof failure.error === "object" && failure.error !== null) {
+      partials.set(failure.error, result);
+    }
+    throw failure.error;
   }
   return result;
 }
