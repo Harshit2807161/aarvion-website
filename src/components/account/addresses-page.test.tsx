@@ -223,7 +223,7 @@ describe("AddressesPage: add", () => {
     );
   });
 
-  it("a full book on save re-reads the list and says so, with no typed text kept", async () => {
+  it("a full book on save re-reads the list and says so, and the typed text stays", async () => {
     await renderPage([PRIYA]);
     add.mockResolvedValue({ ok: false, error: "address_limit" });
     list.mockResolvedValue({ ok: true, addresses: book(10) });
@@ -239,6 +239,10 @@ describe("AddressesPage: add", () => {
     await waitFor(() => expect(toastEl()).toHaveTextContent(C.bookFull));
     expect(screen.getByRole("button", { name: "Add address" })).toBeDisabled();
     expect(text()).toContain("10 of 10 saved");
+    expect(screen.getByLabelText("Full name")).toHaveValue("Meera Iyer");
+    expect(screen.getByLabelText("City or town")).toHaveValue("Bengaluru");
+    // The checkout's "Choose one of them" is not said here.
+    expect(document.querySelector(".note--bad")).toBeNull();
   });
 });
 
@@ -497,6 +501,71 @@ describe("AddressesPage: the session watch and late answers", () => {
     await wake();
     expect(screen.getByRole("heading", { name: "Addresses" })).toBeInTheDocument();
     expect(card("Priya Sharma")).toBeInTheDocument();
+  });
+});
+
+describe("AddressesPage: focus, aria-expanded and ordering", () => {
+  const heading = () => screen.getByRole("heading", { name: "Addresses" });
+
+  it("Add address says it is expanded only for a new address, not while an Edit form is open", async () => {
+    await renderPage();
+    const open = screen.getByRole("button", { name: "Add address" });
+    await userEvent.click(within(card("Ravi Kumar")).getByRole("button", { name: /^Edit/ }));
+    expect(open).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(open);
+    expect(open).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("cancelling an edit returns focus to that card's Edit, or to the heading when Add is disabled", async () => {
+    await renderPage();
+    await userEvent.click(within(card("Ravi Kumar")).getByRole("button", { name: /^Edit/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(
+      within(card("Ravi Kumar")).getByRole("button", { name: /^Edit/ }),
+    );
+  });
+
+  it("with 10 saved, cancelling an edit and a 404 on one keep focus on the page, not the body", async () => {
+    const full = book(10);
+    await renderPage(full);
+    await userEvent.click(within(card("Person 2")).getByRole("button", { name: /^Edit/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(within(card("Person 2")).getByRole("button", { name: /^Edit/ }));
+    await userEvent.click(within(card("Person 2")).getByRole("button", { name: /^Edit/ }));
+    update.mockResolvedValue({ ok: false, error: "not_found" });
+    list.mockResolvedValue({ ok: true, addresses: full.slice(0, 9) });
+    await userEvent.click(screen.getByRole("button", { name: "Save address" }));
+    await waitFor(() => expect(toastEl()).toHaveTextContent("This address was already removed."));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it("a failed Undo puts focus on Add address, not nowhere", async () => {
+    await renderPage();
+    del.mockResolvedValue({ ok: true, addresses: [PRIYA] });
+    await userEvent.click(within(card("Ravi Kumar")).getByRole("button", { name: /^Remove/ }));
+    await waitFor(() => expect(toastEl()).toHaveTextContent("Address removed"));
+    add.mockResolvedValue({ ok: false, error: "network" });
+    await userEvent.click(within(toastEl()!).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(toastEl()).toHaveTextContent(C.actionFailed));
+    expect(screen.getByRole("button", { name: "Add address" })).toHaveFocus();
+  });
+
+  it("a list read that answers after a newer change is dropped", async () => {
+    await renderPage();
+    makeDefault.mockResolvedValue({ ok: false, error: "not_found" });
+    let finish!: (v: Awaited<ReturnType<typeof listAddresses>>) => void;
+    list.mockReturnValue(new Promise((r) => (finish = r)));
+    await userEvent.click(
+      within(card("Ravi Kumar")).getByRole("button", { name: /^Set as default/ }),
+    );
+    await waitFor(() => expect(toastEl()).toHaveTextContent("This address was already removed."));
+    del.mockResolvedValue({ ok: true, addresses: [PRIYA] });
+    await userEvent.click(within(card("Ravi Kumar")).getByRole("button", { name: /^Remove/ }));
+    await waitFor(() => expect(screen.queryByText("Ravi Kumar", { selector: ".card-title" })).toBeNull());
+    await act(async () => finish({ ok: true, addresses: [PRIYA, RAVI] }));
+    expect(screen.queryByText("Ravi Kumar", { selector: ".card-title" })).toBeNull();
+    expect(text()).toContain("1 of 10 saved");
   });
 });
 
