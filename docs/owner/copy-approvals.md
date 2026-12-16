@@ -275,3 +275,11 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.rx`, staff-facing).** Wording the prototype or the plan gives is used as given; the lines below are new and wait for your approval.
 - [ ] Queue: `noAccess` "Your role cannot open prescriptions."; `pdf` "PDF, N pages" (the prototype says only "PDF"); the empty tabs "No approved prescriptions yet." and "No rejected prescriptions yet." (Awaiting review keeps the prototype's "No prescriptions waiting."); `loading` "Loading the prescriptions…"; `loadFailed` "The prescriptions could not be loaded. Check your connection and try again."; `retry` "Try again"; `more` "Load more"; the footer count "N shown, oldest first" and, on the decided tabs, "N shown, newest decision first". There is no search box: the API has none.
 - Kept from the prototype: "Prescriptions", "Oldest first. Open one to check the file against the order, then approve or reject.", the three tab labels, the table headings, "Awaiting review", "Approved", "Rejected", "No prescriptions waiting.", "Photo", the key hint "Up and down move · Enter opens".
+
+## Phase D: prescription review page (D17 part B)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.rx.review`, staff-facing).** The prototype's wording is used where it has one; the lines below are new and wait for your approval.
+- [ ] Review page: `loadFailed` "This prescription could not be loaded. Check your connection and try again."; `notFound` "This prescription was not found."; `noOrders` "No orders are linked to this prescription."; the Pack column heading.
+- [ ] Record of a decision: "Revoked" (after the reason of a revoked approval); "No note"; "This approval has expired. Orders cannot be confirmed, packed or shipped on it."
+- [ ] Order status words on the review page: Awaiting payment, Placed, Confirmed, Packed, Shipped, Delivered, On hold, Cancelled (D18 may share these).
+- Kept from the prototype: "Queue", "Order items", "Decision", "Medicine", "Qty", "Illegible or blurry", "Prescription expired", "Other (explain in the note)" (the reason labels shown for a rejection), the record's "Doctor", "Doctor reg. no.", "Rx date", "Valid until", "Pharmacist", "Checked", "Decided", "Reason", "Note sent", and "Decisions are final here and are written to the audit trail."

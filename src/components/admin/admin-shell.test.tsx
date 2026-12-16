@@ -137,7 +137,12 @@ describe("AdminShell", () => {
 
 describe("pages that do not exist yet", () => {
   it("are hidden from the nav until a task lists them in ADMIN_LIVE_PAGES", () => {
-    expect(ADMIN_LIVE_PAGES).toEqual(["/admin", "/admin/prescriptions", "/admin/orders"]);
+    expect(ADMIN_LIVE_PAGES).toEqual([
+      "/admin",
+      "/admin/prescriptions",
+      "/admin/prescriptions/[id]",
+      "/admin/orders",
+    ]);
     const { onSignOut } = shell(ADMIN_ME, { livePages: undefined });
     expect(navNames()).toEqual(["Dashboard", "Prescriptions", "Orders"]);
     expect(onSignOut).not.toHaveBeenCalled();
