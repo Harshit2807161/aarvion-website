@@ -101,7 +101,11 @@ function AdminIcon({ name, small }: { name: keyof typeof ICONS; small?: boolean 
  * The admin pages that exist. A nav item whose page is not listed here is hidden, so staff are
  * never sent to a 404. D15 to D21 each add their page's href when they build it.
  */
-export const ADMIN_LIVE_PAGES: readonly string[] = ["/admin", "/admin/orders"];
+export const ADMIN_LIVE_PAGES: readonly string[] = [
+  "/admin",
+  "/admin/prescriptions",
+  "/admin/orders",
+];
 
 const NAV = [
   { key: "dashboard", href: "/admin", cap: "dashboard.read", icon: "dash" },

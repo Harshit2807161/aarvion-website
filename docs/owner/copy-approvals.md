@@ -252,3 +252,9 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] The line "A pharmacist checks each one. Approved prescriptions stay valid for 6 months from their date." moves from the band to the section heading, where the prototype has it (`RX_PAGE_COPY.sub`, text unchanged).
 
 ## Phase P: sign out
+
+## Phase D: prescription queue (D17 part A)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.rx`, staff-facing).** Wording the prototype or the plan gives is used as given; the lines below are new and wait for your approval.
+- [ ] Queue: `noAccess` "Your role cannot open prescriptions."; `pdf` "PDF, N pages" (the prototype says only "PDF"); the empty tabs "No approved prescriptions yet." and "No rejected prescriptions yet." (Awaiting review keeps the prototype's "No prescriptions waiting."); `loading` "Loading the prescriptions…"; `loadFailed` "The prescriptions could not be loaded. Check your connection and try again."; `retry` "Try again"; `more` "Load more"; the footer count "N shown, oldest first" and, on the decided tabs, "N shown, newest decision first". There is no search box: the API has none.
+- Kept from the prototype: "Prescriptions", "Oldest first. Open one to check the file against the order, then approve or reject.", the three tab labels, the table headings, "Awaiting review", "Approved", "Rejected", "No prescriptions waiting.", "Photo", the key hint "Up and down move · Enter opens".
