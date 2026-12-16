@@ -104,6 +104,7 @@ function AdminIcon({ name, small }: { name: keyof typeof ICONS; small?: boolean 
 export const ADMIN_LIVE_PAGES: readonly string[] = [
   "/admin",
   "/admin/prescriptions",
+  "/admin/prescriptions/[id]",
   "/admin/orders",
 ];
 
