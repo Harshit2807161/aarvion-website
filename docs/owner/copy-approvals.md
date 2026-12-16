@@ -115,6 +115,9 @@ Added late (the O16 review noticed the address step's new strings were never lis
 
 ## Phase O: checkout, payment and review steps (O17)
 
+**`src/components/checkout/checkout-copy.ts` (`CHECKOUT_COPY.railDone`)**
+- [ ] `railDone`: "done" (the prototype's word; read after the label of a completed step on the progress rail, for example "Address, done")
+
 **`src/components/checkout/checkout-copy.ts` (`CHECKOUT_COPY.pay`)**
 - [ ] `codOnlyOver(limit, total)`: "Cash on delivery is available for orders up to <₹5,000>. This order is <₹X>; remove some packs to place it." (online payments off, order over the COD limit; no Continue)
 
@@ -207,6 +210,13 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `failed`: "The prescription file could not be loaded. Check your connection and try again."; `notFound`: "This prescription file was not found."; `rateLimited`: "Too many prescription files were opened this hour. Wait a few minutes, then try again."
 - [ ] `unshown`: "This file could not be shown. Ask the customer for a new upload." (the frame failed or took over 30 s; given in the D16 fix-round ruling); `truncated`: "Showing the first N of M pages." (given in the same ruling)
 - [ ] `zoomLabel`: "Zoom"; `fit`: "Fit"; `zoom100`: "100%"; `zoom200`: "200%" (the image zoom buttons)
+
+## Phase D: staff orders list (D18 part A)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.orders`, and `ADMIN_COPY.dashboard.confirm`)**. Wording from the prototype is used as written ("Orders", "Open an order for its timeline and the next allowed step.", the table columns, "Payment", "No orders match.", "Clear a filter or the search to see more."). These are mine:
+- [ ] Dashboard cell: "Orders to confirm" (placed orders with no prescription or a valid approved one, which a staff member must confirm; links to the list of exactly those)
+- [ ] Filters: "Unpaid" (status button), the "Order number" search with "Find", its placeholder "AAR-2026-00041" and the error "Enter the full order number, like AAR-2026-00041.", the "Queue" select and its options ("Unpaid orders that cannot be checked", "Refunds blocked", "Refunds waiting", "COD cash to collect", "Open returns", "Orders to confirm")
+- [ ] List: "Awaiting payment" (status chip), the Rx chips "Under review" and "Expired", the payment words "Unpaid", "To collect", "Collected", "Refund due", "Refunded" beside Online or COD, "Showing N orders", "Load more orders", "Loading orders…", "The orders could not be loaded. Check your connection and try again."
 
 ## Phase D: therapeutic-claims list (admin write path)
 

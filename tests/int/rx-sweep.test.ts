@@ -285,6 +285,26 @@ describe("sweepRxFiles: failures fail closed", () => {
     expect(await exists(old)).toBe(true);
   });
 
+  it("a persistent rx-staging/ error does not stop the rx/ sweep, which still ends in the error", async () => {
+    await putAged(stagingKey(), 2 * 60 * MIN);
+    const doomed = finalKey();
+    const kept = finalKey();
+    await putAged(doomed, 2 * 60 * MIN);
+    await putAged(kept, 2 * 60 * MIN);
+    await insertRecord(kept.split("/")[2]!.split(".")[0]!, kept.split("/")[1]!);
+    failFind(RX_STAGING_COLLECTION);
+    const err = await sweepRxFiles(now()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe("mongo down");
+    expect(await exists(doomed)).toBe(false);
+    expect(await exists(kept)).toBe(true);
+    expect(partialSweep(err)).toMatchObject({
+      staging: { deleted: 0 },
+      final: { deleted: 1 },
+      done: { staging: false, final: true },
+    });
+  });
+
   it("logs only the error name, never a key or the error's message", async () => {
     const key = finalKey();
     setDepsForTests({

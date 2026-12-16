@@ -6,6 +6,7 @@
  */
 import { ObjectId, type Filter, type Sort } from "mongodb";
 import { getDb } from "../db/client.ts";
+import { RX_STATUS_AWAITING_CONFIRM } from "./rules.ts";
 import { ORDERS_COLLECTION, type OrderDoc } from "../orders/orders.ts";
 import type { OrderStatus, PaymentMethod } from "../orders/status.ts";
 import { itemsLabel } from "../orders/view.ts";
@@ -143,7 +144,7 @@ export async function listRxQueue(i: {
       status: o.status,
       itemsLabel: itemsLabel(o.lines),
       method: o.payment.method,
-      needsConfirm: rx.status === "approved" && o.status === "placed",
+      needsConfirm: rx.status === RX_STATUS_AWAITING_CONFIRM && o.status === "placed",
     })),
   }));
   return { rows, next: docs.length > limit ? page[page.length - 1]!._id.toHexString() : null };

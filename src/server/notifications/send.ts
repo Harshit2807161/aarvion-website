@@ -105,6 +105,20 @@ async function decide(msg: NotificationDoc, now: Date): Promise<Decision> {
       label: "skipped:no_channel",
     };
   }
+  // Render first: a template that cannot be rendered (a null courier, a link the rules refuse)
+  // sent nothing, so it is `dead` `permanent`, never `outcome_unknown` (which asks staff to confirm).
+  let call: () => Promise<{ providerMessageId: string }>;
+  try {
+    if (msg.channel === "sms") {
+      const { template, vars } = renderSms(msg.type, msg.vars);
+      call = () => deps.sms.send({ to, templateId: template, vars });
+    } else {
+      const rendered = renderEmail(msg.type, msg.vars);
+      call = () => deps.email.send({ to, ...rendered, idempotencyKey: msg.dedupeKey });
+    }
+  } catch (e) {
+    return { outcome: { kind: "dead", error: "permanent" }, label: "dead:permanent", error: e };
+  }
   const rate = await hitRateLimit({
     key: `notify:user:${msg.userId.toHexString()}:${msg.channel}`,
     ...NOTIFY_RATE,
@@ -119,23 +133,16 @@ async function decide(msg: NotificationDoc, now: Date): Promise<Decision> {
 
   let providerMessageId: string;
   try {
-    if (msg.channel === "sms") {
-      const { template, vars } = renderSms(msg.type, msg.vars);
-      ({ providerMessageId } = await deps.sms.send({ to, templateId: template, vars }));
-    } else {
-      const rendered = renderEmail(msg.type, msg.vars);
-      ({ providerMessageId } = await deps.email.send({
-        to,
-        ...rendered,
-        idempotencyKey: msg.dedupeKey,
-      }));
-    }
+    ({ providerMessageId } = await call());
   } catch (e) {
     return onFailure(msg, e, now);
   }
   const toMasked = msg.channel === "sms" ? maskPhone(to) : maskEmail(to);
   return { outcome: { kind: "sent", providerMessageId, toMasked }, label: "sent" };
 }
+
+/** Outcomes logged at info: expected, and nothing for anyone to act on. */
+const QUIET_LABELS: ReadonlySet<string> = new Set(["skipped:no_channel", "deferred:rate_limited"]);
 
 const COUNTER: Record<SettleOutcome["kind"], keyof Omit<SendCounts, "recovered">> = {
   sent: "sent",
@@ -202,8 +209,12 @@ export async function sendDueNotifications(i: { now: Date; limit?: number }): Pr
       continue;
     }
     counts[COUNTER[decision.outcome.kind]]++;
-    if (decision.outcome.kind === "sent") log.info("notify", { ...fields, label: decision.label });
-    else log.error("notify", decision.error, { ...fields, label: decision.label });
+    // A customer with no verified channel, or one at the rate limit, is normal: not an alert.
+    if (QUIET_LABELS.has(decision.label) || decision.outcome.kind === "sent") {
+      log.info("notify", { ...fields, label: decision.label });
+    } else {
+      log.error("notify", decision.error, { ...fields, label: decision.label });
+    }
   }
   return counts;
 }
