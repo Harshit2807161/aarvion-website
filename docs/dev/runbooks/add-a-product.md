@@ -36,7 +36,8 @@ created **inactive**, so nothing is public until you switch it on.
 4. Review it with `GET /api/admin/products/<slug>`, then switch it on with `PATCH
    /api/admin/products/<slug>` `{ expectedUpdatedAt, active: true }`. The category must be
    **live** with at least one active product (the category route refuses otherwise); see
-   [add-a-category.md](add-a-category.md). The catalogue cache expires at each write.
+   [add-a-category.md](add-a-category.md). The catalogue cache expires at each write. A rename
+   (`PATCH` with a new `name`) rewrites the photos' alt text to the new name.
 5. The seed never overwrites an admin-created product, and `data/products.json` does not list it.
    If the catalogue is ever rebuilt from scratch, re-create it with these steps (the audit row
    `product.create` records who added it and when).

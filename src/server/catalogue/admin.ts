@@ -191,6 +191,17 @@ export type UpdateProductResult =
         | "last_active_product";
     };
 
+/** The alt text `resolveImages` writes, for the photos `p` already has under a new `name`. */
+function renamedImages(p: Product, name: string): Pick<Product, "images" | "cutout"> {
+  return {
+    images: p.images.map((img, k) => ({
+      ...img,
+      alt: `${name} pack, photo ${k + 1} of ${p.images.length}`,
+    })),
+    cutout: p.cutout ? { ...p.cutout, alt: `${name} pack` } : p.cutout,
+  };
+}
+
 /**
  * Applies the fields of `body` that differ from the stored product. An MRP sets `mrpSource:
  * "admin"`. The write matches `{ slug, updatedAt: expectedUpdatedAt }`, so an edit from a stale
@@ -247,6 +258,8 @@ export async function updateProduct(i: {
   const set: Partial<Product> = { updatedAt };
   for (const k of changed) Object.assign(set, { [k]: body[k] });
   if (mrpChanged) set.mrpSource = "admin";
+  // The alt text names the product, so a rename rewrites it (the photos themselves stay).
+  if (changed.includes("name")) Object.assign(set, renamedImages(current, body.name!));
 
   // The product leaves the shelf of its current category when it is made inactive or moved.
   const leavesShelf =

@@ -352,6 +352,29 @@ describe("PATCH /api/admin/products/[slug]", () => {
     expect(ok.status).toBe(200);
   });
 
+  it("a rename rewrites the alt text of the photos and the cutout to the new name", async () => {
+    const before = (await productDoc("caftop"))!;
+    expect(before.images.length).toBeGreaterThan(0);
+    const res = await patch("caftop", { expectedUpdatedAt: SEEDED_AT, name: "Caftop Plus" });
+    expect(res.status).toBe(200);
+    const doc = (await productDoc("caftop"))!;
+    expect(doc.name).toBe("Caftop Plus");
+    expect(doc.images.map((i) => i.alt)).toEqual(
+      doc.images.map((_, k) => `Caftop Plus pack, photo ${k + 1} of ${doc.images.length}`),
+    );
+    if (doc.cutout) expect(doc.cutout.alt).toBe("Caftop Plus pack");
+    expect(doc.images.map((i) => i.src)).toEqual(before.images.map((i) => i.src));
+    // An edit that leaves the name alone leaves the alt text alone.
+    const again = await patch("caftop", {
+      expectedUpdatedAt: (await res.json()).product.updatedAt,
+      mrpPaise: 27000,
+    });
+    expect(again.status).toBe(200);
+    expect((await productDoc("caftop"))!.images.map((i) => i.alt)).toEqual(
+      doc.images.map((i) => i.alt),
+    );
+  });
+
   it("answers 404 for an unknown product and 400 for a malformed slug", async () => {
     expect((await patch("nope", { expectedUpdatedAt: SEEDED_AT, active: false })).status).toBe(404);
     expect((await patch("Bad_Slug", { expectedUpdatedAt: SEEDED_AT, active: false })).status).toBe(
