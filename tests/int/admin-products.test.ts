@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { GET as LIST_CATEGORIES } from "@/app/api/admin/categories/route";
 import { PATCH as PATCH_CATEGORY } from "@/app/api/admin/categories/[slug]/route";
 import { GET as LIST } from "@/app/api/admin/products/route";
 import { GET as GET_ONE, PATCH as PATCH_ONE } from "@/app/api/admin/products/[slug]/route";
@@ -76,6 +77,25 @@ const auditOf = async (action: string) =>
   (await getDb()).collection(AUDIT).find({ action }).toArray();
 const productDoc = async (slug: string) =>
   (await getDb()).collection<Product>(PRODUCTS_COLLECTION).findOne({ slug });
+
+describe("GET /api/admin/categories", () => {
+  it("lists every category with its status, in shelf order, and nothing else", async () => {
+    const res = await LIST_CATEGORIES(getReq("/api/admin/categories", { cookie: admin.cookie }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const { categories } = await res.json();
+    expect(categories).toEqual(CATEGORY_LIST);
+    expect(categories.map((c: { slug: string }) => c.slug)).toHaveLength(8);
+  });
+
+  it("is for admins: operations staff and visitors are refused", async () => {
+    const ops = await seedStaff("operations");
+    expect(
+      (await LIST_CATEGORIES(getReq("/api/admin/categories", { cookie: ops.cookie }))).status,
+    ).toBe(403);
+    expect((await LIST_CATEGORIES(getReq("/api/admin/categories"))).status).toBe(401);
+  });
+});
 
 describe("GET /api/admin/products", () => {
   it("lists every product with price, source and the photo-swap flag", async () => {

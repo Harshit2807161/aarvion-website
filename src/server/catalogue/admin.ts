@@ -599,6 +599,12 @@ export async function createProduct(i: {
   return { ok: true, row: toDetail(doc) };
 }
 
+/** Every category, hidden and coming-soon ones included, in shelf order (no internal fields). */
+export async function listCategoriesForStaff(): Promise<Category[]> {
+  const docs = await (await categories()).find({}).sort({ sortOrder: 1 }).toArray();
+  return docs.map(({ slug, name, status, sortOrder }) => ({ slug, name, status, sortOrder }));
+}
+
 /** Name and status of a category (its slug, and so its URL, never changes). */
 export const CategoryEditBody = z.strictObject({
   name: z.string().trim().min(2).max(40).refine(plain).optional(),
