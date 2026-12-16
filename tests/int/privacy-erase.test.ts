@@ -258,6 +258,30 @@ describe("eraseUser", () => {
     expect(await requestDoc(requestId)).toMatchObject({ status: "refused", reason: "open_orders" });
   });
 
+  it("refuses open_orders for an approved COD return until its cash-back is settled", async () => {
+    const { user, requestId } = await seedCustomer();
+    const base = await seedOrder({ userId: user._id, status: "delivered" });
+    const col = (await db()).collection<OrderDoc>(ORDERS_COLLECTION);
+    const ret = {
+      reason: "damaged" as const,
+      reportedAt: clock.now(),
+      openedAt: clock.now(),
+      openedBy: new ObjectId(),
+      status: "approved" as const,
+      decidedAt: clock.now(),
+      decidedBy: new ObjectId(),
+      settlement: "offline" as const,
+      note: null,
+      settledAt: null,
+      settledBy: null,
+    };
+    await col.updateOne({ _id: base._id }, { $set: { return: ret } });
+    expect(await erase(requestId)).toEqual({ ok: false, error: "open_orders" });
+    await col.updateOne({ _id: base._id }, { $set: { "return.settledAt": clock.now() } });
+    const { id } = await openDeleteRequest(user._id, clock.now());
+    expect(await erase(new ObjectId(id))).toMatchObject({ ok: true });
+  });
+
   it("refuses staff_account for a pharmacist", async () => {
     const { user } = await seedStaff("pharmacist");
     const { id } = await openDeleteRequest(user._id, clock.now());

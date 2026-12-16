@@ -19,6 +19,33 @@ export const ACCOUNT_COPY = {
   loading: "Loading your account…",
   failed: "We couldn’t load this. Check your connection and try again.",
   retry: "Try again",
+  // The addresses section (`/account/addresses`). From the prototype (account.html
+  // `#panel-addresses`, flows.js), verbatim: the heading, "Add address", the line after the count,
+  // "New address", "Edit address", "Save address", "Default", "Edit", "Set as default", "Remove",
+  // the screen-reader suffixes, the five toasts and "Undo". The plan's wording, which the owner
+  // approves: `noAddresses`, `alreadyRemoved`, `undoFull`. NEW: `bookFull`, `actionFailed`.
+  addAddress: "Add address",
+  addressesSaved: "saved. The default is picked first at checkout.",
+  addressNew: "New address",
+  addressEdit: "Edit address",
+  saveAddress: "Save address",
+  defaultTag: "Default",
+  edit: "Edit",
+  setDefault: "Set as default",
+  remove: "Remove",
+  editFor: (name: string) => ` ${name}’s address`,
+  setDefaultFor: (name: string) => `: ${name}`,
+  removeFor: (name: string) => ` ${name}’s address`,
+  addressSaved: "Address saved",
+  addressUpdated: "Address updated",
+  nowDefault: (name: string) => `${name}’s address is now the default`,
+  addressRemoved: "Address removed",
+  undo: "Undo",
+  noAddresses: "No saved addresses yet",
+  alreadyRemoved: "This address was already removed.",
+  undoFull: "Your address book is full, so the address couldn’t be put back.",
+  bookFull: "You have 10 saved addresses, the most we keep. Remove one to add another.",
+  actionFailed: "We couldn’t do that. Check your connection and try again.",
   // The profile section: the heading, its line, the name form and the two read-only rows are the
   // prototype's (account.html `#panel-profile`, flows.js "Profile saved"); the rest is NEW.
   profileTitle: "Profile",
@@ -38,9 +65,11 @@ export const ACCOUNT_COPY = {
   nameInvalid: "Enter your full name, at least 2 letters.",
   saving: "Saving…",
   saveRateLimited: (wait: string) => `Too many changes in a short time. Try again in ${wait}.`,
-  // The channel rows (account.html `[data-channel]`, flows.js): the button, field and toast words
-  // are the prototype's, except where marked NEW. Plan wording: "Add mobile", "Mobile number
-  // added and verified", "Email changed and verified", the other-devices suffix, "already your".
+  // The channel rows (account.html `[data-channel]`, flows.js): "Change", "Add email", the labels,
+  // "Code sent to", "Verify", the mismatch line and two toasts are the prototype's. These are the
+  // PLAN's words, still awaiting owner approval: addMobile, toastMobileAdded, toastEmailChanged,
+  // signedOutElsewhere, unchangedMobile, unchangedEmail, takenMobile, takenEmail, mobileRequired
+  // (the prototype's required message). Marked NEW below: the reauth, staff and Checking… lines.
   change: "Change",
   changeMobileSr: " mobile number",
   addMobile: "Add mobile",
@@ -50,7 +79,7 @@ export const ACCOUNT_COPY = {
   codeSentTo: "Code sent to",
   cancel: "Cancel",
   verify: "Verify",
-  verifying: "Checking…",
+  verifying: "Checking…", // NEW: awaiting owner approval
   mismatch: "That code doesn’t match. Check it and try again.",
   unchangedMobile: "That’s already your number.",
   unchangedEmail: "That’s already your email.",
@@ -61,7 +90,11 @@ export const ACCOUNT_COPY = {
   toastMobileAdded: "Mobile number added and verified",
   toastEmailChanged: "Email changed and verified",
   toastEmailAdded: "Email added and verified",
-  signedOutElsewhere: " We signed you out on other devices.",
-  // NEW: the server wants a sign-in from the last 10 minutes before it adds or changes a channel.
-  reauth: "For your security, sign in again to change this. We’ll send the code once you’re back.",
+  signedOutElsewhere: " We signed you out on other devices.", // joined to the toast after a full stop
+  // NEW (awaiting owner approval): the server wants a sign-in from the last 10 minutes before it adds or changes a channel.
+  reauth: "For your security, sign in again first. We’ll send the code once you’re back.",
+  // NEW: a staff account asked to add or change a channel (403 staff_account); staff change their
+  // sign-in details through the team, not here.
+  staffAccount:
+    "Staff accounts can’t change their sign-in details here. Please ask the Aarvion team.",
 } as const;

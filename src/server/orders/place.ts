@@ -240,8 +240,9 @@ const isKeyReplay = (e: unknown) =>
  * 2. `preparePlacement`'s checks (cart, price, address, Rx, method); a refusal writes nothing.
  * 3. The order number, taken outside the transaction, so a failed placement leaves a gap.
  * 4. One transaction: the user's other `pending_payment` orders of the same `cartRev` are
- *    cancelled `superseded` by `system` (at most one unpaid order per cart revision); the order insert (at `initialStatus(method)`, empty history, payment
- *    `pending`, `createdAt` = `now`, when the Rx was judged); a write to the cart at `cartRev` (COD
+ *    cancelled `superseded` by `system` (at most one unpaid order per cart revision); the order
+ *    insert (at `initialStatus(method)`, empty history, payment `pending`, `createdAt` = `now`,
+ *    when the Rx was judged); a write to the cart at `cartRev` (COD
  *    clears it; prepaid marks it `placing` and keeps the lines), whose miss (a cart edited since
  *    the checks, or deleted by an erase) aborts it as `cart_changed`, with the fresh cart and its
  *    `rev`; and the `order.place` audit row (method, packs and payable only). A

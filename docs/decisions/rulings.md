@@ -764,3 +764,16 @@ Copied from the Phase P plan's "Decisions taken in this plan" (`docs/superpowers
 - Ruling: a Try again button moves focus to the result it brings (the list, the headline, or the failure message) and every load failure is announced through `announce()`, on the order list, the order page and the prescriptions page — cost: none.
 - Ruling: the fake gateway's Pay and Fail buttons are disabled until the component has mounted (`useSyncExternalStore` flag), and the e2e step waits for enabled rather than for React's private `__reactProps` key — cost: none.
 - Ruling (visual pass against `design/prototype/`, 1440 and 390, reduced motion checked): fixed — completed checkout steps show a check on the rail dot and the heading badge (with "done" for screen readers on the dot); order lines of several packs show "₹X each". Intentional differences, not defects: the prototype's sample data, "Example" tags and "Hello, <name>" band; the review button says "Place order" (the open question is in the copy list, the prototype says "Pay ₹X and place order"); no "Download invoice" (no invoice exists yet); order lines carry no salt composition (the order snapshot does not store it; adding it is a data-model change for the owner to decide); the rail holds the step in progress as `current`, so a shipped order shows Shipped done and Delivered current (O18); the prescription step has no Saved or Past-order tabs when there is nothing saved; the Rx summary says "Under review" for a new upload — cost: none.
+
+## Phase N finish review (N12, 2026-12-16)
+
+**Sender and templates**
+- Ruling: a message is rendered before the provider call; a render error (a null courier or AWB, a link the rules refuse) is `dead` `permanent`, never `outcome_unknown`, because nothing was sent and a staff resend should not ask for confirmation — cost: none.
+- Ruling: the email link may use `http` for every loopback host `notifyVarsSchema` accepts (`localhost`, `127.0.0.1`, `[::1]`), through one shared `LOOPBACK_HOSTS`, so the SMS and the email never disagree on `APP_URL` — cost: none.
+- Ruling: `skipped:no_channel` and `deferred:rate_limited` are logged at info; `dead:*`, `retry`, `skipped:no_template` and the other defers stay at error, so the H17 alerts on errors stay quiet for normal cases — cost: a no-channel storm is visible only in info logs.
+
+**Files**
+- Ruling: the prescription file sweep runs each prefix in its own try (still fail-closed) and rethrows the first error after both ran, so a stuck `rx-staging/` cannot leave erased prescription files in `rx/` — cost: a failing run may do work in `rx/` before reporting the staging error.
+
+**Accepted exception**
+- Ruling (review M8): `new Date()` in the dev-only fake payment gateway (`providers/fake-payments.ts`) is accepted: it is never used in production and the H4 gate refuses `PAYMENTS_PROVIDER=fake` — cost: none.

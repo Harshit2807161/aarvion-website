@@ -184,6 +184,16 @@ describe("renderEmail", () => {
     expect(
       bad({ link: "http://localhost:3000/order/AAR-2611-00042", trackingUrl: null }),
     ).not.toThrow();
+    // ... and so is every loopback host `notifyVarsSchema` accepts (rules.ts), no other.
+    for (const host of ["127.0.0.1:3000", "[::1]:3000"]) {
+      expect(
+        bad({ link: `http://${host}/order/AAR-2611-00042`, trackingUrl: null }),
+        host,
+      ).not.toThrow();
+    }
+    expect(
+      bad({ link: "http://192.168.0.1:3000/order/AAR-2611-00042", trackingUrl: null }),
+    ).toThrow();
   });
   it("has the subjects and the status sentences, pinned", () => {
     const want: Record<NotifyType, [string, string]> = {

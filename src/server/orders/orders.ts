@@ -8,9 +8,13 @@ import { registerIndexes } from "../db/indexes.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { enqueueOrderNotifications, enqueueRefunded } from "../notifications/enqueue.ts";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
-import type { RxSnapshot } from "../prescriptions/validity.ts";
+import { isRxValidOn, type RxSnapshot } from "../prescriptions/validity.ts";
 import { CANCEL_NOTE_MAX, CANCEL_REASONS, type OrderLine } from "./rules.ts";
-import { STAFF_CANCEL_CODES, type ReturnReason } from "../admin/rules.ts";
+import {
+  RX_STATUS_AWAITING_CONFIRM,
+  STAFF_CANCEL_CODES,
+  type ReturnReason,
+} from "../admin/rules.ts";
 import {
   transition,
   type Actor,
@@ -80,6 +84,12 @@ export type OrderReturn = {
   settlement: "gateway" | "offline" | null;
   /** At most 500 characters. Staff only: never logged, never in an audit row or a message. */
   note: string | null;
+  /**
+   * When staff handed the cash back for an approved COD return (`settleReturn`); null (or absent
+   * on a return stored before this field) until then. Only an `offline` settlement has one.
+   */
+  settledAt?: Date | null;
+  settledBy?: ObjectId | null;
 };
 
 export type OrderDoc = {
@@ -172,6 +182,16 @@ export async function listOrdersForUser(
   return (await orders()).find({ userId }).sort({ createdAt: -1 }).limit(limit).toArray();
 }
 
+/**
+ * An approved COD return whose cash-back staff have not recorded (`settleReturn`). `null` also
+ * matches a return with no `settledAt` stored. The erase guard and `returnsCashDue` use it.
+ */
+export const COD_CASH_DUE = {
+  "return.status": "approved" as const,
+  "return.settlement": "offline" as const,
+  "return.settledAt": null,
+};
+
 /** The staff queues (`admin/orders.ts`): each is one predicate over the stored order. */
 export const STAFF_QUEUES = [
   "check_blocked",
@@ -179,6 +199,7 @@ export const STAFF_QUEUES = [
   "refund_pending",
   "cod_to_collect",
   "return_open",
+  "needs_confirm",
 ] as const;
 export type StaffQueue = (typeof STAFF_QUEUES)[number];
 
@@ -186,13 +207,35 @@ export type StaffQueue = (typeof STAFF_QUEUES)[number];
  * The predicate of each queue. `check_blocked` needs `pending_payment` (ruling R17: a placed order
  * must not sit in it). `return_open` is a delivered order whose return staff have not decided.
  */
-const QUEUE_FILTER: Record<StaffQueue, Filter<OrderDoc>> = {
+const QUEUE_FILTER: Record<Exclude<StaffQueue, "needs_confirm">, Filter<OrderDoc>> = {
   check_blocked: { status: "pending_payment", "payment.checkBlocked": true },
   refund_blocked: { "payment.refund.blocked": { $type: "string" } },
   refund_pending: { "payment.status": "refund_pending" },
   cod_to_collect: { status: "delivered", "payment.method": "cod", "payment.codCollectedAt": null },
   return_open: { status: "delivered", "return.status": "open" },
 };
+
+/**
+ * `needs_confirm`: `placed` orders that only a staff confirm can move: those with no Rx, and those
+ * on an Rx that is already approved (a pending one moves with the pharmacist's decision and is
+ * counted under "Rx awaiting review"). The Rx statuses are read for the placed orders' own Rx ids,
+ * a small set, so there is one filter and no join.
+ */
+async function needsConfirmFilter(now: Date): Promise<Filter<OrderDoc>> {
+  const rxIds = await (await orders()).distinct("rxId", { status: "placed", rxId: { $ne: null } });
+  const snaps = await getRxSnapshots(rxIds.flatMap((id) => (id ? [id] : [])));
+  // Approved and still valid at `now`: a confirm on a lapsed Rx is refused (`rx_not_valid`).
+  const usable = rxIds.flatMap((id) => {
+    const snap = id ? snaps.get(id.toHexString()) : undefined;
+    return id && snap && snap.status === RX_STATUS_AWAITING_CONFIRM && isRxValidOn(snap, now)
+      ? [id]
+      : [];
+  });
+  return { status: "placed", $or: [{ rxId: null }, { rxId: { $in: usable } }] };
+}
+
+const queueFilter = async (queue: StaffQueue, now: Date): Promise<Filter<OrderDoc>> =>
+  queue === "needs_confirm" ? needsConfirmFilter(now) : QUEUE_FILTER[queue];
 
 /** The order numbers of the orders `ids`, by hex id; an unknown id is absent. */
 export async function getOrderNumbers(ids: readonly ObjectId[]): Promise<Map<string, string>> {
@@ -206,8 +249,8 @@ export async function getOrderNumbers(ids: readonly ObjectId[]): Promise<Map<str
 }
 
 /** How many orders are in `queue`. */
-export async function countStaffQueue(queue: StaffQueue): Promise<number> {
-  return (await orders()).countDocuments(QUEUE_FILTER[queue]);
+export async function countStaffQueue(queue: StaffQueue, now: Date): Promise<number> {
+  return (await orders()).countDocuments(await queueFilter(queue, now));
 }
 
 /** How many orders are in `status`. */
@@ -245,14 +288,18 @@ export async function listOrdersForStaffPage(i: {
   status?: OrderStatus;
   queue?: StaffQueue;
   number?: string;
+  method?: PaymentMethod;
+  /** Judges Rx validity for the `needs_confirm` queue. */
+  now: Date;
   after?: { updatedAt: Date; id: ObjectId };
   limit: number;
 }): Promise<OrderDoc[]> {
   const col = await orders();
   const and: Filter<OrderDoc>[] = [];
   if (i.status) and.push({ status: i.status });
-  if (i.queue) and.push(QUEUE_FILTER[i.queue]);
+  if (i.queue) and.push(await queueFilter(i.queue, i.now));
   if (i.number) and.push({ number: i.number });
+  if (i.method) and.push({ "payment.method": i.method });
   if (i.after) {
     and.push({
       $or: [
@@ -1487,6 +1534,8 @@ export async function openReturn(i: {
       decidedBy: null,
       settlement: null,
       note: i.note,
+      settledAt: null,
+      settledBy: null,
     };
     const updated = await (
       await orders()
@@ -1515,9 +1564,9 @@ export async function openReturn(i: {
  * (meta `{ decision, settlement }`). Conditional on `{ _id, rev }`, `delivered` and
  * `return.status: "open"`. Approving a paid prepaid order also makes its refund due
  * (`payment.status` `refund_pending`, an empty `payment.refund`, settlement `gateway`); approving a
- * COD order settles `offline` and leaves the payment alone; rejecting changes no money. Approving a
- * prepaid order that is not `paid` is null (fail closed). Nothing
- * here moves money: `executeRefund` does, after this commits. Null when nothing matched.
+ * COD order settles `offline` and leaves the payment alone; rejecting changes no money.
+ * Approving a prepaid order that is not `paid` is null (fail closed). Nothing here moves money:
+ * `executeRefund` does, after this commit. Null when nothing matched.
  */
 export async function decideReturn(i: {
   orderId: ObjectId;
@@ -1575,4 +1624,52 @@ export async function decideReturn(i: {
     );
     return updated;
   });
+}
+
+/**
+ * Records that staff handed the cash back for an approved COD return (`return.settledAt`,
+ * `settledBy`), in one transaction with its `return.settle` row (meta `{ settlement }`). Conditional
+ * on `{ _id, rev }`, `delivered`, an approved `offline` return not yet settled, and `$inc`s `rev`,
+ * so of two callers exactly one writes. Null when nothing matched (re-read to see why). No money
+ * moves here and no message goes out.
+ */
+export async function settleReturn(i: {
+  orderId: ObjectId;
+  rev: number;
+  now: Date;
+  actor: Extract<AuditEntry["actor"], { type: "user" }>;
+}): Promise<OrderDoc | null> {
+  return withTransaction(async (session) => {
+    const updated = await (
+      await orders()
+    ).findOneAndUpdate(
+      { _id: i.orderId, rev: i.rev, status: "delivered", ...COD_CASH_DUE },
+      {
+        $set: {
+          "return.settledAt": i.now,
+          "return.settledBy": i.actor.userId,
+          updatedAt: i.now,
+        },
+        $inc: { rev: 1 },
+      },
+      { returnDocument: "after", session },
+    );
+    if (!updated) return null;
+    await appendAudit(
+      {
+        at: i.now,
+        action: "return.settle",
+        actor: i.actor,
+        target: { type: "order", id: i.orderId.toHexString() },
+        meta: { settlement: "offline" },
+      },
+      { session },
+    );
+    return updated;
+  });
+}
+
+/** Delivered orders whose approved COD return is not yet settled (`returnsCashDue`). */
+export async function countReturnsCashDue(): Promise<number> {
+  return (await orders()).countDocuments({ status: "delivered", ...COD_CASH_DUE });
 }

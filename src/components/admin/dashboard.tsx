@@ -48,7 +48,7 @@ type Loaded = {
 };
 
 /**
- * The staff dashboard: what is waiting (four counts), the prescriptions waiting longest (only
+ * The staff dashboard: what is waiting (five counts), the prescriptions waiting longest (only
  * for staff who may read prescriptions: operations never request them), the orders ready to
  * pack, and the queues that need a person. It loads once and again when the window regains focus
  * or "Refresh" is pressed; it never polls, because every request would slide the server's idle
@@ -142,6 +142,13 @@ export function Dashboard() {
                   ? COPY.queueClear
                   : ""}
             </span>
+          </Link>
+        </li>
+        <li>
+          <Link className="count" href="/admin/orders?queue=needs_confirm" prefetch={false}>
+            <span className="count-l">{COPY.confirm}</span>
+            <span className="count-n">{n(counts?.needsConfirm)}</span>
+            <span className="count-s" />
           </Link>
         </li>
         <li>
@@ -277,7 +284,7 @@ export function Dashboard() {
                     {data?.orders?.map((o) => (
                       <tr key={o.number}>
                         <td>
-                          <Link className="id" href={`/admin/orders#${o.number}`} prefetch={false}>
+                          <Link className="id" href={`/admin/orders/${o.number}`} prefetch={false}>
                             {o.number}
                           </Link>
                         </td>

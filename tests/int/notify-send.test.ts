@@ -168,6 +168,42 @@ describe("sendDueNotifications", () => {
     expect(await byChannel("sms")).toMatchObject({ status: "skipped", lastError: "no_channel" });
   });
 
+  it("logs a skipped no_channel and a rate-limit defer below error level", async () => {
+    const before = logged.length;
+    const user = await seedUser({ phone: null });
+    await enqueue(user._id);
+    await run();
+    const noChannel = logged.slice(before).filter((l) => l.includes("skipped:no_channel"));
+    expect(noChannel).toHaveLength(1);
+    expect(noChannel[0]).toContain('"level":"info"');
+    const heavy = await seedUser({ email: null });
+    for (let i = 0; i < 11; i++) await enqueue(heavy._id, new ObjectId(), 0);
+    const mark = logged.length;
+    await run();
+    const deferred = logged.slice(mark).filter((l) => l.includes("deferred:rate_limited"));
+    expect(deferred).toHaveLength(1);
+    expect(deferred[0]).toContain('"level":"info"');
+    expect(logged.slice(before).some((l) => l.includes('"level":"error"'))).toBe(false);
+  });
+
+  it.each(["sms", "email"] as const)(
+    "a %s that cannot be rendered is dead permanent, not outcome_unknown, with no provider call",
+    async (channel) => {
+      const user = await seedUser();
+      await seedNotification(clock.now(), {
+        userId: user._id,
+        channel,
+        type: "shipped",
+        // SMS needs a courier and AWB; the email needs a link our origin rule accepts.
+        vars: { ...NOTIFY_VARS, courier: null, awb: null, link: "javascript:alert(1)" },
+      });
+      expect(await run()).toMatchObject({ dead: 1 });
+      expect(await byChannel(channel)).toMatchObject({ status: "dead", lastError: "permanent" });
+      expect(smsCalls).toHaveLength(0);
+      expect(emailCalls).toHaveLength(0);
+    },
+  );
+
   it("skips both channels of a user that no longer exists", async () => {
     await enqueue(new ObjectId());
     expect(await run()).toMatchObject({ sent: 0, skipped: 2 });

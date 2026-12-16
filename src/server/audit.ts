@@ -56,6 +56,7 @@ export const AUDIT_ACTIONS = [
   "order.cod_collected",
   "return.open",
   "return.decide",
+  "return.settle",
   "refund.retry",
   "refund.resolved",
   "payment.mismatch_resolved",
