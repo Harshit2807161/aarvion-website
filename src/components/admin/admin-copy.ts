@@ -109,6 +109,7 @@ export const ADMIN_COPY = {
     loadFailed: "The dashboard could not be loaded. Check your connection and try again.", // awaiting owner approval
     countsLabel: "Work waiting", // prototype
     rx: "Rx awaiting review", // plan
+    confirm: "Orders to confirm", // awaiting owner approval
     pack: "Orders to pack", // plan
     ship: "Orders to ship", // plan
     todayLabel: "Today's orders", // plan
@@ -146,5 +147,83 @@ export const ADMIN_COPY = {
     review: "Review", // prototype
     online: "Online", // prototype
     cod: "COD", // prototype
+  },
+  // Orders list and detail (D18)
+  orders: {
+    title: "Orders", // prototype
+    sub: "Open an order for its timeline and the next allowed step.", // prototype
+    refresh: "Refresh", // plan
+    statusLabel: "Filter by order status", // prototype
+    statuses: {
+      all: "All",
+      pending_payment: "Unpaid",
+      placed: "Placed",
+      on_hold: "On hold",
+      confirmed: "To pack",
+      packed: "To ship",
+      shipped: "Shipped",
+      delivered: "Delivered",
+      cancelled: "Cancelled",
+    }, // prototype (Unpaid is new, awaiting owner approval)
+    statusChip: {
+      pending_payment: "Awaiting payment",
+      placed: "Placed",
+      on_hold: "On hold",
+      confirmed: "Confirmed",
+      packed: "Packed",
+      shipped: "Shipped",
+      delivered: "Delivered",
+      cancelled: "Cancelled",
+    }, // prototype (Awaiting payment is new)
+    searchLabel: "Order number", // awaiting owner approval (the prototype's box also searched names)
+    searchPlaceholder: "AAR-2026-00041", // awaiting owner approval
+    searchButton: "Find", // awaiting owner approval
+    searchInvalid: "Enter the full order number, like AAR-2026-00041.", // awaiting owner approval
+    paymentLabel: "Payment", // prototype
+    paymentOptions: { all: "All", prepaid: "Online", cod: "COD" }, // prototype
+    queueLabel: "Queue", // awaiting owner approval
+    queueOptions: {
+      all: "All",
+      check_blocked: "Unpaid orders that cannot be checked",
+      refund_blocked: "Refunds blocked",
+      refund_pending: "Refunds waiting",
+      cod_to_collect: "COD cash to collect",
+      return_open: "Open returns",
+      needs_confirm: "Orders to confirm",
+    }, // awaiting owner approval
+    tableLabel: "Orders, scrollable", // prototype
+    cols: {
+      order: "Order",
+      customer: "Customer",
+      items: "Items",
+      total: "Total",
+      payment: "Payment",
+      rx: "Rx",
+      status: "Status",
+      age: "Age",
+    }, // prototype
+    online: "Online", // prototype
+    cod: "COD", // prototype
+    pay: {
+      pending: "Unpaid",
+      paid: "Paid",
+      refund_pending: "Refund due",
+      refunded: "Refunded",
+      codDue: "To collect",
+      codCollected: "Collected",
+    }, // prototype (Unpaid is new)
+    rx: {
+      under_review: "Under review",
+      approved: "Approved",
+      rejected: "Rejected",
+      expired: "Expired",
+      none: "–",
+    }, // prototype (Under review and Expired are new)
+    empty: "No orders match.", // prototype
+    emptyHint: "Clear a filter or the search to see more.", // prototype
+    count: (n: number) => `Showing ${n} ${n === 1 ? "order" : "orders"}`, // awaiting owner approval
+    more: "Load more orders", // awaiting owner approval
+    loadFailed: "The orders could not be loaded. Check your connection and try again.", // awaiting owner approval
+    loading: "Loading orders…", // awaiting owner approval
   },
 } as const;
