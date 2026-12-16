@@ -74,7 +74,8 @@
 .oitem .i-go { width: 20px; height: 20px; color: var(--color-neutral-500); transition: transform var(--duration-base) var(--ease-out); }
 .oitem-main { display: grid; gap: 4px; min-width: 0; }
 .oitem-side { display: grid; justify-items: end; gap: 8px; }
-@media (hover: hover) and (pointer: fine) { .oitem:hover { background: var(--color-neutral-50); } .oitem:hover .i-go { transform: translateX(3px); } }
+@media (hover: hover) and (pointer: fine) { .oitem:hover { background: var(--color-neutral-50); } }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) { .oitem:hover .i-go { transform: translateX(3px); } }
 @media (max-width: 720px) {
   .oitem { grid-template-columns: minmax(0, 1fr) auto; }
   .oitem .i-go { display: none; }
