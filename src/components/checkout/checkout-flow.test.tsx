@@ -81,7 +81,8 @@ describe("the rail and the steps share one state", () => {
     const num = (n: number) => document.querySelector(`.cstep[data-cstep="${n}"] .cstep-num`)!;
     for (const n of [1, 2]) {
       expect(dot(n).querySelector("svg")).not.toBeNull();
-      expect(dot(n).textContent).toBe("done");
+      expect(dot(n).textContent).toBe("");
+      expect(goto(n).textContent).toMatch(/^(Address|Prescription), done$/);
       expect(num(n).querySelector("svg")).not.toBeNull();
       expect(num(n).textContent).toBe("");
     }
