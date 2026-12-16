@@ -27,3 +27,6 @@ assets/banners/**/*.png
 .data/
 # Lighthouse CI collect output (lhci)
 .lighthouseci/
+
+# pdf.js copied from node_modules at build time (scripts/copy-pdfjs.ts)
+public/admin-viewer/pdfjs/
