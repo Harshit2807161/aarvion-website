@@ -313,6 +313,17 @@ describe("placeOrder: at most one unpaid order per cart revision (I1)", () => {
       payment: { status: "pending", paymentId: null },
     });
     expect(old.statusHistory.map((h) => h.to)).toEqual(["cancelled"]);
+    const audit = await (
+      await getDb()
+    )
+      .collection(AUDIT)
+      .find({ action: "order.status", "target.id": a._id.toHexString() })
+      .toArray();
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      actor: { type: "system" },
+      meta: { from: "pending_payment", to: "cancelled", by: "system" },
+    });
     const live = (await stored()).filter((o) => o.status !== "cancelled");
     expect(live).toHaveLength(1);
     // No customer message for an unpaid cancel.
@@ -335,6 +346,7 @@ describe("placeOrder: at most one unpaid order per cart revision (I1)", () => {
       gatewayOrderId: a.payment.gatewayOrderId!,
       outcome: "captured",
     });
+    const refund = vi.spyOn(getDeps().payments, "refund");
     const outcome = await capturePayment({
       order: a,
       paymentId,
@@ -342,6 +354,10 @@ describe("placeOrder: at most one unpaid order per cart revision (I1)", () => {
       now: clock.now(),
     });
     expect(outcome).toBe("refunding");
+    expect(refund).toHaveBeenCalledTimes(1);
+    expect(refund).toHaveBeenCalledWith(
+      expect.objectContaining({ paymentId, amountPaise: a.totals.payablePaise }),
+    );
     expect(await reread(a)).toMatchObject({
       status: "cancelled",
       payment: { paymentId, refund: { requestedAt: expect.any(Date) } },

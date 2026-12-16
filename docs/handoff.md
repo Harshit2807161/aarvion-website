@@ -12,16 +12,19 @@ PRs ([project plan](plan/project-plan.md), Context, point 3); every ruling made 
 
 ## Current state
 
-**As of 2026-12-16, `main` is at `a7ccd749` (#447).** The UI phase and Phase K+R are complete.
-Phase O (orders and payments) is built and its finish-review gate (O21) is applied in
-`fix/o-finish-review`: one unpaid order per cart revision (a newer placement cancels the earlier
-unpaid one as `superseded`), the order list's focus, list markup and 50-order note, reduced-motion
-hover nudges, the fake gateway's pay buttons, and the checkout step checks and the price each on
-order lines found by the visual pass against the prototype. The execution ledger is
-[decisions/phase-o-ledger.md](decisions/phase-o-ledger.md). Phase N (notifications) is built; its
-gate (N12) follows in `fix/n-finish-review`. The O21 live smokes (a Razorpay test-key order, cancel
-with refund, webhook delivered and re-sent as `duplicate`) are blocked on the owner's test keys
-(owner action 6). Nothing is deployed.
+**As of 2026-12-16, `main` is at `9fb96049` (#451).** The UI phase, Phase K+R and Phase O (orders
+and payments) are complete: the O21 finish-review gate landed in #451 (one unpaid order per cart
+revision, the order list and focus fixes, reduced-motion hover nudges, the fake gateway's pay
+buttons, and the checkout and order-line fixes from the visual pass). Phase N (notifications) is
+built and its gate (N12) is applied in `fix/n-finish-review`: a stuck `rx-staging/` error no longer
+stops the `rx/` sweep, a message that cannot be rendered is `dead` `permanent` (not
+`outcome_unknown`), email links may use every loopback host the vars schema accepts, and expected
+skips are logged below error level. The execution ledgers are
+[decisions/phase-o-ledger.md](decisions/phase-o-ledger.md) and
+[decisions/phase-n-ledger.md](decisions/phase-n-ledger.md). The live smokes of both gates are
+blocked on the owner: a Razorpay test-key order, a cancel with refund and the webhook re-sent as
+`duplicate` (owner action 6); one real email and one real SMS per template (owner actions 2 and
+3). Nothing is deployed.
 
 What a visitor sees on a local build: the store chrome (announcement bar, header with search,
 sign-in dialog, cart pill and cart drawer, category bar, footer); a complete home page (hero
@@ -36,7 +39,7 @@ quote route, and on sign-in they merge into the account's cart (the larger quant
 medicine, at most 10 per medicine and 20 packs per order). `/cart` and the drawer price every
 line from Mongo. `/account/prescriptions` lists the shopper's prescriptions with their status and
 holds the upload form (a photo or a PDF up to 8 MiB, checked and stored privately); signed out
-it asks them to sign in. Checkout links to `/checkout` (built in O: address, prescription, payment, review and place), whose placed orders land on `/order/<number>` (the order page, built in O18), `/account/orders` lists the customer's orders (O19), and `/account` is the profile (P6: the name and, read-only, the phone and email). `/account/addresses` and `/account/privacy` still
+it asks them to sign in. Checkout links to `/checkout` (built in O: address, prescription, payment, review and place), whose placed orders land on `/order/<number>` (the order page, built in O18), `/account/orders` lists the customer's orders (O19), and `/account` is the profile (P6: the name and, read-only, the phone and email), `/account/addresses` is the address book (P8). `/account/privacy` still
 404 (`PENDING_ROUTES`): see "Deploy blockers".
 
 Routes on `main`:
@@ -119,7 +122,7 @@ Phase P (customer account) has a plan, not started:
 default, purpose-bound OTP challenges, adding or changing a phone or email with a code) and P10 (the
 signed-out cart sentence) are server or store only and can run now. The `/account` shell (which builds Sign out, P5) waits for
 O19 (`/account/orders`), the Addresses section for O15's form, and the Privacy section
-for H8 and H9. O18 (the order page) and O19 (`/account/orders`) are built, so `/account/addresses` (P8) and `/account/privacy` (P9) are the entries left in `PENDING_ROUTES` once P6 has removed `/account`; each of those tasks removes its own, and then H4's gate can pass.
+for H8 and H9. O18 (the order page) and O19 (`/account/orders`) are built, so `/account/privacy` (P9) is the entry left in `PENDING_ROUTES` now that P6 and P8 have removed theirs; P9 removes its own, and then H4's gate can pass.
 
 Phase N (notifications) has a plan, not started yet:
 [superpowers/plans/2026-11-28-phase-n-notifications.md](superpowers/plans/2026-11-28-phase-n-notifications.md)
@@ -142,12 +145,13 @@ Everything here must be true before the first production deploy (the step-by-ste
 [deploy.md](dev/deploy.md#production-gates)) checks as many as can be checked in code, failing
 `pnpm vercel-build` and refusing to boot with `VERCEL_ENV=production`.
 
-1. **Set `PAYMENTS_PROVIDER=none` or the Razorpay keys.** The Razorpay adapter and the reconcile
-   cron are built (O); the fake gateway is refused in production. With `none`, prepaid checkout
-   is off and only cash on delivery places orders; online payments also need
-   `SITE_CONFIG.onlinePayments` (blocker 7). SMS and email providers are built (N) and need the
-   owner's accounts (owner actions 2 and 3); mocks are refused in production, so nobody can sign in
-   until they exist.
+1. **Set `PAYMENTS_PROVIDER=none` or the Razorpay keys, and SMS and email need DLT and a verified
+   domain.** The Razorpay adapter and the reconcile cron are built (O); the fake gateway is
+   refused in production. With `none`, prepaid checkout is off and only cash on delivery places
+   orders; online payments also need `SITE_CONFIG.onlinePayments` (blocker 7). The MSG91 and
+   Resend adapters and the outbox sender are built (N) but need DLT-registered templates and a
+   verified sender domain (owner actions 2 and 3); mocks are refused in production, so nobody can
+   sign in or be messaged until they exist.
 2. **Legal facts are "To be added"** (drug licence numbers, registered pharmacist, grievance
    officer, GSTIN, customer care, data storage and retention, liability and governing law).
    The H4 gate (`pendingLegalFields()`) covers `SITE_CONFIG` only, not page copy (owner actions 7,
@@ -160,9 +164,9 @@ Everything here must be true before the first production deploy (the step-by-ste
 5. **The database must be seeded** (`pnpm db:indexes && pnpm seed`) in every Vercel scope before
    a build: every build reads the catalogue (owner action 5).
 6. **The account is only partly built.** Sign out is done (P5: the account rail's button, `POST /api/auth/logout`). `/account` (the profile, P6)
-   is built. `/account/addresses` and `/account/privacy` are in `PENDING_ROUTES` (`/checkout`, the order page `/order/…`, the order list `/account/orders`, the cart, `/cart`, `/account/prescriptions` and `/account` have
+   is built. `/account/privacy` is in `PENDING_ROUTES` (`/checkout`, the order page `/order/…`, the order list `/account/orders`, the cart, `/cart`, `/account/prescriptions`, `/account` and `/account/addresses` have
    shipped): the account pill, the rail and the privacy page link to
-   routes that 404 until P (the addresses and privacy pages) builds them. Since #173 a real
+   a route that 404s until P (the privacy page) builds it. Since #173 a real
    sign-in exists and the account rail's Sign out ends it; `RxPage` clears its list when the session ends elsewhere (both P5). The H4 gate enforces this: a production build and boot are refused while
    `PENDING_ROUTES` is non-empty. The Sign out action is P5's (preflight R1 struck H6).
 7. **Online payments stay hidden** while `SITE_CONFIG.onlinePayments` is false (no UPI or card
@@ -188,8 +192,8 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | # | Item | Why it matters | Blocks |
 | --- | --- | --- | --- |
 | 1 | **Reseed existing databases after #51:** follow README "Reseeding after the category rename" in each database seeded before #51 (local dev, and any preview): `db.categories.deleteMany({})` then `pnpm seed`, then the per-slug `updateOne` of product `sortOrder`. Never `db.products.deleteMany({})` outside a fresh or local database with no admin edits, orders or carts | the seed is insert-only, so old names and Bemptor-first order stay | correct category names and shelf order |
-| 2 | A domain | email OTP and notifications need a verified sender | email in production (N) |
-| 3 | DLT registration with MSG91 (sender ID + 6 SMS templates) | required by Indian law for any SMS; takes days | SMS OTP and order SMS (N) |
+| 2 | A domain, verified in Resend (SPF, DKIM and DMARC), with open and click tracking switched off; then `RESEND_API_KEY` and `EMAIL_FROM` on that domain (not `resend.dev`) | email OTP and the order emails need a verified sender; the emails carry no images and no tracking | email in production (N) |
+| 3 | DLT registration with MSG91: the entity, the six-letter header, the **8 templates** (`otp`, `order_placed`, `rx_approved`, `rx_rejected`, `shipped`, `delivered`, `cancelled`, `refunded`) copied word for word from [dev/runbooks/register-sms-templates.md](dev/runbooks/register-sms-templates.md), and the **site URL whitelisted** (the `APP_URL` origin plus `/order/`: every SMS links only to `<APP_URL>/order/<number>`); name each MSG91 template variable exactly as the runbook says; then `MSG91_AUTH_KEY`, `MSG91_SENDER_ID` and the template ids in `MSG91_TEMPLATES` | required by Indian law for any SMS; takes days; a template whose text differs from what is registered is rejected | SMS OTP and order SMS (N) |
 | 4 | Vercel Pro team, linked to GitHub | Hobby is non-commercial. Also (Lighthouse CI, `docs/dev/ci.md`): keep Git Fork Protection on and never authorize a fork deployment without reading its `.github/` diff; create a separate bypass secret for Lighthouse (not the one exposed to deployments) as `LHCI_BYPASS_SECRET` in a GitHub Environment named `lighthouse` whose deployment branches are the default branch only (not a repository secret); set the variable `LIGHTHOUSE_PREVIEW_HOST_SUFFIX` (`-<team-slug>.vercel.app`) | previews and deploy |
 | 5 | MongoDB Atlas, Mumbai; then seed each Vercel database with `pnpm db:indexes && pnpm seed` (**Preview first**, since the `(store)` layout reads the catalogue for the footer; `aarvion_prod` before the first deploy) | every build reads the catalogue (the footer's categories), so an unseeded scope fails closed | previews and deploy |
 | 6 | Razorpay test keys (by the O phase), then KYC and live keys. In the dashboard, turn on **automatic capture**, and add a webhook to `/api/payments/webhook` (events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`, `refund.failed`) with its secret in `RAZORPAY_WEBHOOK_SECRET` ([setup](dev/setup.md)) | online payments | prepaid checkout |

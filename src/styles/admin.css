@@ -113,7 +113,7 @@
 .admin-root .toolbar .grow { flex: 1 }
 .admin-root .toolbar .field { display: flex; align-items: center; gap: 0.5rem }
 .admin-root .toolbar .field > label { font-weight: 500; color: var(--color-text-muted); white-space: nowrap }
-.admin-root .toolbar .select { width: auto; min-width: 8.5rem }
+.admin-root .toolbar .select { width: auto; min-width: 8.5rem; max-width: min(14rem, 100%) }
 .admin-root .tbl-wrap { background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md); overflow: auto; max-height: calc(100vh - 12rem) }
 .admin-root .tbl-wrap:focus-visible { outline-offset: -2px }
 .admin-root .tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; min-width: 46rem }
@@ -154,10 +154,35 @@
 .admin-root fieldset.bare { border: 0; margin: 0; padding: 0; min-width: 0 }
 .admin-root fieldset.bare:disabled .input, .admin-root fieldset.bare:disabled .select { background: var(--color-neutral-100) }
 
+/* ── Prescription review (D17; the prototype's Prescription review section) ── */
+.admin-root .notice { margin: 0; padding: 0.625rem 0.875rem; border-radius: var(--radius-xs); background: var(--adm-warn-bg); color: var(--adm-warn-fg); font-weight: 500 }
+.admin-root .kv { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0.375rem 1rem; margin: 0 }
+.admin-root .kv dt { color: var(--color-text-muted) }
+.admin-root .kv dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.admin-root .mini-tbl { table-layout: fixed; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.admin-root .mini-tbl th { text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); padding: 0.375rem 0.5rem 0.375rem 0; border-bottom: 1px solid var(--adm-line) }
+.admin-root .mini-tbl td { padding: 0.5rem 0.5rem 0.5rem 0; border-bottom: 1px solid var(--adm-line); vertical-align: top }
+.admin-root .mini-tbl .r { text-align: right; padding-right: 0; width: 3.5rem }
+.admin-root .rv-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem }
+.admin-root .rv-head h1 { font: 600 1.25rem/1.15 var(--font-mono); letter-spacing: -0.02em }
+.admin-root .back { display: inline-flex; align-items: center; gap: 0.25rem; font-weight: 600; text-decoration: none; padding: 0.125rem 0.25rem 0.125rem 0 }
+.admin-root .back::before { content: "\2039"; font-size: 1.25rem; line-height: 1 }
+.admin-root .back:hover { text-decoration: underline }
+.admin-root .rv-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start }
+.admin-root .rv-grid > * { min-width: 0 }
+.admin-root .viewer { background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md); padding: 0.75rem; overflow: hidden }
+.admin-root .viewer-note { margin: 0.5rem 0 0; font-size: 0.75rem; color: var(--color-text-muted) }
+.admin-root .items { display: grid; gap: 0.75rem; padding: 0.75rem 1rem }
+.admin-root .items-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0 0 0.375rem }
+.admin-root .decision .panel-head { padding: 0.5rem 0.75rem 0.5rem 1rem }
+.admin-root .decided { display: grid; gap: 0.75rem }
+@media (max-width: 1100px) { .admin-root .rv-grid { grid-template-columns: minmax(0, 1fr) } }
+@media (max-width: 560px) { .admin-root .kv { grid-template-columns: minmax(0, 1fr); gap: 0 } .admin-root .kv dd { margin-bottom: 0.5rem } }
+
 /* ── Dashboard ─────────────────────────────────────────────────────────── */
 .admin-root .muted { color: var(--color-text-muted) }
 .admin-root .tbl td.num, .admin-root .tbl th.num { font-variant-numeric: tabular-nums }
-.admin-root .counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md); list-style: none; margin: 0 0 1.25rem; padding: 0 }
+.admin-root .counts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md); list-style: none; margin: 0 0 1.25rem; padding: 0 }
 .admin-root .count { display: grid; gap: 0.25rem; align-content: start; padding: 1rem 1.25rem; text-decoration: none; color: inherit; position: relative; border-radius: var(--radius-md); transition: background-color var(--duration-press), transform var(--duration-press) var(--ease-out); height: 100% }
 .admin-root .counts li + li > .count::before { content: ""; position: absolute; left: 0; top: 0.75rem; bottom: 0.75rem; border-left: 1.5px dashed var(--color-perforation); opacity: 0.6 }
 .admin-root .count:hover { background: var(--color-forest-50) }
@@ -179,6 +204,10 @@
 .admin-root .attn a { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; text-decoration: none; color: inherit; font-weight: 500; min-height: 2.75rem }
 .admin-root .attn a:hover { background: var(--color-forest-50) }
 .admin-root .attn-n { font: 600 0.8125rem var(--font-mono); font-variant-numeric: tabular-nums; background: var(--adm-warn-bg); color: var(--adm-warn-fg); padding: 0.1875rem 0.5rem; border-radius: var(--radius-pill) }
+
+/* ── Orders list: search ────────────────────────────────────────────────── */
+.admin-root .order-search { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap }
+.admin-root .order-search-err { flex-basis: 100%; font-size: 0.75rem; color: var(--adm-danger); font-weight: 500 }
 
 /* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
 .admin-root .idle-warning-wrap { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90; width: min(24rem, calc(100vw - 2rem)) }
@@ -204,7 +233,7 @@
   .admin-root .rail { padding-inline: 0.5rem }
   .admin-root .page, .admin-root .topbar { padding-inline: 1.25rem }
   .admin-root .counts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  .admin-root .counts li:nth-child(3) > .count::before { display: none }
+  .admin-root .counts li:nth-child(odd) > .count::before { display: none }
   .admin-root .counts li:nth-child(n+3) { border-top: 1px solid var(--adm-line) }
   .admin-root .dash-grid { grid-template-columns: minmax(0, 1fr) }
 }

@@ -79,6 +79,13 @@ export function mrpNeedsConfirm(fromPaise: number, toPaise: number): boolean {
   return Math.abs(toPaise - fromPaise) > fromPaise * MRP_CONFIRM_RATIO;
 }
 
+/**
+ * The Rx status on which a `placed` order waits for a staff confirm: the approval's cascade has
+ * already run, so nothing else will move it (an order on a pending Rx moves when the pharmacist
+ * decides). Shared by the Rx queue's `needsConfirm` flag and the orders `needs_confirm` queue.
+ */
+export const RX_STATUS_AWAITING_CONFIRM = "approved" as const;
+
 export type StaffAction =
   "confirm" | "hold" | "pack" | "ship" | "deliver" | "cancel" | "cod_collected";
 

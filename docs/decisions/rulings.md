@@ -768,3 +768,16 @@ Copied from the Phase P plan's "Decisions taken in this plan" (`docs/superpowers
 ## Phase H: first-load budgets (H15, 2026-12-16)
 - Ruling (coordinator, H15 review): the root `src/app/error.tsx` stays eager in the first load. The error page must work when the network is down, so its body (`OperateShell`, `EmptyState`, `Button`) is not a lazy import. Cost: about 4.5 kB of first-load JS (the chunk is 4,496 B) on every store page, and about 1.3 kB of that duplicates `next/link` helpers also in the header chunk. Cost if wrong: none to visitors; the ratchets simply carry it. Revisit only with a way to keep an offline error page.
 - Ruling (H15, reviewed by the coordinator): class names are joined with `cx` (`src/lib/cx.ts`, clsx only) in all store code; `cn` and `tailwind-merge` are for lazy UI primitives only (today `src/components/ui/input-otp.tsx`), because `tailwind-merge` costs 8.7 kB gzipped when it reaches first load. `src/lib/cx.test.ts` fails if any other module imports `cn` or `tailwind-merge`, by static import, dynamic `import()`, `require`, a `.ts` suffix, or a subpath.
+
+## Phase N finish review (N12, 2026-12-16)
+
+**Sender and templates**
+- Ruling: a message is rendered before the provider call; a render error (a null courier or AWB, a link the rules refuse) is `dead` `permanent`, never `outcome_unknown`, because nothing was sent and a staff resend should not ask for confirmation — cost: none.
+- Ruling: the email link may use `http` for every loopback host `notifyVarsSchema` accepts (`localhost`, `127.0.0.1`, `[::1]`), through one shared `LOOPBACK_HOSTS`, so the SMS and the email never disagree on `APP_URL` — cost: none.
+- Ruling: `skipped:no_channel` and `deferred:rate_limited` are logged at info; `dead:*`, `retry`, `skipped:no_template` and the other defers stay at error, so the H17 alerts on errors stay quiet for normal cases — cost: a no-channel storm is visible only in info logs.
+
+**Files**
+- Ruling: the prescription file sweep runs each prefix in its own try (still fail-closed) and rethrows the first error after both ran, so a stuck `rx-staging/` cannot leave erased prescription files in `rx/` — cost: a failing run may do work in `rx/` before reporting the staging error.
+
+**Accepted exception**
+- Ruling (review M8): `new Date()` in the dev-only fake payment gateway (`providers/fake-payments.ts`) is accepted: it is never used in production and the H4 gate refuses `PAYMENTS_PROVIDER=fake` — cost: none.

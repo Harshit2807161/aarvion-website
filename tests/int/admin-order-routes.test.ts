@@ -96,6 +96,38 @@ describe("dashboardCounts", () => {
     });
   });
 
+  it("counts placed orders only a staff confirm can move: no Rx, or an approved one (needsConfirm)", async () => {
+    const uid = new ObjectId();
+    const noRx = await mk("placed", { rxId: null, rxRequired: false });
+    const approved = await mk("placed", { rxId: (await seedRx(uid, { status: "approved" }))._id });
+    await mk("placed", { rxId: (await seedRx(uid, { status: "pending" }))._id });
+    await mk("placed", { rxId: (await seedRx(uid, { status: "rejected" }))._id });
+    // Approved but lapsed at the clock (dated 8 months ago): a confirm would be refused.
+    await mk("placed", {
+      rxId: (
+        await seedRx(uid, {
+          status: "approved",
+          rxDate: new Date(clock.now().getTime() - 240 * 24 * HOUR),
+        })
+      )._id,
+    });
+    await mk("confirmed", { rxId: null, rxRequired: false });
+    await mk("on_hold", { rxId: null, rxRequired: false });
+    expect((await dashboardCounts(clock.now())).needsConfirm).toBe(2);
+    // The cell's link lands on exactly this set.
+    const { cookie } = await seedStaff("operations");
+    const rows = (await (await list(cookie, "?queue=needs_confirm")).json()).rows as {
+      number: string;
+    }[];
+    expect(rows.map((r) => r.number).sort()).toEqual([noRx.number, approved.number].sort());
+    // Combined with the payment method: the COD ones only.
+    await setOrder(approved, { "payment.method": "prepaid", "payment.status": "paid" });
+    const cod = (await (await list(cookie, "?queue=needs_confirm&method=cod")).json()).rows;
+    expect(cod.map((r: { number: string }) => r.number)).toEqual([noRx.number]);
+    const online = (await (await list(cookie, "?queue=needs_confirm&method=prepaid")).json()).rows;
+    expect(online.map((r: { number: string }) => r.number)).toEqual([approved.number]);
+  });
+
   it("counts the queues and leaves D8's and D13's counts at 0 and null", async () => {
     const base = { rxId: null, rxRequired: false } as const;
     await mk("pending_payment", { ...base }).then((o) =>
@@ -186,6 +218,20 @@ describe("listOrdersForStaff and GET /api/admin/orders", () => {
     expect((await list(cookie, "?bogus=1")).status).toBe(400);
     expect((await list(cookie, "?status=nope")).status).toBe(400);
     expect((await list(cookie, "?number=AAR-1")).status).toBe(400);
+  });
+
+  it("filters by payment method, alone and with a status, and refuses an unknown method", async () => {
+    const { cookie } = await seedStaff("operations");
+    const cod = await mk("confirmed");
+    const online = await mk("confirmed");
+    await setOrder(online, { "payment.method": "prepaid", "payment.status": "paid" });
+    await mk("placed");
+    const numbers = async (qs: string) =>
+      ((await (await list(cookie, qs)).json()).rows as { number: string }[]).map((r) => r.number);
+    expect(await numbers("?method=prepaid")).toEqual([online.number]);
+    expect(await numbers("?method=cod&status=confirmed")).toEqual([cod.number]);
+    expect(await numbers("?method=prepaid&status=placed")).toEqual([]);
+    expect((await list(cookie, "?method=online")).status).toBe(400);
   });
 
   it("shows the Rx as a status only, expired derived, and no patient name", async () => {

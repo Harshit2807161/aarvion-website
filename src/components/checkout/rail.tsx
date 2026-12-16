@@ -37,17 +37,11 @@ export function Rail() {
               aria-current={current ? "step" : undefined}
               onClick={() => send({ type: "goto", step: n })}
             >
-              <span className="prog-dot">
-                {done ? (
-                  <>
-                    <Icon name="check" />
-                    <span className="sr-only">done</span>
-                  </>
-                ) : (
-                  n
-                )}
+              <span className="prog-dot" aria-hidden="true">
+                {done ? <Icon name="check" /> : n}
               </span>
               <span className="prog-label">{label}</span>
+              {done ? <span className="sr-only">, {C.railDone}</span> : null}
             </button>
           </li>
         );

@@ -5,6 +5,8 @@
  * staff copy.
  */
 import type { StaffRole } from "@/server/auth/roles";
+import type { OrderStatus } from "@/server/orders/status";
+import type { RxRejectReason } from "@/server/prescriptions/review";
 
 export const ADMIN_COPY = {
   skip: "Skip to content", // prototype
@@ -95,6 +97,53 @@ export const ADMIN_COPY = {
     more: "Load more", // awaiting owner approval
     shown: (n: number) => `${n} shown, oldest first`, // awaiting owner approval (prototype: "n of m prescriptions, oldest first")
     shownDecided: (n: number) => `${n} shown, newest decision first`, // awaiting owner approval
+    review: {
+      back: "Queue", // prototype
+      loadFailed: "This prescription could not be loaded. Check your connection and try again.", // awaiting owner approval
+      notFound: "This prescription was not found.", // awaiting owner approval
+      uploaded: (when: string) => `uploaded ${when}`, // prototype
+      waiting: (age: string) => `waiting ${age}`, // prototype
+      viewerNote: "Compare the doctor, date and every medicine with the order items.", // prototype
+      itemsTitle: "Order items", // prototype
+      cols: { medicine: "Medicine", pack: "Pack", qty: "Qty" }, // prototype (Pack: awaiting owner approval)
+      decisionTitle: "Decision", // prototype
+      noOrders: "No orders are linked to this prescription.", // awaiting owner approval
+      reasons: {
+        unreadable: "Illegible or blurry", // prototype
+        outdated: "Prescription expired", // prototype
+        incomplete: "Doctor's name, registration number, signature or stamp missing", // awaiting owner approval
+        patient_mismatch: "Patient's name does not match the prescription", // awaiting owner approval
+        not_prescription: "Not a prescription", // awaiting owner approval
+        other: "Other (explain in the note)", // prototype
+      } satisfies Record<RxRejectReason, string>,
+      record: {
+        doctor: "Doctor", // prototype
+        doctorRegNo: "Doctor reg. no.", // prototype
+        rxDate: "Rx date", // prototype
+        validUntil: "Valid until", // prototype
+        pharmacist: "Pharmacist", // prototype
+        checked: "Checked", // prototype
+        checkedValue: "Patient, medicines and strengths match the order items", // prototype
+        decided: "Decided", // prototype
+        reason: "Reason", // prototype
+        note: "Note sent", // prototype
+        revoked: "Revoked", // awaiting owner approval
+        noNote: "No note", // awaiting owner approval
+        regNo: (name: string, reg: string) => `${name}, reg. ${reg}`, // prototype
+        expired: "This approval has expired. Orders cannot be confirmed, packed or shipped on it.", // awaiting owner approval
+        final: "Decisions are final here and are written to the audit trail.", // prototype
+      },
+      orderStatus: {
+        pending_payment: "Awaiting payment",
+        placed: "Placed",
+        confirmed: "Confirmed",
+        packed: "Packed",
+        shipped: "Shipped",
+        delivered: "Delivered",
+        on_hold: "On hold",
+        cancelled: "Cancelled",
+      } satisfies Record<OrderStatus, string>, // prototype where it has the status, else awaiting owner approval
+    },
   },
   notFound: {
     title: "Page not found", // awaiting owner approval
@@ -109,6 +158,7 @@ export const ADMIN_COPY = {
     loadFailed: "The dashboard could not be loaded. Check your connection and try again.", // awaiting owner approval
     countsLabel: "Work waiting", // prototype
     rx: "Rx awaiting review", // plan
+    confirm: "Orders to confirm", // awaiting owner approval
     pack: "Orders to pack", // plan
     ship: "Orders to ship", // plan
     todayLabel: "Today's orders", // plan
@@ -146,5 +196,83 @@ export const ADMIN_COPY = {
     review: "Review", // prototype
     online: "Online", // prototype
     cod: "COD", // prototype
+  },
+  // Orders list and detail (D18)
+  orders: {
+    title: "Orders", // prototype
+    sub: "Open an order for its timeline and the next allowed step.", // prototype
+    refresh: "Refresh", // plan
+    statusLabel: "Filter by order status", // prototype
+    statuses: {
+      all: "All",
+      pending_payment: "Unpaid",
+      placed: "Placed",
+      on_hold: "On hold",
+      confirmed: "To pack",
+      packed: "To ship",
+      shipped: "Shipped",
+      delivered: "Delivered",
+      cancelled: "Cancelled",
+    }, // prototype (Unpaid is new, awaiting owner approval)
+    statusChip: {
+      pending_payment: "Awaiting payment",
+      placed: "Placed",
+      on_hold: "On hold",
+      confirmed: "Confirmed",
+      packed: "Packed",
+      shipped: "Shipped",
+      delivered: "Delivered",
+      cancelled: "Cancelled",
+    }, // prototype (Awaiting payment is new)
+    searchLabel: "Order number", // awaiting owner approval (the prototype's box also searched names)
+    searchPlaceholder: "AAR-2026-00041", // awaiting owner approval
+    searchButton: "Find", // awaiting owner approval
+    searchInvalid: "Enter the full order number, like AAR-2026-00041.", // awaiting owner approval
+    paymentLabel: "Payment", // prototype
+    paymentOptions: { all: "All", prepaid: "Online", cod: "COD" }, // prototype
+    queueLabel: "Queue", // awaiting owner approval
+    queueOptions: {
+      all: "All",
+      check_blocked: "Unpaid orders that cannot be checked",
+      refund_blocked: "Refunds blocked",
+      refund_pending: "Refunds waiting",
+      cod_to_collect: "COD cash to collect",
+      return_open: "Open returns",
+      needs_confirm: "Orders to confirm",
+    }, // awaiting owner approval
+    tableLabel: "Orders, scrollable", // prototype
+    cols: {
+      order: "Order",
+      customer: "Customer",
+      items: "Items",
+      total: "Total",
+      payment: "Payment",
+      rx: "Rx",
+      status: "Status",
+      age: "Age",
+    }, // prototype
+    online: "Online", // prototype
+    cod: "COD", // prototype
+    pay: {
+      pending: "Unpaid",
+      paid: "Paid",
+      refund_pending: "Refund due",
+      refunded: "Refunded",
+      codDue: "To collect",
+      codCollected: "Collected",
+    }, // prototype (Unpaid is new)
+    rx: {
+      under_review: "Under review",
+      approved: "Approved",
+      rejected: "Rejected",
+      expired: "Expired",
+      none: "–",
+    }, // prototype (Under review and Expired are new)
+    empty: "No orders match.", // prototype
+    emptyHint: "Clear a filter or the search to see more.", // prototype
+    count: (n: number) => `Showing ${n} ${n === 1 ? "order" : "orders"}`, // awaiting owner approval
+    more: "Load more orders", // awaiting owner approval
+    loadFailed: "The orders could not be loaded. Check your connection and try again.", // awaiting owner approval
+    loading: "Loading orders…", // awaiting owner approval
   },
 } as const;

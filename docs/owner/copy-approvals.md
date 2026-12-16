@@ -115,6 +115,9 @@ Added late (the O16 review noticed the address step's new strings were never lis
 
 ## Phase O: checkout, payment and review steps (O17)
 
+**`src/components/checkout/checkout-copy.ts` (`CHECKOUT_COPY.railDone`)**
+- [ ] `railDone`: "done" (the prototype's word; read after the label of a completed step on the progress rail, for example "Address, done")
+
 **`src/components/checkout/checkout-copy.ts` (`CHECKOUT_COPY.pay`)**
 - [ ] `codOnlyOver(limit, total)`: "Cash on delivery is available for orders up to <₹5,000>. This order is <₹X>; remove some packs to place it." (online payments off, order over the COD limit; no Continue)
 
@@ -208,6 +211,13 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `unshown`: "This file could not be shown. Ask the customer for a new upload." (the frame failed or took over 30 s; given in the D16 fix-round ruling); `truncated`: "Showing the first N of M pages." (given in the same ruling)
 - [ ] `zoomLabel`: "Zoom"; `fit`: "Fit"; `zoom100`: "100%"; `zoom200`: "200%" (the image zoom buttons)
 
+## Phase D: staff orders list (D18 part A)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.orders`, and `ADMIN_COPY.dashboard.confirm`)**. Wording from the prototype is used as written ("Orders", "Open an order for its timeline and the next allowed step.", the table columns, "Payment", "No orders match.", "Clear a filter or the search to see more."). These are mine:
+- [ ] Dashboard cell: "Orders to confirm" (placed orders with no prescription or a valid approved one, which a staff member must confirm; links to the list of exactly those)
+- [ ] Filters: "Unpaid" (status button), the "Order number" search with "Find", its placeholder "AAR-2026-00041" and the error "Enter the full order number, like AAR-2026-00041.", the "Queue" select and its options ("Unpaid orders that cannot be checked", "Refunds blocked", "Refunds waiting", "COD cash to collect", "Open returns", "Orders to confirm")
+- [ ] List: "Awaiting payment" (status chip), the Rx chips "Under review" and "Expired", the payment words "Unpaid", "To collect", "Collected", "Refund due", "Refunded" beside Online or COD, "Showing N orders", "Load more orders", "Loading orders…", "The orders could not be loaded. Check your connection and try again."
+
 ## Phase D: therapeutic-claims list (admin write path)
 
 **`src/lib/claims.ts` (`THERAPEUTIC_CLAIMS`)**: awaiting owner/legal approval. The admin API refuses staff-edited shopper-visible text (product name, dosage form, pack, composition, category name) that matches any of these, after the text is normalised (NFKC; zero-width characters and soft hyphens removed). Matching is whole-word and case-insensitive.
@@ -261,3 +271,11 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.rx`, staff-facing).** Wording the prototype or the plan gives is used as given; the lines below are new and wait for your approval.
 - [ ] Queue: `noAccess` "Your role cannot open prescriptions."; `pdf` "PDF, N pages" (the prototype says only "PDF"); the empty tabs "No approved prescriptions yet." and "No rejected prescriptions yet." (Awaiting review keeps the prototype's "No prescriptions waiting."); `loading` "Loading the prescriptions…"; `loadFailed` "The prescriptions could not be loaded. Check your connection and try again."; `retry` "Try again"; `more` "Load more"; the footer count "N shown, oldest first" and, on the decided tabs, "N shown, newest decision first". There is no search box: the API has none.
 - Kept from the prototype: "Prescriptions", "Oldest first. Open one to check the file against the order, then approve or reject.", the three tab labels, the table headings, "Awaiting review", "Approved", "Rejected", "No prescriptions waiting.", "Photo", the key hint "Up and down move · Enter opens".
+
+## Phase D: prescription review page (D17 part B)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.rx.review`, staff-facing).** The prototype's wording is used where it has one; the lines below are new and wait for your approval.
+- [ ] Review page: `loadFailed` "This prescription could not be loaded. Check your connection and try again."; `notFound` "This prescription was not found."; `noOrders` "No orders are linked to this prescription."; the Pack column heading.
+- [ ] Record of a decision: "Revoked" (after the reason of a revoked approval); "No note"; "This approval has expired. Orders cannot be confirmed, packed or shipped on it."
+- [ ] Order status words on the review page: Awaiting payment, Placed, Confirmed, Packed, Shipped, Delivered, On hold, Cancelled (D18 may share these).
+- Kept from the prototype: "Queue", "Order items", "Decision", "Medicine", "Qty", "Illegible or blurry", "Prescription expired", "Other (explain in the note)" (the reason labels shown for a rejection), the record's "Doctor", "Doctor reg. no.", "Rx date", "Valid until", "Pharmacist", "Checked", "Decided", "Reason", "Note sent", and "Decisions are final here and are written to the audit trail."

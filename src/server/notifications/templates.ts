@@ -9,7 +9,7 @@
  * prescription content, reason code or staff note.
  */
 import { SITE_CONFIG } from "@/config/site";
-import type { NotifyType, NotifyVars, SmsTemplate } from "./rules";
+import { LOOPBACK_HOSTS, type NotifyType, type NotifyVars, type SmsTemplate } from "./rules";
 
 const VAR = "{#var#}";
 
@@ -53,7 +53,7 @@ function checkedNumber(number: string): string {
 }
 
 /**
- * A URL that is safe to put in an href: https (http only for the localhost development fallback),
+ * A URL that is safe to put in an href: https (http only for a loopback host, the same set as `notifyVarsSchema`),
  * no userinfo, and within `max` characters. The same rules as `NotifyVars`, re-checked here
  * because a caller can skip the parse.
  */
@@ -65,7 +65,7 @@ function checkedUrl(url: string, max: number): string {
     throw new Error("template: bad URL");
   }
   const schemeOk =
-    u.protocol === "https:" || (u.protocol === "http:" && u.hostname === "localhost");
+    u.protocol === "https:" || (u.protocol === "http:" && LOOPBACK_HOSTS.has(u.hostname));
   if (!schemeOk || u.username || u.password || url.length > max)
     throw new Error("template: bad URL");
   return url;
