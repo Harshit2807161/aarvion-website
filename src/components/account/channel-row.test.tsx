@@ -588,3 +588,108 @@ describe("ChannelRow: requests that outlive a Cancel", () => {
     await waitFor(() => expect(document.activeElement).toBe(otp()));
   });
 });
+
+describe("ChannelRow: waits and focus (review minors)", () => {
+  const clock = () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    return userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+  };
+  const tick = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+  async function toCodeStep(user: ReturnType<typeof userEvent.setup>) {
+    render(<Harness kind="email" />);
+    await user.click(screen.getByRole("button", { name: "Add email" }));
+    await user.type(screen.getByLabelText("Email address"), "asha@example.com");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    await screen.findByText("Code sent to");
+  }
+
+  it("too many wrong codes leaves focus on the message, not the page", async () => {
+    verify.mockResolvedValue({ ok: false, error: "too_many_attempts", retryAfterSec: 1500 });
+    await addEmail();
+    await userEvent.type(otp(), "123456");
+    const msg = await screen.findByText(LOGIN_COPY.lockedWait("25 minutes"));
+    await waitFor(() => expect(document.activeElement).toBe(msg.closest(".auth-alert")));
+  });
+
+  it("a 429 on Send a new code leaves focus on the message", async () => {
+    const user = clock();
+    await toCodeStep(user);
+    await tick(30_500);
+    send.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 90 });
+    await user.click(screen.getByRole("button", { name: LOGIN_COPY.resend }));
+    const msg = await screen.findByText(LOGIN_COPY.rateLimited("2 minutes"));
+    await waitFor(() => expect(document.activeElement).toBe(msg.closest(".auth-alert")));
+  });
+
+  it("a verify 429 does not hide Send a new code (separate server limits)", async () => {
+    const user = clock();
+    verify.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 300 });
+    await toCodeStep(user);
+    await user.type(otp(), "123456");
+    await screen.findByText(LOGIN_COPY.rateLimited("5 minutes"));
+    await tick(30_500);
+    expect(screen.getByRole("button", { name: LOGIN_COPY.resend })).toBeInTheDocument();
+  });
+
+  it("a later verify wait does not replace an earlier, longer send wait", async () => {
+    const user = clock();
+    await toCodeStep(user);
+    await tick(30_500);
+    send.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 3600 });
+    await user.click(screen.getByRole("button", { name: LOGIN_COPY.resend }));
+    await screen.findByText(LOGIN_COPY.rateLimited("1 hour"));
+    verify.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 60 });
+    await user.type(otp(), "123456");
+    await waitFor(() => expect(verify).toHaveBeenCalledTimes(1));
+    await tick(120_000); // the verify wait is over; the send wait (an hour) is not
+    expect(screen.queryByRole("button", { name: LOGIN_COPY.resend })).toBeNull();
+    expect(screen.getByText(/Try again in (59|60) minutes?|1 hour/)).toBeInTheDocument();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("Cancel keeps a wait: reopening and sending before it passes sends nothing", async () => {
+    const user = clock();
+    send.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 120 });
+    render(<Harness kind="email" />);
+    await user.click(screen.getByRole("button", { name: "Add email" }));
+    await user.type(screen.getByLabelText("Email address"), "asha@example.com");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Add email" }));
+    await user.type(screen.getByLabelText("Email address"), "asha@example.com");
+    expect(screen.getByRole("alert")).toHaveTextContent("Try again in 2 minutes.");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("the reauth note goes once the code is sent, and does not come back on the identifier step", async () => {
+    send.mockResolvedValueOnce({ ok: false, error: "reauth_required" });
+    verify.mockResolvedValue({ ok: false, error: "identifier_taken" });
+    render(<Harness kind="email" />);
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await typeId("Email address", "asha@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await screen.findByText(C.reauth);
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    await screen.findByText("Code sent to");
+    expect(screen.queryByText(C.reauth)).toBeNull();
+    await userEvent.type(otp(), "123456");
+    expect(await screen.findByRole("alert")).toHaveTextContent("linked to another Aarvion account");
+    expect(screen.queryByText(C.reauth)).toBeNull();
+  });
+
+  it("stops its one-second timer once a wait has ended on the identifier step", async () => {
+    const user = clock();
+    send.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 5 });
+    render(<Harness kind="email" />);
+    await user.click(screen.getByRole("button", { name: "Add email" }));
+    await user.type(screen.getByLabelText("Email address"), "asha@example.com");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    await screen.findByRole("alert");
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    await tick(6_000);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
