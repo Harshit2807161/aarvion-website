@@ -127,7 +127,7 @@ function Steps({
           >
             <div className="cstep-head">
               <span className="cstep-num" aria-hidden="true">
-                {n}
+                {done ? <Icon name="check" /> : n}
               </span>
               <h2 id={`s${n}-h`} tabIndex={-1}>
                 {C.headings[n - 1]}
