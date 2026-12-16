@@ -36,7 +36,7 @@ quote route, and on sign-in they merge into the account's cart (the larger quant
 medicine, at most 10 per medicine and 20 packs per order). `/cart` and the drawer price every
 line from Mongo. `/account/prescriptions` lists the shopper's prescriptions with their status and
 holds the upload form (a photo or a PDF up to 8 MiB, checked and stored privately); signed out
-it asks them to sign in. Checkout links to `/checkout` (built in O: address, prescription, payment, review and place), whose placed orders land on `/order/<number>` (the order page, built in O18), `/account/orders` lists the customer's orders (O19), and `/account` is the profile (P6: the name and, read-only, the phone and email). `/account/privacy` holds the marketing switch, the data download and the deletion request (P9); `/account/addresses` still
+it asks them to sign in. Checkout links to `/checkout` (built in O: address, prescription, payment, review and place), whose placed orders land on `/order/<number>` (the order page, built in O18), `/account/orders` lists the customer's orders (O19), and `/account` is the profile (P6: the name and, read-only, the phone and email). `/account/privacy` holds the marketing switch and what the customer agreed to (P9 part A; the data download and the deletion request follow in part B); `/account/addresses` still
 404 (`PENDING_ROUTES`): see "Deploy blockers".
 
 Routes on `main`:
@@ -160,7 +160,7 @@ Everything here must be true before the first production deploy (the step-by-ste
 5. **The database must be seeded** (`pnpm db:indexes && pnpm seed`) in every Vercel scope before
    a build: every build reads the catalogue (owner action 5).
 6. **The account is only partly built.** Sign out is done (P5: the account rail's button, `POST /api/auth/logout`). `/account` (the profile, P6)
-   and the privacy section `/account/privacy` (P9: marketing switch, consents view, data download, deletion request) are built. `/account/addresses` is in `PENDING_ROUTES` (`/checkout`, the order page `/order/…`, the order list `/account/orders`, the cart, `/cart`, `/account/prescriptions`, `/account` and `/account/privacy` have
+   and the privacy section `/account/privacy` (P9 part A: marketing switch and consents view; part B adds the data download and the deletion request) are built. `/account/addresses` is in `PENDING_ROUTES` (`/checkout`, the order page `/order/…`, the order list `/account/orders`, the cart, `/cart`, `/account/prescriptions`, `/account` and `/account/privacy` have
    shipped): the account rail links to a route that 404s until P8 builds it. Since #173 a real
    sign-in exists and the account rail's Sign out ends it; `RxPage` clears its list when the session ends elsewhere (both P5). The H4 gate enforces this: a production build and boot are refused while
    `PENDING_ROUTES` is non-empty. The Sign out action is P5's (preflight R1 struck H6).
