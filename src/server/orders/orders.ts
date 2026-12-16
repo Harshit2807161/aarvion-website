@@ -1480,7 +1480,7 @@ export async function openReturn(i: {
         action: "return.open",
         actor: i.actor,
         target: { type: "order", id: i.orderId.toHexString() },
-        meta: { reason: i.reason },
+        meta: { reason: i.reason, reportedAt: i.reportedAt.toISOString() },
       },
       { session },
     );
@@ -1493,7 +1493,8 @@ export async function openReturn(i: {
  * (meta `{ decision, settlement }`). Conditional on `{ _id, rev }`, `delivered` and
  * `return.status: "open"`. Approving a paid prepaid order also makes its refund due
  * (`payment.status` `refund_pending`, an empty `payment.refund`, settlement `gateway`); approving a
- * COD order settles `offline` and leaves the payment alone; rejecting changes no money. Nothing
+ * COD order settles `offline` and leaves the payment alone; rejecting changes no money. Approving a
+ * prepaid order that is not `paid` is null (fail closed). Nothing
  * here moves money: `executeRefund` does, after this commits. Null when nothing matched.
  */
 export async function decideReturn(i: {
@@ -1515,13 +1516,14 @@ export async function decideReturn(i: {
     if (!before) return null;
     const approve = i.decision === "approve";
     const { method, status, paymentId } = before.payment;
+    // Fail closed: approving a prepaid order whose payment is not `paid` would record an approval
+    // that moves no money.
+    if (approve && method !== "cod" && !(status === "paid" && paymentId !== null)) return null;
     const settlement: OrderReturn["settlement"] = !approve
       ? null
       : method === "cod"
         ? "offline"
-        : status === "paid" && paymentId !== null
-          ? "gateway"
-          : null;
+        : "gateway";
     const set: Record<string, unknown> = {
       "return.status": approve ? "approved" : "rejected",
       "return.decidedAt": i.now,

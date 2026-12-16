@@ -34,11 +34,22 @@ export type ActOnReturnError =
   | "not_delivered"
   | "return_exists"
   | "no_open_return"
+  | "not_refundable"
   | Exclude<ReturnType<typeof returnWindow>, "ok">;
 
 export type ActOnReturnResult =
   | { ok: true; order: OrderDoc; refund: RefundOutcome | null }
   | { ok: false; error: ActOnReturnError; order?: OrderDoc };
+
+/** What a return answer says of the return: its state, never the note or a staff id. */
+export function returnBrief(order: OrderDoc): {
+  status: "open" | "approved" | "rejected";
+  settlement: "gateway" | "offline" | null;
+} | null {
+  const r = order.return;
+  if (!r) return null;
+  return { status: r.status, settlement: r.settlement };
+}
 
 /** When the order was delivered: the `at` of the last history entry that moved it there. */
 function deliveredAt(order: OrderDoc): Date | null {
@@ -52,7 +63,8 @@ function deliveredAt(order: OrderDoc): Date | null {
  *    fresh order, before anything else is judged;
  * 2. `open` needs a `delivered` order (`not_delivered`) with no return (`return_exists`), and a
  *    report inside the window measured from its delivery (`returnWindow`);
- *    `approve` and `reject` need an open return (`no_open_return`);
+ *    `approve` and `reject` need an open return (`no_open_return`), and approving a prepaid order
+ *    that is not `paid` is `not_refundable` (nothing written);
  * 3. the store function writes conditionally on `rev`; a lost race is `stale`;
  * 4. after an approved prepaid return commits, `executeRefund` runs and its outcome is `refund`.
  *    A throw is logged by error name and answered `failed`: the order is `refund_pending` and the
@@ -91,6 +103,10 @@ export async function actOnReturn(i: {
 
   if (order.status !== "delivered" || order.return?.status !== "open") {
     return { ok: false, error: "no_open_return", order };
+  }
+  const { method, status, paymentId } = order.payment;
+  if (body.action === "approve" && method !== "cod" && !(status === "paid" && paymentId !== null)) {
+    return { ok: false, error: "not_refundable", order };
   }
   const decided = await decideReturn({
     orderId: order._id,

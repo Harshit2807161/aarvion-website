@@ -14,7 +14,7 @@ import {
 import { log } from "../log.ts";
 
 /**
- * Refunds: full refunds only, of a cancelled order whose payment is `refund_pending`. Money
+ * Refunds: full refunds only, of a cancelled order, or a delivered one with an approved return, whose payment is `refund_pending`. Money
  * leaves only through `executeRefund`, which holds the order's refund lease
  * (`payment.refund.claimUntil`) while it calls the gateway, so two callers (the cancel, the
  * cron) never both refund. Every order write is a store function in `orders.ts`. Logs carry ids
@@ -37,8 +37,8 @@ export type RefundOutcome =
 
 /**
  * Refunds the order in full, once:
- * 1. Claims the refund lease (`claimRefund`): `not_due` when the order has no due refund (not
- *    cancelled, not `refund_pending`, held, unpaid, blocked or already requested), `busy` while
+ * 1. Claims the refund lease (`claimRefund`): `not_due` when the order has no due refund (neither
+ *    cancelled nor returned with an approval, not `refund_pending`, held, unpaid, blocked or already requested), `busy` while
  *    another caller holds the lease, timed by a fresh `getDeps().now()` (a caller's `now` may be
  *    stale).
  * 2. The amount is the order's stored `totals.payablePaise`, and it must equal the amount the
