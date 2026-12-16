@@ -65,9 +65,11 @@ export const ACCOUNT_COPY = {
   nameInvalid: "Enter your full name, at least 2 letters.",
   saving: "Saving…",
   saveRateLimited: (wait: string) => `Too many changes in a short time. Try again in ${wait}.`,
-  // The channel rows (account.html `[data-channel]`, flows.js): the button, field and toast words
-  // are the prototype's, except where marked NEW. Plan wording: "Add mobile", "Mobile number
-  // added and verified", "Email changed and verified", the other-devices suffix, "already your".
+  // The channel rows (account.html `[data-channel]`, flows.js): "Change", "Add email", the labels,
+  // "Code sent to", "Verify", the mismatch line and two toasts are the prototype's. These are the
+  // PLAN's words, still awaiting owner approval: addMobile, toastMobileAdded, toastEmailChanged,
+  // signedOutElsewhere, unchangedMobile, unchangedEmail, takenMobile, takenEmail, mobileRequired
+  // (the prototype's required message). Marked NEW below: the reauth, staff and Checking… lines.
   change: "Change",
   changeMobileSr: " mobile number",
   addMobile: "Add mobile",
@@ -77,7 +79,7 @@ export const ACCOUNT_COPY = {
   codeSentTo: "Code sent to",
   cancel: "Cancel",
   verify: "Verify",
-  verifying: "Checking…",
+  verifying: "Checking…", // NEW: awaiting owner approval
   mismatch: "That code doesn’t match. Check it and try again.",
   unchangedMobile: "That’s already your number.",
   unchangedEmail: "That’s already your email.",
@@ -88,7 +90,11 @@ export const ACCOUNT_COPY = {
   toastMobileAdded: "Mobile number added and verified",
   toastEmailChanged: "Email changed and verified",
   toastEmailAdded: "Email added and verified",
-  signedOutElsewhere: " We signed you out on other devices.",
-  // NEW: the server wants a sign-in from the last 10 minutes before it adds or changes a channel.
-  reauth: "For your security, sign in again to change this. We’ll send the code once you’re back.",
+  signedOutElsewhere: " We signed you out on other devices.", // joined to the toast after a full stop
+  // NEW (awaiting owner approval): the server wants a sign-in from the last 10 minutes before it adds or changes a channel.
+  reauth: "For your security, sign in again first. We’ll send the code once you’re back.",
+  // NEW: a staff account asked to add or change a channel (403 staff_account); staff change their
+  // sign-in details through the team, not here.
+  staffAccount:
+    "Staff accounts can’t change their sign-in details here. Please ask the Aarvion team.",
 } as const;

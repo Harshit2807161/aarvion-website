@@ -60,6 +60,42 @@ export const ADMIN_COPY = {
     zoom100: "100%", // awaiting owner approval
     zoom200: "200%", // awaiting owner approval
   },
+  // Prescription queue and review (D17)
+  rx: {
+    title: "Prescriptions", // prototype
+    sub: "Oldest first. Open one to check the file against the order, then approve or reject.", // prototype
+    noAccess: "Your role cannot open prescriptions.", // awaiting owner approval
+    filterLabel: "Filter by status", // prototype
+    tabs: { pending: "Awaiting review", approved: "Approved", rejected: "Rejected" }, // prototype
+    gridHint: "Use the up and down arrow keys to move between rows, Enter to open details.", // prototype
+    tableLabel: "Prescription queue, scrollable", // prototype
+    cols: {
+      rx: "Rx",
+      customer: "Customer",
+      order: "Order",
+      file: "File",
+      uploaded: "Uploaded",
+      waiting: "Waiting",
+      status: "Status",
+    }, // prototype
+    open: (code: string) => `Open ${code}`, // prototype
+    pdf: (pages: number) => `PDF, ${pages} ${pages === 1 ? "page" : "pages"}`, // awaiting owner approval (prototype: "PDF")
+    photo: "Photo", // prototype
+    decided: "decided", // prototype (the Waiting cell's label for a decided prescription)
+    status: { pending: "Awaiting review", approved: "Approved", rejected: "Rejected" }, // prototype
+    empty: {
+      pending: "No prescriptions waiting.", // prototype
+      approved: "No approved prescriptions yet.", // awaiting owner approval
+      rejected: "No rejected prescriptions yet.", // awaiting owner approval
+    },
+    foot: "Up and down move · Enter opens", // prototype (without the search key)
+    loading: "Loading the prescriptions…", // awaiting owner approval
+    loadFailed: "The prescriptions could not be loaded. Check your connection and try again.", // awaiting owner approval
+    retry: "Try again", // awaiting owner approval
+    more: "Load more", // awaiting owner approval
+    shown: (n: number) => `${n} shown, oldest first`, // awaiting owner approval (prototype: "n of m prescriptions, oldest first")
+    shownDecided: (n: number) => `${n} shown, newest decision first`, // awaiting owner approval
+  },
   notFound: {
     title: "Page not found", // awaiting owner approval
     body: "There is no admin page at this address. Check it for typing mistakes, or go back to the dashboard.", // awaiting owner approval
