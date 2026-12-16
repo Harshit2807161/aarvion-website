@@ -10,7 +10,7 @@ import { enqueueOrderNotifications, enqueueRefunded } from "../notifications/enq
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
 import type { RxSnapshot } from "../prescriptions/validity.ts";
 import { CANCEL_NOTE_MAX, CANCEL_REASONS, type OrderLine } from "./rules.ts";
-import { STAFF_CANCEL_CODES } from "../admin/rules.ts";
+import { STAFF_CANCEL_CODES, type ReturnReason } from "../admin/rules.ts";
 import {
   transition,
   type Actor,
@@ -63,6 +63,25 @@ export type OrderRefund = {
   polledAt?: Date | null;
 };
 
+/**
+ * A return of a delivered order (phase D): reported by the customer inside the window, opened and
+ * then decided by staff. `settlement` is set on approval: `gateway` for a prepaid order (refunded
+ * through `executeRefund`) or `offline` for COD (cash handed back by hand, nothing for us to move).
+ */
+export type OrderReturn = {
+  reason: ReturnReason;
+  /** When the customer says they found the problem (checked against the window). */
+  reportedAt: Date;
+  openedAt: Date;
+  openedBy: ObjectId;
+  status: "open" | "approved" | "rejected";
+  decidedAt: Date | null;
+  decidedBy: ObjectId | null;
+  settlement: "gateway" | "offline" | null;
+  /** At most 500 characters. Staff only: never logged, never in an audit row or a message. */
+  note: string | null;
+};
+
 export type OrderDoc = {
   _id: ObjectId;
   number: string;
@@ -98,6 +117,8 @@ export type OrderDoc = {
     note: string | null;
     by: Actor;
   } | null;
+  /** Set by phase D: a return opened on a delivered order (`openReturn`, `decideReturn`). */
+  return?: OrderReturn;
   /** Set by phase D. */
   shipment: { courier: string; awb: string; trackingUrl: string | null } | null;
   statusHistory: StatusHistoryEntry[];
@@ -157,15 +178,14 @@ export type StaffQueue = (typeof STAFF_QUEUES)[number];
 
 /**
  * The predicate of each queue. `check_blocked` needs `pending_payment` (ruling R17: a placed order
- * must not sit in it). `return.status` is written by the returns task; until then no order
- * matches `return_open`.
+ * must not sit in it). `return_open` is a delivered order whose return staff have not decided.
  */
 const QUEUE_FILTER: Record<StaffQueue, Filter<OrderDoc>> = {
   check_blocked: { status: "pending_payment", "payment.checkBlocked": true },
   refund_blocked: { "payment.refund.blocked": { $type: "string" } },
   refund_pending: { "payment.status": "refund_pending" },
   cod_to_collect: { status: "delivered", "payment.method": "cod", "payment.codCollectedAt": null },
-  return_open: { status: "delivered", "return.status": "open" } as Filter<OrderDoc>,
+  return_open: { status: "delivered", "return.status": "open" },
 };
 
 /** The order numbers of the orders `ids`, by hex id; an unknown id is absent. */
@@ -644,12 +664,24 @@ registerIndexes(ORDERS_COLLECTION, [
 const SYSTEM_ACTOR: AuditEntry["actor"] = { type: "system" };
 
 /**
- * An order whose refund is due and not yet requested: cancelled, `refund_pending`, paid through
- * the gateway, no refund id, not blocked (`blockRefund`). A held order with `refund_pending` is not due (F16): its refund
- * waits for the cancel.
+ * An order whose refund is owed: cancelled, or delivered with an approved return (the order stays
+ * `delivered`; its money goes back like a cancel's). Written as an `$and` member, never a bare
+ * `$or` key, so it can be spread next to another `$or` (`listDueRefunds`' lease filter).
+ */
+const REFUND_OWED = {
+  $or: [
+    { status: "cancelled" as const },
+    { status: "delivered" as const, "return.status": "approved" as const },
+  ],
+};
+
+/**
+ * An order whose refund is due and not yet requested: `REFUND_OWED`, `refund_pending`, paid
+ * through the gateway, no refund id, not blocked (`blockRefund`). A held order with
+ * `refund_pending` is not due (F16): its refund waits for the cancel.
  */
 const DUE_REFUND = {
-  status: "cancelled" as const,
+  $and: [REFUND_OWED],
   "payment.status": "refund_pending" as const,
   "payment.paymentId": { $type: "string" as const },
   "payment.refund": { $type: "object" as const },
@@ -1078,7 +1110,7 @@ export async function recordPaymentCheckError(i: {
 }
 
 /**
- * Orders whose refund is due (`DUE_REFUND`: cancelled, `refund_pending`, paid, unrequested, not
+ * Orders whose refund is due (`DUE_REFUND`: cancelled or returned, `refund_pending`, paid, unrequested, not
  * blocked for staff) and whose lease is free at `now`, least recently written first: a failed
  * attempt's write sends it to the back of the queue.
  */
@@ -1097,7 +1129,7 @@ export async function listDueRefunds(i: { now: Date; limit: number }): Promise<O
 }
 
 /**
- * Cancelled orders whose refund was requested at or before `requestedBefore` and is unsettled,
+ * Cancelled or returned orders whose refund was requested at or before `requestedBefore` and is unsettled,
  * least recently polled first (never polled counts as oldest), so refunds the gateway keeps
  * `pending` cannot hold the batch for ever.
  */
@@ -1107,7 +1139,7 @@ export async function listRequestedRefunds(i: {
 }): Promise<OrderDoc[]> {
   return (await orders())
     .find({
-      status: "cancelled",
+      $and: [REFUND_OWED],
       "payment.status": "refund_pending",
       "payment.paymentId": { $type: "string" },
       "payment.refund.id": { $type: "string" },

@@ -104,7 +104,7 @@ const run = () => reconcile(clock.now());
  * need 51 to 60 orders, and seeding them one await at a time made the setup alone outlast the
  * 30 s test timeout on a loaded machine (each seed is several Mongo round trips).
  */
-const many = <T,>(n: number, make: (i: number) => Promise<T>): Promise<T[]> =>
+const many = <T>(n: number, make: (i: number) => Promise<T>): Promise<T[]> =>
   Promise.all(Array.from({ length: n }, (_, i) => make(i)));
 const setOrder = async (o: OrderDoc, set: Record<string, unknown>) =>
   (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).updateOne({ _id: o._id }, { $set: set });
@@ -532,6 +532,83 @@ describe("reconcile, step 3: run the refunds that are due", () => {
     await many(51, () => dueRefund());
     expect(await run()).toMatchObject({ refunded: 50 });
     expect(await run()).toMatchObject({ refunded: 1 });
+  });
+});
+
+/** `order` turned into a delivered order with an approved return, as `decideReturn` leaves it. */
+const approveReturn = (order: OrderDoc) =>
+  setOrder(order, {
+    status: "delivered",
+    cancel: null,
+    return: {
+      reason: "damaged",
+      reportedAt: clock.now(),
+      openedAt: clock.now(),
+      openedBy: order.userId,
+      status: "approved",
+      decidedAt: clock.now(),
+      decidedBy: order.userId,
+      settlement: "gateway",
+      note: null,
+    },
+  });
+
+describe("reconcile, a delivered order with an approved return (D9)", () => {
+  it("refunds one whose first refund was unconfirmed, on a later run", async () => {
+    const order = await dueRefund();
+    await approveReturn(order);
+    install({
+      refund: async (i) => {
+        await fake.refund(i);
+        throw new GatewayError("unavailable");
+      },
+    });
+    expect(await executeRefund(order._id, clock.now())).toBe("refund_unconfirmed");
+    install();
+    clock.advance(REFUND_CLAIM_MS);
+
+    expect(await run()).toMatchObject({ refunded: 1 });
+    const after = await reread(order);
+    expect(after.status).toBe("delivered");
+    expect(after.payment.status).toBe("refunded");
+    const refunds = await (
+      await getDb()
+    )
+      .collection(FAKE_GATEWAY_COLLECTION)
+      .countDocuments({ type: "refund" });
+    expect(refunds).toBe(1);
+  });
+
+  it("retries one whose first refund failed", async () => {
+    const order = await dueRefund();
+    await approveReturn(order);
+    install({ refund: async () => ({ refundId: "rfnd_failed2", status: "failed" }) });
+    expect(await executeRefund(order._id, clock.now())).toBe("failed");
+    install();
+
+    expect(await run()).toMatchObject({ refunded: 1 });
+    expect((await reread(order)).payment.status).toBe("refunded");
+  });
+
+  it("polls a requested refund of a returned order and settles it", async () => {
+    const order = await requestedRefund(61, "processed");
+    await approveReturn(order);
+
+    expect(await run()).toMatchObject({ polled: 1 });
+    const after = await reread(order);
+    expect(after.status).toBe("delivered");
+    expect(after.payment.status).toBe("refunded");
+    expect(await audits("refund.processed")).toHaveLength(1);
+  });
+
+  it("leaves a delivered order whose return is open or rejected alone", async () => {
+    for (const status of ["open", "rejected"] as const) {
+      const order = await dueRefund();
+      await approveReturn(order);
+      await setOrder(order, { "return.status": status });
+    }
+    expect(await run()).toMatchObject({ refunded: 0, polled: 0 });
+    expect(calls.refunds).toEqual([]);
   });
 });
 
