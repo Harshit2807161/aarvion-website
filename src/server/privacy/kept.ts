@@ -66,8 +66,8 @@ export const FINISHED_ORDER_STATUSES = ["delivered", "cancelled"] as const;
 
 /**
  * Whether the user has an order that is not finished: any status but `delivered` or `cancelled`,
- * or a cancelled one whose refund is still owed (the customer's account is still needed to settle
- * it). The erase refuses `open_orders` on it. Uses `userId_createdAt_desc`.
+ * or one whose refund is still owed (the customer's account is still needed to settle it), or a
+ * delivered one with an open return (staff have yet to decide it). The erase refuses `open_orders` on it. Uses `userId_createdAt_desc`.
  */
 export async function hasUnfinishedOrder(
   userId: ObjectId,
@@ -79,6 +79,7 @@ export async function hasUnfinishedOrder(
       $or: [
         { status: { $nin: [...FINISHED_ORDER_STATUSES] } },
         { "payment.status": "refund_pending" },
+        { "return.status": "open" },
       ],
     },
     { session, projection: { _id: 1 } },

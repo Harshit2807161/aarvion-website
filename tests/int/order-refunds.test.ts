@@ -241,6 +241,72 @@ describe("executeRefund", () => {
   });
 });
 
+describe("a delivered order with an approved return (D9)", () => {
+  const returned = (status: "open" | "approved" | "rejected" = "approved") => ({
+    status: "delivered" as const,
+    cancel: null,
+    return: {
+      reason: "damaged" as const,
+      reportedAt: new Date("2026-11-29T05:00:00Z"),
+      openedAt: new Date("2026-11-29T05:00:00Z"),
+      openedBy: new ObjectId(),
+      status,
+      decidedAt: null,
+      decidedBy: null,
+      settlement: "gateway" as const,
+      note: null,
+    },
+  });
+
+  it("is due: executeRefund refunds it once and the status stays delivered", async () => {
+    pendingFake();
+    const order = await seedDueRefund(returned());
+    expect(await executeRefund(order._id, clock.now())).toBe("requested");
+    expect(refundCalls).toHaveLength(1);
+    expect(refundCalls[0]!.receipt).toBe(`rf_${order.number}`);
+    const after = await reread(order);
+    expect(after.status).toBe("delivered");
+    expect(after.payment.refund?.id).toEqual(expect.any(String));
+    expect(await executeRefund(order._id, clock.now())).toBe("not_due");
+  });
+
+  it("is not due while the return is open or rejected, or the order has no return", async () => {
+    for (const o of [
+      await seedDueRefund(returned("open")),
+      await seedDueRefund(returned("rejected")),
+      await seedDueRefund({ status: "delivered", cancel: null }),
+    ]) {
+      expect(await executeRefund(o._id, clock.now())).toBe("not_due");
+    }
+    expect(refundCalls).toHaveLength(0);
+  });
+
+  it("is listed as due and requested by the cron's reads, and not while its lease is held", async () => {
+    const { listDueRefunds, listRequestedRefunds } = await import("@/server/orders/orders");
+    const free = await seedDueRefund(returned());
+    const leased = await seedDueRefund(returned());
+    const cancelled = await seedDueRefund();
+    const col = (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION);
+    const future = new Date(clock.now().getTime() + 60_000);
+    await col.updateMany(
+      { _id: { $in: [leased._id, cancelled._id] } },
+      { $set: { "payment.refund.claimUntil": future } },
+    );
+    const due = (await listDueRefunds({ now: clock.now(), limit: 50 })).map((o) => o._id);
+    expect(due).toEqual([free._id]);
+
+    // Requested: a returned order is polled like a cancelled one.
+    await col.updateMany(
+      { _id: { $in: [free._id, leased._id, cancelled._id] } },
+      { $set: { "payment.refund.id": "rfnd_1", "payment.refund.requestedAt": clock.now() } },
+    );
+    const requested = await listRequestedRefunds({ requestedBefore: clock.now(), limit: 50 });
+    expect(requested.map((o) => o._id.toHexString()).sort()).toEqual(
+      [free._id, leased._id, cancelled._id].map((i) => i.toHexString()).sort(),
+    );
+  });
+});
+
 describe("executeRefund when the refund cannot be requested", () => {
   /** Asserts the refund is blocked for staff with `blocked`, one `refund.blocked` row, never retried. */
   async function expectBlocked(order: OrderDoc, blocked: string, code: string) {
