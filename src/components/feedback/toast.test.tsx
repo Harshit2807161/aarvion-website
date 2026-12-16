@@ -193,6 +193,16 @@ describe("Toaster", () => {
     expect(toastEl()).toBeNull();
   });
 
+  it("a second dismiss while it leaves does not strand it", () => {
+    setup();
+    act(() => toast("Bye"));
+    act(() => dismissToast());
+    tick(TOAST_LEAVE_MS / 2);
+    act(() => dismissToast());
+    tick(TOAST_LEAVE_MS);
+    expect(toastEl()).toBeNull();
+  });
+
   it("renders nothing when there is no toast", () => {
     const { container } = setup();
     expect(container.querySelector(".toast")).toBeNull();
