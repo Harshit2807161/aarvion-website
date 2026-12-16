@@ -233,6 +233,31 @@ describe("eraseUser", () => {
     expect(await erase(requestId)).toEqual({ ok: false, error: "open_orders" });
   });
 
+  it("refuses open_orders while a delivered order has an open return", async () => {
+    const { user, requestId } = await seedCustomer();
+    const base = await seedOrder({ userId: user._id, status: "delivered" });
+    const col = (await db()).collection<OrderDoc>(ORDERS_COLLECTION);
+    const ret = (status: "open" | "rejected") => ({
+      $set: {
+        return: {
+          reason: "damaged" as const,
+          reportedAt: clock.now(),
+          openedAt: clock.now(),
+          openedBy: new ObjectId(),
+          status,
+          decidedAt: null,
+          decidedBy: null,
+          settlement: null,
+          note: null,
+        },
+      },
+    });
+    await col.updateOne({ _id: base._id }, ret("open"));
+    expect(await erase(requestId)).toEqual({ ok: false, error: "open_orders" });
+    expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(1);
+    expect(await requestDoc(requestId)).toMatchObject({ status: "refused", reason: "open_orders" });
+  });
+
   it("refuses staff_account for a pharmacist", async () => {
     const { user } = await seedStaff("pharmacist");
     const { id } = await openDeleteRequest(user._id, clock.now());

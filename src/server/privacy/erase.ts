@@ -25,8 +25,8 @@ import { privacyRequests, type PrivacyRefusalReason, type PrivacyRequestDoc } fr
  *   prescription no order references, with its file.
  * - Kept: every order (the sale record: lines, totals, the address snapshot), the prescriptions an
  *   order references (the dispensing record), and the audit rows (ids only).
- * - Refused: `open_orders` while any order is not `delivered` or `cancelled`, or still owes a
- *   refund; `staff_account` for a non-customer role (demote with `pnpm staff` first).
+ * - Refused: `open_orders` while any order is not `delivered` or `cancelled`, still owes a
+ *   refund, or is delivered with an open return; `staff_account` for a non-customer role (demote with `pnpm staff` first).
  *
  * Concurrency: a snapshot transaction conflicts only on writes, and a read of "no open orders"
  * is not one. The erase therefore deletes the cart (a write), and every order placement writes
