@@ -180,6 +180,11 @@
 .admin-root .attn a:hover { background: var(--color-forest-50) }
 .admin-root .attn-n { font: 600 0.8125rem var(--font-mono); font-variant-numeric: tabular-nums; background: var(--adm-warn-bg); color: var(--adm-warn-fg); padding: 0.1875rem 0.5rem; border-radius: var(--radius-pill) }
 
+/* ── Orders list: search ────────────────────────────────────────────────── */
+.admin-root .toolbar .select { max-width: min(14rem, 100%) }
+.admin-root .order-search { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap }
+.admin-root .order-search-err { flex-basis: 100%; font-size: 0.75rem; color: var(--adm-danger); font-weight: 500 }
+
 /* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
 .admin-root .idle-warning-wrap { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90; width: min(24rem, calc(100vw - 2rem)) }
 .admin-root .idle-warning { display: grid; grid-template-columns: auto 1fr; gap: 0.625rem; align-items: start; padding: 0.75rem 0.875rem; border-radius: var(--radius-sm); background: var(--color-forest-950); color: var(--color-white); box-shadow: var(--shadow-md); animation: adm-toast-in 240ms var(--ease-out) }
