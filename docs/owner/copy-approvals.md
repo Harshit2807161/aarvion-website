@@ -287,6 +287,15 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 
 ## Phase P: sign out
 
+## Phase D: products pages (D20 part A: the table)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.products`, staff-facing).** The prototype's wording is used as given ("Products", "Selling price is always MRP minus ₹20 and is never stored. MRP edits are written to the audit trail.", the column headings, the filters "Therapy area", "Status", "Needs photo swap", "Needs swap", "Go back"). The lines below are new and wait for your approval; later parts of the page add their own lists here.
+- [ ] **"Therapy area" is a staff-only label.** Your ruling that shoppers never read "therapy" is about the store; the prototype's staff table and filter use it, and so does this page. Say if staff should read "Category" or "Area" instead.
+- [ ] Page: `noAccess` "Your role cannot edit products."; `loading` "Loading the products…"; `loadFailed` "The products could not be loaded. Check your connection and try again."; the key hint "Up and down move between rows" (the prototype's "Enter edits · Esc closes" returns with the edit panel).
+- [ ] Hide question: "Hide <name> from the store?" (the plan) with "Shoppers will no longer see it or be able to buy it. You can switch it back on at any time." and the button "Hide product".
+- [ ] After a switch: "<name> is now active in the store." and "<name> is now hidden from the store."
+- [ ] The server's refusals, in words (`ADMIN_COPY.products.errors`): `stale` "This product changed since you opened it. Reload to see the latest version." (button "Reload"); `last_active_product` "This is the last active product of a live therapy area, so it cannot be hidden or moved. Switch on another product in that area first."; `invalid_request` "Some values are not allowed. Remove any hidden characters and check that the MRP is between ₹21 and ₹1,00,000."; and the lines for `confirm_required`, `no_change`, `not_found`, `rate_limited`, `forbidden`, a lost connection and any other failure.
+
 ## Phase D: prescription queue (D17 part A)
 
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.rx`, staff-facing).** Wording the prototype or the plan gives is used as given; the lines below are new and wait for your approval.
