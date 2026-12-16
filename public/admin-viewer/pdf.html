@@ -1,0 +1,21 @@
+<!doctype html>
+<!--
+  The staff prescription PDF frame (Task D16). It is only ever loaded as
+  <iframe sandbox="allow-scripts" src="/admin-viewer/pdf.html"> from a /admin page, so it runs
+  with an opaque origin, under the CSP in src/config/security-headers.ts (script-src 'self', no
+  inline script or style). Everything it runs is viewer.mjs and the pdf.js copy beside it.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Prescription file</title>
+    <link rel="stylesheet" href="./viewer.css" />
+    <script type="module" src="./viewer.mjs"></script>
+  </head>
+  <body>
+    <main id="pages" aria-label="Prescription pages"></main>
+  </body>
+</html>

@@ -12,12 +12,13 @@ export const rxHeaders = (origin: string, ip: string) => ({
   origin,
 });
 
+/** Signs `email` in (a fresh address by default, which signs it up); returns the address. */
 export async function signInByApi(
   request: APIRequestContext,
   origin: string,
   ip: string,
+  email = `e2e-rx-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`,
 ): Promise<string> {
-  const email = `e2e-rx-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`;
   const headers = rxHeaders(origin, ip);
   const send = await request.post("/api/auth/otp/send", {
     headers,
