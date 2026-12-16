@@ -23,9 +23,9 @@ import { Icon } from "@/components/base/icon";
 import { clearAnnouncement } from "@/components/feedback/live-region";
 import { toast } from "@/components/feedback/toast";
 import { TextField } from "@/components/form/text-field";
-import { formatMobile } from "@/components/auth/phone";
 import { ACCOUNT_COPY as C } from "./account-copy";
 import { type ProfileView, fetchProfile, saveName } from "./account-api";
+import { ChannelRow } from "./channel-row";
 import { ProfileLoading } from "./profile-loading";
 import { SignInPanel } from "./sign-in-panel";
 import { useSignedOutWatch } from "./use-signed-out-watch";
@@ -49,11 +49,6 @@ async function readView(signal: AbortSignal): Promise<View> {
   const r = await fetchProfile(signal);
   if (r.ok) return { kind: "in", profile: r.profile, userId: session.id ?? null };
   return { kind: r.error === "unauthenticated" ? "out" : "failed" };
-}
-
-/** `+919876543210` as the prototype writes it, `+91 98765 43210`; anything else is shown as stored. */
-function showMobile(value: string): string {
-  return /^\+91\d{10}$/.test(value) ? formatMobile(value.slice(3)) : value;
 }
 
 function NameForm({
@@ -134,11 +129,17 @@ function NameForm({
   );
 }
 
-function ChannelRows({ profile }: { profile: ProfileView }) {
-  const rows = [
-    { key: "mobile", label: C.mobile, channel: profile.phone, show: showMobile, mono: true },
-    { key: "email", label: C.email, channel: profile.email, show: (v: string) => v, mono: false },
-  ] as const;
+function ChannelRows({
+  profile,
+  userId,
+  onChanged,
+  onSignedOut,
+}: {
+  profile: ProfileView;
+  userId: string | null;
+  onChanged: (profile: ProfileView) => void;
+  onSignedOut: () => void;
+}) {
   return (
     <section className="panel" aria-labelledby="ch-title">
       <div className="panel-head">
@@ -147,19 +148,20 @@ function ChannelRows({ profile }: { profile: ProfileView }) {
         </h3>
       </div>
       <div className="rows">
-        {rows.map((r) => (
-          <div className="row" data-channel={r.key} key={r.key}>
-            <div>
-              <p className="row-label">{r.label}</p>
-              <p className="row-value">
-                <span className={r.mono && r.channel ? "mono" : undefined}>
-                  {r.channel ? r.show(r.channel.value) : C.notAdded}
-                </span>
-                {r.channel ? <span className="tag tag--ok">{C.verified}</span> : null}
-              </p>
-            </div>
-          </div>
-        ))}
+        <ChannelRow
+          kind="mobile"
+          value={profile.phone?.value ?? null}
+          userId={userId}
+          onChanged={onChanged}
+          onSignedOut={onSignedOut}
+        />
+        <ChannelRow
+          kind="email"
+          value={profile.email?.value ?? null}
+          userId={userId}
+          onChanged={onChanged}
+          onSignedOut={onSignedOut}
+        />
       </div>
       <p className="small muted">{C.channelsNote}</p>
     </section>
@@ -243,6 +245,12 @@ export function ProfilePage() {
     );
   }
 
+  // Only the user a form or row belongs to may change the profile: a stale closure must not bring a
+  // profile back after a sign-out or a user change.
+  const shownFor = view.userId;
+  const applyProfile = (profile: ProfileView) =>
+    setView((v) => (v.kind === "in" && v.userId === shownFor ? { ...v, profile } : v));
+
   return (
     <>
       <div className="tab-head">
@@ -254,14 +262,16 @@ export function ProfilePage() {
       <NameForm
         key={view.userId ?? "user"}
         name={view.profile.name}
-        onSaved={(profile) => {
-          const savedFor = view.userId;
-          // Only the user this form belongs to: a stale closure must not bring a profile back.
-          setView((v) => (v.kind === "in" && v.userId === savedFor ? { ...v, profile } : v));
-        }}
+        onSaved={applyProfile}
         onSignedOut={onSignedOut}
       />
-      <ChannelRows profile={view.profile} />
+      <ChannelRows
+        key={view.userId ?? "user"}
+        profile={view.profile}
+        userId={view.userId}
+        onChanged={applyProfile}
+        onSignedOut={onSignedOut}
+      />
     </>
   );
 }
