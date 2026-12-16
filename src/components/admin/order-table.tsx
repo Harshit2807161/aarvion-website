@@ -184,28 +184,34 @@ export function OrderTable() {
         </div>
       </div>
       <div className="toolbar">
-        <form className={`search${searchError ? " invalid" : ""}`} onSubmit={search} noValidate>
-          <label className="sr-only" htmlFor="o-number">
-            {COPY.searchLabel}
-          </label>
-          <input
-            key={filters.number ?? ""}
-            ref={box}
-            id="o-number"
-            name="number"
-            className="input"
-            type="search"
-            autoComplete="off"
-            placeholder={COPY.searchPlaceholder}
-            defaultValue={filters.number ?? ""}
-            aria-invalid={searchError || undefined}
-            aria-describedby={searchError ? "o-number-err" : undefined}
-          />
-          <button type="submit" className="btn sm">
+        <form className="order-search" onSubmit={search} noValidate>
+          <div className="search">
+            <svg className="icon sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M16 16l4.5 4.5" />
+            </svg>
+            <label className="sr-only" htmlFor="o-number">
+              {COPY.searchLabel}
+            </label>
+            <input
+              key={filters.number ?? ""}
+              ref={box}
+              id="o-number"
+              name="number"
+              className="input"
+              type="search"
+              autoComplete="off"
+              placeholder={COPY.searchPlaceholder}
+              defaultValue={filters.number ?? ""}
+              aria-invalid={searchError || undefined}
+              aria-describedby={searchError ? "o-number-err" : undefined}
+            />
+          </div>
+          <button type="submit" className="btn">
             {COPY.searchButton}
           </button>
           {searchError && (
-            <span className="err" id="o-number-err" role="alert">
+            <span className="order-search-err" id="o-number-err" role="alert">
               {COPY.searchInvalid}
             </span>
           )}
