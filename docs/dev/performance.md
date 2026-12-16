@@ -27,8 +27,7 @@ and the estimate only to rank modules.
 | `/` | 174,115 B | 165,235 B | 174,159 B (D14 C1) | 174,400 B | 165,835 B |
 | `/product/sacuwin-100` | 169,857 B | 160,978 B | 169,912 B (O18 A) | 170,150 B | 161,578 B |
 
-CI "after" is in the PR (see the PR description and `docs/superpowers` report): it reads about
-240 B above local, so about 165,475 B and 161,218 B, inside the new ratchets. Three consecutive local
+CI after (PR #465, e2e job): `/` 165,468 B (headroom 367 B), `/product/sacuwin-100` 161,208 B (headroom 370 B), 233 B and 230 B above local. Three consecutive local
 runs of the budget spec gave the same bytes each time (gzip is deterministic for a build).
 
 One trim did all of it: **`tailwind-merge` left the first-load path, -8,880 B on both pages**
