@@ -103,12 +103,9 @@ function AdminIcon({ name, small }: { name: keyof typeof ICONS; small?: boolean 
  */
 export const ADMIN_LIVE_PAGES: readonly string[] = [
   "/admin",
-export const ADMIN_LIVE_PAGES: readonly string[] = [
-  "/admin",
   "/admin/prescriptions",
   "/admin/orders",
   "/admin/orders/[number]",
-];
 ];
 
 const NAV = [
