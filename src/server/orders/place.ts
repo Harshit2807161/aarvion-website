@@ -15,9 +15,11 @@ import { GatewayError } from "../providers/types.ts";
 import { nextOrderNumber } from "./order-number.ts";
 import {
   findOrderByKey,
+  applyTransition,
   findOrderForUser,
   holdForRejectedRx,
   insertOrder,
+  listUnpaidForCartRev,
   lockRx,
   setGatewayOrderId,
   type OrderDoc,
@@ -237,7 +239,8 @@ const isKeyReplay = (e: unknown) =>
  *    even after its cart was cleared, before any other read.
  * 2. `preparePlacement`'s checks (cart, price, address, Rx, method); a refusal writes nothing.
  * 3. The order number, taken outside the transaction, so a failed placement leaves a gap.
- * 4. One transaction: the order insert (at `initialStatus(method)`, empty history, payment
+ * 4. One transaction: the user's other `pending_payment` orders of the same `cartRev` are
+ *    cancelled `superseded` by `system` (at most one unpaid order per cart revision); the order insert (at `initialStatus(method)`, empty history, payment
  *    `pending`, `createdAt` = `now`, when the Rx was judged); a write to the cart at `cartRev` (COD
  *    clears it; prepaid marks it `placing` and keeps the lines), whose miss (a cart edited since
  *    the checks, or deleted by an erase) aborts it as `cart_changed`, with the fresh cart and its
@@ -302,6 +305,25 @@ export async function placeOrder(i: {
       // COD goes live now: judge the Rx again, under its lock (a prepaid order's capture does).
       const rx =
         input.method === "cod" && order.rxId !== null ? await lockRx(order.rxId, session) : null;
+      // At most one unpaid order per cart revision: an earlier unpaid placement of this cart
+      // (dismissed checkout, another choice) is cancelled `superseded` first, so its gateway order
+      // can no longer be kept as a second live order. A late payment on it takes the automatic
+      // refund path and the sweep covers a lost webhook. A conflict means it was paid meanwhile
+      // (the capture bumps the cart's `rev`): abort as `cart_changed`.
+      for (const earlier of await listUnpaidForCartRev(userId, input.cartRev, session)) {
+        const res = await applyTransition({
+          order: earlier,
+          event: { type: "cancel", reason: "superseded" },
+          by: "system",
+          actor: { type: "system" },
+          now,
+          session,
+        });
+        if (!res.ok) {
+          if (res.error === "conflict") throw new CartMoved();
+          throw new Error(`placeOrder: supersede refused: ${res.error}`);
+        }
+      }
       await insertOrder(order, session);
       // Both methods write the cart document, so a privacy erase (which deletes it) conflicts with
       // a placement in flight: COD clears it, prepaid marks it and keeps the lines until payment.

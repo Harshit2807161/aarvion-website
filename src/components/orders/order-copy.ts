@@ -119,6 +119,8 @@ export const ORDER_COPY = {
     reason: (label: string) => `Reason: ${label}.`,
     // NEW: the system cancelled an unpaid order.
     notPaid: "The payment was not completed in time.",
+    // NEW: a newer order from the same cart replaced an unpaid one.
+    superseded: "Replaced by a newer order",
     track: "Track shipment",
     trackingNo: "Tracking link",
   },
