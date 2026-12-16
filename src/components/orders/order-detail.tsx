@@ -34,6 +34,7 @@ import { CartSummary } from "@/components/cart/cart-summary";
 import { PinIcon } from "@/components/checkout/checkout-glyphs";
 import { payOnline } from "@/components/checkout/pay-online";
 import { RxTag } from "@/components/checkout/rx-option";
+import { CART_COPY } from "@/components/cart/cart-copy";
 import { announce } from "@/components/feedback/live-region";
 import { RX_REJECT_REASONS } from "@/components/rx/rx-page-copy";
 import { ROUTES } from "@/config/routes";
@@ -178,6 +179,11 @@ function Lines({ order }: { order: OrderView }) {
               <span className="sr-only">{C.line.youPay}</span>
               <Rupees paise={l.unitPaise * l.qty} />
             </b>
+            {l.qty > 1 && (
+              <span className="each mono">
+                <Rupees paise={l.unitPaise} /> {CART_COPY.each}
+              </span>
+            )}
           </p>
           <p className="line-ctl line-qty">
             {C.line.qty} <b>{l.qty}</b>
