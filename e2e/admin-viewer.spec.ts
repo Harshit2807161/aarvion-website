@@ -220,6 +220,11 @@ test("hostile PDFs render in the review page's frame and nothing escapes it", as
     const failed = await page.getByText("This file could not be shown.").count();
     const frame = viewerFrame(page);
     if (failed === 0) {
+      // The real frame's sandbox is exactly "allow-scripts": never allow-same-origin, popups, forms.
+      await expect(viewerFrameEl).toHaveAttribute("sandbox", "allow-scripts");
+      expect(await viewerFrameEl.evaluate((el) => (el as HTMLIFrameElement).sandbox.length)).toBe(
+        1,
+      );
       // It drew while below the fold (the init script above), so no animation frame was ever
       // given to it by the browser.
       expect((await viewerFrameEl.boundingBox())!.y).toBeGreaterThan(page.viewportSize()!.height);
