@@ -185,7 +185,18 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 **`src/components/admin/admin-copy.ts`**
 - [ ] `signOutFailed`: "Signing out did not finish, so you are still signed in. Try again." (shown when the sign-out request fails)
 - [ ] `retry`: "Try again" (top-level, beside `signOutFailed`)
-- [ ] `dashboardSub`: "What needs doing now." (the dashboard's line under its title until D15 replaces it)
+- [ ] `dashboardSub`: removed in D15 (the dashboard now shows today's date under its title); nothing to approve
+
+## Phase D: staff dashboard and admin 404 (D15)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.dashboard`, `ADMIN_COPY.notFound`)**. Wording from the plan or prototype is used as written; these are mine:
+- [ ] `dateLine`: "Saturday, 12 December 2026." (today in India, under the title; replaces the prototype's example-data line)
+- [ ] `loadFailed`: "The dashboard could not be loaded. Check your connection and try again."
+- [ ] `todayNote`: "Counts every order placed today, including unpaid and cancelled ones." (under "N online, M COD": today's count includes `pending_payment` and cancelled orders, so it is larger than the orders worth packing)
+- [ ] `attentionEmpty`: "Nothing needs attention."
+- [ ] Needs-attention labels: "Payment mismatches", "Unpaid orders that cannot be checked", "Refunds blocked", "COD cash to collect", "Open returns", "Failed messages" (the plan names only the section, "Needs attention", and its links)
+- [ ] `notFound`: "Page not found", "There is no admin page at this address. Check it for typing mistakes, or go back to the dashboard.", "Back to the dashboard"
+- Kept from the prototype: "Rx awaiting review", "Orders to pack", "Orders to ship", "Today's orders", "Oldest waiting <age>", "Queue is clear", "No prescriptions waiting.", "Nothing to pack.", "Review", the table headings. From the plan: "Prescriptions waiting longest", "Open queue", "Ready to pack", "Open orders", "Needs attention", "Refresh", "N online, M COD".
 
 ## Phase D: therapeutic-claims list (admin write path)
 

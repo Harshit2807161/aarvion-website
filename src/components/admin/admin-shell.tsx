@@ -137,7 +137,8 @@ export function formatClock(ms: number): string {
 /**
  * The prototype's "Still there?" toast, with a live countdown. Not the storefront `toast()`:
  * that one dismisses itself after a few seconds and holds one action. This stays until the
- * user answers or the clock runs out, takes focus on "Stay signed in" and gives it back after.
+ * user answers or the clock runs out, takes focus on "Stay signed in" and gives it back after. While a sign-out from it is in flight
+ * both buttons are disabled and focus rests on the dialog.
  */
 function IdleWarning({
   until,
@@ -152,6 +153,7 @@ function IdleWarning({
 }) {
   const [now, setNow] = useState(() => Date.now());
   const stay = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
@@ -163,9 +165,18 @@ function IdleWarning({
       if (before?.isConnected) before.focus({ preventScroll: true });
     };
   }, []);
+  // Both buttons disable while the sign-out request runs, and a disabled button loses focus (to
+  // <body>, so a keyboard user would start over from the top of the page). The dialog itself is
+  // the next sensible place: a screen reader re-reads its title and text, Tab reaches the buttons
+  // again if the sign-out fails.
+  useEffect(() => {
+    if (signingOut) dialog.current?.focus({ preventScroll: true });
+  }, [signingOut]);
   return (
     <div className="idle-warning-wrap">
       <div
+        ref={dialog}
+        tabIndex={-1}
         className="idle-warning"
         role="alertdialog"
         aria-labelledby="idle-title"
@@ -180,7 +191,7 @@ function IdleWarning({
             {ADMIN_COPY.idle.warning(formatClock(until - now))}
           </div>
           <div className="idle-actions">
-            <button ref={stay} type="button" className="btn" onClick={onStay}>
+            <button ref={stay} type="button" className="btn" onClick={onStay} disabled={signingOut}>
               {ADMIN_COPY.idle.stay}
             </button>
             <button type="button" className="btn quiet" onClick={onSignOut} disabled={signingOut}>

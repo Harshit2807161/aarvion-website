@@ -14,3 +14,4 @@ DESIGN.md
 src/styles/
 src/components/**/*.css
 src/app/globals.css
+public/admin-viewer/pdfjs
