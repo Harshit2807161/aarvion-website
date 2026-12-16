@@ -13,6 +13,10 @@
  * sending nothing keeps one person's number from being sent a code under another's session; with
  * no user id to compare, nothing is sent at all (it fails closed).
  *
+ * A 429 names a wait (`retryAfterSec`): the matching action is refused until it has passed, and the
+ * message counts down from the same one-second tick as the resend timer. A 403 `staff_account` has
+ * its own message and no way to try again (staff change their sign-in details elsewhere).
+ *
  * Personal values (the typed number or email, the code, "We sent a code to <value>") live only in
  * this component. It stays mounted only while `ProfilePage` shows the profile, so a sign-out or a
  * user switch drops all of it, and every answer that arrives after it unmounted is ignored (no
@@ -23,7 +27,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { openLogin } from "@/components/auth/account-pill";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
-import { LOGIN_COPY, mmss, waitText } from "@/components/auth/login-copy";
+import { FALLBACK_LOCK_MS, LOGIN_COPY, mmss, waitText } from "@/components/auth/login-copy";
 import { EMAIL_RE, MOBILE_RE, formatMobile, normMobile } from "@/components/auth/phone";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { Button } from "@/components/base/button.client";
@@ -78,17 +82,26 @@ export function ChannelRow({
   const [otpState, setOtpState] = useState<OtpState>("idle");
   const [busy, setBusy] = useState<"send" | "verify" | "resend" | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
+  const [idNote, setIdNote] = useState<string | null>(null);
+  const [staff, setStaff] = useState(false);
+  /** A wait the server named: `send` blocks asking for a code, `verify` and `locked` block checking one. */
+  const [block, setBlock] = useState<{ until: number; kind: "send" | "verify" | "locked" } | null>(
+    null,
+  );
   const [now, setNow] = useState(() => Date.now());
 
   const alive = useRef(true);
   const gen = useRef(0);
-  const working = useRef(false);
+  // The id of the request in flight (null when none): a Cancel drops it, and an answer that is not
+  // the latest never unlocks the guard of a newer request.
+  const working = useRef<number | null>(null);
+  const requests = useRef(0);
   const rejected = useRef<string | null>(null);
   const reauth = useRef<{ identifier: string; display: string } | null>(null);
   const focusNext = useRef<"id" | "otp" | "button" | null>(null);
-  const live = useRef({ onChanged, onSignedOut, userId });
+  const live = useRef({ onChanged, onSignedOut, userId, block, staff });
   useEffect(() => {
-    live.current = { onChanged, onSignedOut, userId };
+    live.current = { onChanged, onSignedOut, userId, block, staff };
   });
   useEffect(() => {
     alive.current = true;
@@ -105,12 +118,13 @@ export function ChannelRow({
     document.getElementById(id)?.focus();
   });
 
-  // The resend countdown ticks only while the code step shows.
+  // One tick drives the resend countdown and any wait the server named.
+  const ticking = step === "code" || block !== null;
   useEffect(() => {
-    if (step !== "code") return;
+    if (!ticking) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [step]);
+  }, [ticking]);
 
   function collapse() {
     gen.current++;
@@ -124,7 +138,10 @@ export function ChannelRow({
     setOtpState("idle");
     setBusy(null);
     setSent(null);
-    working.current = false;
+    working.current = null;
+    setIdNote(null);
+    setBlock(null);
+    setStaff(false);
     focusNext.current = "button";
   }
 
@@ -162,6 +179,8 @@ export function ChannelRow({
         return LOGIN_COPY.rateLimited(waitText(r.retryAfterSec));
       case "delivery_failed":
         return LOGIN_COPY.deliveryFailed(mobile ? "phone" : "email");
+      case "staff_account":
+        return C.staffAccount;
       default:
         return LOGIN_COPY.network;
     }
@@ -171,7 +190,8 @@ export function ChannelRow({
   function askToSignIn(target: { identifier: string; display: string }) {
     reauth.current = target;
     setStep("id");
-    setIdError(C.reauth);
+    setIdError(null);
+    setIdNote(C.reauth);
     setCodeMsg(null);
     focusNext.current = "id";
     openLogin(NEXT, { returnFocusId: `${P}-in` });
@@ -179,14 +199,17 @@ export function ChannelRow({
 
   const send = useCallback(
     async (target: { identifier: string; display: string }, mode: "first" | "resend") => {
-      if (working.current) return;
-      working.current = true;
+      const { block: wait, staff: isStaff } = live.current;
+      if (working.current !== null || isStaff) return;
+      if (wait?.kind === "send" && Date.now() < wait.until) return;
+      const id = ++requests.current;
+      working.current = id;
       const mine = gen.current;
       setBusy(mode === "resend" ? "resend" : "send");
       setIdError(null);
       const r = await sendChannelCode(kind, target.identifier);
       if (!alive.current) return;
-      working.current = false;
+      if (working.current === id) working.current = null;
       if (mine !== gen.current) return;
       setBusy(null);
       if (r.ok) {
@@ -206,6 +229,17 @@ export function ChannelRow({
       }
       if (r.error === "unauthenticated") return live.current.onSignedOut();
       if (r.error === "reauth_required") return askToSignIn(target);
+      if (r.error === "rate_limited" || r.error === "resend_cooldown") {
+        const secs = r.retryAfterSec ?? FALLBACK_LOCK_MS / 1000;
+        startBlock("send", secs);
+        announce(LOGIN_COPY.rateLimited(waitText(secs)));
+        if (mode === "first") {
+          setStep("id");
+          focusNext.current = "id";
+        }
+        return;
+      }
+      if (r.error === "staff_account") setStaff(true);
       const message = sendFailure(r);
       if (mode === "resend") {
         setCodeMsg(message);
@@ -237,9 +271,15 @@ export function ChannelRow({
     return () => window.removeEventListener(SIGNED_IN_EVENT, onSignedIn);
   }, [send]);
 
+  function startBlock(kind: "send" | "verify" | "locked", secs: number) {
+    const at = Date.now();
+    setNow(at);
+    setBlock({ until: at + secs * 1000, kind });
+  }
+
   function submitId(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || staff || activeBlock?.kind === "send") return;
     const r = readIdentifier();
     if ("error" in r) {
       setIdError(r.error);
@@ -255,7 +295,11 @@ export function ChannelRow({
   }
 
   async function verify(entered: string) {
-    if (!sent || working.current || otpState === "locked") return;
+    if (!sent || working.current !== null || staff) return;
+    if (activeBlock && activeBlock.kind !== "send") {
+      if (blockMsg) announce(blockMsg);
+      return;
+    }
     if (entered.length < OTP_LENGTH) {
       say(LOGIN_COPY.incomplete);
       focusNext.current = "otp";
@@ -265,12 +309,13 @@ export function ChannelRow({
       if (codeMsg) announce(codeMsg);
       return;
     }
-    working.current = true;
+    const id = ++requests.current;
+    working.current = id;
     const mine = gen.current;
     setBusy("verify");
     const r = await verifyChannelCode(kind, sent.identifier, entered);
     if (!alive.current) return;
-    working.current = false;
+    if (working.current === id) working.current = null;
     if (r.ok) {
       // Even after a Cancel: the account did change, so say so and hand over the profile.
       gen.current++;
@@ -310,15 +355,47 @@ export function ChannelRow({
         say(C.mismatch);
         focusNext.current = "otp";
         return;
-      case "too_many_attempts":
-        return say(LOGIN_COPY.lockedWait(waitText(r.retryAfterSec)), "locked");
-      case "rate_limited":
-        return say(LOGIN_COPY.rateLimited(waitText(r.retryAfterSec)));
+      case "staff_account":
+        setStaff(true);
+        setStep("id");
+        setIdError(C.staffAccount);
+        focusNext.current = "id";
+        return;
+      case "too_many_attempts": {
+        const secs = r.retryAfterSec ?? FALLBACK_LOCK_MS / 1000;
+        startBlock("locked", secs);
+        announce(LOGIN_COPY.lockedWait(waitText(secs)));
+        return;
+      }
+      case "rate_limited": {
+        const secs = r.retryAfterSec ?? FALLBACK_LOCK_MS / 1000;
+        startBlock("verify", secs);
+        announce(LOGIN_COPY.rateLimited(waitText(secs)));
+        focusNext.current = "otp";
+        return;
+      }
       default:
-        return say(LOGIN_COPY.network);
+        say(LOGIN_COPY.network);
+        focusNext.current = "otp";
+        return;
     }
   }
 
+  const activeBlock = block && now < block.until ? block : null;
+  const blockLeft = activeBlock ? Math.ceil((activeBlock.until - now) / 1000) : 0;
+  const blockMsg = !activeBlock
+    ? null
+    : activeBlock.kind === "locked"
+      ? LOGIN_COPY.lockedWait(waitText(blockLeft))
+      : LOGIN_COPY.rateLimited(waitText(blockLeft));
+  const idErrorShown = staff ? C.staffAccount : activeBlock?.kind === "send" ? blockMsg : idError;
+  const codeMsgShown = blockMsg ?? codeMsg;
+  const otpShown: OtpState =
+    activeBlock?.kind === "locked"
+      ? "locked"
+      : activeBlock?.kind === "verify"
+        ? "invalid"
+        : otpState;
   const label = mobile ? C.mobile : C.email;
   const left = sent ? Math.max(0, Math.ceil((sent.at + RESEND_MS - now) / 1000)) : 0;
   const openLabel = value ? (
@@ -371,7 +448,8 @@ export function ChannelRow({
               id={`${P}-in`}
               label={mobile ? C.newMobileLabel : LOGIN_COPY.emailLabel}
               value={idValue}
-              error={idError}
+              hint={idNote ?? undefined}
+              error={idErrorShown}
               onChange={(e) => {
                 setIdValue(e.target.value);
                 setIdError(null);
@@ -398,6 +476,7 @@ export function ChannelRow({
                 type="submit"
                 variant="forest"
                 busy={busy === "send" ? LOGIN_COPY.sending : false}
+                aria-disabled={staff || activeBlock?.kind === "send" ? true : undefined}
               >
                 {LOGIN_COPY.send}
               </Button>
@@ -423,8 +502,8 @@ export function ChannelRow({
               <OtpField
                 id={`${P}-otp`}
                 value={code}
-                state={otpState}
-                describedBy={codeMsg ? `${P}-err` : undefined}
+                state={otpShown}
+                describedBy={codeMsgShown ? `${P}-err` : undefined}
                 onChange={(v) => {
                   setCode(v);
                   if (otpState === "invalid") {
@@ -434,15 +513,20 @@ export function ChannelRow({
                 }}
                 onComplete={(v) => void verify(v)}
               />
-              {codeMsg ? (
+              {codeMsgShown ? (
                 <p className="auth-alert" id={`${P}-err`}>
                   <Icon name="alert" size={18} />
-                  <span>{codeMsg}</span>
+                  <span>{codeMsgShown}</span>
                 </p>
               ) : null}
             </div>
             <div className="cstep-actions">
-              <Button type="submit" variant="forest" busy={busy === "verify" ? C.verifying : false}>
+              <Button
+                type="submit"
+                variant="forest"
+                busy={busy === "verify" ? C.verifying : false}
+                aria-disabled={activeBlock && activeBlock.kind !== "send" ? true : undefined}
+              >
                 {C.verify}
               </Button>
               <Button variant="quiet" onClick={collapse}>
@@ -453,7 +537,7 @@ export function ChannelRow({
               <p className="resend-line">
                 {LOGIN_COPY.resendIn} <span className="mono">{mmss(left)}</span>
               </p>
-            ) : (
+            ) : activeBlock ? null : (
               <div>
                 <Button
                   variant="quiet"
