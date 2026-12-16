@@ -8,6 +8,7 @@ import type { StaffOrderView } from "@/server/admin/orders";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
+import { OrderActionForm, type ActionResult } from "./order-action-form";
 import { PayChip, RxChip, StatusChip } from "./order-parts";
 
 const COPY = ADMIN_COPY.orders;
@@ -60,37 +61,50 @@ function refundState(o: StaffOrderView): string | null {
 /**
  * One order for staff (`/admin/orders/[number]`): the history in words, the items and totals, the
  * payment (with the refund state and what is blocked), the address, the shipment, the
- * cancellation, the customer's other orders and the hold's auto-cancel date. The detail read is
- * audited by the server, so this reads it once on load, never on a timer. (The staff actions
- * come with the next part, D18 part C.)
+ * cancellation and the actions the server lists for it (`order.actions`; a role that may not act
+ * sees none). The detail read is audited by the server, so this reads it once on load and again
+ * after each action or conflict, never on a timer. A conflict (409) shows the server's reason
+ * and shows the order as it now is.
  */
 export function OrderDetail({ number }: { number: string }) {
   const me = useStaff();
+  const canAct = hasCap(me, "orders.act");
   const [order, setOrder] = useState<StaffOrderView | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "failed">("loading");
+  const [notice, setNotice] = useState<ActionResult | null>(null);
   const latest = useRef(0);
 
-  const load = useCallback(() => {
-    const mine = ++latest.current;
-    void adminFetch<{ order: StaffOrderView }>(
-      `/api/admin/orders/${encodeURIComponent(number)}`,
-    ).then((res) => {
-      if (mine !== latest.current) return;
-      if (res.ok) {
-        setOrder(res.data.order);
-        setState("ready");
-      } else if (res.status === 404) {
-        setOrder(null);
-        setState("missing");
-      } else {
-        setState("failed");
-      }
-    });
-  }, [number]);
+  const load = useCallback(
+    (quiet = false) => {
+      const mine = ++latest.current;
+      void adminFetch<{ order: StaffOrderView }>(
+        `/api/admin/orders/${encodeURIComponent(number)}`,
+      ).then((res) => {
+        if (mine !== latest.current) return;
+        if (res.ok) {
+          setOrder(res.data.order);
+          setState("ready");
+        } else if (res.status === 404) {
+          setOrder(null);
+          setState("missing");
+        } else if (quiet) {
+          setNotice({ kind: "error", text: COPY.detailLoadFailed, reload: false });
+        } else {
+          setState("failed");
+        }
+      });
+    },
+    [number],
+  );
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const done = (r: ActionResult) => {
+    setNotice(r);
+    if (r.reload) load(true);
+  };
 
   if (state === "missing" || state === "failed" || !order) {
     return (
@@ -142,8 +156,28 @@ export function OrderDetail({ number }: { number: string }) {
           {COPY.back}
         </Link>
       </div>
+      {notice && (
+        <div
+          className={notice.kind === "error" ? "signout-error" : "notice-ok"}
+          role={notice.kind === "error" ? "alert" : "status"}
+        >
+          <span>{notice.text}</span>
+        </div>
+      )}
       <div className="dash-grid">
         <div className="stack">
+          {canAct ? (
+            <section className="actions-box" aria-labelledby="nx-h">
+              <h2 id="nx-h">{COPY.nextSteps}</h2>
+              {order.actions.length === 0 ? (
+                <p className="why">{COPY.noActions}</p>
+              ) : (
+                <OrderActionForm key={order.rev} order={order} onResult={done} />
+              )}
+            </section>
+          ) : (
+            <p className="why">{COPY.needRole}</p>
+          )}
           {order.status === "on_hold" && order.holdAutoCancelAt && (
             <p className="why">{COPY.holdEnds(formatIstStamp(order.holdAutoCancelAt))}</p>
           )}
