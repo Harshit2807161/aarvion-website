@@ -1,0 +1,310 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { formatRupees } from "@/lib/format/rupees";
+import type { StaffProductRow } from "@/server/catalogue/admin";
+import { sellingPricePaise } from "@/server/catalogue/pricing";
+import type { Category } from "@/server/catalogue/schema";
+import { adminFetch } from "./admin-api";
+import { ADMIN_COPY } from "./admin-copy";
+import { hasCap, useStaff } from "./admin-shell";
+import { Confirm, failureText } from "./product-parts";
+
+const COPY = ADMIN_COPY.products;
+
+/** The products page: the table with its filters, and the panels it opens. */
+export function ProductTable() {
+  return hasCap(useStaff(), "products.edit") ? (
+    <Products />
+  ) : (
+    <p className="empty">{COPY.noAccess}</p>
+  );
+}
+
+type Notice = { kind: "ok" | "error"; text: string; reload?: boolean };
+type Status = "" | "on" | "off";
+
+function Products() {
+  const [rows, setRows] = useState<StaffProductRow[] | null>(null);
+  const [areas, setAreas] = useState<Category[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [area, setArea] = useState("");
+  const [status, setStatus] = useState<Status>("");
+  const [swapOnly, setSwapOnly] = useState(false);
+  const [hiding, setHiding] = useState<StaffProductRow | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [cursor, setCursor] = useState(0);
+  const body = useRef<HTMLTableSectionElement>(null);
+
+  const load = useCallback(() => {
+    void Promise.all([
+      adminFetch<{ products: StaffProductRow[] }>("/api/admin/products"),
+      adminFetch<{ categories: Category[] }>("/api/admin/categories"),
+    ]).then(([p, c]) => {
+      if (!p.ok || !c.ok) {
+        setState("failed");
+        return;
+      }
+      setRows(p.data.products);
+      setAreas(c.data.categories);
+      setState("ready");
+    });
+  }, []);
+  useEffect(() => load(), [load]);
+
+  const areaName = useMemo(() => new Map(areas.map((c) => [c.slug, c.name])), [areas]);
+  const all = rows ?? [];
+  const swapCount = all.filter((r) => r.needsPhotoSwap).length;
+  const shown = all.filter(
+    (r) =>
+      (!area || r.category === area) &&
+      (!status || (status === "on") === r.active) &&
+      (!swapOnly || r.needsPhotoSwap),
+  );
+
+  const replace = (p: StaffProductRow) =>
+    setRows((prev) => prev?.map((r) => (r.slug === p.slug ? p : r)) ?? prev);
+  const reload = () => {
+    setNotice(null);
+    load();
+  };
+
+  /** The table's switch: hiding asks first (see `Confirm`), showing does not. */
+  const setActive = async (r: StaffProductRow, active: boolean) => {
+    setHiding(null);
+    const res = await adminFetch<{ product: StaffProductRow }>(`/api/admin/products/${r.slug}`, {
+      method: "PATCH",
+      body: { expectedUpdatedAt: r.updatedAt, active },
+    });
+    if (res.ok) {
+      replace(res.data.product);
+      setNotice({
+        kind: "ok",
+        text: (active ? COPY.nowActive : COPY.nowHidden)(res.data.product.name),
+      });
+    } else setNotice({ kind: "error", text: failureText(res), reload: res.error === "stale" });
+  };
+
+  const move = (to: number) => {
+    const i = Math.min(shown.length - 1, Math.max(0, to));
+    setCursor(i);
+    body.current?.querySelectorAll<HTMLElement>("tr")[i]?.focus();
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLTableRowElement>, i: number) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "ArrowDown") move(i + 1);
+    else if (e.key === "ArrowUp") move(i - 1);
+    else if (e.key === "Home") move(0);
+    else if (e.key === "End") move(shown.length - 1);
+    else return;
+    e.preventDefault();
+  };
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>{COPY.title}</h1>
+          <p>{COPY.sub}</p>
+        </div>
+      </div>
+      <p className="sr-only" id="pd-grid-hint">
+        {COPY.gridHint}
+      </p>
+      <div className="toolbar">
+        <div className="field">
+          <label htmlFor="pd-area">{COPY.areaLabel}</label>
+          <select
+            id="pd-area"
+            className="select"
+            value={area}
+            onChange={(e) => {
+              setArea(e.target.value);
+              setCursor(0);
+            }}
+          >
+            <option value="">{COPY.allAreas}</option>
+            {areas.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="pd-status">{COPY.statusLabel}</label>
+          <select
+            id="pd-status"
+            className="select"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value as Status);
+              setCursor(0);
+            }}
+          >
+            <option value="">{COPY.statuses.all}</option>
+            <option value="on">{COPY.statuses.on}</option>
+            <option value="off">{COPY.statuses.off}</option>
+          </select>
+        </div>
+        <button
+          type="button"
+          className={`btn${swapOnly ? " pd-swap-on" : ""}`}
+          aria-pressed={swapOnly}
+          onClick={() => {
+            setSwapOnly((v) => !v);
+            setCursor(0);
+          }}
+        >
+          {COPY.needsSwap} <span className="mono">{swapCount}</span>
+        </button>
+      </div>
+
+      {notice &&
+        (notice.kind === "ok" ? (
+          <p className="pd-note" role="status">
+            {notice.text}
+          </p>
+        ) : (
+          <div className="signout-error" role="alert">
+            <span>{notice.text}</span>
+            {notice.reload && (
+              <button type="button" className="btn sm" onClick={reload}>
+                {COPY.reload}
+              </button>
+            )}
+          </div>
+        ))}
+      {state === "failed" && (
+        <div className="signout-error" role="alert">
+          <span>{COPY.loadFailed}</span>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              setState("loading");
+              load();
+            }}
+          >
+            {COPY.retry}
+          </button>
+        </div>
+      )}
+      {state === "loading" && <p role="status">{COPY.loading}</p>}
+      {state === "ready" && (
+        <div className="tbl-wrap" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
+          <table className="tbl" aria-describedby="pd-grid-hint" style={{ minWidth: "56rem" }}>
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span className="sr-only">{COPY.cols.photo}</span>
+                </th>
+                <th scope="col">{COPY.cols.product}</th>
+                <th scope="col">{COPY.cols.composition}</th>
+                <th scope="col">{COPY.cols.pack}</th>
+                <th scope="col" className="r">
+                  {COPY.cols.mrp}
+                </th>
+                <th scope="col" className="r">
+                  {COPY.cols.price}
+                </th>
+                <th scope="col">{COPY.cols.area}</th>
+                <th scope="col">{COPY.cols.photoState}</th>
+                <th scope="col">{COPY.cols.active}</th>
+              </tr>
+            </thead>
+            <tbody ref={body}>
+              {shown.map((r, i) => {
+                const composition = r.composition
+                  .map((c) => `${c.ingredient} ${c.strength}`)
+                  .join(", ");
+                return (
+                  <tr
+                    key={r.slug}
+                    tabIndex={i === cursor ? 0 : -1}
+                    onKeyDown={(e) => onKeyDown(e, i)}
+                    onFocus={(e) => e.target === e.currentTarget && setCursor(i)}
+                  >
+                    <td>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- a 36px staff thumbnail */}
+                      <img
+                        className="thumb"
+                        src={r.thumb.src}
+                        alt=""
+                        width={36}
+                        height={36}
+                        loading="lazy"
+                      />
+                    </td>
+                    <td>
+                      <strong style={{ fontWeight: 600 }}>{r.name}</strong>
+                      <span className="sub">{r.dosageForm}</span>
+                    </td>
+                    <td className="clip" title={composition}>
+                      {composition}
+                    </td>
+                    <td>{r.packLabel}</td>
+                    <td className="r">{formatRupees(r.mrpPaise)}</td>
+                    <td className="r">
+                      <strong style={{ fontWeight: 600 }}>
+                        {formatRupees(sellingPricePaise(r.mrpPaise))}
+                      </strong>
+                    </td>
+                    <td>{areaName.get(r.category) ?? r.category}</td>
+                    <td>
+                      {r.needsPhotoSwap ? (
+                        <span className="chip photo">{COPY.swapChip}</span>
+                      ) : (
+                        <span className="chip ok">{COPY.sources[r.imageSource]}</span>
+                      )}
+                      {r.needsPhotoSwap && (
+                        <span className="sub">{COPY.sources[r.imageSource]}</span>
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        role="switch"
+                        className="sw"
+                        aria-checked={r.active}
+                        aria-label={COPY.switchLabel(r.name)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (r.active) setHiding(r);
+                          else void setActive(r, true);
+                        }}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+              {shown.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="empty">
+                    <strong>{COPY.emptyTitle}</strong>
+                    {COPY.emptyHint(all.length)}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          <div className="tbl-foot">
+            <span>{COPY.count(shown.length, all.length)}</span>
+            <span>{COPY.foot}</span>
+          </div>
+        </div>
+      )}
+
+      {hiding && (
+        <Confirm
+          title={COPY.hideTitle(hiding.name)}
+          body={COPY.hideBody}
+          ok={COPY.hideOk}
+          danger
+          onYes={() => void setActive(hiding, false)}
+          onNo={() => setHiding(null)}
+        />
+      )}
+    </>
+  );
+}

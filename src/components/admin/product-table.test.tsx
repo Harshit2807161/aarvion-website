@@ -1,0 +1,240 @@
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { findClaims } from "../../../tests/helpers/claims";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ADMIN_STAFF,
+  OPERATIONS_STAFF,
+  ROWS,
+  UPDATED_AT,
+  flush,
+  json,
+  mockProductsApi,
+  mountProducts,
+  product,
+  type Call,
+} from "../../../tests/helpers/admin-products";
+import { mockPathname } from "../../../tests/helpers/navigation-mocks";
+import { ADMIN_COPY } from "./admin-copy";
+import { ADMIN_LIVE_PAGES } from "./admin-shell";
+
+/** The products table, its filters and the therapy-area panel (Task D20). */
+/**
+ * `findClaims` without the staff-only label "Therapy area": the owner ruling that shoppers never
+ * read "therapy" is about the store; the staff admin keeps the prototype's label (the D20 brief).
+ */
+const claimsIn = (text: string) => findClaims(text.replace(/therapy areas?/gi, ""));
+const bodyRows = () => screen.getAllByRole("row").slice(1);
+const names = () => bodyRows().map((r) => within(r).getAllByRole("cell")[1]!.textContent);
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-16T09:00:00Z") });
+  mockPathname.value = "/admin/products";
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("the table", () => {
+  it("is a live admin page, and loads the products and the therapy areas", async () => {
+    expect(ADMIN_LIVE_PAGES).toContain("/admin/products");
+    const { calls } = mockProductsApi();
+    await mountProducts();
+    expect(calls.map((c) => c.path).toSorted()).toEqual([
+      "/api/admin/categories",
+      "/api/admin/products",
+    ]);
+    expect(screen.getByRole("heading", { level: 1, name: "Products" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Selling price is always MRP minus ₹20 and is never stored. MRP edits are written to the audit trail.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Photo",
+      "Product",
+      "Composition",
+      "Pack",
+      "MRP",
+      "Selling price",
+      "Therapy area",
+      "Photo",
+      "Active",
+    ]);
+  });
+
+  it("shows each row's price from the server's figures, area name and photo state", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const first = within(bodyRows()[0]!);
+    expect(first.getByText("Alpha 500")).toBeInTheDocument();
+    expect(first.getByText("Film-coated tablet")).toBeInTheDocument();
+    expect(first.getByText("Metformin 500 mg")).toBeInTheDocument();
+    expect(first.getByText("Strip of 10 tablets")).toBeInTheDocument();
+    expect(first.getByText("₹630")).toBeInTheDocument();
+    expect(first.getByText("₹610")).toBeInTheDocument();
+    expect(first.getByText("Diabetes care")).toBeInTheDocument();
+    expect(first.getByText("Aarvion pack")).toBeInTheDocument();
+    const swap = within(bodyRows()[1]!);
+    expect(swap.getByText("Needs swap")).toBeInTheDocument();
+    expect(swap.getByText("Win2Age pack")).toBeInTheDocument();
+    expect(swap.getByText("Heart care")).toBeInTheDocument();
+  });
+
+  it("'Needs photo swap' lists the Win2Age rows and counts them", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const btn = screen.getByRole("button", { name: /Needs photo swap/ });
+    expect(btn).toHaveTextContent("2");
+    expect(btn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(btn);
+    expect(btn).toHaveAttribute("aria-pressed", "true");
+    expect(names()).toEqual(["Bemptor 180Film-coated tablet", "CaftopFilm-coated tablet"]);
+    expect(screen.getByText("2 of 3 products")).toBeInTheDocument();
+    fireEvent.click(btn);
+    expect(bodyRows()).toHaveLength(3);
+  });
+
+  it("filters by therapy area and by status, together", async () => {
+    mockProductsApi();
+    await mountProducts();
+    fireEvent.change(screen.getByLabelText("Therapy area"), { target: { value: "cardiology" } });
+    expect(bodyRows()).toHaveLength(1);
+    expect(within(bodyRows()[0]!).getByText("Bemptor 180")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Therapy area"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "off" } });
+    expect(bodyRows()).toHaveLength(1);
+    expect(within(bodyRows()[0]!).getByText("Caftop")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "on" } });
+    expect(bodyRows()).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /Needs photo swap/ }));
+    expect(bodyRows()).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText("Therapy area"), { target: { value: "diabetology" } });
+    expect(screen.getByText("No products match.")).toBeInTheDocument();
+    expect(screen.getByText("Clear a filter to see all 3.")).toBeInTheDocument();
+  });
+
+  it("moves between rows with the arrow keys (one row in the tab order)", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const rows = bodyRows();
+    expect(rows.map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+    rows[0]!.focus();
+    fireEvent.keyDown(rows[0]!, { key: "ArrowDown" });
+    expect(rows[1]).toHaveFocus();
+    expect(rows.map((r) => r.tabIndex)).toEqual([-1, 0, -1]);
+    fireEvent.keyDown(rows[1]!, { key: "End" });
+    expect(rows[2]).toHaveFocus();
+    fireEvent.keyDown(rows[2]!, { key: "Home" });
+    expect(rows[0]).toHaveFocus();
+  });
+
+  it("a failed load shows an error and Try again, not an empty table", async () => {
+    const { fn } = mockProductsApi({
+      by: (c) =>
+        c.path.startsWith("/api/admin/products") ? json(500, { error: "server" }) : undefined,
+    });
+    await mountProducts();
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    fn.mockImplementation(async (u: string) =>
+      u.includes("categories") ? json(200, { categories: [] }) : json(200, { products: ROWS }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(bodyRows()).toHaveLength(3);
+  });
+});
+
+const patches = (calls: Call[]) => calls.filter((c) => c.method === "PATCH");
+
+describe("hiding a product", () => {
+  it("asks 'Hide <name> from the store?' and sends active false only after Hide product", async () => {
+    const { calls } = mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? json(200, { product: product("alpha", { name: "Alpha 500", active: false }) })
+          : undefined,
+    });
+    await mountProducts();
+    const sw = within(bodyRows()[0]!).getByRole("switch", { name: "Alpha 500 active" });
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(sw);
+    const ask = screen.getByRole("dialog", { name: "Hide Alpha 500 from the store?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Go back" }));
+    expect(patches(calls)).toEqual([]);
+    fireEvent.click(sw);
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: /Hide Alpha/ })).getByRole("button", {
+        name: "Hide product",
+      }),
+    );
+    await flush();
+    expect(patches(calls).map((c) => c.body)).toEqual([
+      { expectedUpdatedAt: UPDATED_AT, active: false },
+    ]);
+    expect(
+      within(bodyRows()[0]!).getByRole("switch", { name: "Alpha 500 active" }),
+    ).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("status")).toHaveTextContent("Alpha 500 is now hidden from the store.");
+  });
+
+  it("switching a hidden product on needs no confirm", async () => {
+    const { calls } = mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH" ? json(200, { product: { ...ROWS[2]!, active: true } }) : undefined,
+    });
+    await mountProducts();
+    fireEvent.click(within(bodyRows()[2]!).getByRole("switch", { name: "Caftop active" }));
+    await flush();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(patches(calls)[0]!.body).toEqual({ expectedUpdatedAt: UPDATED_AT, active: true });
+  });
+});
+
+describe("a refused switch", () => {
+  const refuse = (status: number, error: string) =>
+    mockProductsApi({ by: (c) => (c.method === "PATCH" ? json(status, { error }) : undefined) });
+
+  it("a refused switch in the table is reported above the table", async () => {
+    refuse(409, "last_active_product");
+    await mountProducts();
+    fireEvent.click(within(bodyRows()[0]!).getByRole("switch", { name: "Alpha 500 active" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: /Hide Alpha/ })).getByRole("button", {
+        name: "Hide product",
+      }),
+    );
+    await flush();
+    expect(screen.getByRole("alert")).toHaveTextContent(/last active product/);
+    expect(
+      within(bodyRows()[0]!).getByRole("switch", { name: "Alpha 500 active" }),
+    ).toHaveAttribute("aria-checked", "true");
+  });
+});
+
+describe("access and words", () => {
+  it("a role without the products capability sees no list and asks for none", async () => {
+    const { fn } = mockProductsApi();
+    await mountProducts(OPERATIONS_STAFF);
+    expect(fn).not.toHaveBeenCalled();
+    expect(screen.getByText("Your role cannot edit products.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("uses no claim in its words, open or closed", async () => {
+    mockProductsApi();
+    await mountProducts(ADMIN_STAFF);
+    expect(claimsIn(document.body.textContent ?? "")).toEqual([]);
+    const strings: string[] = [];
+    const walk = (v: unknown) => {
+      if (typeof v === "string") strings.push(v);
+      else if (typeof v === "function")
+        strings.push(String((v as (...a: string[]) => unknown)("Name", "word", "x")));
+      else if (v && typeof v === "object") Object.values(v).forEach(walk);
+    };
+    walk(ADMIN_COPY.products);
+    expect(strings.flatMap(claimsIn)).toEqual([]);
+  });
+});
