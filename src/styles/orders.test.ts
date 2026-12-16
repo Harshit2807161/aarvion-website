@@ -32,7 +32,7 @@ describe("orders.css", () => {
       ".olist",
       ".oitem",
       ".oitem-side",
-      ".oitem:first-child",
+      ".olist > li:first-child > .oitem",
     ]) {
       expect(selectors, s).toContain(s);
     }
