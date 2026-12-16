@@ -34,7 +34,7 @@ it asks them to sign in. Checkout links to `/checkout` (built in O: address, pre
 
 Routes on `main`:
 - Pages: `/`, `/category/[slug]`, `/product/[slug]`, `/login`, `/contact`, `/legal/*`,
-  `/cart`, `/checkout`, `/order/[number]`, `/account/prescriptions`, `/sitemap.xml`, `/robots.txt`, and the dev-only `/dev/styleguide`.
+  `/cart`, `/checkout`, `/order/[number]`, `/account` (the profile), `/account/orders`, `/account/prescriptions`, `/sitemap.xml`, `/robots.txt`, and the dev-only `/dev/styleguide`.
 - APIs, auth and catalogue: `GET /api/health`, `POST /api/auth/otp/send`,
   `POST /api/auth/otp/verify`, `GET /api/auth/me`, `GET /api/auth/session`,
   `POST /api/auth/logout`, `GET /api/products` (search).
@@ -152,7 +152,7 @@ Everything here must be true before the first production deploy (the step-by-ste
 6. **The account is only partly built.** Sign out is done (P5: the account rail's button, `POST /api/auth/logout`). `/account` (the profile, P6)
    is built. `/account/addresses` and `/account/privacy` are in `PENDING_ROUTES` (`/checkout`, the order page `/order/…`, the order list `/account/orders`, the cart, `/cart`, `/account/prescriptions` and `/account` have
    shipped): the account pill, the rail and the privacy page link to
-   routes that 404 until P (the profile, addresses and privacy pages) builds them. Since #173 a real
+   routes that 404 until P (the addresses and privacy pages) builds them. Since #173 a real
    sign-in exists and the account rail's Sign out ends it; `RxPage` clears its list when the session ends elsewhere (both P5). The H4 gate enforces this: a production build and boot are refused while
    `PENDING_ROUTES` is non-empty. The Sign out action is P5's (preflight R1 struck H6).
 7. **Online payments stay hidden** while `SITE_CONFIG.onlinePayments` is false (no UPI or card

@@ -125,6 +125,19 @@ describe("ProfilePage", () => {
     expect(text()).not.toContain("+91");
   });
 
+  it("an account with no name yet starts empty, and Save asks for it", async () => {
+    await renderLoaded({ ...PROFILE, name: null });
+    expect(field()).toHaveValue("");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter your full name.");
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("limits the name to the server's 80 characters, so too long never reads as too short", async () => {
+    await renderLoaded();
+    expect(field()).toHaveAttribute("maxlength", "80");
+  });
+
   it("an empty name shows the field error and sends nothing", async () => {
     await renderLoaded();
     await userEvent.clear(field());
@@ -166,7 +179,7 @@ describe("ProfilePage", () => {
     await renderLoaded();
     save.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 120 });
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Try again in 2 minutes.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(C.saveRateLimited("2 minutes"));
     save.mockResolvedValueOnce({ ok: false, error: "network" });
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(LOGIN_COPY.network));
@@ -208,6 +221,42 @@ describe("ProfilePage when the session changes elsewhere", () => {
     expect(live()).toHaveTextContent("");
   });
 
+  it("a save that lands after the watch signed the page out brings nothing back and says nothing", async () => {
+    await renderLoaded();
+    let done!: (r: Awaited<ReturnType<typeof saveName>>) => void;
+    save.mockReturnValue(new Promise((r) => (done = r)));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(save).toHaveBeenCalledTimes(1);
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
+    await act(async () => done({ ok: true, profile: PROFILE }));
+    await new Promise((r) => setTimeout(r, 120)); // past announce()'s 50 ms delay
+    expect(screen.getByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(text()).not.toContain("98765");
+    expect(text()).not.toContain("Asha");
+    expect(live()).toHaveTextContent("");
+  });
+
+  it("a save for a user the page no longer shows is dropped", async () => {
+    await renderLoaded();
+    let done!: (r: Awaited<ReturnType<typeof saveName>>) => void;
+    save.mockReturnValue(new Promise((r) => (done = r)));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    await wake();
+    await screen.findByRole("heading", { name: C.signedOutTitle });
+    get.mockResolvedValue({ ok: true, profile: { ...PROFILE, name: "Bo Lee", phone: null } });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    expect(await screen.findByRole("textbox", { name: "Full name" })).toHaveValue("Bo Lee");
+    await act(async () => done({ ok: true, profile: PROFILE })); // Asha's late answer
+    await new Promise((r) => setTimeout(r, 120));
+    expect(field()).toHaveValue("Bo Lee");
+    expect(text()).not.toContain("98765");
+    expect(live()).toHaveTextContent("");
+  });
+
   it("does the same when someone else signed in, and nothing for the same user", async () => {
     await renderLoaded();
     session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
@@ -224,6 +273,12 @@ describe("ProfilePage copy", () => {
   it("makes no health or efficacy claims", async () => {
     await renderLoaded();
     expect(findClaims(text())).toEqual([]);
-    expect(findClaims(Object.values(C).join(" "))).toEqual([]);
+    expect(
+      findClaims(
+        Object.values(C)
+          .map((v) => (typeof v === "function" ? v("2 minutes") : v))
+          .join(" "),
+      ),
+    ).toEqual([]);
   });
 });

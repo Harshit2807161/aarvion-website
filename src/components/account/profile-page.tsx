@@ -26,7 +26,7 @@ import { TextField } from "@/components/form/text-field";
 import { formatMobile } from "@/components/auth/phone";
 import { ACCOUNT_COPY as C } from "./account-copy";
 import { type ProfileView, fetchProfile, saveName } from "./account-api";
-import { ProfileLoading } from "./profile-loader";
+import { ProfileLoading } from "./profile-loading";
 import { SignInPanel } from "./sign-in-panel";
 import { useSignedOutWatch } from "./use-signed-out-watch";
 
@@ -38,6 +38,8 @@ type View =
 
 const HEADING_ID = "profile-heading";
 const NEXT = "/account";
+/** The server's `PersonName` limit: typing stops there, so a long name never reads as a short one. */
+const NAME_MAX = 80;
 
 /** The session first, then (signed in only) the profile: a signed-out visitor never asks for it. */
 async function readView(signal: AbortSignal): Promise<View> {
@@ -67,6 +69,15 @@ function NameForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  // A save answered after this form left the screen (the watch signed the page out, or another
+  // user's profile replaced it) must change nothing and say nothing.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -81,6 +92,7 @@ function NameForm({
     setError(null);
     const r = await saveName(trimmed);
     sending.current = false;
+    if (!alive.current) return;
     setBusy(false);
     if (r.ok) {
       setValue(r.profile.name ?? trimmed);
@@ -105,6 +117,7 @@ function NameForm({
         label={C.nameLabel}
         name="name"
         autoComplete="name"
+        maxLength={NAME_MAX}
         value={value}
         error={error}
         onChange={(e) => {
@@ -241,7 +254,11 @@ export function ProfilePage() {
       <NameForm
         key={view.userId ?? "user"}
         name={view.profile.name}
-        onSaved={(profile) => setView({ ...view, profile })}
+        onSaved={(profile) => {
+          const savedFor = view.userId;
+          // Only the user this form belongs to: a stale closure must not bring a profile back.
+          setView((v) => (v.kind === "in" && v.userId === savedFor ? { ...v, profile } : v));
+        }}
         onSignedOut={onSignedOut}
       />
       <ChannelRows profile={view.profile} />
