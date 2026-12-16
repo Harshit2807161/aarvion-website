@@ -8,7 +8,7 @@ vi.mock("./server/production-gate.ts", async (orig) => {
 
 const saved = { ...process.env };
 
-/** Today's real config (pending routes, legal gaps) plus a Preview-style env: refused in production. */
+/** Today's real config (legal gaps; no pending routes since P9) plus a Preview-style env: refused in production. */
 function setEnv(vars: Record<string, string>) {
   process.env = { PATH: saved.PATH, NODE_ENV: "test", ...vars } as NodeJS.ProcessEnv;
 }
@@ -36,7 +36,7 @@ describe("register()", () => {
     const err = await register().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ProductionGateError);
     expect((err as InstanceType<typeof ProductionGateError>).keys).toEqual(
-      expect.arrayContaining(["PENDING_ROUTES", "APP_URL", "SMS_PROVIDER", "SITE_CONFIG"]),
+      expect.arrayContaining(["APP_URL", "SMS_PROVIDER", "SITE_CONFIG"]),
     );
     expect(imported.count).toBe(1);
   });
