@@ -238,4 +238,13 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 **`src/components/rx/rx-page.tsx`**
 - [ ] The line "A pharmacist checks each one. Approved prescriptions stay valid for 6 months from their date." moves from the band to the section heading, where the prototype has it (`RX_PAGE_COPY.sub`, text unchanged).
 
+**`src/components/account/account-copy.ts`: the addresses section (`/account/addresses`)**
+From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addresses", "Add address", "<n> of 10 saved. The default is picked first at checkout.", "New address", "Edit address", "Save address", "Cancel", "Default", "Edit", "Set as default", "Remove" (with the screen-reader suffixes " <name>’s address" and ": <name>"), "Address saved", "Address updated", "<name>’s address is now the default", "Address removed" and "Undo". Not in the prototype:
+- [ ] `noAddresses`: "No saved addresses yet" (the empty book)
+- [ ] `alreadyRemoved`: "This address was already removed." (a 404 on edit, set as default or remove; the page re-reads the list)
+- [ ] `undoFull`: "Your address book is full, so the address couldn’t be put back." (Undo met the limit of 10)
+- [ ] `bookFull`: "You have 10 saved addresses, the most we keep. Remove one to add another." (a save met the limit; the checkout's own sentence says "Choose one of them", which does not fit here)
+- [ ] `actionFailed`: "We couldn’t do that. Check your connection and try again." (set as default, remove or Undo with no connection); a 429 uses `saveRateLimited`
+- [ ] The toast of a removed address has no trash icon (the prototype's `ic: "trash"`): the store's icon set has none, so it shows the check.
+
 ## Phase P: sign out
