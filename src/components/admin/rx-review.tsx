@@ -9,6 +9,7 @@ import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { formatAge } from "./dashboard";
+import { DecisionForms, type DecisionResult } from "./rx-decision-form";
 import { formatWhen, rxCode } from "./rx-queue";
 import { RxViewer } from "./rx-viewer";
 
@@ -27,7 +28,7 @@ export function RxReview() {
   if (!hasCap(me, "rx.read")) return <p className="empty">{ADMIN_COPY.rx.noAccess}</p>;
   if (!id) return <p role="alert">{COPY.notFound}</p>;
   // Keyed by id, so moving to another prescription starts from nothing (no old patient on screen).
-  return <Review key={id} id={id} />;
+  return <Review key={id} id={id} canDecide={hasCap(me, "rx.decide")} />;
 }
 
 type Loaded =
@@ -35,8 +36,13 @@ type Loaded =
   | { state: "failed" | "notFound" }
   | { state: "ready"; rx: RxStaffView; at: number };
 
-function Review({ id }: { id: string }) {
+function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
+  const [done, setDone] = useState<DecisionResult | null>(null);
+  const [stale, setStale] = useState(false);
+  // A decision was answered (200 or 409) and the reload that shows its result has not returned:
+  // the forms stay hidden, so nothing can be sent against the old status.
+  const [settling, setSettling] = useState(false);
   const turn = useRef(0);
 
   const load = useCallback(() => {
@@ -44,6 +50,7 @@ function Review({ id }: { id: string }) {
     void adminFetch<RxStaffView>(`/api/admin/prescriptions/${encodeURIComponent(id)}`).then(
       (res) => {
         if (mine !== turn.current) return;
+        setSettling(false);
         setLoaded(
           res.ok
             ? { state: "ready", rx: res.data, at: Date.now() }
@@ -54,17 +61,34 @@ function Review({ id }: { id: string }) {
   }, [id]);
   useEffect(() => load(), [load]);
 
-  if (loaded.state === "loading") return <p role="status">{ADMIN_COPY.viewer.loading}</p>;
+  // One live region for the page: what a decision did is announced when it is put here. It is
+  // outside the loading and error states, so a slow or failed reload never takes the report away.
+  const host = (
+    <div role="status" className="decision-report-host">
+      {stale && <p className="notice">{COPY.alreadyDecided}</p>}
+      {done && <Report done={done} />}
+    </div>
+  );
+  if (loaded.state === "loading")
+    return (
+      <>
+        {host}
+        <p role="status">{ADMIN_COPY.viewer.loading}</p>
+      </>
+    );
   if (loaded.state !== "ready") {
     return (
-      <div className="signout-error" role="alert">
-        <span>{loaded.state === "notFound" ? COPY.notFound : COPY.loadFailed}</span>
-        {loaded.state === "failed" && (
-          <button type="button" className="btn sm" onClick={() => load()}>
-            {ADMIN_COPY.rx.retry}
-          </button>
-        )}
-      </div>
+      <>
+        {host}
+        <div className="signout-error" role="alert">
+          <span>{loaded.state === "notFound" ? COPY.notFound : COPY.loadFailed}</span>
+          {loaded.state === "failed" && (
+            <button type="button" className="btn sm" onClick={() => load()}>
+              {ADMIN_COPY.rx.retry}
+            </button>
+          )}
+        </div>
+      </>
     );
   }
 
@@ -89,6 +113,7 @@ function Review({ id }: { id: string }) {
           <p className="viewer-note">{COPY.viewerNote}</p>
         </section>
         <div className="stack">
+          {host}
           <section className="panel" role="region" aria-label={COPY.itemsTitle}>
             <div className="panel-head">
               <h2>{COPY.itemsTitle}</h2>
@@ -128,18 +153,70 @@ function Review({ id }: { id: string }) {
               ))}
             </div>
           </section>
-          {rx.status !== "pending" && (
-            <section className="panel decision" aria-labelledby="rx-decision-h">
-              <div className="panel-head">
-                <h2 id="rx-decision-h">{COPY.decisionTitle}</h2>
-                <span className={`chip ${CHIP[rx.status]}`}>{ADMIN_COPY.rx.status[rx.status]}</span>
-              </div>
-              <Record rx={rx} />
-            </section>
-          )}
+          <section className="panel decision" aria-labelledby="rx-decision-h">
+            <div className="panel-head">
+              <h2 id="rx-decision-h">{COPY.decisionTitle}</h2>
+              <span className={`chip ${CHIP[rx.status]}`}>{ADMIN_COPY.rx.status[rx.status]}</span>
+            </div>
+            {rx.status !== "pending" && <Record rx={rx} />}
+            {rx.status !== "rejected" &&
+              (canDecide ? (
+                !settling && (
+                  <DecisionForms
+                    rx={rx}
+                    onDecided={(r) => {
+                      setDone(r);
+                      setStale(false);
+                      setSettling(true);
+                      load();
+                    }}
+                    onStale={() => {
+                      setDone(null);
+                      setStale(true);
+                      setSettling(true);
+                      load();
+                    }}
+                  />
+                )
+              ) : (
+                <p className="panel-body muted">{COPY.onlyPharmacist}</p>
+              ))}
+          </section>
         </div>
       </div>
     </>
+  );
+}
+
+/** What the decision did to each linked order: moved, or left alone with the reason in words. */
+function Report({ done }: { done: DecisionResult }) {
+  const R = COPY.report;
+  const { moved, untouched } = done.cascade;
+  const why = (u: (typeof untouched)[number]) => {
+    const w = R.why[u.why];
+    return (typeof w === "string" ? w : w?.[u.status]) ?? R.fallback;
+  };
+  return (
+    <section className="panel report" aria-labelledby="rx-report-h">
+      <div className="panel-head">
+        <h2 id="rx-report-h">{R.title}</h2>
+      </div>
+      <ul className="panel-body">
+        {moved.map((m) => (
+          <li key={m.number}>
+            {m.to === "confirmed"
+              ? R.confirmed(m.number)
+              : m.to === "on_hold"
+                ? R.onHold(m.number)
+                : R.moved(m.number, COPY.orderStatus[m.to])}
+          </li>
+        ))}
+        {untouched.map((u) => (
+          <li key={u.number}>{R.untouched(u.number, why(u))}</li>
+        ))}
+        {moved.length === 0 && untouched.length === 0 && <li>{R.none}</li>}
+      </ul>
+    </section>
   );
 }
 
