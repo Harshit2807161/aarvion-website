@@ -19,6 +19,7 @@ import {
   countOrdersCreatedBetween,
   countOrdersInStatus,
   countPendingRx,
+  countReturnsCashDue,
   countStaffQueue,
   findOrderByNumber,
   getRxSnapshots,
@@ -265,6 +266,8 @@ export const StaffOrderFilter = z.strictObject({
     .string()
     .regex(/^AAR-\d{4}-\d{5,}$/)
     .optional(),
+  /** How the order is paid: `prepaid` is the staff screen's "Online". */
+  method: z.enum(["cod", "prepaid"]).optional(),
   after: z.string().optional(),
 });
 export type StaffOrderFilter = z.infer<typeof StaffOrderFilter>;
@@ -342,9 +345,11 @@ export async function listOrdersForStaff(
   const after = filter.after === undefined ? null : parseStaffCursor(filter.after);
   if (filter.after !== undefined && !after) throw new HttpError(400, "invalid_cursor");
   const docs = await listOrdersForStaffPage({
+    now,
     ...(filter.status ? { status: filter.status } : {}),
     ...(filter.queue ? { queue: filter.queue } : {}),
     ...(filter.number ? { number: filter.number } : {}),
+    ...(filter.method ? { method: filter.method } : {}),
     ...(after ? { after } : {}),
     limit: STAFF_PAGE_SIZE,
   });
@@ -479,6 +484,8 @@ export type DashboardCounts = {
   rxPending: number;
   toPack: number;
   toShip: number;
+  /** Placed orders only a staff confirm can move: no Rx, or an approved one (queue `needs_confirm`). */
+  needsConfirm: number;
   today: { total: number; cod: number; prepaid: number };
   queues: {
     /** Open payment mismatches (D8, `countOpenMismatches`). */
@@ -487,6 +494,8 @@ export type DashboardCounts = {
     refundsBlocked: number;
     codToCollect: number;
     returnsOpen: number;
+    /** Approved COD returns whose cash-back is not yet recorded (D9, `settleReturn`). */
+    returnsCashDue: number;
     /** Dead notifications (D13, `countDeadNotifications`). */
     deadNotifications: number;
   };
@@ -499,22 +508,26 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     rxPending,
     toPack,
     toShip,
+    needsConfirm,
     today,
     checkBlocked,
     refundsBlocked,
     codToCollect,
     returnsOpen,
+    returnsCashDue,
     deadNotifications,
     mismatches,
   ] = await Promise.all([
     countPendingRx(),
     countOrdersInStatus("confirmed"),
     countOrdersInStatus("packed"),
+    countStaffQueue("needs_confirm", now),
     countOrdersCreatedBetween(start, end),
-    countStaffQueue("check_blocked"),
-    countStaffQueue("refund_blocked"),
-    countStaffQueue("cod_to_collect"),
-    countStaffQueue("return_open"),
+    countStaffQueue("check_blocked", now),
+    countStaffQueue("refund_blocked", now),
+    countStaffQueue("cod_to_collect", now),
+    countStaffQueue("return_open", now),
+    countReturnsCashDue(),
     countDeadNotifications(),
     countOpenMismatches(),
   ]);
@@ -522,6 +535,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     rxPending,
     toPack,
     toShip,
+    needsConfirm,
     today,
     queues: {
       mismatches,
@@ -529,6 +543,7 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
       refundsBlocked,
       codToCollect,
       returnsOpen,
+      returnsCashDue,
       deadNotifications,
     },
   };

@@ -11,10 +11,12 @@ import { assertSameOrigin } from "@/server/security/origin";
  * `POST /api/admin/orders/[number]/return` (a `ReturnBody`, cap `returns.act`): 200
  * `{ order, refund }` (`refund` is the refund outcome of an approved prepaid return, else null);
  * 409 `{ error, order? }` (`stale`, `not_delivered`, `return_exists`, `no_open_return`,
- * `window_closed`, `reported_before_delivery`, `reported_in_future`, `not_refundable`); the actions are `open`, `approve` and `reject`; 404 `not_found`; 400 for a
+ * `window_closed`, `reported_before_delivery`, `reported_in_future`, `not_refundable`,
+ * `not_settleable`); the actions are `open`, `approve`, `reject` and `settle` (the cash-back of
+ * an approved COD return handed back; repeating it is a 200 no-op); 404 `not_found`; 400 for a
  * body that fails the schema (before any order is read); 401; 403 (also a wrong Origin); 429
  * (`admin:user:<id>`). `order` is `{ number, status, rev, actions, return }` (`return` is
- * `{ status, settlement }`: no note, no staff id). The note is never logged.
+ * `{ status, settlement, settled }`: no note, no staff id). The note is never logged.
  */
 export const POST = withErrors(async (req, ctx: { params: Promise<{ number: string }> }) => {
   assertSameOrigin(req);
