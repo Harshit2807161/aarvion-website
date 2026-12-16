@@ -40,7 +40,7 @@ const withPhone = (digits: string): ProfileView => ({
 const onChanged = vi.fn();
 const onSignedOut = vi.fn();
 /** Holds the profile as ProfilePage does, so the row shows what onChanged was given. */
-function Harness({ kind, userId = "aaa" }: { kind: "mobile" | "email"; userId?: string }) {
+function Harness({ kind, userId = "aaa" }: { kind: "mobile" | "email"; userId?: string | null }) {
   const [profile, setProfile] = useState(PROFILE);
   const channel = kind === "mobile" ? profile.phone : profile.email;
   return (
