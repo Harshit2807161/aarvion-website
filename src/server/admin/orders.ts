@@ -344,6 +344,7 @@ export async function listOrdersForStaff(
   const after = filter.after === undefined ? null : parseStaffCursor(filter.after);
   if (filter.after !== undefined && !after) throw new HttpError(400, "invalid_cursor");
   const docs = await listOrdersForStaffPage({
+    now,
     ...(filter.status ? { status: filter.status } : {}),
     ...(filter.queue ? { queue: filter.queue } : {}),
     ...(filter.number ? { number: filter.number } : {}),
@@ -516,12 +517,12 @@ export async function dashboardCounts(now: Date): Promise<DashboardCounts> {
     countPendingRx(),
     countOrdersInStatus("confirmed"),
     countOrdersInStatus("packed"),
-    countStaffQueue("needs_confirm"),
+    countStaffQueue("needs_confirm", now),
     countOrdersCreatedBetween(start, end),
-    countStaffQueue("check_blocked"),
-    countStaffQueue("refund_blocked"),
-    countStaffQueue("cod_to_collect"),
-    countStaffQueue("return_open"),
+    countStaffQueue("check_blocked", now),
+    countStaffQueue("refund_blocked", now),
+    countStaffQueue("cod_to_collect", now),
+    countStaffQueue("return_open", now),
     countDeadNotifications(),
     countOpenMismatches(),
   ]);

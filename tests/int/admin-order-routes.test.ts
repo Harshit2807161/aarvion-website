@@ -102,6 +102,15 @@ describe("dashboardCounts", () => {
     const approved = await mk("placed", { rxId: (await seedRx(uid, { status: "approved" }))._id });
     await mk("placed", { rxId: (await seedRx(uid, { status: "pending" }))._id });
     await mk("placed", { rxId: (await seedRx(uid, { status: "rejected" }))._id });
+    // Approved but lapsed at the clock (dated 8 months ago): a confirm would be refused.
+    await mk("placed", {
+      rxId: (
+        await seedRx(uid, {
+          status: "approved",
+          rxDate: new Date(clock.now().getTime() - 240 * 24 * HOUR),
+        })
+      )._id,
+    });
     await mk("confirmed", { rxId: null, rxRequired: false });
     await mk("on_hold", { rxId: null, rxRequired: false });
     expect((await dashboardCounts(clock.now())).needsConfirm).toBe(2);
@@ -111,6 +120,12 @@ describe("dashboardCounts", () => {
       number: string;
     }[];
     expect(rows.map((r) => r.number).sort()).toEqual([noRx.number, approved.number].sort());
+    // Combined with the payment method: the COD ones only.
+    await setOrder(approved, { "payment.method": "prepaid", "payment.status": "paid" });
+    const cod = (await (await list(cookie, "?queue=needs_confirm&method=cod")).json()).rows;
+    expect(cod.map((r: { number: string }) => r.number)).toEqual([noRx.number]);
+    const online = (await (await list(cookie, "?queue=needs_confirm&method=prepaid")).json()).rows;
+    expect(online.map((r: { number: string }) => r.number)).toEqual([approved.number]);
   });
 
   it("counts the queues and leaves D8's and D13's counts at 0 and null", async () => {

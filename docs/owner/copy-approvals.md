@@ -211,7 +211,7 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 ## Phase D: staff orders list (D18 part A)
 
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.orders`, and `ADMIN_COPY.dashboard.confirm`)**. Wording from the prototype is used as written ("Orders", "Open an order for its timeline and the next allowed step.", the table columns, "Payment", "No orders match.", "Clear a filter or the search to see more."). These are mine:
-- [ ] Dashboard cell: "Orders to confirm" (placed orders with no prescription or an approved one, which a staff member must confirm; links to the list of exactly those)
+- [ ] Dashboard cell: "Orders to confirm" (placed orders with no prescription or a valid approved one, which a staff member must confirm; links to the list of exactly those)
 - [ ] Filters: "Unpaid" (status button), the "Order number" search with "Find", its placeholder "AAR-2026-00041" and the error "Enter the full order number, like AAR-2026-00041.", the "Queue" select and its options ("Unpaid orders that cannot be checked", "Refunds blocked", "Refunds waiting", "COD cash to collect", "Open returns", "Orders to confirm")
 - [ ] List: "Awaiting payment" (status chip), the Rx chips "Under review" and "Expired", the payment words "Unpaid", "To collect", "Collected", "Refund due", "Refunded" beside Online or COD, "Showing N orders", "Load more orders", "Loading orders…", "The orders could not be loaded. Check your connection and try again."
 
