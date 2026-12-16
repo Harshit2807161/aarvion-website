@@ -28,6 +28,18 @@ afterEach(() => {
 const sent = () => JSON.parse(fetchMock.mock.calls[0]![1].body as string);
 
 describe("PayButtons (dev pay page)", () => {
+  it("renders both buttons disabled on the server (before React attaches the handlers)", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const html = renderToString(<PayButtons gatewayOrderId="order_fake_1" number={NUMBER} />);
+    expect(html.match(/<button[^>]*disabled=""/g)).toHaveLength(2);
+  });
+
+  it("enables them once mounted", () => {
+    render(<PayButtons gatewayOrderId="order_fake_1" number={NUMBER} go={go} />);
+    expect(screen.getByRole("button", { name: "Pay" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Fail" })).toBeEnabled();
+  });
+
   it("Pay captures the fake payment, verifies it as Checkout.js would, then opens the order", async () => {
     render(<PayButtons gatewayOrderId="order_fake_1" number={NUMBER} go={go} />);
     await userEvent.click(screen.getByRole("button", { name: "Pay" }));

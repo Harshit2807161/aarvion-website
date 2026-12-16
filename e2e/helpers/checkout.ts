@@ -108,14 +108,12 @@ export async function placeCodOrder(page: Page, shopper: Shopper): Promise<strin
 
 /**
  * Presses Pay or Fail on `/dev/pay/[id]`. That page is server-rendered, so its buttons are in the
- * HTML before React attaches their handlers and an early click is lost; wait until React has
- * attached them (it puts a `__reactProps$…` key on the element), then click.
+ * HTML before React attaches their handlers and an early click would be lost; `PayButtons`
+ * disables them until it has mounted, so wait for the button to be enabled, then click.
  */
 export async function pressOnFakeGateway(page: Page, name: "Pay" | "Fail") {
   const button = page.getByRole("button", { name, exact: true });
   await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
-  await expect
-    .poll(() => button.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps"))))
-    .toBe(true);
+  await expect(button).toBeEnabled();
   await button.click();
 }
