@@ -16,13 +16,13 @@ import { signInByApi, uploadRxFile } from "./helpers/rx-api";
 import { ccittPdf, hostilePdf } from "./helpers/viewer-pdfs";
 
 /**
- * Review Focus 2 (Task D16): a hostile PDF reaches a pharmacist's browser. The PDFs below are put
- * straight into the file store (the upload check would refuse the first), then opened the way
- * `RxViewer` opens them: the staff route's bytes, posted to `<iframe sandbox="allow-scripts"
- * src="/admin-viewer/pdf.html">`, under the real admin page's CSP (`frame-src 'self'`). The page
- * that hosts `RxViewer` is D17's; until it lands this spec plays the parent's half of the protocol
- * (fetch, create the frame, post the bytes once, listen to its own frame only), and
- * `rx-viewer.test.tsx` pins that same half in the component.
+ * Review Focus 2 (Task D16, pointed at the real page by D17): a hostile PDF reaches a pharmacist's
+ * browser. The PDFs below are put straight into the file store (the upload check would refuse the
+ * first), then opened on the real review page, `/admin/prescriptions/<id>`: `RxViewer` fetches the
+ * staff route's bytes and posts them to `<iframe sandbox="allow-scripts"
+ * src="/admin-viewer/pdf.html">`, under the real admin page's CSP (`frame-src 'self'`). Nothing
+ * here plays the parent's half of the protocol any more; `rx-viewer.test.tsx` pins that half in
+ * the component and this spec pins what the browser lets the frame do.
  */
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
@@ -44,11 +44,13 @@ const ROOT_CONFUSION = readFileSync(
  * (a promoted customer's session would be the wrong kind, and a second code for one address is
  * rate limited).
  */
+type Fixture = { bytes: Buffer; pages: number };
+
 async function seed(
   page: Page,
   customer: APIRequestContext,
   baseURL: string,
-  files: Uint8Array[],
+  files: Fixture[],
 ): Promise<string[]> {
   const origin = new URL(baseURL).origin;
   const ip = () => `198.51.100.${1 + Math.floor(Math.random() * 254)}`;
@@ -58,9 +60,9 @@ async function seed(
   const email = `e2e-pharmacist-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`;
   try {
     const db = client.db(DB);
-    for (const [i, bytes] of files.entries()) {
-      // A harmless, distinct PDF through the real upload, then its stored bytes are swapped.
-      const rx = await uploadRxFile(customer, origin, ip(), Buffer.from(pdf({ pages: i + 1 })));
+    for (const { bytes, pages } of files) {
+      // A harmless PDF of the same page count through the real upload, then its stored bytes are swapped.
+      const rx = await uploadRxFile(customer, origin, ip(), Buffer.from(pdf({ pages })));
       const doc = await db
         .collection<{ file: { key: string } }>("prescriptions")
         .findOne({ _id: new ObjectId(rx.id) });
@@ -85,62 +87,76 @@ async function seed(
   return ids;
 }
 
-/** The staff route's bytes, held in the page as RxViewer holds them. */
-const loadBytes = (page: Page, rxId: string) =>
-  page.evaluate(async (id) => {
-    const res = await fetch(`/api/admin/prescriptions/${id}/file`, { credentials: "same-origin" });
-    (window as unknown as { __rx: ArrayBuffer }).__rx = await res.arrayBuffer();
-    return res.status;
-  }, rxId);
-
-/** What RxViewer does next: frame, post the bytes once on load, hear only that frame. */
-const renderInFrame = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<{ type: string; pages?: number }>((resolve) => {
-        const w = window as unknown as { __rx: ArrayBuffer };
-        const frame = document.createElement("iframe");
-        frame.setAttribute("sandbox", "allow-scripts");
-        frame.setAttribute("referrerpolicy", "no-referrer");
-        frame.title = "Prescription file";
-        // Far below the first screen, where a browser withholds animation frames from the frame.
-        frame.style.cssText = "position:absolute;top:3000px;left:0;width:800px;height:600px";
-        frame.src = "/admin-viewer/pdf.html";
-        window.addEventListener("message", (e) => {
-          if (e.source === frame.contentWindow) resolve(e.data);
-        });
-        frame.addEventListener("load", () =>
-          frame.contentWindow!.postMessage({ type: "render", bytes: w.__rx, scale: 1.5 }, "*", [
-            w.__rx,
-          ]),
-        );
-        document.body.append(frame);
-      }),
+/**
+ * WebKit refuses the Secure `__Host-` session cookie on http://localhost, so no staff session can
+ * exist there. The real review page is still served (and still runs under its real CSP); only the
+ * three staff API answers it needs are given at the network edge, with the same bytes the store
+ * would send.
+ */
+async function mockStaffApi(page: Page, files: Fixture[]): Promise<string[]> {
+  const ids = files.map((_, i) => `${"a".repeat(23)}${i}`);
+  await page.route("**/api/admin/me", (r) =>
+    r.fulfill({
+      json: {
+        id: "u1",
+        displayName: "E2E Pharmacist",
+        role: "pharmacist",
+        caps: ["dashboard.read", "rx.read", "rx.file", "rx.decide"],
+        idleMs: 1_800_000,
+      },
+    }),
   );
+  for (const [i, id] of ids.entries()) {
+    await page.route(`**/api/admin/prescriptions/${id}`, (r) =>
+      r.fulfill({
+        json: {
+          id,
+          patientName: "Asha Rao",
+          kind: "pdf",
+          pages: files[i]!.pages,
+          uploadedAt: new Date().toISOString(),
+          status: "pending",
+          review: null,
+          rxDateDay: null,
+          validUntilDay: null,
+          expired: false,
+          orders: [],
+        },
+      }),
+    );
+    await page.route(`**/api/admin/prescriptions/${id}/file`, (r) =>
+      r.fulfill({ status: 200, contentType: "application/pdf", body: files[i]!.bytes }),
+    );
+  }
+  return ids;
+}
 
 const viewerFrame = (page: Page): Frame =>
   page.frames().find((f) => f.url().endsWith("/admin-viewer/pdf.html"))!;
 
-test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", async ({
+test("hostile PDFs render in the review page's frame and nothing escapes it", async ({
   page,
   request,
   baseURL,
   browserName,
 }) => {
-  test.setTimeout(120_000);
-  const files = [hostilePdf(3), ccittPdf(), ROOT_CONFUSION];
-  // WebKit refuses the Secure `__Host-` session cookie on http://localhost, so no staff session can
-  // exist there. The frame does not care where its bytes came from: the parent page (the /admin
-  // document under its real CSP, signed out) gets them from the test instead of the staff route.
+  test.setTimeout(180_000);
+  const files: Fixture[] = [
+    { bytes: hostilePdf(3), pages: 3 },
+    { bytes: ccittPdf(), pages: 1 },
+    { bytes: ROOT_CONFUSION, pages: 1 },
+  ];
   const staff = browserName !== "webkit";
-  const ids = staff ? await seed(page, request, baseURL!, files) : [];
+  const ids = staff ? await seed(page, request, baseURL!, files) : await mockStaffApi(page, files);
+  // Every frame starts far below the first screen, where a browser withholds animation frames from
+  // it: the render must not depend on being looked at.
+  // (A constructed stylesheet: the admin CSP's `style-src 'self'` refuses any inline <style> element.)
+  await page.addInitScript(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.insertRule('iframe[title="Prescription file"] { margin-top: 3000px }');
+    document.adoptedStyleSheets = [sheet];
+  });
   const errors = collectConsoleErrors(page);
-  await page.goto("/admin");
-  await expect(
-    staff
-      ? page.getByRole("navigation", { name: "Primary" })
-      : page.getByRole("heading", { name: "Sign in to the staff admin" }),
-  ).toBeVisible();
 
   const popups: string[] = [];
   page.on("popup", (p) => popups.push(p.url()));
@@ -171,7 +187,12 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
       }),
     ) as Promise<Pixels[]>;
 
-  const url = page.url();
+  const origin = new URL(baseURL!).origin;
+  const ours = (u: string) => {
+    const url = new URL(u);
+    return url.origin === origin && url.pathname.startsWith("/admin-viewer/");
+  };
+  const viewerFrameEl = page.locator('iframe[title="Prescription file"]');
   for (const [i, [name, expectedPages]] of (
     [
       ["hostile", 3],
@@ -179,16 +200,7 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
       ["confusion", null],
     ] as const
   ).entries()) {
-    // Everything the page requests from here on, after the file itself was fetched.
-    if (staff) expect(await loadBytes(page, ids[i]!)).toBe(200);
-    else
-      await page.evaluate((b64) => {
-        const raw = atob(b64);
-        const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
-        (window as unknown as { __rx: ArrayBuffer }).__rx = bytes.buffer;
-      }, files[i]!.toString("base64"));
-    // Every request in any frame, and apart from those the frame's own: the signed-out /admin page
-    // keeps prefetching its sign-in route while the frame draws.
+    // Every request of the page, in any frame, from the first navigation on.
     const requests: string[] = [];
     const frameRequests: string[] = [];
     const onRequest = (r: Request) => {
@@ -196,45 +208,63 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
       if (r.frame() !== page.mainFrame()) frameRequests.push(r.url());
     };
     page.on("request", onRequest);
-    const reply = await renderInFrame(page);
+    await page.goto(`/admin/prescriptions/${ids[i]}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const url = page.url();
 
+    // The viewer says "Loading the prescription…" while it fetches the file (the heading and the
+    // viewer mount together), then "Drawing the pages…" until the frame reports that it drew
+    // them; a frame that failed puts an alert there instead.
+    await expect(page.getByText("Loading the prescription…")).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByText("Drawing the pages…")).toHaveCount(0, { timeout: 90_000 });
+    const failed = await page.getByText("This file could not be shown.").count();
     const frame = viewerFrame(page);
-    const canvases = await frame.locator("canvas").count();
+    if (failed === 0) {
+      // It drew while below the fold (the init script above), so no animation frame was ever
+      // given to it by the browser.
+      expect((await viewerFrameEl.boundingBox())!.y).toBeGreaterThan(page.viewportSize()!.height);
+    }
     if (expectedPages !== null) {
-      expect(reply).toEqual({ type: "rendered", pages: expectedPages, total: expectedPages });
-      expect(canvases).toBe(expectedPages);
-    } else {
+      expect(failed).toBe(0);
+      await expect(frame.locator("canvas")).toHaveCount(expectedPages);
+      await expect(page.getByText(/^Showing the first/)).toHaveCount(0);
+    } else if (failed === 0) {
       // The documented residual: whatever pdf.js makes of it, the frame answers and stays inert.
-      expect(["rendered", "error"]).toContain(reply.type);
-      if (reply.type === "rendered") expect(canvases).toBe(reply.pages);
+      expect(await frame.locator("canvas").count()).toBeGreaterThan(0);
     }
 
+    // From here the page is idle: nothing but viewer assets may be asked for while we click.
+    const idleFrom = requests.length;
     if (name === "hostile") {
       // Content and an annotation's appearance are both drawn, on every page...
       for (const p of await pixels(frame)) {
         expect(p.blue).toBeGreaterThan(500);
         expect(p.red).toBeGreaterThan(200);
       }
-      // ...and a click through the link, launch and button annotations goes nowhere.
-      // Real mouse clicks at page coordinates (a locator click waits on scrolling into a frame that
-      // sits far below the fold, which WebKit never finishes).
-      // No annotation layer was ever built: nothing in the frame can be a link or a control.
+      // ...and a click through the link, launch and button annotations goes nowhere. No
+      // annotation layer was ever built: nothing in the frame can be a link or a control.
       expect(await frame.locator("a, section, input, button, form, select, textarea").count()).toBe(
         0,
       );
-      // Scroll the parent (the frame sits at top:3000px) and make sure the canvas is on screen, or
-      // the clicks below would land on nothing.
-      await page.evaluate(() => document.querySelector("iframe")!.scrollIntoView());
+      // Scroll the frame into view and click inside the part of the canvas that shows (real mouse
+      // clicks at page coordinates: a locator click waits on scrolling into a frame that WebKit
+      // never finishes scrolling to). Each annotation covers the whole page.
+      await viewerFrameEl.scrollIntoViewIfNeeded();
       const canvas = frame.locator("canvas").first();
       const box = (await canvas.boundingBox())!;
+      const host = (await viewerFrameEl.boundingBox())!;
       const view = page.viewportSize()!;
-      expect(box.y).toBeGreaterThanOrEqual(0);
-      expect(box.y + box.height).toBeLessThanOrEqual(view.height);
+      const x0 = Math.max(box.x, host.x, 0);
+      const y0 = Math.max(box.y, host.y, 0);
+      const x1 = Math.min(box.x + box.width, host.x + host.width, view.width);
+      const y1 = Math.min(box.y + box.height, host.y + host.height, view.height);
+      expect(x1 - x0).toBeGreaterThan(50);
+      expect(y1 - y0).toBeGreaterThan(50);
       for (const [fx, fy] of [
         [0.5, 0.5],
         [0.9, 0.9],
       ] as const)
-        await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+        await page.mouse.click(x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy);
       await page.waitForTimeout(500);
     }
     if (name === "ccitt") {
@@ -243,22 +273,21 @@ test("hostile PDFs render to canvases and nothing escapes the sandboxed frame", 
     }
     page.off("request", onRequest);
 
-    // Only our own viewer assets after the file fetch (pdf.html, viewer, pdf.js, decoders, fonts).
+    // Only our own viewer assets from the frame (pdf.html, viewer, pdf.js, decoders, fonts)...
     expect(frameRequests.length).toBeGreaterThan(3);
-    const ours = (u: string) => {
-      const url = new URL(u);
-      return url.origin === new URL(baseURL!).origin && url.pathname.startsWith("/admin-viewer/");
-    };
     expect(frameRequests.filter((u) => !ours(u))).toEqual([]);
-    // Where a staff session exists the parent is quiet too: nothing at all leaves but viewer assets.
-    if (staff) expect(requests.filter((u) => !ours(u))).toEqual([]);
+    // ...nothing at all left the app's own origin, from either side...
+    expect(requests.filter((u) => new URL(u).origin !== origin)).toEqual([]);
     expect(requests.some((u) => u.includes("evil.test"))).toBe(false);
+    // ...and once the pages were drawn the parent was quiet too, through the clicks.
+    expect(requests.slice(idleFrom).filter((u) => !ours(u))).toEqual([]);
     expect(page.url()).toBe(url);
 
     // Opaque origin: no cookies, no reach into the parent.
-    await expect(frame.evaluate(() => document.cookie)).rejects.toThrow();
-    await expect(frame.evaluate(() => window.parent.document)).rejects.toThrow();
-    await page.evaluate(() => document.querySelector("iframe")!.remove());
+    if (failed === 0) {
+      await expect(frame.evaluate(() => document.cookie)).rejects.toThrow();
+      await expect(frame.evaluate(() => window.parent.document)).rejects.toThrow();
+    }
   }
 
   expect(popups).toEqual([]);

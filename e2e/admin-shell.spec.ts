@@ -159,3 +159,34 @@ test("the prescription queue API answers a signed-out request 401 and no patient
   expect(res.status()).toBe(401);
   expect(await res.text()).not.toMatch(/patientName|doctorName/);
 });
+
+test("/admin/prescriptions/<id>: hydrates under the admin CSP and shows only the sign-in panel signed out", async ({
+  page,
+}) => {
+  const errors = collectConsoleErrors(page);
+  const violations = await watchViolations(page);
+  const res = await page.goto(`/admin/prescriptions/${"a".repeat(24)}`);
+  expect(res!.headers()["content-security-policy"]).toMatch(/script-src 'self' 'nonce-[^']+'/);
+  expect(res!.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  await expect(page.getByRole("heading", { name: "Sign in to the staff admin" })).toBeVisible();
+  // No patient data, no order items and no viewer frame reach a visitor who is not staff.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(0);
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  expect(await violations()).toEqual([]);
+  expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+});
+
+test("one prescription's view and file answer a signed-out request 401 and no patient data", async ({
+  request,
+}) => {
+  for (const url of [
+    `/api/admin/prescriptions/${"a".repeat(24)}`,
+    `/api/admin/prescriptions/${"a".repeat(24)}/file`,
+  ]) {
+    const res = await request.get(url);
+    expect(res.status()).toBe(401);
+    expect(await res.text()).not.toMatch(/patientName|doctorName/);
+  }
+});
