@@ -287,3 +287,7 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] Record of a decision: "Revoked" (after the reason of a revoked approval); "No note"; "This approval has expired. Orders cannot be confirmed, packed or shipped on it."
 - [ ] Order status words on the review page: Awaiting payment, Placed, Confirmed, Packed, Shipped, Delivered, On hold, Cancelled (D18 may share these).
 - Kept from the prototype: "Queue", "Order items", "Decision", "Medicine", "Qty", "Illegible or blurry", "Prescription expired", "Other (explain in the note)" (the reason labels shown for a rejection), the record's "Doctor", "Doctor reg. no.", "Rx date", "Valid until", "Pharmacist", "Checked", "Decided", "Reason", "Note sent", and "Decisions are final here and are written to the audit trail."
+
+## Phase D: dashboard carries (D17)
+
+- Dashboard (`ADMIN_COPY.dashboard`): `rxFailed` "The prescriptions could not be loaded. Check your connection and try again." and `packFailed` "The orders could not be loaded. Check your connection and try again." for a table whose own request failed.

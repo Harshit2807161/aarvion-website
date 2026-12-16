@@ -196,7 +196,38 @@ describe("Dashboard tables", () => {
     expect(callsTo(fn, "/api/admin/prescriptions")).toHaveLength(0);
     expect(screen.queryByText("Prescriptions waiting longest")).not.toBeInTheDocument();
     expect(screen.getByText("Ready to pack")).toBeInTheDocument();
-    expect(screen.getByText("Rx awaiting review").closest("a")).toHaveTextContent("7");
+    // The count is plain text for them: the page behind it is not theirs to open.
+    const cell = screen.getByText("Rx awaiting review").closest("li")!;
+    expect(cell).toHaveTextContent("7");
+    expect(within(cell).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("the pharmacist's count and Review buttons open the review page", async () => {
+    mockApi();
+    await mount();
+    expect(screen.getByText("Rx awaiting review").closest("a")).toHaveAttribute(
+      "href",
+      "/admin/prescriptions",
+    );
+    expect(screen.getByRole("link", { name: "Review Asha Verma" })).toHaveAttribute(
+      "href",
+      `/admin/prescriptions/${"a".repeat(24)}`,
+    );
+  });
+
+  it("a table whose own request fails shows an error line, not empty headers", async () => {
+    const fn = vi.fn(async (url: string) => {
+      if (url === "/api/admin/dashboard") return json(200, COUNTS);
+      if (url.startsWith("/api/admin/prescriptions?")) return json(500, { error: "server" });
+      if (url.startsWith("/api/admin/orders?")) return json(200, { rows: ORDER_ROWS, next: null });
+      return json(404, { error: "not_found" });
+    });
+    vi.stubGlobal("fetch", fn);
+    await mount();
+    const rx = screen.getByRole("region", { name: "Prescriptions waiting longest" });
+    expect(within(rx).getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(within(rx).queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByText("AAR-2026-00050")).toBeInTheDocument(); // the other table is fine
   });
 
   it("empty tables say so", async () => {
@@ -290,12 +321,22 @@ describe("Dashboard refresh", () => {
     expect(screen.getByText("Rx awaiting review").closest("a")).toHaveTextContent("7");
   });
 
-  it("shows dashes until the first answer", async () => {
+  it("the counts are not busy once they have loaded", async () => {
+    mockApi();
+    await mount();
+    expect(screen.getByRole("list", { name: "Work waiting" })).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+  });
+
+  it("shows dashes until the first answer, and marks the counts busy", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(() => new Promise(() => {})),
     );
     await mount();
     expect(screen.getByText("Orders to pack").closest("a")).toHaveTextContent("–");
+    expect(screen.getByRole("list", { name: "Work waiting" })).toHaveAttribute("aria-busy", "true");
   });
 });

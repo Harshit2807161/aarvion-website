@@ -169,6 +169,8 @@ export const ADMIN_COPY = {
     rxTitle: "Prescriptions waiting longest", // plan
     rxOpen: "Open queue", // plan
     rxEmpty: "No prescriptions waiting.", // prototype
+    rxFailed: "The prescriptions could not be loaded. Check your connection and try again.", // awaiting owner approval
+    packFailed: "The orders could not be loaded. Check your connection and try again.", // awaiting owner approval
     packTitle: "Ready to pack", // plan
     packLabel: "Orders ready to pack", // prototype
     packOpen: "Open orders", // plan
