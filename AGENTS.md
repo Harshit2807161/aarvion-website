@@ -198,6 +198,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   `on_hold → confirmed | cancelled`; `confirmed → packed | on_hold | cancelled`;
   `packed → shipped | on_hold`; `shipped → delivered`. `delivered` and `cancelled` are final.
   An unknown status fails closed.
+  A delivered order may carry an approved return (`OrderDoc.return`; opened and decided by staff,
+  task D9): it is refunded like a cancel (`DUE_REFUND` in [orders.ts](src/server/orders/orders.ts)
+  matches `delivered` + `return.status: "approved"`), the status stays `delivered`, and COD
+  settles `offline` (nothing moves through the gateway). Widen `DUE_REFUND` only through its
+  `$and`: `listDueRefunds` adds its own `$or`.
 - `ship` needs an AWB and courier; then the Rx is checked; then payment (precedence
   `awb_required → rx_not_valid → payment_required`). `confirm` and `ship` need COD or a paid
   order (one exception: `confirm` from `on_hold` also accepts `refund_pending`, below); `pack` checks the Rx only. `hold` and `cancel` need a 1–500 character reason.
