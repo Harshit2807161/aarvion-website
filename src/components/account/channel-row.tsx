@@ -91,9 +91,9 @@ export function ChannelRow({
   const [idNote, setIdNote] = useState<string | null>(null);
   const [staff, setStaff] = useState(false);
   // The waits the server named, kept apart because the server limits them apart: asking for a code
-  // (`sendUntil`), and checking one (`verifyBlock`; `locked` when this code is spent by wrong tries,
-  // which also blocks asking for a new one until then). They survive a Cancel: they are times,
-  // not timers.
+  // (`sendUntil`), and checking one (`verifyBlock`; `locked` after too many wrong codes, a per-user
+  // cap for a day, so it also blocks asking for a new code until then). They survive a Cancel:
+  // they are times, not timers.
   const [sendUntil, setSendUntil] = useState<number | null>(null);
   const [verifyBlock, setVerifyBlock] = useState<{ until: number; locked: boolean } | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -109,9 +109,18 @@ export function ChannelRow({
   const rejected = useRef<string | null>(null);
   const reauth = useRef<{ identifier: string; display: string } | null>(null);
   const focusNext = useRef<"id" | "otp" | "msg" | "button" | null>(null);
-  const live = useRef({ onChanged, onSignedOut, onOpenChange, userId, sendUntil, staff });
+  const lockedUntil = verifyBlock?.locked ? verifyBlock.until : null;
+  const live = useRef({
+    onChanged,
+    onSignedOut,
+    onOpenChange,
+    userId,
+    sendUntil,
+    lockedUntil,
+    staff,
+  });
   useEffect(() => {
-    live.current = { onChanged, onSignedOut, onOpenChange, userId, sendUntil, staff };
+    live.current = { onChanged, onSignedOut, onOpenChange, userId, sendUntil, lockedUntil, staff };
   });
   useEffect(() => {
     alive.current = true;
@@ -237,9 +246,10 @@ export function ChannelRow({
 
   const send = useCallback(
     async (target: { identifier: string; display: string }, mode: "first" | "resend") => {
-      const { sendUntil: wait, staff: isStaff } = live.current;
+      const { sendUntil: wait, lockedUntil: lock, staff: isStaff } = live.current;
       if (working.current !== null || isStaff) return;
-      if (wait !== null && Date.now() < wait) return;
+      // The wrong-code cap is per user for a day, so a new code would not be checked either.
+      if ((wait !== null && Date.now() < wait) || (lock !== null && Date.now() < lock)) return;
       const id = ++requests.current;
       working.current = id;
       const mine = gen.current;
@@ -253,8 +263,6 @@ export function ChannelRow({
       if (r.ok) {
         reauth.current = null;
         setIdNote(null);
-        // A new code is a new challenge: a lock on the old one no longer applies.
-        setVerifyBlock((b) => (b?.locked ? null : b));
         const at = Date.now();
         setSent({ ...target, at });
         setNow(at);
@@ -273,12 +281,13 @@ export function ChannelRow({
       if (r.error === "rate_limited" || r.error === "resend_cooldown") {
         const secs = r.retryAfterSec ?? FALLBACK_LOCK_MS / 1000;
         startSend(secs);
-        announce(LOGIN_COPY.rateLimited(waitText(secs)));
         if (mode === "first") {
+          announce(LOGIN_COPY.rateLimited(waitText(secs)));
           setStep("id");
           focusNext.current = "id";
         } else {
-          focusNext.current = "msg"; // the button that had focus is replaced by the message
+          // The button that had focus is replaced by the message; the focus read is the announcement.
+          focusNext.current = "msg";
         }
         return;
       }
@@ -316,7 +325,7 @@ export function ChannelRow({
 
   function submitId(e: FormEvent) {
     e.preventDefault();
-    if (busy || staff || activeSend !== null) return;
+    if (busy || staff || activeSend !== null || activeVerify?.locked) return;
     const r = readIdentifier();
     if ("error" in r) {
       setIdError(r.error);
@@ -401,8 +410,9 @@ export function ChannelRow({
       case "too_many_attempts": {
         const secs = r.retryAfterSec ?? FALLBACK_LOCK_MS / 1000;
         startVerify(secs, true);
-        announce(LOGIN_COPY.lockedWait(waitText(secs)));
-        focusNext.current = "msg"; // the field is disabled while locked: focus the reason
+        // The field is disabled while locked: focus goes to the reason, and that read is the
+        // announcement (a live-region copy would speak it twice).
+        focusNext.current = "msg";
         return;
       }
       case "rate_limited": {
@@ -429,7 +439,9 @@ export function ChannelRow({
     : activeVerify.locked
       ? LOGIN_COPY.lockedWait(waitText(verifyLeft))
       : LOGIN_COPY.rateLimited(waitText(verifyLeft));
-  const idErrorShown = staff ? C.staffAccount : (sendMsg ?? idError);
+  const idErrorShown = staff
+    ? C.staffAccount
+    : (sendMsg ?? (activeVerify?.locked ? verifyMsg : null) ?? idError);
   const codeMsgShown = verifyMsg ?? sendMsg ?? codeMsg;
   const otpShown: OtpState = activeVerify?.locked ? "locked" : activeVerify ? "invalid" : otpState;
   const label = mobile ? C.mobile : C.email;
@@ -510,7 +522,9 @@ export function ChannelRow({
                 type="submit"
                 variant="forest"
                 busy={busy === "send" ? LOGIN_COPY.sending : false}
-                aria-disabled={staff || activeSend !== null ? true : undefined}
+                aria-disabled={
+                  staff || activeSend !== null || activeVerify?.locked ? true : undefined
+                }
               >
                 {LOGIN_COPY.send}
               </Button>

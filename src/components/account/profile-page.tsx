@@ -21,6 +21,7 @@ import { fetchSessionState } from "@/components/auth/session-state";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
 import { clearAnnouncement } from "@/components/feedback/live-region";
+import { dismissToast } from "@/components/feedback/toast";
 import { toast } from "@/components/feedback/toast";
 import { TextField } from "@/components/form/text-field";
 import { ACCOUNT_COPY as C } from "./account-copy";
@@ -214,6 +215,7 @@ export function ProfilePage() {
       // to <their number>") must not stay in the live region.
       if (v.kind === "in" && shownUser.current !== null && v.userId !== shownUser.current) {
         clearAnnouncement();
+        dismissToast();
       }
       setView(v);
     });
@@ -223,6 +225,7 @@ export function ProfilePage() {
     reading.current?.abort();
     // A toast ("Profile saved") may still be in the live region: no personal text may stay.
     clearAnnouncement();
+    dismissToast(); // a "New code sent to <value>" toast must not outlive the page's data
     setView({ kind: "out" });
   }, []);
   useSignedOutWatch(onSignedOut, view.kind === "in", view.kind === "in" ? view.userId : null);

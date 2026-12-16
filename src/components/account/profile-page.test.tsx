@@ -5,6 +5,7 @@ import { findClaims } from "../../../tests/helpers/claims";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { LiveRegion } from "@/components/feedback/live-region";
+import { Toaster, toast } from "@/components/feedback/toast";
 import { LOGIN_COPY } from "@/components/auth/login-copy";
 import type { ProfileView } from "@/server/account/profile";
 import { fetchProfile, saveName, sendChannelCode, verifyChannelCode } from "./account-api";
@@ -385,6 +386,44 @@ describe("ProfilePage channels: who and which row", () => {
     expect(live()).toHaveTextContent("");
     expect(text()).not.toContain("asha@example.com");
     expect(screen.queryByText(/Code sent to/)).toBeNull();
+  });
+});
+
+describe("ProfilePage and the toast", () => {
+  it("a toast (for example New code sent to <value>) does not outlive a sign-out or a user switch", async () => {
+    signedIn();
+    render(
+      <>
+        <ProfilePage />
+        <Toaster />
+        <LiveRegion />
+      </>,
+    );
+    await screen.findByRole("heading", { name: "Profile" });
+    act(() => toast("New code sent to asha@example.com"));
+    expect(document.querySelector(".toast")).not.toBeNull();
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    await screen.findByRole("heading", { name: C.signedOutTitle });
+    await waitFor(() => expect(document.querySelector(".toast")).toBeNull());
+  });
+
+  it("nor a user switch in the same tab", async () => {
+    signedIn();
+    render(
+      <>
+        <ProfilePage />
+        <Toaster />
+        <LiveRegion />
+      </>,
+    );
+    await screen.findByRole("heading", { name: "Profile" });
+    act(() => toast("New code sent to asha@example.com"));
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    get.mockResolvedValue({ ok: true, profile: { ...PROFILE, name: "Bo Lee", phone: null } });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    await screen.findByDisplayValue("Bo Lee");
+    await waitFor(() => expect(document.querySelector(".toast")).toBeNull());
   });
 });
 

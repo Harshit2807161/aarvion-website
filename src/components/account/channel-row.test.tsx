@@ -264,7 +264,11 @@ describe("ChannelRow: errors", () => {
     verify.mockResolvedValue({ ok: false, error: "too_many_attempts", retryAfterSec: 1500 });
     await addEmail();
     await userEvent.type(otp(), "123456");
-    expect(await screen.findByText(LOGIN_COPY.lockedWait("25 minutes"))).toBeInTheDocument();
+    expect(
+      await screen.findByText(LOGIN_COPY.lockedWait("25 minutes"), {
+        selector: ".auth-alert span",
+      }),
+    ).toBeInTheDocument();
     expect(otp()).toBeDisabled();
     // Verify on a locked field says why instead of doing nothing.
     await userEvent.click(screen.getByRole("button", { name: "Verify" }));
@@ -276,7 +280,9 @@ describe("ChannelRow: errors", () => {
     verify.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 60 });
     await addEmail();
     await userEvent.type(otp(), "123456");
-    expect(await screen.findByText(LOGIN_COPY.rateLimited("1 minute"))).toBeInTheDocument();
+    expect(
+      await screen.findByText(LOGIN_COPY.rateLimited("1 minute"), { selector: ".auth-alert span" }),
+    ).toBeInTheDocument();
   });
 
   it("a lost connection on verify says so", async () => {
@@ -511,7 +517,11 @@ describe("ChannelRow: waits the server names (Retry-After)", () => {
     await tick(30_500);
     send.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 90 });
     await user.click(screen.getByRole("button", { name: LOGIN_COPY.resend }));
-    expect(await screen.findByText(LOGIN_COPY.rateLimited("2 minutes"))).toBeInTheDocument();
+    expect(
+      await screen.findByText(LOGIN_COPY.rateLimited("2 minutes"), {
+        selector: ".auth-alert span",
+      }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: LOGIN_COPY.resend })).toBeNull();
     await tick(91_000);
     expect(screen.getByRole("button", { name: LOGIN_COPY.resend })).toBeInTheDocument();
@@ -526,7 +536,9 @@ describe("ChannelRow: waits the server names (Retry-After)", () => {
     await user.click(screen.getByRole("button", { name: "Send code" }));
     await screen.findByText("Code sent to");
     await user.type(otp(), "123456");
-    expect(await screen.findByText(LOGIN_COPY.rateLimited("1 minute"))).toBeInTheDocument();
+    expect(
+      await screen.findByText(LOGIN_COPY.rateLimited("1 minute"), { selector: ".auth-alert span" }),
+    ).toBeInTheDocument();
     expect(verify).toHaveBeenCalledTimes(1);
     await user.clear(otp());
     await user.type(otp(), "654321");
@@ -607,7 +619,9 @@ describe("ChannelRow: waits and focus (review minors)", () => {
     verify.mockResolvedValue({ ok: false, error: "too_many_attempts", retryAfterSec: 1500 });
     await addEmail();
     await userEvent.type(otp(), "123456");
-    const msg = await screen.findByText(LOGIN_COPY.lockedWait("25 minutes"));
+    const msg = await screen.findByText(LOGIN_COPY.lockedWait("25 minutes"), {
+      selector: ".auth-alert span",
+    });
     await waitFor(() => expect(document.activeElement).toBe(msg.closest(".auth-alert")));
   });
 
@@ -617,7 +631,9 @@ describe("ChannelRow: waits and focus (review minors)", () => {
     await tick(30_500);
     send.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 90 });
     await user.click(screen.getByRole("button", { name: LOGIN_COPY.resend }));
-    const msg = await screen.findByText(LOGIN_COPY.rateLimited("2 minutes"));
+    const msg = await screen.findByText(LOGIN_COPY.rateLimited("2 minutes"), {
+      selector: ".auth-alert span",
+    });
     await waitFor(() => expect(document.activeElement).toBe(msg.closest(".auth-alert")));
   });
 
@@ -626,7 +642,7 @@ describe("ChannelRow: waits and focus (review minors)", () => {
     verify.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 300 });
     await toCodeStep(user);
     await user.type(otp(), "123456");
-    await screen.findByText(LOGIN_COPY.rateLimited("5 minutes"));
+    await screen.findByText(LOGIN_COPY.rateLimited("5 minutes"), { selector: ".auth-alert span" });
     await tick(30_500);
     expect(screen.getByRole("button", { name: LOGIN_COPY.resend })).toBeInTheDocument();
   });
@@ -637,7 +653,7 @@ describe("ChannelRow: waits and focus (review minors)", () => {
     await tick(30_500);
     send.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 3600 });
     await user.click(screen.getByRole("button", { name: LOGIN_COPY.resend }));
-    await screen.findByText(LOGIN_COPY.rateLimited("1 hour"));
+    await screen.findByText(LOGIN_COPY.rateLimited("1 hour"), { selector: ".auth-alert span" });
     verify.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 60 });
     await user.type(otp(), "123456");
     await waitFor(() => expect(verify).toHaveBeenCalledTimes(1));
@@ -691,5 +707,32 @@ describe("ChannelRow: waits and focus (review minors)", () => {
     await tick(6_000);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a new code does not lift the wrong-code lock: Send code stays blocked, with the reason", async () => {
+    const user = clock();
+    verify.mockResolvedValueOnce({ ok: false, error: "too_many_attempts", retryAfterSec: 3600 });
+    await toCodeStep(user);
+    await user.type(otp(), "123456");
+    await screen.findByText(LOGIN_COPY.lockedWait("1 hour"), { selector: ".auth-alert span" });
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Add email" }));
+    await user.type(screen.getByLabelText("Email address"), "asha@example.com");
+    expect(screen.getByRole("alert")).toHaveTextContent(LOGIN_COPY.lockedWait("1 hour"));
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    expect(send).toHaveBeenCalledTimes(1); // only the first, before the lock
+  });
+
+  it("when focus moves to the message it is not also announced (one spoken read)", async () => {
+    verify.mockResolvedValue({ ok: false, error: "too_many_attempts", retryAfterSec: 1500 });
+    await addEmail();
+    await waitFor(() => expect(live().textContent).toContain("6-digit"));
+    await userEvent.type(otp(), "123456");
+    const msg = await screen.findByText(LOGIN_COPY.lockedWait("25 minutes"), {
+      selector: ".auth-alert span",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(msg.closest(".auth-alert")));
+    await new Promise((r) => setTimeout(r, 120));
+    expect(live().textContent).not.toContain("wrong codes");
   });
 });
