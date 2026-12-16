@@ -1,0 +1,32 @@
+import { requireStaff, limitStaff } from "@/server/admin/guard";
+import { staffOrderBrief } from "@/server/admin/orders";
+import { actOnReturn, ReturnBody } from "@/server/admin/returns";
+import { getDeps } from "@/server/deps";
+import { HttpError, jsonResponse, readJson, withErrors } from "@/server/http";
+import { numberParam } from "@/server/orders/http";
+import { assertSameOrigin } from "@/server/security/origin";
+
+/**
+ * `POST /api/admin/orders/[number]/return` (a `ReturnBody`, cap `returns.act`): 200
+ * `{ order, refund }` (`refund` is the refund outcome of an approved prepaid return, else null);
+ * 409 `{ error, order? }` (`stale`, `not_delivered`, `return_exists`, `no_open_return`,
+ * `window_closed`, `reported_before_delivery`, `reported_in_future`); 404 `not_found`; 400 for a
+ * body that fails the schema (before any order is read); 401; 403 (also a wrong Origin); 429
+ * (`admin:user:<id>`). `order` is only `{ number, status, rev, actions }`, as the actions route
+ * answers. The note is never logged.
+ */
+export const POST = withErrors(async (req, ctx: { params: Promise<{ number: string }> }) => {
+  assertSameOrigin(req);
+  const staff = await requireStaff(req, "returns.act");
+  const number = await numberParam(ctx);
+  const now = getDeps().now();
+  await limitStaff(staff, "mutate", now);
+  const body = await readJson(req, ReturnBody);
+  const res = await actOnReturn({ number, body, staff, now });
+  if (res.ok) return jsonResponse({ order: staffOrderBrief(res.order), refund: res.refund });
+  if (res.error === "not_found") throw new HttpError(404, "not_found");
+  return jsonResponse(
+    { error: res.error, ...(res.order ? { order: staffOrderBrief(res.order) } : {}) },
+    { status: 409 },
+  );
+});
