@@ -8,7 +8,7 @@ down; this page is the audit behind them (task H15, 2026-12-16) and the method t
 
 `scriptBytes` (`e2e/helpers/perf.ts`) sums `encodedBodySize` (the gzipped transfer size) of every
 script the page requested by the `load` event. The test warms the server first, in a fresh browser
-context, so the measured visit is warm. CI reads about 240 B above a local build, hence the 600 B
+context, so the measured visit is warm. CI reads about 230 B above a local build (233 B on `/` and 230 B on the product page in #465), hence the 600 B
 headroom on each ratchet. Each run prints `first-load JS <path>: <bytes> B ... headroom <n> B` (and
 adds it as a test annotation), so the log holds the number to ratchet from.
 
@@ -30,7 +30,7 @@ and the estimate only to rank modules.
 CI after (PR #465, e2e job): `/` 165,468 B (headroom 367 B), `/product/sacuwin-100` 161,208 B (headroom 370 B), 233 B and 230 B above local. Three consecutive local
 runs of the budget spec gave the same bytes each time (gzip is deterministic for a build).
 
-One trim did all of it: **`tailwind-merge` left the first-load path, -8,880 B on both pages**
+One trim did all of it: **`tailwind-merge` left the first-load path, -8,880 B on `/` and -8,879 B on the product page**
 (`src/lib/cx.ts`, commit `perf(store): keep tailwind-merge off the first-load path`).
 
 ## First-load chunks, `/product/sacuwin-100` after the trim (gzip, real)
@@ -61,8 +61,8 @@ chunks the two HTML files reference for `/api/admin`, `/api/account`, the staff 
 | `partialPrefetching`'s client cost | 0 B | None. A build with it off read the same 165,235 B and 160,978 B. The segment cache it uses is part of Next's client chunk either way. Left on. |
 | Radix dialog | 0 B | Not in first load: it is in the lazy `CartDrawer` chunk (about 7 kB gzip estimated with focus scope and the dismissable layer), fetched on the first cart-pill click. |
 | `input-otp` | 0 B | Not in first load: only in the login chunks (`LoginFlow`, 3.7 kB estimated). |
-| Duplicated helpers across chunks | about 1.3 kB real, not taken | `next/link`, `shared/lib/utils` and `format-url` are in both the header chunk and the root `error.tsx` chunk (Turbopack copies a module into each chunk group that needs it). Fixing it means moving `error.tsx`'s body off the first load (next row). |
-| Root `error.tsx` | 4,496 B real | Not taken. Its body (`OperateShell`, `EmptyState`, `Button`, `ButtonLink`) could be a lazy import, but then the error page needs a network fetch, which fails exactly when the error was a lost connection, and `error-pages.test.tsx` would have to become async. Needs an owner ruling; the saving is about 4 kB. |
+| Duplicated helpers across chunks | about 1.3 kB real, not taken | `next/link`, `shared/lib/utils` and `format-url` are in both the header chunk and the root `error.tsx` chunk (Turbopack copies a module into each chunk group that needs it). Fixing it would mean moving `error.tsx`'s body off the first load, which the ruling in the next row rules out. |
+| Root `error.tsx` | 4,496 B real | **Kept eager, by ruling (coordinator, H15 review, 2026-12-16; `docs/decisions/rulings.md`).** The error page must work when the network is down, and a lazy body needs a fetch exactly then. Cost accepted: about 4.5 kB of first load on every store page. |
 | `CartSyncLoader` | about 0.4 kB estimated | Already a thin loader; the cart store it starts (`src/lib/cart/store.ts`, about 1.1 kB) is needed by the header's cart pill. |
 | Header search island | about 2.8 kB estimated (`header-search`, `use-product-search`, `use-combobox`) | Already lazy for the listbox (#245). Never swap the focused input (K6 ruling). |
 | Scroll film (`film/engine.ts`, `progress.ts`) on `/` | about 1.6 kB estimated | Not taken. Importing it lazily at mount still downloads it before `load`, so the measured bytes would not drop, and a deferred start would show the pinned stages unmoved. |

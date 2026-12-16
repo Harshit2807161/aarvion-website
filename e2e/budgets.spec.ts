@@ -192,7 +192,7 @@ test.describe("home loading", () => {
 // 174,400 as a recorded exception (D14 C1, docs/decisions/rulings.md) -> recovered by H15 to the
 // measured 165,235 B plus 600 B. H15 took tailwind-merge (8.7 kB) off the first-load path (`cx`
 // instead of `cn` in every store component, src/lib/cx.ts); the audit, chunk by chunk, is
-// docs/dev/performance.md. CI reads about 240 B above a local build; the test logs its measurement.
+// docs/dev/performance.md. CI reads about 230 B above a local build; the test logs its measurement.
 const HOME_JS_BUDGET_BYTES = 165_835;
 
 // Both first-load JS tests warm the server first, in a fresh context (as the LCP tests do), so the
@@ -217,7 +217,7 @@ test("first-load JS on / stays within its ratchet (165,835 B)", async ({ browser
 // the header search island, the cart store and the toaster). It can only get smaller; never raise it.
 // History: 170,000 -> about 169,900 (2026-11-28, 169,302 B measured plus about 600 B) -> raised to 170,150
 // as a recorded exception (O18 A, docs/decisions/rulings.md) -> recovered by H15 to the measured
-// 160,978 B plus 600 B (the same tailwind-merge trim as `/`'s). CI reads about 240 B above local.
+// 160,978 B plus 600 B (the same tailwind-merge trim as `/`'s). CI reads about 230 B above local.
 const PRODUCT = "/product/sacuwin-100";
 const PRODUCT_JS_BUDGET_BYTES = 161_578;
 
