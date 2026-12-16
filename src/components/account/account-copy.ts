@@ -102,9 +102,10 @@ export const ACCOUNT_COPY = {
   // sign-in details through the team, not here.
   staffAccount:
     "Staff accounts can’t change their sign-in details here. Please ask the Aarvion team.",
-  // The privacy section (P9; account.html `#panel-privacy`, flows.js). The heading, the box title, the label,
-  // the small print and the toasts are the prototype's; the consents box is the plan's wording (NEW; listed in
-  // docs/owner/copy-approvals.md). The download and deletion strings join them in the next part.
+  // The privacy section (P9; account.html `#panel-privacy`, flows.js). The heading, box titles, labels, small
+  // print, toasts, the deletion paragraph, "Request deletion" and "Keep my account" are the prototype's; the
+  // rest is NEW: the plan's lines (consents, the export button and its limit, the 30-day wording) and the
+  // wording the build added (marked NEW per string in docs/owner/copy-approvals.md).
   privacyTitle: "Privacy",
   privacySub: "Your data and the messages you get from us.",
   messagesTitle: "Messages from Aarvion",
@@ -119,4 +120,34 @@ export const ACCOUNT_COPY = {
   termsTail: (version: string, day: string) => ` (version ${version}), accepted ${day}`,
   adultLine: (day: string) => `You confirmed you are 18 or older on ${day}`,
   notRecorded: "Not recorded",
+  exportTitle: "Download your data",
+  exportBody: "Get a copy of your profile, addresses, orders and prescription records.",
+  exportButton: "Download a copy",
+  exporting: "Preparing your file…",
+  exportLimited: (wait: string) =>
+    `You can download your data 5 times a day. Try again in ${wait}.`,
+  exportFailed: "We couldn’t prepare your file. Please try again.",
+  // NEW: the file is over the limit for one download; spoken when a download has started.
+  exportTooLarge: "Your data is too large to download here. Contact us and we’ll send it to you.",
+  exportReady: "Your file is ready",
+  deleteTitle: "Delete your account",
+  deleteBody:
+    "We delete your profile, addresses and saved prescriptions. Some records, such as invoices, may have to be kept for as long as the law requires; we’ll tell you which.",
+  deleteButton: "Request deletion",
+  deleteDialogTitle: "Delete your account?",
+  deleteDialogBody:
+    "We’ll review your request and finish it within 30 days. You can keep using your account until then.",
+  deleteGo: "Request deletion",
+  deleteKeep: "Keep my account",
+  deleteClose: "Close",
+  deleting: "Requesting…",
+  deleteStatus: (day: string) => `Deletion requested on ${day}. We’ll finish it within 30 days.`,
+  deleteRefusedOrders:
+    "We couldn’t delete your account because an order is still open. Ask again once it’s delivered or cancelled.",
+  deleteRefusedHead: "We couldn’t delete your account. ",
+  deleteRefusedLink: "Contact us",
+  deleteRefusedTail: " for help.",
+  // NEW: a 429 on the request (3 a day) and a request that did not go through.
+  deleteLimited: (wait: string) => `You’ve asked a few times today. Try again in ${wait}.`,
+  deleteFailed: "We couldn’t send your request. Please try again.",
 } as const;
