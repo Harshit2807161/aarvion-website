@@ -30,7 +30,7 @@ import type { RxListItem } from "@/components/rx/rx-api";
 import { EmptyState } from "@/components/shell/empty-state";
 import { ROUTES } from "@/config/routes";
 import { cartStore } from "@/lib/cart/store";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import type { CheckoutRxOption, CheckoutView } from "@/server/orders/checkout";
 import { AddressStep, addressSummary } from "./address-step";
 import type { Added } from "./address-form";
@@ -110,7 +110,7 @@ function Steps({
     rx.saved.find((r) => r.id === state.rxId) ?? rx.past.find((p) => p.rx.id === state.rxId)?.rx;
   const atReview = state.step === 4;
   return (
-    <div className={cn("co-steps", atReview && "at-review")}>
+    <div className={cx("co-steps", atReview && "at-review")}>
       {view.cart.removed.length > 0 ? (
         <p className="note">
           <Icon name="info" size={22} />
@@ -122,7 +122,7 @@ function Steps({
         return (
           <section
             key={n}
-            className={cn("cstep", n === state.step ? "is-current" : done ? "is-done" : "is-todo")}
+            className={cx("cstep", n === state.step ? "is-current" : done ? "is-done" : "is-todo")}
             data-cstep={n}
           >
             <div className="cstep-head">

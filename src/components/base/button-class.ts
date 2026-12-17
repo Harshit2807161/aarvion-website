@@ -1,4 +1,4 @@
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 
 // Shared by Button (client) and ButtonLink (server): pure, so no directive and no React.
 export type ButtonVariant =
@@ -15,7 +15,7 @@ export type Look = { variant?: ButtonVariant; size?: ButtonSize; block?: boolean
  */
 export function buttonClass({ variant = "forest", size = "md", block = false }: Look = {}): string {
   if (variant === "link") return "link";
-  return cn("btn", `btn-${variant}`, size !== "md" && `btn-${size}`, block && "btn-block");
+  return cx("btn", `btn-${variant}`, size !== "md" && `btn-${size}`, block && "btn-block");
 }
 
 export const BUTTON_ICON_PX = 18;

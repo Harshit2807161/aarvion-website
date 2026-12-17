@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { mockParams, mockPathname } from "../../../tests/helpers/navigation-mocks";
@@ -7,8 +7,12 @@ import { ADMIN_LIVE_PAGES, AdminShell, type StaffMe } from "./admin-shell";
 import { RxReview } from "./rx-review";
 
 vi.mock("./rx-viewer", () => ({
-  RxViewer: (p: { rxId: string; kind: string; pages: number }) => (
-    <div data-testid="viewer" data-rx={p.rxId} data-kind={p.kind} />
+  RxViewer: (p: { rxId: string; kind: string; pages: number; onFailed?: (f: boolean) => void }) => (
+    <div data-testid="viewer" data-rx={p.rxId} data-kind={p.kind}>
+      <button type="button" onClick={() => p.onFailed?.(true)}>
+        simulate a file that cannot be shown
+      </button>
+    </div>
   ),
 }));
 
@@ -20,6 +24,7 @@ const PHARMACIST: StaffMe = {
   caps: ["dashboard.read", "rx.read", "rx.file", "rx.decide", "orders.read"],
   idleMs: 1_800_000,
 };
+const NO_REG: StaffMe = { ...PHARMACIST, role: "admin", caps: ["dashboard.read", "rx.read"] };
 const OPERATIONS: StaffMe = {
   ...PHARMACIST,
   role: "operations",
@@ -87,17 +92,22 @@ function json(status: number, body: unknown) {
     headers: { "Content-Type": "application/json" },
   });
 }
-/** GETs answer from `view` (a function so a test can change it). */
-function mockApi(opts: { view?: () => RxStaffView } = {}) {
+/** GETs answer from `view` (a function so a test can change it); POSTs from `decide`. */
+function mockApi(opts: { view?: () => RxStaffView; decide?: () => Response } = {}) {
   const view = opts.view ?? (() => PENDING);
-  const fn = vi.fn(async (url: string) =>
-    url === `/api/admin/prescriptions/${ID}`
-      ? json(200, view())
-      : json(404, { error: "not_found" }),
-  );
+  const fn = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === `/api/admin/prescriptions/${ID}/decision` && init?.method === "POST")
+      return opts.decide?.() ?? json(200, { status: "approved", revoked: false, cascade: EMPTY });
+    if (url === `/api/admin/prescriptions/${ID}`) return json(200, view());
+    return json(404, { error: "not_found" });
+  });
   vi.stubGlobal("fetch", fn);
   return fn;
 }
+const EMPTY = { moved: [], untouched: [] };
+const posts = (fn: ReturnType<typeof mockApi>) =>
+  fn.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === "POST");
+const body = (fn: ReturnType<typeof mockApi>) => JSON.parse(posts(fn)[0]![1]!.body as string);
 
 async function mount(me: StaffMe = PHARMACIST) {
   render(
@@ -112,6 +122,16 @@ async function mount(me: StaffMe = PHARMACIST) {
     </AdminShell>,
   );
 }
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+function fillApprove(extra: { until?: string; attest?: boolean } = {}) {
+  type("Doctor's name", "Dr Anil Mehta");
+  type("Doctor's registration no.", "MMC 12345");
+  type("Prescription date", "2026-11-20");
+  if (extra.until) type(/Valid until/, extra.until);
+  if (extra.attest !== false) fireEvent.click(screen.getByRole("checkbox"));
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-12T09:00:00Z"), toFake: ["Date"] });
   mockPathname.value = `/admin/prescriptions/${ID}`;
@@ -161,6 +181,16 @@ describe("the review page", () => {
     expect(screen.queryByTestId("viewer")).not.toBeInTheDocument();
   });
 
+  it("an admin without a registration number sees no forms, only why", async () => {
+    mockApi();
+    await mount(NO_REG);
+    expect(
+      await screen.findByText("Only a registered pharmacist can decide prescriptions."),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+  });
+
   it("uses no therapeutic claim in its words", async () => {
     mockApi();
     await mount();
@@ -169,45 +199,274 @@ describe("the review page", () => {
   });
 });
 
-describe("a decided prescription", () => {
-  it("shows the approval's record and no forms", async () => {
-    mockApi({ view: () => APPROVED });
+describe("approving", () => {
+  it("without the attestation lists it in the error summary and sends nothing", async () => {
+    const fn = mockApi();
+    await mount();
+    await screen.findByTestId("viewer");
+    fillApprove({ attest: false });
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    const summary = await screen.findByRole("group", { name: /problem/ });
+    expect(within(summary).getByText(/checked/i)).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+  });
+
+  it("lists every missing field at once, and a future date", async () => {
+    const fn = mockApi();
+    await mount();
+    await screen.findByTestId("viewer");
+    type("Prescription date", "2026-12-20");
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    const summary = await screen.findByRole("group", { name: /problems/ });
+    expect(within(summary).getAllByRole("link")).toHaveLength(4);
+    expect(within(summary).getByText(/cannot be in the future/)).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+  });
+
+  it("posts the decision with the status the screen shows, then shows the cascade report", async () => {
+    let shown: RxStaffView = PENDING;
+    const fn = mockApi({
+      view: () => shown,
+      decide: () => {
+        shown = APPROVED;
+        return json(200, {
+          status: "approved",
+          revoked: false,
+          cascade: {
+            moved: [{ number: "AAR-2026-00041", to: "confirmed" }],
+            untouched: [{ number: "AAR-2026-00042", status: "pending_payment", why: "no_edge" }],
+          },
+        });
+      },
+    });
+    await mount();
+    await screen.findByTestId("viewer");
+    fillApprove();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    const report = await screen.findByText("Confirmed AAR-2026-00041");
+    expect(body(fn)).toEqual({
+      decision: "approve",
+      from: "pending",
+      attested: true,
+      doctorName: "Dr Anil Mehta",
+      doctorRegNo: "MMC 12345",
+      rxDate: "2026-11-20",
+    });
+    const region = report.closest("[role=status]")!;
+    expect(within(region as HTMLElement).getByText(/AAR-2026-00042/)).toHaveTextContent(
+      /waiting for payment/i,
+    );
+    // The page reloaded and now shows the record, not the forms.
+    expect(await screen.findByText("Dr Anil Mehta")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("sends the last valid day when one is entered, and shows the computed one live", async () => {
+    const fn = mockApi();
+    await mount();
+    await screen.findByTestId("viewer");
+    expect(
+      screen.getByText("Leave empty to use 6 months from the prescription date."),
+    ).toBeVisible();
+    type("Prescription date", "2026-11-20");
+    expect(screen.getByText("Valid through 19 May 2027.")).toBeInTheDocument();
+    type(/Valid until/, "2027-01-31");
+    expect(screen.getByText("Valid through 31 Jan 2027.")).toBeInTheDocument();
+    fillApprove({ until: "2027-01-31" });
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(body(fn)).toMatchObject({ rxDate: "2026-11-20", validUntil: "2027-01-31" });
+  });
+
+  it.each(["already_reviewed", "decision_conflict"])(
+    "a 409 %s reloads and says another pharmacist already decided",
+    async (code) => {
+      let shown: RxStaffView = PENDING;
+      const fn = mockApi({
+        view: () => shown,
+        decide: () => {
+          shown = REJECTED;
+          return json(409, { error: code });
+        },
+      });
+      await mount();
+      await screen.findByTestId("viewer");
+      fillApprove();
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+      expect(
+        await screen.findByText("Another pharmacist has already decided this prescription."),
+      ).toBeInTheDocument();
+      expect(fn.mock.calls.filter((c) => c[1]?.method !== "POST")).toHaveLength(2); // loaded, then reloaded
+      expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+      expect(screen.getByText("Please send a clearer photo.")).toBeInTheDocument();
+    },
+  );
+
+  it("words a server refusal and keeps what was typed", async () => {
+    mockApi({ decide: () => json(400, { error: "rx_outdated" }) });
+    await mount();
+    await screen.findByTestId("viewer");
+    fillApprove();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/more than 6 months old/);
+    expect(screen.getByLabelText("Doctor's name")).toHaveValue("Dr Anil Mehta");
+  });
+});
+
+describe("rejecting and revoking", () => {
+  it("offers the six reasons and a 500 character note, and needs a reason", async () => {
+    const fn = mockApi();
+    await mount();
+    await screen.findByTestId("viewer");
+    fireEvent.click(screen.getByRole("tab", { name: "Reject" }));
+    const form = screen.getByRole("group", { name: "Reason" });
+    expect(within(form).getAllByRole("radio")).toHaveLength(6);
+    expect(within(form).getByLabelText("Illegible or blurry")).toBeInTheDocument();
+    const note = screen.getByLabelText("Note to the customer (optional)");
+    expect(note).toHaveAttribute("maxlength", "500");
+    expect(screen.getByText("Shown only on the customer's account page.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(await screen.findByRole("group", { name: /problem/ })).toHaveTextContent(
+      /why the prescription is rejected/,
+    );
+    expect(posts(fn)).toHaveLength(0);
+  });
+
+  it("posts the reason and note, then lists the held orders and why the others stayed", async () => {
+    let shown: RxStaffView = PENDING;
+    const fn = mockApi({
+      view: () => shown,
+      decide: () => {
+        shown = REJECTED;
+        return json(200, {
+          status: "rejected",
+          revoked: false,
+          cascade: {
+            moved: [{ number: "AAR-2026-00041", to: "on_hold" }],
+            untouched: [{ number: "AAR-2026-00042", status: "shipped", why: "no_edge" }],
+          },
+        });
+      },
+    });
+    await mount();
+    await screen.findByTestId("viewer");
+    fireEvent.click(screen.getByRole("tab", { name: "Reject" }));
+    fireEvent.click(screen.getByLabelText("Illegible or blurry"));
+    type("Note to the customer (optional)", "Please send a clearer photo.");
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    const held = await screen.findByText("Put on hold AAR-2026-00041");
+    expect(body(fn)).toEqual({
+      decision: "reject",
+      from: "pending",
+      reason: "unreadable",
+      note: "Please send a clearer photo.",
+    });
+    const region = held.closest("[role=status]") as HTMLElement;
+    expect(within(region).getByText(/AAR-2026-00042/)).toHaveTextContent(/already shipped/i);
+  });
+
+  it("an approved prescription can be revoked, from approved", async () => {
+    const fn = mockApi({
+      view: () => APPROVED,
+      decide: () => json(200, { status: "rejected", revoked: true, cascade: EMPTY }),
+    });
     await mount();
     expect(await screen.findByText("Dr Anil Mehta")).toBeInTheDocument();
     expect(screen.getByText("MMC 12345")).toBeInTheDocument();
-    expect(screen.getByText("20 Nov 2026")).toBeInTheDocument();
-    expect(screen.getByText("19 May 2027")).toBeInTheDocument();
-    expect(screen.getByText("Dr Meera Rao, reg. MH-12345")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Revoke this approval?" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Doctor's name")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Other (explain in the note)"));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(body(fn)).toEqual({ decision: "reject", from: "approved", reason: "other" });
   });
 
-  it("shows the rejection's reason and note", async () => {
-    mockApi({ view: () => REJECTED });
-    await mount();
-    expect(await screen.findByText("Illegible or blurry")).toBeInTheDocument();
-    expect(screen.getByText("Please send a clearer photo.")).toBeInTheDocument();
-    expect(screen.getByText(/Decisions are final here/)).toBeInTheDocument();
-  });
-
-  it("marks a revoked approval, and says an expired one has expired", async () => {
-    mockApi({
-      view: () => ({
-        ...REJECTED,
-        review: { ...REJECTED.review!, revoked: true },
-      }),
-    });
-    await mount();
-    expect(await screen.findByText(/Illegible or blurry \(Revoked\)/)).toBeInTheDocument();
-    cleanup();
+  it("an expired approval says so", async () => {
     mockApi({ view: () => ({ ...APPROVED, expired: true }) });
     await mount();
     expect(await screen.findByText(/has expired/)).toBeInTheDocument();
   });
+});
 
-  it("a pending prescription has no decision panel yet", async () => {
-    mockApi();
+describe("one decision at a time", () => {
+  const approveButton = () => screen.getByRole("button", { name: "Approve" });
+
+  it("a second click on the other tab sends nothing while a decision is in flight", async () => {
+    const fn = mockApi({ decide: () => new Promise(() => {}) as unknown as Response });
     await mount();
     await screen.findByTestId("viewer");
-    expect(screen.queryByRole("heading", { name: "Decision" })).not.toBeInTheDocument();
+    fillApprove();
+    fireEvent.click(approveButton());
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    fireEvent.click(screen.getByRole("tab", { name: "Reject" }));
+    fireEvent.click(screen.getByLabelText("Illegible or blurry"));
+    // Submitted past the button (Enter in a field): the shared lock is what stops it.
+    fireEvent.submit(screen.getByLabelText("Illegible or blurry").closest("form")!);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(posts(fn)).toHaveLength(1);
+  });
+
+  const slowReload = (reload: () => Promise<Response>) => {
+    let n = 0;
+    const fn = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST")
+        return json(200, {
+          status: "approved",
+          revoked: false,
+          cascade: { moved: [{ number: "AAR-2026-00041", to: "confirmed" }], untouched: [] },
+        });
+      if (url === `/api/admin/prescriptions/${ID}`)
+        return ++n === 1 ? json(200, PENDING) : reload();
+      return json(404, { error: "not_found" });
+    });
+    vi.stubGlobal("fetch", fn);
+    return fn;
+  };
+
+  it("hides the forms after a 200 until the reload returns, and keeps the report", async () => {
+    let release!: (r: Response) => void;
+    slowReload(() => new Promise<Response>((r) => (release = r)));
+    await mount();
+    await screen.findByTestId("viewer");
+    fillApprove();
+    fireEvent.click(approveButton());
+    expect(await screen.findByText("Confirmed AAR-2026-00041")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Reject" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    release(json(200, APPROVED));
+    expect(await screen.findByText("Dr Anil Mehta")).toBeInTheDocument();
+    expect(screen.getByText("Confirmed AAR-2026-00041")).toBeInTheDocument();
+  });
+
+  it("keeps the report when the reload fails, and offers Try again", async () => {
+    slowReload(async () => json(500, { error: "server" }));
+    await mount();
+    await screen.findByTestId("viewer");
+    fillApprove();
+    fireEvent.click(approveButton());
+    expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
+    expect(screen.getByText("Confirmed AAR-2026-00041")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("after a 409 the forms stay hidden until the reload returns", async () => {
+    let release!: (r: Response) => void;
+    let n = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST") return json(409, { error: "decision_conflict" });
+        return ++n === 1 ? json(200, PENDING) : new Promise<Response>((r) => (release = r));
+      }),
+    );
+    await mount();
+    await screen.findByTestId("viewer");
+    fillApprove();
+    fireEvent.click(approveButton());
+    expect(await screen.findByText(/Another pharmacist has already decided/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    release(json(200, REJECTED));
+    expect(await screen.findByText("Please send a clearer photo.")).toBeInTheDocument();
   });
 });

@@ -9,8 +9,8 @@ const SECRET = "0123456789abcdef0123456789abcdef_not_a_secret";
 
 /**
  * A production env that passes every env key of the production gate (src/server/production-gate.ts).
- * The real config still has pending routes and legal fields, so production builds fail on those
- * two until P9, O17 and the owner's legal facts land; the tests below expect exactly them.
+ * The real config has no pending routes since P9 but still has legal fields, so production builds
+ * fail on SITE_CONFIG until the owner's legal facts land; the tests below expect exactly that.
  */
 const GOOD_PROD: Record<string, string> = {
   VERCEL: "1",
@@ -32,7 +32,7 @@ const GOOD_PROD: Record<string, string> = {
   BLOB_READ_WRITE_TOKEN: TOKEN,
 };
 /** The config-side keys the real repo still fails today (see GOOD_PROD). */
-const CONFIG_KEYS = ["PENDING_ROUTES", "SITE_CONFIG"];
+const CONFIG_KEYS = ["SITE_CONFIG"];
 // The entry `pnpm vercel-build` runs. It must check unconditionally: an `import.meta.main` guard
 // is undefined on Node before 24.2, so the gate would exit 0 without checking (KR8 M3).
 const GATE = path.join(import.meta.dirname, "vercel-build-gate-run.ts");
@@ -82,7 +82,7 @@ describe("vercelBuildProblems (review R3, I1b)", () => {
   });
   it("lists a production gate problem", () => {
     const keys = vercelBuildProblems({ ...GOOD_PROD, SMS_PROVIDER: "mock" }).map((p) => p.key);
-    expect(keys).toEqual(["PENDING_ROUTES", "SMS_PROVIDER", "SITE_CONFIG"]);
+    expect(keys).toEqual(["SMS_PROVIDER", "SITE_CONFIG"]);
   });
   it("names FILE_STORE and BLOB_READ_WRITE_TOKEN once each in production (R10 dedupe)", () => {
     const env = { ...GOOD_PROD, FILE_STORE: "memory", BLOB_READ_WRITE_TOKEN: "" };
@@ -115,7 +115,6 @@ describe("vercelBuildProblems (review R3, I1b)", () => {
     const res = runGate(preview);
     expect(res.status).toBe(1);
     for (const key of [
-      "PENDING_ROUTES",
       "APP_URL",
       "MONGODB_DB",
       "CRON_SECRET",

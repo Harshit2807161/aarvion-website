@@ -102,4 +102,21 @@ export const ACCOUNT_COPY = {
   // sign-in details through the team, not here.
   staffAccount:
     "Staff accounts can’t change their sign-in details here. Please ask the Aarvion team.",
+  // The privacy section (P9; account.html `#panel-privacy`, flows.js). The heading, the box title, the label,
+  // the small print and the toasts are the prototype's; the consents box is the plan's wording (NEW; listed in
+  // docs/owner/copy-approvals.md). The download and deletion strings join them in the next part.
+  privacyTitle: "Privacy",
+  privacySub: "Your data and the messages you get from us.",
+  messagesTitle: "Messages from Aarvion",
+  newsLabel: "Tell me about new Aarvion medicines by SMS and email",
+  newsNote:
+    "Sign-in codes and updates about your orders are always sent. This covers everything else, and it’s off unless you turn it on.",
+  newsOn: "You’ll hear about new Aarvion medicines",
+  newsOff: "We won’t send you news about new medicines",
+  agreedTitle: "What you agreed to",
+  termsLink: "Terms of Use",
+  policyLink: "Privacy Policy",
+  termsTail: (version: string, day: string) => ` (version ${version}), accepted ${day}`,
+  adultLine: (day: string) => `You confirmed you are 18 or older on ${day}`,
+  notRecorded: "Not recorded",
 } as const;

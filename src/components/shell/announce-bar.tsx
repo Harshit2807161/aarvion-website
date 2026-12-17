@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
 
 export const ANNOUNCEMENTS = [
@@ -51,10 +51,10 @@ export function AnnounceBar() {
   }, []);
 
   return (
-    <div className={cn("announce", rotating && "is-rotating")} data-announce>
+    <div className={cx("announce", rotating && "is-rotating")} data-announce>
       <p className="wrap announce-in">
         {ANNOUNCEMENTS.map((text, i) => (
-          <span key={text} className={cn("ann", rotating && i === on && "is-on")}>
+          <span key={text} className={cx("ann", rotating && i === on && "is-on")}>
             {text}
           </span>
         ))}
