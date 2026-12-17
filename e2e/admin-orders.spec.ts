@@ -1,53 +1,60 @@
 import { MongoClient } from "mongodb";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 import { collectConsoleErrors } from "./helpers/console";
 import { newShopper, placeCodOrder, randomIp } from "./helpers/checkout";
 import { signInByApi } from "./helpers/rx-api";
 
 /**
- * The staff order screens against the real server (D18 part C): an operations session takes a
+ * The staff order screens against the real server (D18 parts C and D): an operations session takes a
  * cash on delivery order from placed to delivered with cash, through the real list and detail
  * pages and the real `POST .../actions` route (its `strictObject` body, the Origin check, the
  * audited detail re-read), under the admin CSP. Component tests mock `fetch`; this is the one
  * place the page's request bodies meet the server's schema. Also: a stale order, and the refusal
- * of a confirm on an order whose Rx is not approved yet.
+ * of a confirm on an order whose Rx is not approved yet, and a real cancel with its note.
  */
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
 const DB = "aarvion_e2e";
+
+/** An operations user in the store, signed in on a page of its own browser context. */
+async function signInOps(client: MongoClient, browser: Browser, baseURL: string | undefined) {
+  const email = `e2e-ops-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`;
+  const now = new Date();
+  await client
+    .db(DB)
+    .collection("users")
+    .insertOne({
+      email,
+      emailVerifiedAt: now,
+      name: "E2E Operations",
+      role: "operations",
+      staff: { displayName: "E2E Operations", pharmacistRegNo: null },
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: now,
+    });
+  const ctx = await browser.newContext({ baseURL });
+  const page = await ctx.newPage();
+  const errors = collectConsoleErrors(page);
+  await signInByApi(page.request, new URL(baseURL!).origin, randomIp(), email);
+  return { ctx, page, errors };
+}
 
 test("operations: confirm, pack, ship, deliver with cash, and a stale order", async ({
   page,
   browser,
   baseURL,
 }) => {
-  const origin = new URL(baseURL!).origin;
   const shopper = await newShopper(page, baseURL);
   const number = await placeCodOrder(page, shopper);
 
   const client = new MongoClient(URI, { serverSelectionTimeoutMS: 5_000 });
-  const email = `e2e-ops-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`;
   const orders = client.db(DB).collection("orders");
+  let ctx: BrowserContext | undefined;
   try {
-    const now = new Date();
-    await client
-      .db(DB)
-      .collection("users")
-      .insertOne({
-        email,
-        emailVerifiedAt: now,
-        name: "E2E Operations",
-        role: "operations",
-        staff: { displayName: "E2E Operations", pharmacistRegNo: null },
-        createdAt: now,
-        updatedAt: now,
-        lastLoginAt: now,
-      });
-
-    const ctx = await browser.newContext({ baseURL });
-    const ops = await ctx.newPage();
-    const errors = collectConsoleErrors(ops);
-    await signInByApi(ops.request, origin, randomIp(), email);
+    const session = await signInOps(client, browser, baseURL);
+    ctx = session.ctx;
+    const { page: ops, errors } = session;
 
     // The list finds the order by its exact number and links to it.
     await ops.goto(`/admin/orders?number=${number}`);
@@ -112,8 +119,45 @@ test("operations: confirm, pack, ship, deliver with cash, and a stale order", as
     });
 
     expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
-    await ctx.close();
   } finally {
+    await ctx?.close();
+    await client.close();
+  }
+});
+
+test("operations: cancel a placed order with a reason and a note", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const shopper = await newShopper(page, baseURL);
+  const number = await placeCodOrder(page, shopper);
+  const client = new MongoClient(URI, { serverSelectionTimeoutMS: 5_000 });
+  let ctx: BrowserContext | undefined;
+  try {
+    const session = await signInOps(client, browser, baseURL);
+    ctx = session.ctx;
+    const ops = session.page;
+    await ops.goto(`/admin/orders/${number}`);
+    await ops.getByRole("button", { name: "Cancel order" }).click();
+
+    // No reason is preset: the cancel is refused until one is chosen, and nothing is sent.
+    await ops.getByRole("button", { name: "Cancel this order" }).click();
+    await expect(ops.getByText("Choose a reason for the cancellation.")).toBeVisible();
+    await ops.getByLabel("Reason").selectOption({ label: "Out of stock" });
+    await ops.getByLabel("Note (optional)").fill("Sold out at the warehouse");
+    await ops.getByRole("button", { name: "Cancel this order" }).click();
+
+    // A cash on delivery order has nothing to refund: the result is the plain sentence.
+    await expect(ops.getByText("Order cancelled.")).toBeVisible();
+    const order = await client.db(DB).collection("orders").findOne({ number });
+    expect(order).toMatchObject({
+      status: "cancelled",
+      cancel: { reason: "out_of_stock", note: "Sold out at the warehouse", by: "staff" },
+    });
+    expect(session.errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+  } finally {
+    await ctx?.close();
     await client.close();
   }
 });

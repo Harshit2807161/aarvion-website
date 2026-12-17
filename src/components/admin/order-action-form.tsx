@@ -102,7 +102,12 @@ export function OrderActionForm({
     setBusy(false);
     if (!res.ok) {
       // A refused note is the note field's problem, not a reason to reload the order.
-      if (action === "cancel" && res.status === 400 && res.error === "invalid_request") {
+      if (
+        action === "cancel" &&
+        note.trim() !== "" &&
+        res.status === 400 &&
+        res.error === "invalid_request"
+      ) {
         setCancelErrors({ note: COPY.cancelForm.noteRefused });
         return;
       }

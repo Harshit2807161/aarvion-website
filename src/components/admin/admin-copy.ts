@@ -470,8 +470,10 @@ export const ADMIN_COPY = {
     cancelForm: {
       reason: "Reason",
       note: "Note (optional)", // plan
-      noteBad: "The note cannot contain line breaks or other control characters.",
-      noteRefused: "The note was not accepted. Remove any special characters and try again.",
+      noteBad:
+        "The note has invisible or special characters (such as line breaks). Remove them and try again.", // NEW
+      noteRefused:
+        "The note was not accepted. Remove any invisible or special characters and try again.", // NEW
       reasonPlaceholder: "Choose a reason",
       reasonMissing: "Choose a reason for the cancellation.",
       submit: "Cancel this order",

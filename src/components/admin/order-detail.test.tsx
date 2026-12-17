@@ -483,7 +483,9 @@ describe("cancelling", () => {
     type("Note (optional)", note);
     fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
     expect(
-      await screen.findByText("The note cannot contain line breaks or other control characters."),
+      await screen.findByText(
+        "The note has invisible or special characters (such as line breaks). Remove them and try again.",
+      ),
     ).toBeInTheDocument();
     expect(posts(fn)).toHaveLength(0);
   });
@@ -497,7 +499,7 @@ describe("cancelling", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
     expect(
       await screen.findByText(
-        "The note was not accepted. Remove any special characters and try again.",
+        "The note was not accepted. Remove any invisible or special characters and try again.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Reload the order/)).toBeNull();
@@ -509,6 +511,20 @@ describe("cancelling", () => {
     await mount();
     expect(buttonNames(actionsPanel())).toEqual(["Cancel order"]);
     expect(screen.queryByText("Nothing more to do on this order.")).toBeNull();
+  });
+
+  it("blames a 400 on the note only when a note was sent", async () => {
+    mockApi([open], () => json(400, { error: "invalid_request" }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "out_of_stock" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    expect(
+      await screen.findByText(
+        "The server did not accept this action. Reload the order and try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/The note was not accepted/)).toBeNull();
   });
 
   it("starts with no reason chosen and refuses to cancel until one is", async () => {
@@ -531,7 +547,9 @@ describe("cancelling", () => {
     type("Note (optional)", "line one\tline two");
     fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
     expect(
-      await screen.findByText("The note cannot contain line breaks or other control characters."),
+      await screen.findByText(
+        "The note has invisible or special characters (such as line breaks). Remove them and try again.",
+      ),
     ).toBeInTheDocument();
     expect(posts(fn)).toHaveLength(0);
     type("Note (optional)", "");
@@ -672,6 +690,28 @@ describe("a failed action", () => {
     const result = await screen.findByText("Order put on hold.");
     await screen.findByRole("button", { name: "Confirm order" });
     expect(document.activeElement).toBe(result.closest("[role=status]"));
+  });
+
+  it("names the code of a refused reload (a non-404 4xx), never 'check your connection', and keeps focus on the alert when Try again fails again", async () => {
+    let gets = 0;
+    const respond = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return json(200, { order: brief(view()), refund: null });
+      return gets++ === 0 ? json(200, { order: view() }) : json(403, { error: "forbidden" });
+    });
+    vi.stubGlobal("fetch", respond);
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    const alert = await screen.findByText(
+      "The server refused this action (forbidden). Reload the order and try again.",
+    );
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await act(async () => {});
+    const again = screen.getByText(
+      "The server refused this action (forbidden). Reload the order and try again.",
+    );
+    expect(document.activeElement).toBe(again.closest("[role=alert]"));
+    expect(alert).toBeDefined();
   });
 
   it("holds the action forms while the reload after an action is under way", async () => {
