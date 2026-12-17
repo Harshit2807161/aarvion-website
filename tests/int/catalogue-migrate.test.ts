@@ -1,7 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/collections";
-import { applyCatalogueMigration, type CatalogueMigration } from "@/server/catalogue/migrate";
+import {
+  applyCatalogueMigration,
+  FIELD_GROUPS,
+  type CatalogueMigration,
+} from "@/server/catalogue/migrate";
+import { CATALOGUE_MIGRATIONS, XLSX_2026_12_17 } from "@/server/catalogue/migrations";
 import type { Category, Product } from "@/server/catalogue/schema";
 import { seedCatalogue } from "@/server/catalogue/seed";
 import { getDb } from "@/server/db/client";
@@ -217,5 +222,55 @@ describe("pnpm catalogue:migrate", () => {
     expect(after.stdout).toContain("Catalogue matches the committed data.");
     const bad = await runPnpm(["-s", "catalogue:migrate", "--nope"], env);
     expect(bad.status).toBe(2);
+  });
+});
+
+describe("the owner's list of 2026-12-17 (XLSX_2026_12_17)", () => {
+  /** Puts back each value the migration expects to find, as a database seeded before it holds. */
+  async function asBefore() {
+    const col = await products();
+    for (const c of XLSX_2026_12_17.products) {
+      await col.updateOne({ slug: c.slug }, { $set: c.when });
+    }
+    const cats = (await getDb()).collection<Category>(CATEGORIES_COLLECTION);
+    for (const c of XLSX_2026_12_17.categories) {
+      await cats.updateOne({ slug: c.slug }, { $set: { status: c.from } });
+    }
+  }
+  const current = targets();
+
+  it("is the one registered migration", () => {
+    expect(CATALOGUE_MIGRATIONS).toEqual([XLSX_2026_12_17]);
+  });
+
+  it("brings every product it names to the seed's values and the three areas live", async () => {
+    await asBefore();
+    const report = await applyCatalogueMigration(XLSX_2026_12_17, current, { now: NOW });
+    expect(report.filter((r) => r.outcome !== "applied")).toEqual([]);
+    for (const c of XLSX_2026_12_17.products) {
+      const d = (await doc(c.slug))!;
+      for (const k of FIELD_GROUPS[c.group]) {
+        expect(d[k], `${c.slug}.${k}`).toEqual(current.get(c.slug)![k]);
+      }
+    }
+    for (const slug of ["gastroenterology", "orthopaedics", "urology"] as const) {
+      expect((await category(slug))!.status).toBe("live");
+    }
+    expect((await doc("bemptor-180"))!.active).toBe(false);
+    expect((await doc("bemptor-r40"))!).toMatchObject({ mrpPaise: 65000, mrpSource: "price-list" });
+    const again = await applyCatalogueMigration(XLSX_2026_12_17, current, { now: NOW });
+    expect(again.every((r) => r.outcome === "done")).toBe(true);
+  });
+
+  it("names changes that are not no-ops: each old value differs from the seed's", () => {
+    for (const c of XLSX_2026_12_17.products) {
+      const target = current.get(c.slug)!;
+      const differs = Object.entries(c.when).some(
+        ([k, v]) =>
+          JSON.stringify(k.split(".").reduce<unknown>((o, p) => (o as never)?.[p], target)) !==
+          JSON.stringify(v),
+      );
+      expect(differs, `${c.slug} ${c.group}`).toBe(true);
+    }
   });
 });
