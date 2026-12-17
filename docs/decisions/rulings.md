@@ -781,3 +781,7 @@ Copied from the Phase P plan's "Decisions taken in this plan" (`docs/superpowers
 
 **Accepted exception**
 - Ruling (review M8): `new Date()` in the dev-only fake payment gateway (`providers/fake-payments.ts`) is accepted: it is never used in production and the H4 gate refuses `PAYMENTS_PROVIDER=fake` — cost: none.
+
+## Catalogue swap to the owner's xlsx (C1, 2026-12-17)
+
+- Ruling (implementer, flagged for review): `products` and `categories` gain a third writer, the catalogue migrations (`src/server/catalogue/migrate.ts`, `pnpm catalogue:migrate`), beside the staff service and the insert-only seed (R20). Each write is a compare-and-set against the old seed values, so an admin edit is a conflict it leaves alone; it keeps the shelf guards and writes a system audit row naming the migration — cost: a migration that names a wrong old value reports a conflict instead of applying.

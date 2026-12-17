@@ -28,6 +28,7 @@
     "db:down": "docker compose down",
     "db:indexes": "tsx --env-file-if-exists=.env.local scripts/db-indexes.ts",
     "seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
+    "catalogue:migrate": "tsx --env-file-if-exists=.env.local scripts/catalogue-migrate.ts",
     "staff": "tsx --env-file-if-exists=.env.local scripts/staff.ts",
     "privacy": "tsx --env-file-if-exists=.env.local scripts/privacy.ts",
     "smoke:prod": "tsx scripts/prod-smoke.ts"

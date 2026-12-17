@@ -122,7 +122,15 @@ the generated scenes in `assets/banners/store/` and write `design/prototype/asse
 It is **insert-only**: an existing document (and any admin edit to it) is never changed, and
 re-runs report everything as `existing`. A product missing from the manifest exits 1 naming the
 slug. Consequence: a change to an existing product or category in the JSON or code does not reach
-a database that already has it. Apply it with a targeted `updateOne` (the runbooks give each), or
+a database that already has it. Ship such a change with a **catalogue migration**
+(`src/server/catalogue/migrations.ts`, run by `pnpm catalogue:migrate`): per product, a field
+group (`active`, `mrp`, `composition`, `photos`, `notes`) and the old values the database must
+still hold; the new values come from the seed's own document. A document already at the new
+values is `done`, one at the old values is updated (`updatedAt` moves on, a `product.update`
+audit row from the system actor names the migration), anything else is a `conflict` left for a
+person; a category status change likewise (`category.update`), and a category goes live only
+with an active product. Nothing is deleted. `--check` writes nothing. Otherwise apply it with a
+targeted `updateOne` (the runbooks give each), or
 the staff admin API (`PATCH /api/admin/products/<slug>` for copy, price and availability; `PUT /api/admin/products/<slug>/images` for photos). Dropping data and seeding again is only for a fresh or local
 database with no admin edits, orders or carts, never Preview or Production.
 

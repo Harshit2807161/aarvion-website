@@ -71,7 +71,16 @@ pnpm db:indexes --check    # read-only: lists every difference; on a FRESH datab
                            # everything and exits 1, which is expected: carry on
 pnpm db:indexes            # creates what is missing; idempotent, matches by name
 pnpm seed                  # insert-only; an empty catalogue fails every build
+pnpm catalogue:migrate --check   # read-only: what the catalogue migrations would change
+pnpm catalogue:migrate           # applies them (compare-and-set; idempotent; never deletes)
 ```
+
+`pnpm catalogue:migrate` brings a database seeded from an older `data/products.json` up to date:
+the seed's inserts, then each migration in `src/server/catalogue/migrations.ts`. A field staff
+changed since is a **conflict**: left alone, printed, and the run exits 1 for a person to decide
+(fix it in the admin, or leave it). Run it before the deploy that ships a catalogue change builds,
+since pages prerender from the catalogue; a direct database write does not expire a running
+deployment's cache.
 
 On a database that predates H9's index changes, also drop the two superseded indexes by hand.
 Run each command by itself, once per database (the replacements are `status_updatedAt_id` and

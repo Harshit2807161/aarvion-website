@@ -1,0 +1,191 @@
+import { isDeepStrictEqual } from "node:util";
+import type { Filter } from "mongodb";
+import { appendAudit } from "../audit.ts";
+import { getDb } from "../db/client.ts";
+import { withTransaction } from "../db/transaction.ts";
+import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "./collections.ts";
+import type { Category, CategorySlug, CategoryStatus, Product } from "./schema.ts";
+
+/**
+ * A catalogue migration: the changes to products and categories that a change to
+ * `data/products.json` or `CATEGORY_LIST` makes, for a database that already holds them (the seed
+ * is insert-only and never changes an existing document).
+ *
+ * Each change is a compare-and-set. A product change names a group of fields and the values the
+ * database must still hold (`when`, the old seed values; a key may be a dotted path such as
+ * `images.0.src`); the new values come from the seed's own document for that slug (`target`). So:
+ * - a document that already holds the new values is `done` (a re-run writes nothing);
+ * - one that still holds the old values is `applied`, with `updatedAt` moved on and a
+ *   `product.update` audit row from the system actor naming the migration;
+ * - one that holds anything else was changed since (by staff, say) and is a `conflict`: left alone,
+ *   for a person to decide;
+ * - a product that is not there is `missing` (run the seed first: it inserts new products).
+ * Nothing is ever deleted. Deactivating keeps the admin's guard: the last active product of a live
+ * category is not deactivated (`conflict`), and a category goes live only with an active product.
+ */
+export const FIELD_GROUPS = {
+  active: ["active"],
+  mrp: ["mrpPaise", "mrpSource"],
+  composition: ["composition"],
+  photos: ["images", "cutout", "imageSource"],
+  notes: ["internalNotes"],
+} as const satisfies Record<string, readonly (keyof Product)[]>;
+export type FieldGroup = keyof typeof FIELD_GROUPS;
+
+export type ProductChange = { slug: string; group: FieldGroup; when: Record<string, unknown> };
+export type CategoryChange = { slug: CategorySlug; from: CategoryStatus; to: CategoryStatus };
+export type CatalogueMigration = {
+  /** Named in every audit row the migration writes. */
+  id: string;
+  products: readonly ProductChange[];
+  categories: readonly CategoryChange[];
+};
+
+export type ChangeOutcome = "done" | "applied" | "pending" | "conflict" | "missing";
+export type ChangeReport = {
+  kind: "product" | "category";
+  slug: string;
+  group: FieldGroup | "status";
+  outcome: ChangeOutcome;
+};
+
+const get = (doc: unknown, path: string): unknown =>
+  path.split(".").reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], doc);
+
+const pick = (doc: Product, group: FieldGroup) =>
+  Object.fromEntries(FIELD_GROUPS[group].map((k) => [k, doc[k]]));
+
+async function applyProductChange(
+  change: ProductChange,
+  target: Product,
+  m: CatalogueMigration,
+  o: { now: Date; check: boolean },
+): Promise<ChangeOutcome> {
+  const db = await getDb();
+  const col = db.collection<Product>(PRODUCTS_COLLECTION);
+  const current = await col.findOne({ slug: change.slug });
+  if (!current) return "missing";
+  const want = pick(target, change.group);
+  if (isDeepStrictEqual(pick(current, change.group), want)) return "done";
+  const holdsOld = Object.entries(change.when).every(([k, v]) =>
+    isDeepStrictEqual(get(current, k), v),
+  );
+  if (!holdsOld) return "conflict";
+  if (o.check) return "pending";
+
+  const leavesShelf = change.group === "active" && current.active && want.active === false;
+  const updatedAt =
+    o.now.getTime() > current.updatedAt.getTime()
+      ? o.now
+      : new Date(current.updatedAt.getTime() + 1);
+  const written = await withTransaction(async (session) => {
+    if (leavesShelf) {
+      const cat = await db
+        .collection<Category>(CATEGORIES_COLLECTION)
+        .findOneAndUpdate(
+          { slug: current.category },
+          { $inc: { guardRev: 1 } },
+          { session, returnDocument: "before" },
+        );
+      const others = await col.countDocuments(
+        { category: current.category, active: true, slug: { $ne: change.slug } },
+        { session, limit: 1 },
+      );
+      if (cat?.status === "live" && others === 0) return false;
+    }
+    const res = await col.updateOne(
+      { slug: change.slug, updatedAt: current.updatedAt, ...change.when } as Filter<Product>,
+      { $set: { ...want, updatedAt } },
+      { session },
+    );
+    if (res.matchedCount === 0) return false;
+    await appendAudit(
+      {
+        at: o.now,
+        action: "product.update",
+        actor: { type: "system" },
+        target: { type: "product", id: change.slug },
+        meta: {
+          slug: change.slug,
+          fields: FIELD_GROUPS[change.group].join(","),
+          migration: m.id,
+          ...(change.group === "mrp" ? { mrpFrom: current.mrpPaise, mrpTo: target.mrpPaise } : {}),
+        },
+      },
+      { session },
+    );
+    return true;
+  });
+  return written ? "applied" : "conflict";
+}
+
+async function applyCategoryChange(
+  change: CategoryChange,
+  m: CatalogueMigration,
+  o: { now: Date; check: boolean },
+): Promise<ChangeOutcome> {
+  const db = await getDb();
+  const col = db.collection<Category>(CATEGORIES_COLLECTION);
+  const current = await col.findOne({ slug: change.slug });
+  if (!current) return "missing";
+  if (current.status === change.to) return "done";
+  if (current.status !== change.from) return "conflict";
+  const products = db.collection<Product>(PRODUCTS_COLLECTION);
+  const needsProduct = change.to === "live";
+  if (o.check) {
+    const n = await products.countDocuments({ category: change.slug, active: true }, { limit: 1 });
+    return needsProduct && n === 0 ? "conflict" : "pending";
+  }
+  const written = await withTransaction(async (session) => {
+    if (needsProduct) {
+      const n = await products.countDocuments(
+        { category: change.slug, active: true },
+        { session, limit: 1 },
+      );
+      if (n === 0) return false;
+    }
+    const res = await col.updateOne(
+      { slug: change.slug, status: change.from },
+      { $set: { status: change.to }, $inc: { guardRev: 1 } },
+      { session },
+    );
+    if (res.matchedCount === 0) return false;
+    await appendAudit(
+      {
+        at: o.now,
+        action: "category.update",
+        actor: { type: "system" },
+        target: { type: "category", id: change.slug },
+        meta: { slug: change.slug, fields: "status", migration: m.id },
+      },
+      { session },
+    );
+    return true;
+  });
+  return written ? "applied" : "conflict";
+}
+
+/**
+ * Runs every change of `m` in order, products first (a category goes live only once its products
+ * are active). `targets` are the seed's documents (`toProductDoc`), by slug. With `check`, writes
+ * nothing and reports what a run would apply as `pending`.
+ */
+export async function applyCatalogueMigration(
+  m: CatalogueMigration,
+  targets: ReadonlyMap<string, Product>,
+  o: { now: Date; check?: boolean },
+): Promise<ChangeReport[]> {
+  const opts = { now: o.now, check: o.check ?? false };
+  const out: ChangeReport[] = [];
+  for (const c of m.products) {
+    const target = targets.get(c.slug);
+    if (!target) throw new Error(`${m.id}: ${c.slug} is not in data/products.json`);
+    const outcome = await applyProductChange(c, target, m, opts);
+    out.push({ kind: "product", slug: c.slug, group: c.group, outcome });
+  }
+  for (const c of m.categories) {
+    const outcome = await applyCategoryChange(c, m, opts);
+    out.push({ kind: "category", slug: c.slug, group: "status", outcome });
+  }
+  return out;
+}

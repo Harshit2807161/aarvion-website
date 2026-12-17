@@ -1,0 +1,197 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { CATEGORY_LIST } from "@/server/catalogue/categories";
+import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/collections";
+import { applyCatalogueMigration, type CatalogueMigration } from "@/server/catalogue/migrate";
+import type { Category, Product } from "@/server/catalogue/schema";
+import { seedCatalogue } from "@/server/catalogue/seed";
+import { getDb } from "@/server/db/client";
+import "@/server/db/register-all";
+import { catalogueDocs } from "../helpers/catalogue";
+import { startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
+import { runPnpm } from "../helpers/run-script";
+
+let uri: string;
+beforeAll(async () => {
+  uri = await startMemoryReplSet();
+}, 120_000);
+afterAll(stopMemoryReplSet);
+
+const SEEDED = new Date("2026-11-17T00:00:00Z");
+const NOW = new Date("2026-12-17T10:00:00Z");
+const products = async () => (await getDb()).collection<Product>(PRODUCTS_COLLECTION);
+const doc = async (slug: string) => (await products()).findOne({ slug });
+const category = async (slug: Category["slug"]) =>
+  (await getDb()).collection<Category>(CATEGORIES_COLLECTION).findOne({ slug });
+const audits = async () =>
+  (await getDb())
+    .collection("audit_logs")
+    .find({}, { sort: { _id: 1 } })
+    .toArray();
+
+/** The seed's documents, as a newer `data/products.json` would make them. */
+function targets(edit: (p: Product) => Product = (p) => p): Map<string, Product> {
+  return new Map(catalogueDocs(NOW).map((p) => [p.slug, edit(structuredClone(p))]));
+}
+const NEW_HERO = { src: "/products/bemptor-r40/0123abcd.webp", width: 1500, height: 1500 };
+const next = targets((p) => {
+  if (p.slug === "bemptor-r40") {
+    p.mrpPaise = 65000;
+    p.mrpSource = "price-list";
+    p.images = [{ ...NEW_HERO, alt: "Bemptor-R40 pack, photo 1 of 1" }];
+    p.imageSource = "aarvion";
+  }
+  if (p.slug === "bemptor-180") p.active = false;
+  return p;
+});
+const M: CatalogueMigration = {
+  id: "test-migration",
+  products: [
+    { slug: "bemptor-r40", group: "mrp", when: { mrpPaise: 63000 } },
+    {
+      slug: "bemptor-r40",
+      group: "photos",
+      when: { "images.0.src": "/products/bemptor-r40/8657f2a7.webp" },
+    },
+    { slug: "bemptor-180", group: "active", when: { active: true } },
+  ],
+  categories: [{ slug: "gastroenterology", from: "coming_soon", to: "live" }],
+};
+
+beforeEach(async () => {
+  const db = await getDb();
+  for (const c of [PRODUCTS_COLLECTION, CATEGORIES_COLLECTION, "audit_logs"]) {
+    await db.collection(c).deleteMany({});
+  }
+  await seedCatalogue(db, { categories: CATEGORY_LIST, products: catalogueDocs(SEEDED) }, SEEDED);
+});
+
+describe("applyCatalogueMigration", () => {
+  it("sets each group that still holds its old values, from the seed's document", async () => {
+    const report = await applyCatalogueMigration(M, next, { now: NOW });
+    expect(report.map((r) => [r.slug, r.group, r.outcome])).toEqual([
+      ["bemptor-r40", "mrp", "applied"],
+      ["bemptor-r40", "photos", "applied"],
+      ["bemptor-180", "active", "applied"],
+      // No active product in Digestive care: it stays coming soon.
+      ["gastroenterology", "status", "conflict"],
+    ]);
+    const r40 = (await doc("bemptor-r40"))!;
+    expect(r40).toMatchObject({
+      mrpPaise: 65000,
+      mrpSource: "price-list",
+      imageSource: "aarvion",
+      images: [{ ...NEW_HERO, alt: "Bemptor-R40 pack, photo 1 of 1" }],
+      // Two writes at the same instant: the second moves updatedAt on by 1 ms, so a staff screen
+      // opened between them is stale.
+      updatedAt: new Date(NOW.getTime() + 1),
+    });
+    expect((await doc("bemptor-180"))!.active).toBe(false);
+    expect((await category("gastroenterology"))!.status).toBe("coming_soon");
+  });
+
+  it("writes one system audit row per change, naming the migration and the fields", async () => {
+    await applyCatalogueMigration(M, next, { now: NOW });
+    const rows = await audits();
+    expect(rows.map((r) => [r.action, r.target.id, r.meta.fields])).toEqual([
+      ["product.update", "bemptor-r40", "mrpPaise,mrpSource"],
+      ["product.update", "bemptor-r40", "images,cutout,imageSource"],
+      ["product.update", "bemptor-180", "active"],
+    ]);
+    expect(rows[0]).toMatchObject({
+      actor: { type: "system" },
+      meta: { migration: "test-migration", mrpFrom: 63000, mrpTo: 65000 },
+    });
+  });
+
+  it("is idempotent: a second run reports everything done and writes nothing", async () => {
+    await applyCatalogueMigration(M, next, { now: NOW });
+    const before = await (await products()).find().toArray();
+    const report = await applyCatalogueMigration(M, next, { now: new Date(NOW.getTime() + 1000) });
+    expect(report.filter((r) => r.kind === "product").map((r) => r.outcome)).toEqual([
+      "done",
+      "done",
+      "done",
+    ]);
+    expect(await (await products()).find().toArray()).toEqual(before);
+    expect(await audits()).toHaveLength(3);
+  });
+
+  it("leaves a field staff changed since alone, as a conflict", async () => {
+    await (
+      await products()
+    ).updateOne({ slug: "bemptor-r40" }, { $set: { mrpPaise: 64000, mrpSource: "admin" } });
+    const report = await applyCatalogueMigration(M, next, { now: NOW });
+    expect(report[0]).toMatchObject({ group: "mrp", outcome: "conflict" });
+    expect(report[1]).toMatchObject({ group: "photos", outcome: "applied" });
+    expect((await doc("bemptor-r40"))!).toMatchObject({ mrpPaise: 64000, mrpSource: "admin" });
+  });
+
+  it("with check, writes nothing and reports what a run would change", async () => {
+    const report = await applyCatalogueMigration(M, next, { now: NOW, check: true });
+    expect(report.map((r) => r.outcome)).toEqual(["pending", "pending", "pending", "conflict"]);
+    expect((await doc("bemptor-r40"))!.updatedAt).toEqual(SEEDED);
+    expect(await audits()).toEqual([]);
+  });
+
+  it("takes a category live once it has an active product, and reports it done after", async () => {
+    await (
+      await products()
+    ).updateOne({ slug: "caftop" }, { $set: { category: "gastroenterology" } });
+    const report = await applyCatalogueMigration(M, next, { now: NOW });
+    expect(report.at(-1)).toMatchObject({ slug: "gastroenterology", outcome: "applied" });
+    expect((await category("gastroenterology"))!.status).toBe("live");
+    expect((await audits()).at(-1)).toMatchObject({
+      action: "category.update",
+      actor: { type: "system" },
+      meta: { slug: "gastroenterology", fields: "status", migration: "test-migration" },
+    });
+    expect((await applyCatalogueMigration(M, next, { now: NOW })).at(-1)!.outcome).toBe("done");
+  });
+
+  it("never deactivates the last active product of a live category", async () => {
+    await (
+      await products()
+    ).updateMany(
+      { category: "cardiology", slug: { $ne: "bemptor-180" } },
+      { $set: { active: false } },
+    );
+    const report = await applyCatalogueMigration(
+      { ...M, products: [M.products[2]!], categories: [] },
+      next,
+      { now: NOW },
+    );
+    expect(report).toEqual([
+      { kind: "product", slug: "bemptor-180", group: "active", outcome: "conflict" },
+    ]);
+    expect((await doc("bemptor-180"))!.active).toBe(true);
+  });
+
+  it("reports a product the database lacks as missing, and refuses one the data lacks", async () => {
+    await (await products()).deleteOne({ slug: "bemptor-180" });
+    const report = await applyCatalogueMigration(M, next, { now: NOW });
+    expect(report[2]).toMatchObject({ slug: "bemptor-180", outcome: "missing" });
+    await expect(
+      applyCatalogueMigration(
+        { ...M, products: [{ slug: "nope", group: "active", when: {} }] },
+        next,
+        { now: NOW },
+      ),
+    ).rejects.toThrow(/nope/);
+  });
+});
+
+describe("pnpm catalogue:migrate", () => {
+  it("inserts what a database lacks, reports it with --check first, and is then up to date", async () => {
+    const env = { ...process.env, MONGODB_URI: uri, MONGODB_DB: "catalogue_migrate_cli" };
+    const before = await runPnpm(["-s", "catalogue:migrate", "--check"], env);
+    expect(before.status, before.stderr).toBe(1);
+    expect(before.stdout).toMatch(/seed: \d+ product\(s\) and 8 categor\(ies\) to insert/);
+    const run = await runPnpm(["-s", "catalogue:migrate"], env);
+    expect(run.status, run.stderr).toBe(0);
+    const after = await runPnpm(["-s", "catalogue:migrate", "--check"], env);
+    expect(after.status, after.stderr).toBe(0);
+    expect(after.stdout).toContain("Catalogue matches the committed data.");
+    const bad = await runPnpm(["-s", "catalogue:migrate", "--nope"], env);
+    expect(bad.status).toBe(2);
+  });
+});
