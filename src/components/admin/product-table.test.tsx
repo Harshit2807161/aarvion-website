@@ -17,11 +17,7 @@ import { mockPathname } from "../../../tests/helpers/navigation-mocks";
 import { ADMIN_COPY } from "./admin-copy";
 import { ADMIN_LIVE_PAGES } from "./admin-shell";
 
-/** The products table, its filters and the therapy-area panel (Task D20). */
-/**
- * `findClaims` without the staff-only label "Therapy area": the owner ruling that shoppers never
- * read "therapy" is about the store; the staff admin keeps the prototype's label (the D20 brief).
- */
+/** The products table (Task D20). `findClaims` minus the staff-only label "Therapy area": the owner's "no therapy wording" ruling is about the store; the brief keeps the prototype's label. */
 const claimsIn = (text: string) => findClaims(text.replace(/therapy areas?/gi, ""));
 const bodyRows = () => screen.getAllByRole("row").slice(1);
 const names = () => bodyRows().map((r) => within(r).getAllByRole("cell")[1]!.textContent);

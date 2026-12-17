@@ -16,7 +16,7 @@ export const ADMIN_STAFF: StaffMe = {
 export const OPERATIONS_STAFF: StaffMe = {
   ...ADMIN_STAFF,
   role: "operations",
-  caps: ["dashboard.read", "orders.read", "orders.act", "queues.act"],
+  caps: ["orders.read"],
 };
 
 export const CATEGORIES: Category[] = [
@@ -41,7 +41,7 @@ export function product(slug: string, over: Partial<StaffProductRow> = {}): Staf
     imageSource: "aarvion",
     needsPhotoSwap: false,
     active: true,
-    thumb: { src: `/products/${slug}/aaaaaaaa.webp`, width: 100, height: 100, alt: "pack" },
+    thumb: { src: `/products/${slug}/aaaaaaaa.webp`, width: 1, height: 1, alt: "pack" },
     updatedAt: UPDATED_AT,
     ...over,
   };
