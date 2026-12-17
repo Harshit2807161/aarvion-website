@@ -282,8 +282,6 @@
 .admin-root .pd-foot { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem; border-top: 1px solid var(--adm-line); background: var(--color-neutral-50) }
 .admin-root .pd-form { display: grid; gap: 1.5rem }
 .admin-root .pd-form .field > .btn { justify-self: start }
-.admin-root .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem 1rem }
-.admin-root .form-grid .full { grid-column: 1 / -1 }
 .admin-root .comp-row { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 2.25rem; gap: 0.5rem; align-items: start; margin-bottom: 0.5rem }
 .admin-root .note-info { margin: 0; padding: 0.625rem 0.75rem; background: var(--color-forest-50); border-radius: var(--radius-xs); font-size: 0.8125rem }
 .admin-root dialog.pd-dlg::backdrop { background: rgb(14 30 21 / 0.4) }
@@ -299,7 +297,6 @@
 @keyframes pd-slide { from { transform: translateX(100%) } }
 @keyframes pd-pop { from { opacity: 0; transform: scale(0.96) } }
 @media (max-width: 560px) {
-  .admin-root .form-grid { grid-template-columns: minmax(0, 1fr) }
   .admin-root .comp-row { grid-template-columns: minmax(0, 1fr) 6rem 2.25rem }
 }
 
