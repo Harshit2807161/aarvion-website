@@ -9,6 +9,7 @@
 | `public/products/<slug>/` | served, content-hashed images | `pnpm images:sync` only |
 | `assets/products/original/` | source photos (WebP) | hand |
 | `assets/products/cutout/<slug>.webp` | transparent cutout of each hero photo | `scripts/make_cutouts.py` or hand |
+| `assets/products/placeholder/` | the one shared placeholder pack (`pack.webp`, 1500 × 1500) and its cutout, for products whose photo has not arrived | `pnpm images:placeholder` (`scripts/make-placeholder-pack.ts`) only |
 | `design/prototype/assets/banners/` | banner composites with `.json` sidecars | `scripts/composite_store_banners.py` |
 | `public/banners/`, `public/foil/` | served banner (1792 and phone `-m` crops, not the 1280) and foil rasters, with sidecars | copied unchanged from `design/prototype/assets/`; `scripts/public-provenance.test.ts` pins them |
 | `src/server/catalogue/categories.ts` | the 8 categories (`CATEGORY_LIST`) | code change |
@@ -29,18 +30,18 @@ Top level (zod `CatalogueJson`, strict): `_comment` (optional), `defaultMrpPaise
 | `slug` | string | lowercase words joined by hyphens, ≤ 64 chars; the URL `/product/<slug>`; unique |
 | `name` | string | display name, e.g. "Sacuwin 50" |
 | `familySlug` | slug | groups strengths of one brand (e.g. `sacuwin`) for the variant switcher |
-| `variantLabel` | string \| null | strength label (`"50"`, `"R40"`, `"50/500"`); variants sort by its leading number |
+| `variantLabel` | string \| null | strength label (`"50"`, `"R40"`, `"50/500"`, `"0.5"`); variants sort by each number of it in turn (50/500 before 50/1000) |
 | `category` | category slug | one of the 8 in `CATEGORY_SLUGS` |
 | `composition` | `[{ ingredient, strength }]` | at least one; searched by ingredient |
 | `dosageForm` | string | e.g. "Film-coated tablet" |
 | `packLabel` | string | e.g. "Strip of 14 tablets", "10 ml" |
-| `mrpPaise` | int ≥ 2100 \| null | MRP from the pack's back panel, in paise; `null` when unreadable |
-| `mrpSource` | `"pack-back-panel"` \| `"default"` | `"default"` exactly when `mrpPaise` is `null` |
+| `mrpPaise` | int ≥ 2100 \| null | MRP in paise, from the pack's back panel or the owner's price list; `null` when unknown |
+| `mrpSource` | `"pack-back-panel"` \| `"price-list"` \| `"default"` | where the MRP came from: the pack, or the owner's product list (xlsx, 2026-12-17); `"default"` exactly when `mrpPaise` is `null` |
 | `schedule` | `"H"` \| `"H1"` \| `"G"` \| `"OTC"` | `H` and `H1` require `rxRequired: true` |
 | `rxRequired` | boolean | every current product is `true` |
 | `manufacturer` | string \| null | `null` when unreadable (explain in `notes`) |
 | `marketer` | string | |
-| `images` | string[] | repo-relative WebP paths under `assets/products/original/`, in display order |
+| `images` | string[] | repo-relative WebP paths under `assets/products/original/`, in display order; `["assets/products/placeholder/pack.webp"]` for a product on the placeholder |
 | `heroImage` | string | one of `images`; it becomes the first image |
 | `imageSource` | `"aarvion"` \| `"win2age"` \| `"unbranded"` \| `"placeholder"` | what the photo shows; drives the Win2Age caption and the planned "needs photo swap" filter |
 | `active` | boolean | inactive products are never public |
@@ -76,7 +77,8 @@ ones, and never below Sacuwin in cardiology.
 
 1. Reads `products.json`; for each product hashes every file in `images` and the cutout
    `assets/products/cutout/<slug>.webp` (SHA-256, first 8 hex characters) and reads its size with
-   sharp.
+   sharp. A product whose hero is the shared placeholder (`assets/products/placeholder/pack.webp`)
+   takes the shared `assets/products/placeholder/cutout.webp` instead.
 2. Copies each file **byte for byte** to `public/products/<slug>/<sha8>.webp` (cutouts as
    `cutout-<sha8>.webp`). Sources must already be WebP; nothing is re-encoded.
 3. Deletes any file or folder under `public/products/` that the manifest no longer names.
@@ -90,6 +92,14 @@ and a Win2Age → Aarvion swap busts every cache. `scripts/sync-product-images.t
 `pnpm test:unit`) fails if the manifest drifts from the sources, a target file is missing, or a
 product has no cutout. Running `pnpm images:sync` on an unchanged tree changes nothing (verified
 2026-11-18: 43 images for 11 products).
+
+**Placeholder pack.** `pnpm images:placeholder` (`scripts/make-placeholder-pack.ts`) draws the
+one placeholder: a plain carton with the official Aarvion logo, unaltered, and no product name,
+strength, claim or pack text, at 1500 × 1500 on white (the size of the owner's pack photos), plus
+its transparent cutout. A product on it (`imageSource: "placeholder"`) still gets its own copy
+under `public/products/<slug>/` and its own alt text from the seed; the page shows the name and
+strength around it. Swap it for real photos with
+[swap-a-product-photo.md](runbooks/swap-a-product-photo.md).
 
 Banner composites (`scripts/composite_store_banners.py`, Python with Pillow) place the cutouts on
 the generated scenes in `assets/banners/store/` and write `design/prototype/assets/banners/` with
