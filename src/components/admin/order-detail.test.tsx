@@ -142,7 +142,8 @@ async function mount(me: StaffMe = OPERATIONS) {
       <OrderDetail number={NUMBER} />
     </AdminShell>,
   );
-  await screen.findByRole("heading", { level: 1, name: new RegExp(NUMBER) });
+  // The loading placeholder also has the number as its h1: wait for the loaded order itself.
+  await screen.findByRole("list", { name: "Order history" });
 }
 const actionsPanel = () => screen.getByRole("region", { name: "Next steps" });
 const buttonNames = (el: HTMLElement) =>
