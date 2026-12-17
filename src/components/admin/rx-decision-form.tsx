@@ -122,6 +122,9 @@ type Wiring = {
 function ApproveForm({ send: sender, viewerStatus }: Wiring) {
   // Approving waits until the pharmacist has been shown the file.
   const blocked = viewerStatus !== "ready";
+  // Say so (politely, once) when Approve turns from waiting to available; never at first paint.
+  const [wasBlocked, setWasBlocked] = useState(false);
+  if (blocked && !wasBlocked) setWasBlocked(true);
   const [v, setV] = useState<ApproveValues>({
     doctorName: "",
     doctorRegNo: "",
@@ -216,8 +219,11 @@ function ApproveForm({ send: sender, viewerStatus }: Wiring) {
           {error}
         </p>
       )}
+      <p className="sr-only" aria-live="polite">
+        {!blocked && wasBlocked ? COPY.approveReady : ""}
+      </p>
       {blocked && (
-        <p className="notice">
+        <p className="notice" id="rx-approve-note">
           {viewerStatus === "failed" ? COPY.approveBlocked : COPY.approveWaiting}
         </p>
       )}
@@ -228,6 +234,7 @@ function ApproveForm({ send: sender, viewerStatus }: Wiring) {
           className="primary"
           type="submit"
           disabled={blocked}
+          aria-describedby={blocked ? "rx-approve-note" : undefined}
           busy={busy && COPY.busy}
         >
           {COPY.approve}

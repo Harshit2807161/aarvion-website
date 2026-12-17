@@ -19,6 +19,9 @@ vi.mock("./rx-viewer", async () => {
       useEffect(() => onStatus?.(viewer.status), [onStatus]);
       return (
         <div data-testid="viewer" data-rx={p.rxId} data-kind={p.kind}>
+          <button type="button" onClick={() => p.onStatus?.("ready")}>
+            simulate the file being drawn
+          </button>
           <button type="button" onClick={() => p.onStatus?.("failed")}>
             simulate a file that cannot be shown
           </button>
@@ -528,7 +531,70 @@ describe("Approve waits for the file", () => {
   });
 });
 
+describe("Approve and the page's announcements", () => {
+  it("unlocks when the viewer reports the file drawn, and says so politely", async () => {
+    viewer.status = "loading";
+    mockApi();
+    await mount();
+    await screen.findByTestId("viewer");
+    const approve = screen.getByRole("button", { name: "Approve" });
+    expect(approve).toBeDisabled();
+    const note = screen.getByText(/unlocks once the file has been drawn/);
+    expect(approve.getAttribute("aria-describedby")).toContain(note.id);
+    fireEvent.click(screen.getByText("simulate the file being drawn"));
+    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(screen.getByText("The file has been drawn. Approve is available.")).toBeInTheDocument();
+    expect(
+      screen.getByText("The file has been drawn. Approve is available.").closest("[aria-live]"),
+    ).not.toBeNull();
+  });
+});
+
 describe("focus after a decision", () => {
+  it("returns to the status region on every 409, even when the region is already shown", async () => {
+    const fn = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST" ? json(409, { error: "decision_conflict" }) : json(200, PENDING),
+    );
+    vi.stubGlobal("fetch", fn);
+    await mount();
+    await screen.findByTestId("viewer");
+    for (let n = 0; n < 2; n++) {
+      fillApprove({ attest: false });
+      const box = screen.getByRole("checkbox") as HTMLInputElement;
+      if (!box.checked) fireEvent.click(box); // the form may be the same instance as before
+      fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+      const region = (await screen.findByText(/Another pharmacist has already decided/)).closest(
+        "[role=status]",
+      ) as HTMLElement;
+      await waitFor(() => expect(document.activeElement).toBe(region));
+      await screen.findByRole("button", { name: "Approve" }); // the reload brought the form back
+      (document.activeElement as HTMLElement).blur();
+    }
+  });
+
+  it("goes to the status region when the reload after a decision fails", async () => {
+    let n = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST")
+          return json(200, {
+            status: "approved",
+            revoked: false,
+            cascade: { moved: [], untouched: [] },
+          });
+        return ++n === 1 ? json(200, PENDING) : json(500, { error: "server" });
+      }),
+    );
+    await mount();
+    await screen.findByTestId("viewer");
+    fillApprove();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByText(/could not be loaded/);
+    const region = screen.getByText("No orders needed to move.").closest("[role=status]");
+    await waitFor(() => expect(document.activeElement).toBe(region));
+  });
+
   it("moves to the status region, not the page, after a decision", async () => {
     let n = 0;
     vi.stubGlobal(

@@ -108,7 +108,10 @@ function Viewer({
         setState({ status: "failed", why: "unshown" });
       } else if (d?.type === "rendered" && Number.isInteger(d.pages) && Number.isInteger(d.total)) {
         stopTimer();
-        setDrawn({ pages: d.pages as number, total: d.total as number });
+        // The frame draws nothing at all (page 1 too large, or an empty PDF) and still says
+        // "rendered" with 0 pages: that is a file that could not be shown, never a finished one.
+        if ((d.pages as number) < 1) setState({ status: "failed", why: "unshown" });
+        else setDrawn({ pages: d.pages as number, total: d.total as number });
       }
     };
     window.addEventListener("message", onMessage);

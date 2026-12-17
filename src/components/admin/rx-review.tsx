@@ -45,7 +45,11 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
   const [settling, setSettling] = useState(false);
   const [viewerStatus, setViewerStatus] = useState<ViewerStatus>("loading");
   const turn = useRef(0);
+  const settlingRef = useRef(false);
   const host = useRef<HTMLDivElement>(null);
+  // Counts every outcome worth announcing (a decision, a 409, a failed reload after one), so the
+  // focus moves again each time, even when `done` or `stale` did not change.
+  const [pulse, setPulse] = useState(0);
 
   const load = useCallback(() => {
     const mine = ++turn.current;
@@ -53,6 +57,9 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
       (res) => {
         if (mine !== turn.current) return;
         setSettling(false);
+        const afterDecision = settlingRef.current;
+        settlingRef.current = false;
+        if (!res.ok && afterDecision) setPulse((n) => n + 1);
         setLoaded(
           res.ok
             ? { state: "ready", rx: res.data, at: Date.now() }
@@ -65,8 +72,8 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
   // The button that was pressed is gone with its form: focus goes to the status region, which
   // holds what happened, instead of dropping to the page.
   useEffect(() => {
-    if (done || stale) host.current?.focus();
-  }, [done, stale]);
+    if (pulse > 0) host.current?.focus();
+  }, [pulse]);
 
   // One live region for the page: what a decision did is announced when it is put here. It is
   // outside the loading and error states, so a slow or failed reload never takes the report away.
@@ -175,13 +182,17 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
                     onDecided={(r) => {
                       setDone(r);
                       setStale(false);
+                      settlingRef.current = true;
                       setSettling(true);
+                      setPulse((n) => n + 1);
                       load();
                     }}
                     onStale={() => {
                       setDone(null);
                       setStale(true);
+                      settlingRef.current = true;
                       setSettling(true);
+                      setPulse((n) => n + 1);
                       load();
                     }}
                   />
