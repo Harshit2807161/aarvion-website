@@ -31,6 +31,7 @@ function Products() {
   const [area, setArea] = useState("");
   const [status, setStatus] = useState<Status>("");
   const [swapOnly, setSwapOnly] = useState(false);
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set()); // switches in flight
   const [hiding, setHiding] = useState<StaffProductRow | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [cursor, setCursor] = useState(0);
@@ -72,9 +73,16 @@ function Products() {
   /** The table's switch: hiding asks first (see `Confirm`), showing does not. */
   const setActive = async (r: StaffProductRow, active: boolean) => {
     setHiding(null);
+    if (pending.has(r.slug)) return;
+    setPending((p) => new Set(p).add(r.slug));
     const res = await adminFetch<{ product: StaffProductRow }>(`/api/admin/products/${r.slug}`, {
       method: "PATCH",
       body: { expectedUpdatedAt: r.updatedAt, active },
+    });
+    setPending((p) => {
+      const n = new Set(p);
+      n.delete(r.slug);
+      return n;
     });
     if (res.ok) {
       replace(res.data.product);
@@ -268,8 +276,10 @@ function Products() {
                         className="sw"
                         aria-checked={r.active}
                         aria-label={COPY.switchLabel(r.name)}
+                        aria-disabled={pending.has(r.slug) || undefined}
                         onClick={(e) => {
                           e.stopPropagation();
+                          if (pending.has(r.slug)) return;
                           if (r.active) setHiding(r);
                           else void setActive(r, true);
                         }}

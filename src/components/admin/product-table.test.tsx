@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { findClaims } from "../../../tests/helpers/claims";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -190,6 +190,30 @@ describe("hiding a product", () => {
     await flush();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(patches(calls)[0]!.body).toEqual({ expectedUpdatedAt: UPDATED_AT, active: true });
+  });
+});
+
+describe("a switch in flight", () => {
+  it("is locked until the answer comes, so a second click sends nothing", async () => {
+    let release!: (r: Response) => void;
+    const { calls } = mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? (new Promise<Response>((r) => (release = r)) as unknown as Response)
+          : undefined,
+    });
+    await mountProducts();
+    const sw = within(bodyRows()[2]!).getByRole("switch", { name: "Caftop active" });
+    fireEvent.click(sw);
+    await flush();
+    expect(sw).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(sw);
+    fireEvent.click(sw);
+    await flush();
+    expect(patches(calls)).toHaveLength(1);
+    await act(async () => release(json(200, { product: { ...ROWS[2]!, active: true } })));
+    expect(sw).not.toHaveAttribute("aria-disabled", "true");
+    expect(sw).toHaveAttribute("aria-checked", "true");
   });
 });
 
