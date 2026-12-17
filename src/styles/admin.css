@@ -271,6 +271,18 @@
 .admin-root .action-row { display: flex; flex-wrap: wrap; gap: 0.5rem }
 .admin-root .inline-form { display: grid; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px dashed var(--color-forest-300) }
 .admin-root .inline-form fieldset.bare { display: grid; gap: 0.75rem }
+/* ── Products (D20): confirm dialog, status line and filter button ── */
+.admin-root dialog.pd-dlg::backdrop { background: rgb(14 30 21 / 0.4) }
+.admin-root dialog.pd-dlg { padding: 0; border: 0; border-radius: var(--radius-md); box-shadow: var(--shadow-lg); width: min(30rem, calc(100vw - 2rem)); background: var(--adm-surface); color: var(--color-text) }
+.admin-root dialog.pd-dlg[open] { animation: pd-pop 200ms var(--ease-out) }
+.admin-root .pd-dlg-body { padding: 1.25rem 1.25rem 0.75rem; display: grid; gap: 0.75rem }
+.admin-root .pd-dlg-body h2 { font: 600 1.125rem/1.25 var(--font-display); letter-spacing: -0.015em }
+.admin-root .pd-dlg-foot { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem 1.25rem }
+.admin-root .pd-swap-on { background: var(--adm-warn-bg); border-color: var(--adm-warn-dot); color: var(--adm-warn-fg) }
+.admin-root .pd-note:empty { display: none }
+.admin-root .pd-note { margin: 0 0 0.875rem; font-size: 0.8125rem; color: var(--color-forest-800); font-weight: 500 }
+.admin-root .btn .mono { font: 600 0.6875rem var(--font-mono); font-variant-numeric: tabular-nums }
+@keyframes pd-pop { from { opacity: 0; transform: scale(0.96) } }
 
 /* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
 .admin-root .idle-warning-wrap { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90; width: min(24rem, calc(100vw - 2rem)) }
