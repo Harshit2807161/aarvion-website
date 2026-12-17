@@ -14,7 +14,8 @@
  * no user id to compare, nothing is sent at all (it fails closed).
  *
  * A 429 names a wait (`retryAfterSec`): the matching action is refused until it has passed, and the
- * message counts down from the same one-second tick as the resend timer. A 403 `staff_account` has
+ * message counts down from the same one-second tick as the resend timer. A send wait holds back only
+ * the number or address it came for; when a send wait and a verify wait both run, the newer shows. A 403 `staff_account` has
  * its own message and no way to try again (staff change their sign-in details elsewhere).
  *
  * Personal values (the typed number or email, the code, "We sent a code to <value>") live only in
@@ -50,9 +51,10 @@ const RESEND_MS = 30_000;
 
 type Step = "closed" | "id" | "code";
 type Sent = { identifier: string; display: string; at: number };
+type Wait = { identifier: string; until: number; at: number };
 
 /** `+919876543210` as the prototype writes it, `+91 98765 43210`; anything else is shown as stored. */
-export function showMobile(value: string): string {
+function showMobile(value: string): string {
   return /^\+91\d{10}$/.test(value) ? formatMobile(value.slice(3)) : value;
 }
 
@@ -91,13 +93,20 @@ export function ChannelRow({
   const [idNote, setIdNote] = useState<string | null>(null);
   const [staff, setStaff] = useState(false);
   // The waits the server named, kept apart because the server limits them apart: asking for a code
-  // (`sendUntil`), and checking one (`verifyBlock`; `locked` after too many wrong codes, a per-user
-  // cap for a day, so it also blocks asking for a new code until then). They survive a Cancel:
-  // they are times, not timers.
-  const [sendUntil, setSendUntil] = useState<number | null>(null);
-  const [verifyBlock, setVerifyBlock] = useState<{ until: number; locked: boolean } | null>(null);
+  // (`sendWait`, for the number or address it was named for: another one may still be sent), and
+  // checking one (`verifyBlock`; `locked` after too many wrong codes, a per-user cap for a day, so
+  // it also blocks asking for a new code until then). They survive a Cancel: they are times, not
+  // timers. `at` is when each started, so the newer one is the one shown.
+  const [sendWait, setSendWait] = useState<Wait | null>(null);
+  const [verifyBlock, setVerifyBlock] = useState<{
+    until: number;
+    at: number;
+    locked: boolean;
+  } | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const activeSend = sendUntil !== null && now < sendUntil ? sendUntil : null;
+  /** The send wait for `identifier`, while it lasts. */
+  const sendWaitFor = (identifier: string | null | undefined) =>
+    sendWait && identifier === sendWait.identifier && now < sendWait.until ? sendWait : null;
   const activeVerify = verifyBlock && now < verifyBlock.until ? verifyBlock : null;
 
   const alive = useRef(true);
@@ -115,12 +124,12 @@ export function ChannelRow({
     onSignedOut,
     onOpenChange,
     userId,
-    sendUntil,
+    sendWait,
     lockedUntil,
     staff,
   });
   useEffect(() => {
-    live.current = { onChanged, onSignedOut, onOpenChange, userId, sendUntil, lockedUntil, staff };
+    live.current = { onChanged, onSignedOut, onOpenChange, userId, sendWait, lockedUntil, staff };
   });
   useEffect(() => {
     alive.current = true;
@@ -146,7 +155,8 @@ export function ChannelRow({
 
   // One tick drives the resend countdown and any wait the server named.
   // It stops by itself once the code step is left and every wait has passed.
-  const ticking = step === "code" || activeSend !== null || activeVerify !== null;
+  const ticking =
+    step === "code" || (sendWait !== null && now < sendWait.until) || activeVerify !== null;
   useEffect(() => {
     if (!ticking) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -203,6 +213,10 @@ export function ChannelRow({
       : { error: LOGIN_COPY.emailInvalid };
   }
 
+  // The send wait for what the field holds now: editing it to another number or address lifts it.
+  const typed = readIdentifier();
+  const idSend = sendWaitFor("error" in typed ? null : typed.identifier);
+
   function sendFailure(r: Extract<SendChannelResult, { ok: false }>): string {
     switch (r.error) {
       case "invalid_identifier":
@@ -232,24 +246,26 @@ export function ChannelRow({
     openLogin(NEXT, { returnFocusId: `${P}-in` });
   }
 
-  function startSend(secs: number) {
+  function startSend(secs: number, identifier: string) {
     const at = Date.now();
     setNow(at);
-    setSendUntil(at + secs * 1000);
+    setSendWait({ identifier, until: at + secs * 1000, at });
   }
 
   function startVerify(secs: number, locked: boolean) {
     const at = Date.now();
     setNow(at);
-    setVerifyBlock({ until: at + secs * 1000, locked });
+    setVerifyBlock({ until: at + secs * 1000, at, locked });
   }
 
   const send = useCallback(
     async (target: { identifier: string; display: string }, mode: "first" | "resend") => {
-      const { sendUntil: wait, lockedUntil: lock, staff: isStaff } = live.current;
+      const { sendWait: wait, lockedUntil: lock, staff: isStaff } = live.current;
       if (working.current !== null || isStaff) return;
+      const held =
+        wait !== null && wait.identifier === target.identifier && Date.now() < wait.until;
       // The wrong-code cap is per user for a day, so a new code would not be checked either.
-      if ((wait !== null && Date.now() < wait) || (lock !== null && Date.now() < lock)) return;
+      if (held || (lock !== null && Date.now() < lock)) return;
       const id = ++requests.current;
       working.current = id;
       const mine = gen.current;
@@ -280,7 +296,7 @@ export function ChannelRow({
       if (r.error === "reauth_required") return askToSignIn(target);
       if (r.error === "rate_limited" || r.error === "resend_cooldown") {
         const secs = r.retryAfterSec ?? FALLBACK_LOCK_MS / 1000;
-        startSend(secs);
+        startSend(secs, target.identifier);
         if (mode === "first") {
           announce(LOGIN_COPY.rateLimited(waitText(secs)));
           setStep("id");
@@ -325,7 +341,7 @@ export function ChannelRow({
 
   function submitId(e: FormEvent) {
     e.preventDefault();
-    if (busy || staff || activeSend !== null || activeVerify?.locked) return;
+    if (busy || staff || idSend !== null || activeVerify?.locked) return;
     const r = readIdentifier();
     if ("error" in r) {
       setIdError(r.error);
@@ -418,7 +434,7 @@ export function ChannelRow({
       case "rate_limited": {
         const secs = r.retryAfterSec ?? FALLBACK_LOCK_MS / 1000;
         startVerify(secs, false);
-        announce(LOGIN_COPY.rateLimited(waitText(secs)));
+        announce(LOGIN_COPY.verifyRateLimited(waitText(secs)));
         focusNext.current = "otp";
         return;
       }
@@ -429,20 +445,21 @@ export function ChannelRow({
     }
   }
 
-  const sendMsg =
-    activeSend !== null
-      ? LOGIN_COPY.rateLimited(waitText(Math.ceil((activeSend - now) / 1000)))
-      : null;
+  const sendMsgFor = (w: Wait | null) =>
+    w ? LOGIN_COPY.rateLimited(waitText(Math.ceil((w.until - now) / 1000))) : null;
   const verifyLeft = activeVerify ? Math.ceil((activeVerify.until - now) / 1000) : 0;
   const verifyMsg = !activeVerify
     ? null
     : activeVerify.locked
       ? LOGIN_COPY.lockedWait(waitText(verifyLeft))
-      : LOGIN_COPY.rateLimited(waitText(verifyLeft));
+      : LOGIN_COPY.verifyRateLimited(waitText(verifyLeft));
   const idErrorShown = staff
     ? C.staffAccount
-    : (sendMsg ?? (activeVerify?.locked ? verifyMsg : null) ?? idError);
-  const codeMsgShown = verifyMsg ?? sendMsg ?? codeMsg;
+    : (sendMsgFor(idSend) ?? (activeVerify?.locked ? verifyMsg : null) ?? idError);
+  // Both waits can run on the code step: the newer one is shown (and was the one spoken).
+  const codeSend = sendWaitFor(sent?.identifier);
+  const sendNewer = codeSend !== null && (!activeVerify || codeSend.at > activeVerify.at);
+  const codeMsgShown = (sendNewer ? sendMsgFor(codeSend) : verifyMsg) ?? codeMsg;
   const otpShown: OtpState = activeVerify?.locked ? "locked" : activeVerify ? "invalid" : otpState;
   const label = mobile ? C.mobile : C.email;
   const left = sent ? Math.max(0, Math.ceil((sent.at + RESEND_MS - now) / 1000)) : 0;
@@ -522,9 +539,7 @@ export function ChannelRow({
                 type="submit"
                 variant="forest"
                 busy={busy === "send" ? LOGIN_COPY.sending : false}
-                aria-disabled={
-                  staff || activeSend !== null || activeVerify?.locked ? true : undefined
-                }
+                aria-disabled={staff || idSend !== null || activeVerify?.locked ? true : undefined}
               >
                 {LOGIN_COPY.send}
               </Button>
@@ -585,7 +600,7 @@ export function ChannelRow({
               <p className="resend-line">
                 {LOGIN_COPY.resendIn} <span className="mono">{mmss(left)}</span>
               </p>
-            ) : activeSend !== null || activeVerify?.locked ? null : (
+            ) : codeSend !== null || activeVerify?.locked ? null : (
               <div>
                 <Button
                   variant="quiet"
