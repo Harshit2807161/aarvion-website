@@ -11,7 +11,6 @@ import { appendAudit, type AuditEntry } from "../audit.ts";
 import { auditKeyExists, countOpenMismatchGroups, listOpenMismatchGroups } from "../audit-read.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
-import { isPaid } from "../payments/paid.ts";
 import {
   applyTransition,
   clearPaymentCheckBlock,
