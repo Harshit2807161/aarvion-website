@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { AuditRowView } from "@/server/admin/audit-view";
+import { normaliseRecordId, recordIdFits, type AuditTargetType } from "@/lib/audit-record";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
-import { formatWhen } from "./rx-queue";
 
 const COPY = ADMIN_COPY.audit;
 const ACTIONS = Object.keys(COPY.actions) as (keyof typeof COPY.actions)[];
@@ -25,11 +25,27 @@ function queryOf(f: Filter, before?: string): string {
   return s ? `?${s}` : "";
 }
 
-/** A pasted record id as the API wants it: trimmed, and an order number in capitals. */
-export function normaliseRecordId(type: string, raw: string): string {
-  const id = raw.trim();
-  return type === "order" && /^aar-/i.test(id) ? id.toUpperCase() : id;
+/** "15 Dec, 4:30 pm" in India time; with the year when it is not this year. */
+export function formatAuditWhen(iso: string, now = Date.now()): string {
+  const d = new Date(iso);
+  const part = (o: Intl.DateTimeFormatOptions, at = d) =>
+    new Intl.DateTimeFormat("en-IN", { ...o, timeZone: "Asia/Kolkata" }).format(at);
+  const year =
+    part({ year: "numeric" }) === part({ year: "numeric" }, new Date(now))
+      ? ""
+      : ` ${part({ year: "numeric" })}`;
+  return `${part({ day: "numeric", month: "short" })}${year}, ${part({ hour: "numeric", minute: "2-digit", hour12: true })}`;
 }
+
+/** The sentence for an id that does not fit its record type. */
+const idMessage = (type: string) =>
+  type === "order"
+    ? COPY.idInvalid.order
+    : type === "product" || type === "category"
+      ? COPY.idInvalid.slug
+      : COPY.idInvalid.id;
+
+type Failure = "invalid" | "forbidden" | "notfound" | "retry";
 
 const metaLine = (meta: AuditRowView["meta"]) =>
   Object.entries(meta)
@@ -48,9 +64,9 @@ export function AuditTable() {
   const [draftId, setDraftId] = useState(""); // the record id being typed
   const [rows, setRows] = useState<AuditRowView[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(true);
-  const [needType, setNeedType] = useState(false); // a record id was typed with no record type
+  const [idProblem, setIdProblem] = useState<string | null>(null); // shown on the record id field
   const turn = useRef(0);
   const last = useRef<{ f: Filter; before?: string }>({ f: NONE }); // what a retry asks again
 
@@ -62,8 +78,26 @@ export function AuditTable() {
     ).then((res) => {
       if (mine !== turn.current) return; // an answer for a filter no longer asked for
       setBusy(false);
-      setFailed(!res.ok);
-      if (!res.ok) return;
+      if (!res.ok) {
+        const kind: Failure =
+          res.status === 400
+            ? "invalid"
+            : res.status === 403
+              ? "forbidden"
+              : res.status === 404
+                ? "notfound"
+                : "retry"; // no answer, a server error or a limit: asking again may work
+        setFailure(kind);
+        if (kind === "invalid") setIdProblem(COPY.idInvalid.server);
+        // The rows of an earlier answer stay under a failed "Load older", but not when the
+        // account may no longer read the trail.
+        if (kind === "forbidden" || (kind !== "retry" && !before)) {
+          setRows(null);
+          setNext(null);
+        }
+        return;
+      }
+      setFailure(null);
       setRows((prev) => {
         const seen = new Set(before ? (prev ?? []).map((r) => r.id) : []);
         return [...(before ? (prev ?? []) : []), ...res.data.rows.filter((r) => !seen.has(r.id))];
@@ -78,20 +112,32 @@ export function AuditTable() {
     setDraftId(f.targetId);
     setRows(null);
     setNext(null);
+    setFailure(null);
+    setIdProblem(null);
     setBusy(true);
     load(f);
   };
-  /** Ask with the typed id; an id with no record type is not sent (the API refuses it). */
+  /**
+   * Ask with the typed id, checked against the record type with the server's own patterns: an id
+   * that does not fit (or has no type) is not sent. The other filters still apply, and the typed
+   * text stays for the fix.
+   */
   const ask = (f: Filter) => {
-    const targetId = normaliseRecordId(f.targetType, draftId);
-    setNeedType(targetId !== "" && f.targetType === "");
-    if (targetId !== "" && f.targetType === "") {
-      const typed = draftId; // the list shows the other filters; the typed id stays for the fix
-      apply({ ...f, targetId: "" });
+    const typed = draftId;
+    const id = normaliseRecordId(f.targetType, typed);
+    const problem =
+      id === ""
+        ? null
+        : f.targetType === ""
+          ? COPY.needType
+          : recordIdFits(f.targetType as AuditTargetType, id)
+            ? null
+            : idMessage(f.targetType);
+    apply({ ...f, targetId: problem ? "" : id });
+    if (problem) {
       setDraftId(typed);
-      return;
+      setIdProblem(problem);
     }
-    apply({ ...f, targetId });
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -137,7 +183,7 @@ export function AuditTable() {
             ))}
           </select>
         </div>
-        <div className="field">
+        <div className={idProblem ? "field invalid" : "field"}>
           <label htmlFor="au-id">{COPY.recordLabel}</label>
           <input
             id="au-id"
@@ -148,14 +194,12 @@ export function AuditTable() {
             placeholder={COPY.recordPlaceholder}
             value={draftId}
             onChange={(e) => setDraftId(e.target.value)}
-            aria-invalid={needType || undefined}
-            aria-describedby={needType ? "au-id-err" : undefined}
+            aria-invalid={idProblem !== null || undefined}
+            aria-describedby={idProblem ? "au-id-err" : undefined}
           />
-          {needType && (
-            <span className="err" id="au-id-err" role="alert" style={{ display: "block" }}>
-              {COPY.needType}
-            </span>
-          )}
+          <span className="err" id="au-id-err" role={idProblem ? "alert" : undefined}>
+            {idProblem}
+          </span>
         </div>
         <button type="submit" className="btn">
           {COPY.apply}
@@ -165,7 +209,6 @@ export function AuditTable() {
             type="button"
             className="btn"
             onClick={() => {
-              setNeedType(false);
               apply(NONE);
             }}
           >
@@ -173,120 +216,134 @@ export function AuditTable() {
           </button>
         )}
       </form>
-      {failed && (
+      {failure && failure !== "invalid" && (
         <div className="signout-error" role="alert">
-          <span>{COPY.loadFailed}</span>
-          <button
-            type="button"
-            className="btn sm"
-            onClick={() => {
-              setBusy(true);
-              load(last.current.f, last.current.before);
-            }}
-          >
-            {ADMIN_COPY.retry}
-          </button>
-        </div>
-      )}
-      <div
-        className="tbl-wrap flush"
-        tabIndex={0}
-        role="region"
-        aria-label={COPY.tableLabel}
-        style={{ border: 0, borderRadius: 0 }}
-      >
-        <table className="tbl" style={{ minWidth: "44rem" }}>
-          <thead>
-            <tr>
-              <th scope="col">{COPY.cols.when}</th>
-              <th scope="col">{COPY.cols.who}</th>
-              <th scope="col">{COPY.cols.what}</th>
-              <th scope="col">{COPY.cols.record}</th>
-            </tr>
-          </thead>
-          <tbody aria-busy={busy}>
-            {rows?.map((r) => (
-              <tr key={r.id}>
-                <td className="num">{formatWhen(r.at)}</td>
-                <td>
-                  {r.actor === "system" ? (
-                    COPY.system
-                  ) : (
-                    <>
-                      {r.actor.role === "customer"
-                        ? COPY.customer
-                        : (r.actor.name ?? COPY.removedStaff)}
-                      {r.actor.role !== "customer" && (
-                        <span className="sub">
-                          {ADMIN_COPY.roles[r.actor.role as keyof typeof ADMIN_COPY.roles] ??
-                            r.actor.role}
-                          {r.via ? `, ${COPY.viaPaid}` : ""}
-                        </span>
-                      )}
-                    </>
-                  )}
-                </td>
-                <td>
-                  {COPY.actions[r.action] ?? r.action}
-                  {Object.keys(r.meta).length > 0 && (
-                    <span className="sub">{metaLine(r.meta)}</span>
-                  )}
-                </td>
-                <td className="mono">
-                  {r.target.id === "" ? (
-                    <span className="muted" aria-label="none">
-                      –
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="id-btn id"
-                      title={COPY.filterRecord}
-                      onClick={() =>
-                        apply({ ...filter, targetType: r.target.type, targetId: r.target.id })
-                      }
-                    >
-                      {r.target.label ?? r.target.id}
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {rows?.length === 0 && (
-              <tr>
-                <td colSpan={4} className="empty">
-                  <strong>{COPY.empty}</strong>
-                  {COPY.emptyHint}
-                </td>
-              </tr>
-            )}
-            {rows === null && !failed && (
-              <tr>
-                <td colSpan={4} className="empty">
-                  {COPY.loading}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        <div className="tbl-foot">
-          <span>{rows ? COPY.count(rows.length) : ""}</span>
-          {next && (
+          <span>
+            {failure === "forbidden"
+              ? COPY.noAccess
+              : failure === "notfound"
+                ? COPY.notFound
+                : COPY.loadFailed}
+          </span>
+          {failure === "retry" && (
             <button
               type="button"
               className="btn sm"
               onClick={() => {
                 setBusy(true);
-                load(filter, next);
+                load(last.current.f, last.current.before);
               }}
-              disabled={busy}
             >
-              {COPY.more}
+              {ADMIN_COPY.retry}
             </button>
           )}
-          <span>{COPY.foot}</span>
         </div>
-      </div>
+      )}
+      {(rows !== null || failure === null) && (
+        <div
+          className="tbl-wrap flush"
+          tabIndex={0}
+          role="region"
+          aria-label={COPY.tableLabel}
+          style={{ border: 0, borderRadius: 0 }}
+        >
+          <table className="tbl" style={{ minWidth: "44rem" }}>
+            <thead>
+              <tr>
+                <th scope="col">{COPY.cols.when}</th>
+                <th scope="col">{COPY.cols.who}</th>
+                <th scope="col">{COPY.cols.what}</th>
+                <th scope="col">{COPY.cols.record}</th>
+              </tr>
+            </thead>
+            <tbody aria-busy={busy}>
+              {rows?.map((r) => (
+                <tr key={r.id}>
+                  <td className="num">
+                    <time dateTime={r.at}>{formatAuditWhen(r.at)}</time>
+                  </td>
+                  <td>
+                    {r.actor === "system" ? (
+                      COPY.system
+                    ) : (
+                      <>
+                        {r.actor.role === "customer"
+                          ? COPY.customer
+                          : (r.actor.name ?? COPY.removedStaff)}
+                        {r.actor.role !== "customer" && (
+                          <span className="sub">
+                            {ADMIN_COPY.roles[r.actor.role as keyof typeof ADMIN_COPY.roles] ??
+                              r.actor.role}
+                            {r.via ? `, ${COPY.viaPaid}` : ""}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </td>
+                  <td>
+                    {COPY.actions[r.action] ?? r.action}
+                    {Object.keys(r.meta).length > 0 && (
+                      <span className="sub">{metaLine(r.meta)}</span>
+                    )}
+                  </td>
+                  <td className="mono">
+                    {r.target.id === "" ? (
+                      <span className="muted">
+                        <span aria-hidden="true">–</span>
+                        <span className="sr-only">{COPY.none}</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="id-btn id"
+                        title={COPY.filterRecord}
+                        onClick={() =>
+                          apply({ ...filter, targetType: r.target.type, targetId: r.target.id })
+                        }
+                      >
+                        {r.target.label ?? r.target.id}
+                        <span className="sr-only">. {COPY.filterRecord}</span>
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {rows?.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="empty">
+                    <strong>{COPY.empty}</strong>
+                    {COPY.emptyHint}
+                  </td>
+                </tr>
+              )}
+              {rows === null && failure === null && (
+                <tr>
+                  <td colSpan={4} className="empty">
+                    {COPY.loading}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          <div className="tbl-foot">
+            <span>{rows ? COPY.count(rows.length) : ""}</span>
+            {next && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  setBusy(true);
+                  load(filter, next);
+                }}
+                disabled={busy}
+              >
+                {COPY.more}
+              </button>
+            )}
+            <span>{COPY.foot}</span>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

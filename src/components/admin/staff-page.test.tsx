@@ -268,6 +268,140 @@ describe("the audit trail", () => {
     expect(screen.getByText("3 entries, newest first")).toBeInTheDocument();
   });
 
+  it("checks the id against the record type and sends nothing for a bad one", async () => {
+    const fn = mockApi();
+    await mount(<StaffPage />);
+    const asked = () => fn.mock.calls.filter((c) => c[0].includes("targetId")).length;
+    const ask = async (type: string, id: string) => {
+      fireEvent.change(screen.getByLabelText("Record id"), { target: { value: "" } });
+      fireEvent.change(screen.getByLabelText("Record type"), { target: { value: type } });
+      await flush();
+      fireEvent.change(screen.getByLabelText("Record id"), { target: { value: id } });
+      fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+      await flush();
+    };
+    await ask("order", "41");
+    expect(screen.getByText("Enter an order number such as AAR-2026-00041.")).toBeInTheDocument();
+    await ask("user", "RX-3201");
+    expect(screen.getByText("Enter the record's 24-character id.")).toBeInTheDocument();
+    await ask("product", "sacuwin 100");
+    expect(screen.getByText(/product's slug/)).toBeInTheDocument();
+    expect(asked()).toBe(0);
+    await ask("product", " Sacuwin-100 "); // a slug is lower-cased, not refused
+    expect(asked()).toBe(1);
+    expect(screen.queryByText(/product's slug/)).toBeNull();
+  });
+
+  it("shows a 400 as a field error, with no connection message and no Try again", async () => {
+    mockApi((u) =>
+      u.pathname === "/api/admin/staff"
+        ? json(200, { rows: [] })
+        : u.searchParams.has("targetId")
+          ? json(400, { error: "invalid_request" })
+          : json(200, { rows: [audit(1)], next: null }),
+    );
+    await mount(<StaffPage />);
+    fireEvent.change(screen.getByLabelText("Record type"), { target: { value: "order" } });
+    await flush();
+    fireEvent.change(screen.getByLabelText("Record id"), { target: { value: "AAR-2026-00041" } });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await flush();
+    expect(
+      screen.getByText("That record id is not valid for this record type."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/check your connection/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("clears the rows and says so on a 403, and gives a 404 its own message", async () => {
+    let code = 200;
+    mockApi((u) =>
+      u.pathname === "/api/admin/staff"
+        ? json(200, { rows: [] })
+        : code === 200
+          ? json(200, { rows: [audit(1)], next: null })
+          : json(code, { error: code === 403 ? "forbidden" : "not_found" }),
+    );
+    await mount(<StaffPage />);
+    expect(screen.getByText("AAR-2611-00001")).toBeInTheDocument();
+    code = 403;
+    fireEvent.change(screen.getByLabelText("What"), { target: { value: "auth.login" } });
+    await flush();
+    expect(
+      screen.getByText("Your account can no longer open the audit trail."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("AAR-2611-00001")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    code = 404;
+    fireEvent.change(screen.getByLabelText("What"), { target: { value: "auth.logout" } });
+    await flush();
+    expect(screen.getByText("The audit trail was not found. Reload the page.")).toBeInTheDocument();
+  });
+
+  it("offers Try again only after no answer or a server error, and shows no empty headers", async () => {
+    mockApi((u) =>
+      u.pathname === "/api/admin/staff" ? json(200, { rows: [] }) : json(503, { error: "x" }),
+    );
+    await mount(<StaffPage />);
+    expect(screen.getByText(/audit trail could not be loaded/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: "Audit trail, scrollable" })).toBeNull();
+  });
+
+  it("clears an old alert and the record-type hint when the filter changes", async () => {
+    let fail = true;
+    mockApi((u) =>
+      u.pathname === "/api/admin/staff"
+        ? json(200, { rows: [] })
+        : fail
+          ? json(503, { error: "x" })
+          : json(200, { rows: [audit(1)], next: null }),
+    );
+    await mount(<StaffPage />);
+    fireEvent.change(screen.getByLabelText("Record id"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await flush();
+    expect(screen.getByText("Choose a record type first.")).toBeInTheDocument();
+    fail = false;
+    fireEvent.change(screen.getByLabelText("Record type"), { target: { value: "order" } });
+    await flush();
+    expect(screen.queryByText("Choose a record type first.")).toBeNull();
+    expect(screen.queryByText(/audit trail could not be loaded/)).toBeNull();
+  });
+
+  it("shows the year only when the entry is not from this year, and names the record button's purpose", async () => {
+    mockApi((u) =>
+      u.pathname === "/api/admin/staff"
+        ? json(200, { rows: [] })
+        : json(200, {
+            rows: [audit(1), audit(2, { at: "2025-03-02T04:30:00.000Z", id: "old" })],
+            next: null,
+          }),
+    );
+    await mount(<StaffPage />);
+    const rows = within(screen.getByRole("region", { name: "Audit trail, scrollable" }))
+      .getAllByRole("row")
+      .slice(1);
+    expect(rows[0]).not.toHaveTextContent(/2026/);
+    expect(rows[1]).toHaveTextContent("2 Mar 2025");
+    expect(
+      within(rows[0]!).getByRole("button", {
+        name: /AAR-2611-00001.*Show only this record's entries/,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("does not show empty staff headers when the list fails, and clears them on a 403", async () => {
+    mockApi((u) =>
+      u.pathname === "/api/admin/staff"
+        ? json(403, { error: "forbidden" })
+        : json(200, { rows: [], next: null }),
+    );
+    await mount(<StaffPage />);
+    expect(screen.queryByRole("region", { name: "Staff, scrollable" })).toBeNull();
+    expect(screen.getByText("Your account can no longer open the staff list.")).toBeInTheDocument();
+  });
+
   it("is not asked for without audit.read", async () => {
     const fn = mockApi();
     await mount(<StaffPage />, { ...ADMIN, caps: ["dashboard.read", "staff.read"] });

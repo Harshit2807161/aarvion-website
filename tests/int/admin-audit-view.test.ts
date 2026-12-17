@@ -187,8 +187,13 @@ describe("listAudit", () => {
     const first = await listAudit({ action: "auth.login" });
     expect(first.rows).toHaveLength(52);
     expect(first.rows.every((r) => r.action === "auth.login")).toBe(true);
+    // The three rows of the tied instant sit at the end of the page, newest `_id` first.
+    const tied = first.rows.slice(-3).map((r) => r.id);
+    expect(tied).toEqual([...tied].sort().reverse());
+    expect(first.rows.slice(-3).every((r) => r.at === at(10).toISOString())).toBe(true);
     const second = await listAudit({ action: "auth.login", before: first.next! });
     expect(second.rows).toHaveLength(8);
+    expect(second.next).toBeNull();
     expect(new Set([...first.rows, ...second.rows].map((r) => r.id)).size).toBe(60);
   });
 

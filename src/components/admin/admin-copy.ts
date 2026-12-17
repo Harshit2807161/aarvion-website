@@ -509,7 +509,9 @@ export const ADMIN_COPY = {
       last: "Last sign-in",
     }, // prototype (no Mobile column: DPDP minimisation)
     status: { active: "Active", suspended: "Suspended" }, // prototype
-    never: "Not yet", // awaiting owner approval (a staff member who has not signed in)
+    never: "Not yet", // awaiting owner approval
+    none: "none", // awaiting owner approval (read by a screen reader for an empty cell)
+    forbidden: "Your account can no longer open the staff list.", // awaiting owner approval (a staff member who has not signed in)
     ago: (age: string) => `${age} ago`, // prototype
     count: (n: number, pharmacists: number, operations: number, admins: number) =>
       `${n} staff: ${pharmacists} ${pharmacists === 1 ? "pharmacist" : "pharmacists"}, ${operations} operations, ${admins} admin`, // awaiting owner approval (the prototype always says "pharmacists")
@@ -535,6 +537,15 @@ export const ADMIN_COPY = {
     recordLabel: "Record id", // prototype ("Record id, person or action")
     recordPlaceholder: "Number, slug or id", // awaiting owner approval
     needType: "Choose a record type first.", // awaiting owner approval
+    idInvalid: {
+      order: "Enter an order number such as AAR-2026-00041.",
+      slug: "Enter the product's slug, such as sacuwin-100, in lower case.",
+      id: "Enter the record's 24-character id.",
+      server: "That record id is not valid for this record type.",
+    }, // awaiting owner approval
+    noAccess: "Your account can no longer open the audit trail.", // awaiting owner approval
+    notFound: "The audit trail was not found. Reload the page.", // awaiting owner approval
+    none: "none", // awaiting owner approval (read by a screen reader for an empty cell)
     apply: "Filter", // awaiting owner approval
     clear: "Clear filter", // awaiting owner approval
     tableLabel: "Audit trail, scrollable", // prototype

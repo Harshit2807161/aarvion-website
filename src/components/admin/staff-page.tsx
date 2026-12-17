@@ -53,7 +53,7 @@ export function StaffPage() {
 
 function StaffTable() {
   const [rows, setRows] = useState<StaffRowJson[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"retry" | "forbidden" | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const turn = useRef(0);
 
@@ -62,8 +62,14 @@ function StaffTable() {
     void adminFetch<{ rows: StaffRowJson[] }>("/api/admin/staff").then((res) => {
       if (mine !== turn.current) return;
       setNow(Date.now());
-      setFailed(!res.ok);
-      if (res.ok) setRows(res.data.rows);
+      if (!res.ok) {
+        // A 403: this account may no longer read the list, so what was shown goes.
+        if (res.status === 403) setRows(null);
+        setFailed(res.status === 403 ? "forbidden" : "retry");
+        return;
+      }
+      setFailed(null);
+      setRows(res.data.rows);
     });
   }, []);
   useEffect(() => load(), [load]);
@@ -73,75 +79,80 @@ function StaffTable() {
     <>
       {failed && (
         <div className="signout-error" role="alert">
-          <span>{COPY.loadFailed}</span>
-          <button type="button" className="btn sm" onClick={load}>
-            {COPY.retry}
-          </button>
+          <span>{failed === "forbidden" ? COPY.forbidden : COPY.loadFailed}</span>
+          {failed === "retry" && (
+            <button type="button" className="btn sm" onClick={load}>
+              {COPY.retry}
+            </button>
+          )}
         </div>
       )}
-      <div className="tbl-wrap" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
-        <table className="tbl" style={{ minWidth: "40rem" }}>
-          <thead>
-            <tr>
-              <th scope="col">{COPY.cols.name}</th>
-              <th scope="col">{COPY.cols.role}</th>
-              <th scope="col">{COPY.cols.reg}</th>
-              <th scope="col">{COPY.cols.status}</th>
-              <th scope="col" className="r">
-                {COPY.cols.last}
-              </th>
-            </tr>
-          </thead>
-          <tbody aria-busy={rows === null && !failed}>
-            {rows?.map((s) => (
-              <tr key={s.id}>
-                <td>
-                  <span className="who">
-                    <span className="avatar" aria-hidden="true">
-                      {initials(s.displayName)}
-                    </span>
-                    <strong>{s.displayName}</strong>
-                  </span>
-                </td>
-                <td>
-                  <span className={`chip ${ROLE_CHIP[s.role] ?? "neutral"}`}>
-                    {ADMIN_COPY.roles[s.role] ?? s.role}
-                  </span>
-                </td>
-                <td className="mono">
-                  {s.pharmacistRegNo ?? (
-                    <span className="muted" aria-label="none">
-                      –
-                    </span>
-                  )}
-                </td>
-                <td>
-                  <span className={`chip ${s.status === "active" ? "ok" : "danger"}`}>
-                    {COPY.status[s.status] ?? s.status}
-                  </span>
-                </td>
-                <td className="r age">
-                  {s.lastLoginAt ? COPY.ago(formatAge(s.lastLoginAt, now)) : COPY.never}
-                </td>
-              </tr>
-            ))}
-            {rows === null && !failed && (
+      {(rows !== null || !failed) && (
+        <div className="tbl-wrap" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
+          <table className="tbl" style={{ minWidth: "40rem" }}>
+            <thead>
               <tr>
-                <td colSpan={5} className="empty">
-                  {COPY.loading}
-                </td>
+                <th scope="col">{COPY.cols.name}</th>
+                <th scope="col">{COPY.cols.role}</th>
+                <th scope="col">{COPY.cols.reg}</th>
+                <th scope="col">{COPY.cols.status}</th>
+                <th scope="col" className="r">
+                  {COPY.cols.last}
+                </th>
               </tr>
-            )}
-          </tbody>
-        </table>
-        <div className="tbl-foot">
-          <span>
-            {rows
-              ? COPY.count(rows.length, count("pharmacist"), count("operations"), count("admin"))
-              : ""}
-          </span>
+            </thead>
+            <tbody aria-busy={rows === null}>
+              {rows?.map((s) => (
+                <tr key={s.id}>
+                  <td>
+                    <span className="who">
+                      <span className="avatar" aria-hidden="true">
+                        {initials(s.displayName)}
+                      </span>
+                      <strong>{s.displayName}</strong>
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`chip ${ROLE_CHIP[s.role] ?? "neutral"}`}>
+                      {ADMIN_COPY.roles[s.role] ?? s.role}
+                    </span>
+                  </td>
+                  <td className="mono">
+                    {s.pharmacistRegNo ?? (
+                      <span className="muted">
+                        <span aria-hidden="true">–</span>
+                        <span className="sr-only">{COPY.none}</span>
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    <span className={`chip ${s.status === "active" ? "ok" : "danger"}`}>
+                      {COPY.status[s.status] ?? s.status}
+                    </span>
+                  </td>
+                  <td className="r age">
+                    {s.lastLoginAt ? COPY.ago(formatAge(s.lastLoginAt, now)) : COPY.never}
+                  </td>
+                </tr>
+              ))}
+              {rows === null && (
+                <tr>
+                  <td colSpan={5} className="empty">
+                    {COPY.loading}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          <div className="tbl-foot">
+            <span>
+              {rows
+                ? COPY.count(rows.length, count("pharmacist"), count("operations"), count("admin"))
+                : ""}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }
