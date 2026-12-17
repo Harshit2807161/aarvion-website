@@ -10,7 +10,7 @@ import { ROUTES } from "@/config/routes";
 import { CART_LIMITS, cartCount } from "@/lib/cart/cart";
 import { useCartLines } from "@/lib/cart/use-cart-lines";
 import { useCartView } from "@/lib/cart/use-cart-view";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import type { PricedLine } from "@/server/cart/service";
 import { CART_COPY } from "./cart-copy";
 import { CartLineItem } from "./cart-line";
@@ -174,7 +174,7 @@ export function CartPage({
           </div>
         </aside>
       </div>
-      <div className={cn("dock", dockShown && "is-shown")} inert={!dockShown} data-dock>
+      <div className={cx("dock", dockShown && "is-shown")} inert={!dockShown} data-dock>
         <div className="dock-total">
           <small>{S.payable}</small>
           {/* Never a stale total as current: while re-pricing the dock says so instead. */}

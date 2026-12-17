@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { InputOTP } from "@/components/ui/input-otp";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import { MOTION_ALLOWED_QUERY, motionAllowed } from "@/lib/motion";
 
 export const OTP_LENGTH = 6;
@@ -122,7 +122,7 @@ export function OtpField({
 
   return (
     <div
-      className={cn(
+      className={cx(
         "otp",
         focused && "is-focused",
         state === "invalid" && "is-invalid",
@@ -158,7 +158,7 @@ export function OtpField({
               <span
                 key={i}
                 aria-hidden="true"
-                className={cn("otp-box", slot.char && "is-filled", slot.isActive && "is-active")}
+                className={cx("otp-box", slot.char && "is-filled", slot.isActive && "is-active")}
               >
                 {slot.char}
               </span>

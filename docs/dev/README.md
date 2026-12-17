@@ -8,6 +8,7 @@ How to set up, change, test, ship and operate the Aarvion storefront. Start with
 | [setup.md](setup.md) | Local dev: Node, pnpm, Docker Mongo, indexes, seed, env vars, the dev outbox |
 | [architecture.md](architecture.md) | Folders, server modules, collections, request flow, caching plans |
 | [testing.md](testing.md) | Test projects, how to write each kind, the guard tests |
+| [performance.md](performance.md) | First-load JS audit: how it is measured, chunk by chunk, candidates and verdicts, the ratchets |
 | [ci.md](ci.md) | CI jobs, PR guards, pr-size, the merge gate, Dependabot |
 | [data.md](data.md) | `products.json`, images, the seed, categories, prices |
 | [deploy.md](deploy.md) | Vercel and Atlas plan, env vars per scope, production gates (planned) |

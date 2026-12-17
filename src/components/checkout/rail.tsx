@@ -1,7 +1,7 @@
 "use client";
 
 import { Icon } from "@/components/base/icon";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import { CHECKOUT_COPY as C } from "./checkout-copy";
 import { useCheckoutFlow } from "./checkout-flow";
 import type { Step } from "./stepper";
@@ -26,7 +26,7 @@ export function Rail() {
         return (
           <li
             key={label}
-            className={cn("prog-item", current && "is-current", done && "is-done")}
+            className={cx("prog-item", current && "is-current", done && "is-done")}
             data-prog={n}
           >
             <button
