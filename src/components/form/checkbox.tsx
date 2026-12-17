@@ -1,6 +1,6 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
 import { Icon } from "@/components/base/icon";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 
 export type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "type"> & {
   id: string;
@@ -30,7 +30,7 @@ export function Checkbox({
   const describedBy = [hasError && `${id}-err`, extraDescribedBy].filter(Boolean).join(" ");
   return (
     <div>
-      <label className={cn("check", hasError && "is-invalid", className)} htmlFor={id}>
+      <label className={cx("check", hasError && "is-invalid", className)} htmlFor={id}>
         <input
           {...input}
           id={id}

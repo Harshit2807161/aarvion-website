@@ -1,4 +1,4 @@
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 
 /**
  * The storefront icon set: the prototype's sprite symbols (index.src.html plus the login
@@ -194,7 +194,7 @@ export function Icon({
 }) {
   return (
     <svg
-      className={cn("i", className)}
+      className={cx("i", className)}
       width={size}
       height={size}
       // base.css `.i` reads --i-size; a plain width attribute would lose to its fixed 20px.

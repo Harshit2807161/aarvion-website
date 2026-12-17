@@ -1,7 +1,7 @@
 import { getImageProps } from "next/image";
 import { ButtonLink } from "@/components/base/button";
 import { Icon } from "@/components/base/icon";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import { bannerSlides, type BannerSlide } from "@/lib/catalogue/banners";
 import { getCachedProducts } from "@/lib/catalogue/cached";
 import { BannerCarousel } from "./banner-carousel";
@@ -77,7 +77,7 @@ function Slide({ slide, n, count }: { slide: BannerSlide; n: number; count: numb
     <div
       // Slide 1 is current in the server markup so it shows before hydration; from then on
       // useCarousel owns is-current (React never re-renders these server-rendered slides).
-      className={cn("slide", `slide--${slide.id}`, n === 1 && "is-current")}
+      className={cx("slide", `slide--${slide.id}`, n === 1 && "is-current")}
       role="group"
       aria-roledescription="slide"
       aria-label={`${n} of ${count}`}

@@ -4,7 +4,7 @@
 // plain <button>, which a server component cannot render. buttonClass() and ButtonLink stay
 // server-safe (button.tsx), and button.tsx re-exports Button so imports do not change.
 import type { ComponentProps } from "react";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import { BUTTON_ICON_PX, buttonClass, type Look } from "./button-class";
 import { Icon, type IconName } from "./icon";
 
@@ -24,7 +24,7 @@ export function Button({
     <button
       {...rest}
       type={type}
-      className={cn(buttonClass({ variant, size, block }), busy !== false && "is-busy", className)}
+      className={cx(buttonClass({ variant, size, block }), busy !== false && "is-busy", className)}
       aria-busy={busy !== false ? true : undefined}
       aria-disabled={busy !== false ? true : rest["aria-disabled"]}
       // aria-disabled alone does not stop the browser: Enter, Space and implicit form submission
