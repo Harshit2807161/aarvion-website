@@ -291,16 +291,24 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] `actionFailed`: "We couldn’t do that. Check your connection and try again." (set as default, remove or Undo with no connection); a 429 uses `saveRateLimited`
 - [ ] The toast of a removed address has no trash icon (the prototype's `ic: "trash"`): the store's icon set has none, so it shows the check.
 
-## Phase P: sign out
-
-## Phase D: products pages (D20 part A: the table)
+## Phase D: products pages (D20 part B1: the table)
 
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.products`, staff-facing).** The prototype's wording is used as given ("Products", "Selling price is always MRP minus ₹20 and is never stored. MRP edits are written to the audit trail.", the column headings, the filters "Therapy area", "Status", "Needs photo swap", "Needs swap", "Go back"). The lines below are new and wait for your approval; later parts of the page add their own lists here.
 - [ ] **"Therapy area" is a staff-only label.** Your ruling that shoppers never read "therapy" is about the store; the prototype's staff table and filter use it, and so does this page. Say if staff should read "Category" or "Area" instead.
-- [ ] Page: `noAccess` "Your role cannot edit products."; `loading` "Loading the products…"; `loadFailed` "The products could not be loaded. Check your connection and try again."; the key hint "Up and down move between rows" (the prototype's "Enter edits · Esc closes" returns with the edit panel).
+- [ ] Page: `noAccess` "Your role cannot edit products."; `loading` "Loading the products…"; `loadFailed` "The products could not be loaded. Check your connection and try again."; the key hints are the prototype's ("Use the up and down arrow keys to move between rows, Enter to open details." and "Up and down move · Enter edits · Esc closes").
 - [ ] Hide question: "Hide <name> from the store?" (the plan) with "Shoppers will no longer see it or be able to buy it. You can switch it back on at any time." and the button "Hide product".
 - [ ] After a switch: "<name> is now active in the store." and "<name> is now hidden from the store."
 - [ ] The server's refusals, in words (`ADMIN_COPY.products.errors`): `stale` "This product changed since you opened it. Reload to see the latest version." (button "Reload"); `last_active_product` "This is the last active product of a live therapy area, so it cannot be hidden or moved. Switch on another product in that area first."; `invalid_request` "Some values are not allowed. Remove any hidden characters and check that the MRP is between ₹21 and ₹1,00,000."; and the lines for `confirm_required`, `no_change`, `not_found`, `rate_limited`, `forbidden`, a lost connection and any other failure.
+
+## Phase D: products pages (D20 part B2: the edit panel)
+
+**`ADMIN_COPY.products`, the edit panel.** From the prototype, verbatim: the field labels "Name", "Pack", "Composition", the hint "e.g. Strip of 10 tablets", "Add ingredient", "Cancel", "Save changes", "Close panel (Esc)", "Ingredient needed.", "Strength needed.", "Enter the product name.", "Discard your changes?" with "You have unsaved edits to this product." and "Discard changes", and the audit note. New, waiting for your approval:
+- [ ] Labels: "Dosage form", "Active in the store", "Saving…", "Keep editing"; "<name> saved."
+- [ ] A product changed by someone else while the panel was open (`stale`): "This product changed since you opened it. Reload to see the latest version (your edits here will be lost), or keep editing to copy them first." with the buttons "Discard my edits and reload" and "Keep editing" (the typed edits are kept until you choose).
+- [ ] Field errors: "Enter the pack, for example Strip of 10 tablets.", "Enter the dosage form."
+- [ ] `claims_not_allowed`: "The name makes a claim the store cannot make ("<matched wording>"). Reword it and try again." (the field is "The name", "The pack", "The dosage form" or "The composition").
+
+## Phase P: sign out
 
 ## Phase D: prescription queue (D17 part A)
 

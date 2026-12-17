@@ -273,7 +273,19 @@
 .admin-root .action-row { display: flex; flex-wrap: wrap; gap: 0.5rem }
 .admin-root .inline-form { display: grid; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px dashed var(--color-forest-300) }
 .admin-root .inline-form fieldset.bare { display: grid; gap: 0.75rem }
-/* ── Products (D20): confirm dialog, status line and filter button ── */
+/* ── Products (D20): panel, confirm dialog, form, status line and filter button ── */
+.admin-root dialog.pd-panel { margin: 0 0 0 auto; padding: 0; border: 0; height: 100dvh; max-height: none; width: min(38rem, 100vw); max-width: none; background: var(--adm-surface); color: var(--color-text); box-shadow: var(--shadow-lg) }
+.admin-root dialog.pd-panel[open] { display: flex; flex-direction: column; animation: pd-slide 280ms var(--ease-drawer) }
+.admin-root dialog.pd-panel::backdrop { background: rgb(14 30 21 / 0.4) }
+.admin-root .pd-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--adm-line) }
+.admin-root .pd-head h2 { font: 600 1.125rem/1.2 var(--font-display); letter-spacing: -0.015em }
+.admin-root .pd-head p { color: var(--color-text-muted); margin-top: 0.25rem }
+.admin-root .pd-body { overflow-y: auto; padding: 1.25rem; display: grid; gap: 1.5rem; align-content: start; flex: 1; overscroll-behavior: contain }
+.admin-root .pd-foot { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem; border-top: 1px solid var(--adm-line); background: var(--color-neutral-50) }
+.admin-root .pd-form { display: grid; gap: 1.5rem }
+.admin-root .pd-form .field > .btn { justify-self: start }
+.admin-root .comp-row { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 2.25rem; gap: 0.5rem; align-items: start; margin-bottom: 0.5rem }
+.admin-root .note-info { margin: 0; padding: 0.625rem 0.75rem; background: var(--color-forest-50); border-radius: var(--radius-xs); font-size: 0.8125rem }
 .admin-root dialog.pd-dlg::backdrop { background: rgb(14 30 21 / 0.4) }
 .admin-root dialog.pd-dlg { padding: 0; border: 0; border-radius: var(--radius-md); box-shadow: var(--shadow-lg); width: min(30rem, calc(100vw - 2rem)); background: var(--adm-surface); color: var(--color-text) }
 .admin-root dialog.pd-dlg[open] { animation: pd-pop 200ms var(--ease-out) }
@@ -281,10 +293,14 @@
 .admin-root .pd-dlg-body h2 { font: 600 1.125rem/1.25 var(--font-display); letter-spacing: -0.015em }
 .admin-root .pd-dlg-foot { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem 1.25rem }
 .admin-root .pd-swap-on { background: var(--adm-warn-bg); border-color: var(--adm-warn-dot); color: var(--adm-warn-fg) }
-.admin-root .pd-note:empty { display: none }
+.admin-root .pd-note:empty { margin: 0 } /* present but visually empty: a live region must stay in the page */
 .admin-root .pd-note { margin: 0 0 0.875rem; font-size: 0.8125rem; color: var(--color-forest-800); font-weight: 500 }
 .admin-root .btn .mono { font: 600 0.6875rem var(--font-mono); font-variant-numeric: tabular-nums }
+@keyframes pd-slide { from { transform: translateX(100%) } }
 @keyframes pd-pop { from { opacity: 0; transform: scale(0.96) } }
+@media (max-width: 560px) {
+  .admin-root .comp-row { grid-template-columns: minmax(0, 1fr) 6rem 2.25rem }
+}
 
 /* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
 .admin-root .idle-warning-wrap { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90; width: min(24rem, calc(100vw - 2rem)) }

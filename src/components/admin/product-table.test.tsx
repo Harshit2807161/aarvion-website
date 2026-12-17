@@ -250,6 +250,53 @@ describe("focus around the hide question", () => {
   });
 });
 
+describe("opening a row", () => {
+  it("a click or Enter opens the edit panel, and focus returns to the row after Close", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const row = bodyRows()[0]!;
+    row.focus();
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(screen.getByRole("dialog", { name: "Alpha 500" })).toBeInTheDocument();
+    document.body.focus();
+    fireEvent.click(screen.getByRole("button", { name: "Close panel (Esc)" }));
+    expect(row).toHaveFocus();
+    fireEvent.click(within(bodyRows()[1]!).getByText("Bemptor 180"));
+    expect(screen.getByRole("dialog", { name: "Bemptor 180" })).toBeInTheDocument();
+  });
+
+  it("Enter on the switch inside a row does not open the panel", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const sw = within(bodyRows()[0]!).getByRole("switch", { name: "Alpha 500 active" });
+    fireEvent.keyDown(sw, { key: "Enter" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("a hide that drops the row", () => {
+  it("moves focus to the row now under the cursor", async () => {
+    mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? json(200, { product: product("alpha", { name: "Alpha 500", active: false }) })
+          : undefined,
+    });
+    await mountProducts();
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "on" } });
+    const sw = within(bodyRows()[0]!).getByRole("switch", { name: "Alpha 500 active" });
+    fireEvent.click(sw);
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: /Hide Alpha/ })).getByRole("button", {
+        name: "Hide product",
+      }),
+    );
+    await flush();
+    expect(bodyRows()).toHaveLength(1);
+    expect(bodyRows()[0]).toHaveFocus();
+  });
+});
+
 describe("rows that drop out of the list", () => {
   it("keeps one row in the tab order when the cursor row is filtered away", async () => {
     mockProductsApi();
