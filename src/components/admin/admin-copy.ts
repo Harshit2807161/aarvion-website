@@ -460,24 +460,6 @@ export const ADMIN_COPY = {
       submit: "Confirm delivery",
       back: "Not yet", // prototype
     }, // awaiting owner approval (legend from the plan)
-    cancelForm: {
-      reason: "Reason",
-      note: "Note (optional)", // plan
-      noteBad: "The note cannot contain line breaks or other control characters.",
-      noteRefused: "The note was not accepted. Remove any special characters and try again.",
-      reasonPlaceholder: "Choose a reason",
-      reasonMissing: "Choose a reason for the cancellation.",
-      submit: "Cancel this order",
-      back: "Keep this order",
-      reasons: {
-        customer_request: "Customer asked to cancel",
-        out_of_stock: "Out of stock",
-        undeliverable: "Cannot deliver to this address",
-        prescription_not_approved: "Prescription not approved",
-        payment_not_completed: "Payment not completed",
-        other: "Other",
-      },
-    }, // awaiting owner approval
     done: {
       confirm: "Order confirmed.",
       hold: "Order put on hold.",
@@ -485,7 +467,6 @@ export const ADMIN_COPY = {
       ship: "Order marked as shipped.",
       deliver: "Order marked as delivered.",
       cod_collected: "Cash recorded as collected.",
-      cancel: "Order cancelled.",
     }, // awaiting owner approval
     errors: {
       stale: "This order changed while you were looking at it. Check it and try again.", // plan (awaiting owner approval)
@@ -502,7 +483,6 @@ export const ADMIN_COPY = {
       bad_origin:
         "This page could not be verified. Reload it and sign in again if it keeps happening.",
       not_found: "This order no longer exists. Go back to the orders list.",
-      payload_too_large: "The note is too long. Shorten it and try again.",
       server: "Something went wrong on our side. Try again in a moment.",
       network: "That did not work. Check your connection and try again.",
     }, // awaiting owner approval
