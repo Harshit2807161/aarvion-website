@@ -31,6 +31,8 @@ export type OverlayProps = {
    * (or another stable control) where the overlay is opened by mouse.
    */
   returnFocusTo?: RefObject<HTMLElement | null>;
+  /** Id of an element inside the body that describes the overlay (read after its title). */
+  describedBy?: string;
   /** Sticky foot under the scrolling body (totals, primary actions). */
   footer?: ReactNode;
   children: ReactNode;
@@ -54,6 +56,7 @@ export function Overlay({
   closeLabel,
   initialFocus,
   returnFocusTo,
+  describedBy,
   footer,
   children,
 }: OverlayProps) {
@@ -67,7 +70,7 @@ export function Overlay({
         overlayClassName="sheet-scrim"
         ref={panelRef}
         className={cx("sheet-panel", `sheet--${variant}`)}
-        aria-describedby={undefined}
+        aria-describedby={describedBy}
         // Radix hides the rest of the page but does not set aria-modal itself.
         aria-modal="true"
         onOpenAutoFocus={(e) => {
