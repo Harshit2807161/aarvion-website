@@ -115,6 +115,7 @@ describe("the staff table", () => {
     );
     await mount(<StaffPage />);
     expect(screen.getByRole("alert")).toHaveTextContent(/could not be loaded/);
+    expect(screen.queryByRole("region", { name: "Staff, scrollable" })).toBeNull();
     ok = true;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await flush();
@@ -130,5 +131,23 @@ describe("the staff table", () => {
     await mount(<StaffPage />);
     expect(screen.queryByRole("region", { name: "Staff, scrollable" })).toBeNull();
     expect(screen.getByText("Your account can no longer open the staff list.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("offers Try again after no answer, but not after another refusal, which names its code", async () => {
+    let answer: () => Response = () => json(404, { error: "not_found" });
+    mockApi((u) =>
+      u.pathname === "/api/admin/staff" ? answer() : json(200, { rows: [], next: null }),
+    );
+    await mount(<StaffPage />);
+    expect(screen.getByRole("alert")).toHaveTextContent("The staff list was refused (not_found).");
+    expect(screen.queryByText(/check your connection/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    cleanup();
+    answer = () => {
+      throw new Error("offline");
+    };
+    await mount(<StaffPage />);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 });

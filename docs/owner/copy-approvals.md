@@ -323,8 +323,10 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 
 ## Phase D: staff page (D21 part B)
 
-**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.staff`, staff-facing).** The prototype's staff page lines are used as given: the title, "Everyone signs in with an OTP. Sessions end after 30 minutes idle.", "Read only here. Roles are granted from the command line by an admin, and every change is written to the audit trail.", the column names (the Mobile column is dropped for DPDP minimisation), New lines wait for your approval.
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.staff`, staff-facing).** The prototype's staff page lines are used as given: the title, "Everyone signs in with an OTP. Sessions end after 30 minutes idle.", "Read only here. Roles are granted from the command line by an admin, and every change is written to the audit trail.", the column names (the Mobile column is dropped for DPDP minimisation). New lines wait for your approval.
 - [ ] Staff: "Only an administrator can open the staff list."; "Not yet" (never signed in); the footer count "N staff: a pharmacist(s), b operations, c admin" (the prototype always says "pharmacists"); the load and retry lines.
+- [ ] A refused load: "Your account can no longer open the staff list." (a 403), "The staff list was refused (<code>)." (any other 4xx, with no Try again), and "none", read aloud for an empty registration number.
+
 
 ## Phase D: approving only a file that was shown (D17 follow-up)
 
@@ -333,4 +335,3 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] `approveReady`: "The file has been drawn. Approve is available." (read out politely, not shown, when Approve unlocks)
 - [ ] `approveBlocked`: "The file could not be shown, so this cannot be approved. Ask the customer for a new upload." (the file failed; Reject stays available)
 - [ ] `rateLimited`: "Too many decisions were sent in a short time. Wait a minute, then try again."
-- [ ] A refused load: "Your account can no longer open the staff list." (a 403); and "none", read aloud for an empty registration number.

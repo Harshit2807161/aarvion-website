@@ -51,7 +51,7 @@ export function StaffPage() {
 
 function StaffTable() {
   const [rows, setRows] = useState<StaffRowJson[] | null>(null);
-  const [failed, setFailed] = useState<"retry" | "forbidden" | null>(null);
+  const [failed, setFailed] = useState<"retry" | "forbidden" | { refused: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const turn = useRef(0);
 
@@ -63,7 +63,14 @@ function StaffTable() {
       if (!res.ok) {
         // A 403: this account may no longer read the list, so what was shown goes.
         if (res.status === 403) setRows(null);
-        setFailed(res.status === 403 ? "forbidden" : "retry");
+        // Asking again can only help when there was no answer or the server failed.
+        setFailed(
+          res.status === 403
+            ? "forbidden"
+            : res.status === 0 || res.status >= 500
+              ? "retry"
+              : { refused: res.error },
+        );
         return;
       }
       setFailed(null);
@@ -77,7 +84,13 @@ function StaffTable() {
     <>
       {failed && (
         <div className="signout-error" role="alert">
-          <span>{failed === "forbidden" ? COPY.forbidden : COPY.loadFailed}</span>
+          <span>
+            {failed === "forbidden"
+              ? COPY.forbidden
+              : typeof failed === "object"
+                ? COPY.refused(failed.refused)
+                : COPY.loadFailed}
+          </span>
           {failed === "retry" && (
             <button type="button" className="btn sm" onClick={load}>
               {COPY.retry}

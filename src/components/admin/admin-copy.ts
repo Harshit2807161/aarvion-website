@@ -492,7 +492,7 @@ export const ADMIN_COPY = {
       network: "That did not work. Check your connection and try again.",
     }, // awaiting owner approval
   },
-  // Staff list and audit trail (D21)
+  // Staff list (D21)
   staff: {
     title: "Staff", // prototype
     sub: "Everyone signs in with an OTP. Sessions end after 30 minutes idle.", // prototype
@@ -510,7 +510,8 @@ export const ADMIN_COPY = {
     status: { active: "Active", suspended: "Suspended" }, // prototype
     never: "Not yet", // awaiting owner approval
     none: "none", // awaiting owner approval (read by a screen reader for an empty cell)
-    forbidden: "Your account can no longer open the staff list.", // awaiting owner approval (a staff member who has not signed in)
+    forbidden: "Your account can no longer open the staff list.", // awaiting owner approval (an account that lost staff access; a signed-out one meets the sign-in panel)
+    refused: (code: string) => `The staff list was refused (${code}).`, // awaiting owner approval (any other 4xx)
     ago: (age: string) => `${age} ago`, // prototype
     count: (n: number, pharmacists: number, operations: number, admins: number) =>
       `${n} staff: ${pharmacists} ${pharmacists === 1 ? "pharmacist" : "pharmacists"}, ${operations} operations, ${admins} admin`, // awaiting owner approval (the prototype always says "pharmacists")
