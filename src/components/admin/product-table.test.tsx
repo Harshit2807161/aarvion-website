@@ -186,10 +186,14 @@ describe("hiding a product", () => {
         c.method === "PATCH" ? json(200, { product: { ...ROWS[2]!, active: true } }) : undefined,
     });
     await mountProducts();
+    const region = screen.getByRole("status"); // mounted, empty, before any text is set
+    expect(region).toHaveTextContent("");
     fireEvent.click(within(bodyRows()[2]!).getByRole("switch", { name: "Caftop active" }));
     await flush();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(patches(calls)[0]!.body).toEqual({ expectedUpdatedAt: UPDATED_AT, active: true });
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent("Caftop is now active in the store.");
   });
 });
 
@@ -259,22 +263,6 @@ describe("rows that drop out of the list", () => {
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "on" } });
     expect(bodyRows()).toHaveLength(2);
     expect(bodyRows().filter((r) => r.tabIndex === 0)).toHaveLength(1);
-  });
-});
-
-describe("the status region", () => {
-  it("is in the page before any text is set, then carries the loading line and the notes", async () => {
-    mockProductsApi({
-      by: (c) =>
-        c.method === "PATCH" ? json(200, { product: { ...ROWS[2]!, active: true } }) : undefined,
-    });
-    await mountProducts();
-    const region = screen.getByRole("status");
-    expect(region).toHaveTextContent("");
-    fireEvent.click(within(bodyRows()[2]!).getByRole("switch", { name: "Caftop active" }));
-    await flush();
-    expect(screen.getByRole("status")).toBe(region);
-    expect(region).toHaveTextContent("Caftop is now active in the store.");
   });
 });
 
