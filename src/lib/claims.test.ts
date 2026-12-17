@@ -11,6 +11,7 @@ import {
 } from "./claims";
 
 /** A pattern's source with \uXXXX, \u{X} and \xHH escapes turned into the characters they name. */
+const ODD_SPACES = /[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g;
 const unescapeSource = (src: string) =>
   src.replace(/\\(\\|u\{[0-9a-f]+\}|u[0-9a-f]{4}|x[0-9a-f]{2})/gi, (m, e: string) =>
     e === "\\" ? m : String.fromCodePoint(parseInt(e.replace(/^u\{?|^x|\}$/gi, ""), 16)),
@@ -263,11 +264,14 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
 
   it("every pattern in the lists is already normalised, so it can match normalised text", () => {
     for (const re of [...BANNED_CLAIMS, ...THERAPEUTIC_CLAIMS]) {
-      // A no-break space written as an escape ("\\u00a0") normalises to a plain one: same pattern.
-      const spaces = (t: string) => t.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ");
-      const src = unescapeSource(re.source);
+      // A no-break or other odd space can only be matched in raw text (findClaims), so it may sit
+      // only inside a class that also holds a plain space; written alone it never matches
+      // normalised text (NFKD turns it into U+0020).
+      const src = unescapeSource(re.source).replace(/\[[^\]]*\]/g, (cls) =>
+        cls.includes(" ") ? cls.replace(ODD_SPACES, "") : cls,
+      );
       expect(src.trim(), String(re)).not.toBe("");
-      expect(spaces(normalizeCopy(src)), String(re)).toBe(spaces(src));
+      expect(normalizeCopy(src), String(re)).toBe(src);
     }
   });
 
@@ -316,6 +320,12 @@ describe("findSlugClaims: therapeutic wording in slugs", () => {
 });
 
 describe("unescapeSource", () => {
+  it("a lone no-break space in a pattern is caught by the normalised-form guard", () => {
+    const flagged = (src: string) => normalizeCopy(src) !== src;
+    expect(flagged("cure\u00a0all")).toBe(true);
+    expect(flagged("cure all")).toBe(false);
+  });
+
   it("makes an escaped non-ASCII letter visible to the guards", () => {
     expect(unescapeSource("\\u0915\\u{1F600}\\xe9\\bcure")).toBe("\u0915\u{1F600}\u00e9\\bcure");
     // Exact forms only: an escaped backslash stays, \x needs two digits, \u needs four.

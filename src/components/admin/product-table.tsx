@@ -8,6 +8,7 @@ import type { Category } from "@/server/catalogue/schema";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
+import { ProductEdit } from "./product-edit";
 import { Confirm, failureText } from "./product-parts";
 
 const COPY = ADMIN_COPY.products;
@@ -32,10 +33,11 @@ function Products() {
   const [status, setStatus] = useState<Status>("");
   const [swapOnly, setSwapOnly] = useState(false);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set()); // switches in flight
+  const [editing, setEditing] = useState<string | null>(null);
   const [hiding, setHiding] = useState<StaffProductRow | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [cursor, setCursor] = useState(0);
-  const opener = useRef<HTMLElement | null>(null); // the switch that opened the hide question
+  const opener = useRef<HTMLElement | null>(null); // the switch or row that opened the hide question or the edit panel
   const body = useRef<HTMLTableSectionElement>(null);
 
   const load = useCallback(() => {
@@ -94,14 +96,22 @@ function Products() {
     } else setNotice({ kind: "error", text: failureText(res), reload: res.error === "stale" });
   };
 
-  // Whichever way the hide question ends (Go back, Escape, Hide product) focus goes back to the
-  // switch that opened it, after the dialog has closed (its own restore would run too early).
+  // Whichever way the hide question or the edit panel ends, focus goes back to what opened it,
+  // after the dialog has closed (its own restore would run too early). If that element is gone
+  // (a hidden product drops out of a Status filter), the row now under the cursor takes it.
   useEffect(() => {
-    if (!hiding) {
-      opener.current?.focus();
-      opener.current = null;
-    }
-  }, [hiding]);
+    if (hiding || editing || pending.size > 0) return; // a switch's answer is still to come
+    const from = opener.current;
+    opener.current = null;
+    if (!from) return;
+    const rows = body.current?.querySelectorAll<HTMLElement>("tr[tabindex]");
+    (from.isConnected ? from : rows?.[Math.min(cursor, (rows?.length ?? 1) - 1)])?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a dialog ends
+  }, [hiding, editing, pending]);
+  const open = (slug: string, from: HTMLElement) => {
+    opener.current = from;
+    setEditing(slug);
+  };
 
   const move = (to: number) => {
     const i = Math.min(shown.length - 1, Math.max(0, to));
@@ -114,9 +124,12 @@ function Products() {
     else if (e.key === "ArrowUp") move(i - 1);
     else if (e.key === "Home") move(0);
     else if (e.key === "End") move(shown.length - 1);
+    else if (e.key === "Enter") open(shown[i]!.slug, e.currentTarget);
     else return;
     e.preventDefault();
   };
+
+  const row = editing ? all.find((r) => r.slug === editing) : undefined;
 
   return (
     <>
@@ -239,6 +252,7 @@ function Products() {
                     tabIndex={i === Math.min(cursor, shown.length - 1) ? 0 : -1}
                     onKeyDown={(e) => onKeyDown(e, i)}
                     onFocus={(e) => e.target === e.currentTarget && setCursor(i)}
+                    onClick={(e) => open(r.slug, e.currentTarget)}
                   >
                     <td>
                       {/* eslint-disable-next-line @next/next/no-img-element -- a 36px staff thumbnail */}
@@ -314,6 +328,20 @@ function Products() {
         </div>
       )}
 
+      {row && (
+        <ProductEdit
+          key={`${row.slug}:${row.updatedAt}`}
+          row={row}
+          categories={areas}
+          onClose={() => setEditing(null)}
+          onSaved={(p, text) => {
+            replace(p);
+            setEditing(null);
+            setNotice({ kind: "ok", text });
+          }}
+          onReload={reload}
+        />
+      )}
       {hiding && (
         <Confirm
           title={COPY.hideTitle(hiding.name)}

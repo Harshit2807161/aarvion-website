@@ -6,6 +6,7 @@
  */
 import type { AuditAction } from "@/server/audit";
 import type { StaffRole } from "@/server/auth/roles";
+import type { NotifyChannel, NotifyType } from "@/server/notifications/rules";
 import type { OrderStatus } from "@/server/orders/status";
 import type { RxRejectReason } from "@/server/prescriptions/review";
 
@@ -29,6 +30,7 @@ export const ADMIN_COPY = {
     queues: "Queues",
     products: "Products",
     staff: "Staff",
+    messages: "Messages", // awaiting owner approval
   }, // prototype and plan
   gate: {
     loading: "Loading the staff admin…", // awaiting owner approval
@@ -673,7 +675,7 @@ export const ADMIN_COPY = {
     statusLabel: "Status", // prototype
     statuses: { all: "All", on: "Active", off: "Inactive" }, // prototype
     needsSwap: "Needs photo swap", // prototype
-    gridHint: "Use the up and down arrow keys to move between rows.", // prototype ("..., Enter to open details." once rows open an edit panel)
+    gridHint: "Use the up and down arrow keys to move between rows, Enter to open details.", // prototype
     tableLabel: "Products, scrollable", // prototype
     cols: {
       photo: "Photo",
@@ -687,7 +689,7 @@ export const ADMIN_COPY = {
       active: "Active",
     }, // prototype
     count: (n: number, total: number) => `${n} of ${total} products`, // prototype
-    foot: "Up and down move between rows", // prototype ("Up and down move · Enter edits · Esc closes" once rows open an edit panel)
+    foot: "Up and down move · Enter edits · Esc closes", // prototype (without the search key)
     emptyTitle: "No products match.", // prototype
     emptyHint: (total: number) => `Clear a filter to see all ${total}.`, // prototype
     swapChip: "Needs swap", // prototype
@@ -708,7 +710,50 @@ export const ADMIN_COPY = {
     hideOk: "Hide product", // awaiting owner approval
     nowActive: (name: string) => `${name} is now active in the store.`, // awaiting owner approval
     nowHidden: (name: string) => `${name} is now hidden from the store.`, // awaiting owner approval
+    staleEdit:
+      "This product changed since you opened it. Reload to see the latest version (your edits here will be lost), or keep editing to copy them first.", // awaiting owner approval
+    reloadDiscard: "Discard my edits and reload", // awaiting owner approval
     reload: "Reload", // awaiting owner approval
+    edit: (name: string) => `Edit ${name}`, // prototype
+    close: "Close panel (Esc)", // prototype
+    cancel: "Cancel", // prototype
+    save: "Save changes", // prototype
+    saving: "Saving…", // awaiting owner approval
+    editSub: (area: string, form: string) => `${area} · ${form}`, // prototype
+    name: "Name", // prototype
+    pack: "Pack", // prototype
+    packHint: "e.g. Strip of 10 tablets", // prototype
+    form: "Dosage form", // awaiting owner approval
+    area: "Therapy area", // prototype
+    composition: "Composition", // prototype
+    ingredient: (n: number) => `Ingredient ${n}`, // prototype
+    strength: (n: number) => `Strength ${n}`, // prototype
+    ingredientHint: "Ingredient", // prototype
+    strengthHint: "Strength", // prototype
+    addIngredient: "Add ingredient", // prototype
+    removeIngredient: (n: number) => `Remove ingredient ${n}`, // prototype
+    activeLabel: "Active in the store", // awaiting owner approval
+    auditNote:
+      "MRP, price-affecting and status changes are written to the audit trail with your name and the time.", // prototype
+    errName: "Enter the product name.", // prototype
+    errPack: "Enter the pack, for example Strip of 10 tablets.", // awaiting owner approval
+    errForm: "Enter the dosage form.", // awaiting owner approval
+    errIngredient: "Ingredient needed.", // prototype
+    errStrength: "Strength needed.", // prototype
+    discardTitle: "Discard your changes?", // prototype
+    discardBody: "You have unsaved edits to this product.", // prototype
+    discardOk: "Discard changes", // prototype
+    keepEditing: "Keep editing", // awaiting owner approval
+    saved: (name: string) => `${name} saved.`, // awaiting owner approval
+    fieldNames: {
+      name: "The name",
+      packLabel: "The pack",
+      dosageForm: "The dosage form",
+      composition: "The composition",
+    }, // awaiting owner approval
+    claims: (field: string, word: string) =>
+      `${field} makes a claim the store cannot make ("${word}"). Reword it and try again.`, // awaiting owner approval
+    claimsUnknown: "The text makes a claim the store cannot make. Reword it and try again.", // awaiting owner approval
     errors: {
       invalid_request:
         "Some values are not allowed. Remove any hidden characters and check that the MRP is between ₹21 and ₹1,00,000.", // awaiting owner approval
@@ -771,12 +816,14 @@ export const ADMIN_COPY = {
     needType: "Choose a record type first.", // awaiting owner approval
     idInvalid: {
       order: "Enter an order number such as AAR-2026-00041.",
-      slug: "Enter the product's slug, such as sacuwin-100, in lower case.",
+      product: "Enter the product's slug, such as sacuwin-100, in lower case.",
+      category: "Enter the category's slug, such as hair-care, in lower case.",
       id: "Enter the record's 24-character id.",
       server: "That record id is not valid for this record type.",
     }, // awaiting owner approval
     noAccess: "Your account can no longer open the audit trail.", // awaiting owner approval
     notFound: "The audit trail was not found. Reload the page.", // awaiting owner approval
+    rateLimited: "Too many requests. Wait a minute, then try again.", // awaiting owner approval
     refused: (code: string) => `The audit trail was refused (${code}).`, // awaiting owner approval (any other 4xx)
     none: "none", // awaiting owner approval (read by a screen reader for an empty cell)
     apply: "Filter", // awaiting owner approval
@@ -841,5 +888,77 @@ export const ADMIN_COPY = {
       "privacy.refuse": "Erase request refused",
       "retention.run": "Retention run",
     } satisfies Record<AuditAction, string>, // awaiting owner approval
+  },
+  // Messages: dead letters and an order's messages (D21)
+  messages: {
+    title: "Messages", // awaiting owner approval
+    sub: "Customer messages that did not go out. Resend one only if the customer still needs it.", // awaiting owner approval
+    noAccess: "Your role cannot open the messages.", // awaiting owner approval
+    deadTitle: "Dead notifications", // plan
+    orderTitle: "Messages", // plan
+    tableLabel: "Messages, scrollable", // awaiting owner approval
+    cols: {
+      order: "Order",
+      status: "Status",
+      message: "Message",
+      channel: "Channel",
+      problem: "Problem",
+      to: "Sent to",
+      when: "Created",
+      action: "Action",
+    }, // awaiting owner approval
+    types: {
+      order_placed: "Order placed",
+      rx_approved: "Prescription approved",
+      rx_rejected: "Prescription rejected",
+      shipped: "Shipped",
+      delivered: "Delivered",
+      cancelled: "Cancelled",
+      refunded: "Refunded",
+    } satisfies Record<NotifyType, string>, // awaiting owner approval
+    channels: { sms: "SMS", email: "Email" } satisfies Record<NotifyChannel, string>, // awaiting owner approval
+    status: {
+      pending: "Waiting",
+      sending: "Sending",
+      sent: "Sent",
+      skipped: "Not needed",
+      dead: "Failed",
+    }, // awaiting owner approval
+    errors: {
+      retryable: "Kept failing",
+      permanent: "Refused for good",
+      no_template: "No template",
+      no_channel: "No phone or email to send to",
+      outcome_unknown: "Unknown whether it was sent",
+      stale: "Too old to send",
+      mock_in_production: "Test sender in use",
+    }, // awaiting owner approval
+    noDestination: "–", // awaiting owner approval
+    resend: "Resend", // plan
+    resending: "Resending…", // awaiting owner approval
+    resent: "Resent", // awaiting owner approval
+    cannot: "Cannot resend", // awaiting owner approval
+    cannotHint: "A message is not resent after 48 hours or after three resends.", // awaiting owner approval
+    confirm: "I checked that the customer did not get this message.", // ruling R7
+    resendDone: "A copy was queued and will go out shortly.", // awaiting owner approval
+    resendFailed: {
+      not_dead: "This message is no longer failed. Refresh the list.",
+      stale: "This message is too old to resend.",
+      already_resent: "This message was already resent.",
+      resend_limit: "This message was resent three times already.",
+      confirm_required: "Tick the box to confirm the customer did not get it.",
+      not_found: "This message was not found.",
+      resend_unconfirmed:
+        "We could not confirm the resend. Wait a minute and refresh before trying again.",
+      rate_limited: "Too many resends in a short time. Wait a few minutes, then try again.",
+      other: "The message could not be resent. Try again.",
+    }, // awaiting owner approval
+    empty: "No failed messages.", // awaiting owner approval
+    emptyOrder: "No messages were sent for this order.", // awaiting owner approval
+    count: (n: number) => `${n} ${n === 1 ? "message" : "messages"}`, // awaiting owner approval
+    more: "Load more", // awaiting owner approval
+    refresh: "Refresh", // awaiting owner approval
+    loading: "Loading the messages…", // awaiting owner approval
+    loadFailed: "The messages could not be loaded. Check your connection and try again.", // awaiting owner approval
   },
 } as const;

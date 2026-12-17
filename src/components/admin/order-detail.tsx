@@ -8,6 +8,7 @@ import type { StaffOrderView } from "@/server/admin/orders";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
+import { NotificationsPanel } from "./notifications-panel";
 import { OrderActionForm, type ActionResult } from "./order-action-form";
 import { PayChip, RxChip, StatusChip } from "./order-parts";
 import { CheckBlockedActions, RefundBlockedActions, useAct } from "./queue-actions";
@@ -437,6 +438,7 @@ export function OrderDetail({ number }: { number: string }) {
               )}
             </div>
           </section>
+          <NotificationsPanel kind="order" number={order.number} />
           <section className="panel" aria-labelledby="h-addr">
             <div className="panel-head">
               <h2 id="h-addr">{COPY.customerTitle}</h2>

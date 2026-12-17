@@ -113,12 +113,24 @@ const brief = (v: StaffOrderView, over: object = {}) => ({
 });
 
 /** GET answers `views` in turn (the last repeats); a POST answers `post(body)`. */
+/** Answers the Messages panel's own read (D21: an empty list) and leaves every other call to \`handler\`. */
+function withMessages<T extends (url: string, init?: RequestInit) => Promise<Response>>(
+  handler: T,
+) {
+  return (url: string, init?: RequestInit) =>
+    String(url).endsWith("/notifications")
+      ? Promise.resolve(json(200, { rows: [] }))
+      : handler(url, init);
+}
+
 function mockApi(views: StaffOrderView[], post?: (body: Record<string, unknown>) => Response) {
   let gets = 0;
   const fn = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       return post ? post(JSON.parse(init.body as string)) : json(200, { order: {}, refund: null });
     }
+    // The Messages panel's own read (D21) is not a detail read.
+    if (String(url).endsWith("/notifications")) return json(200, { rows: [] });
     const v = views[Math.min(gets++, views.length - 1)]!;
     return json(200, { order: v });
   });
@@ -160,6 +172,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the order detail", () => {
+  it("has a Messages panel that reads this order's messages", async () => {
+    const fn = mockApi([view()]);
+    await mount();
+    expect(await screen.findByRole("heading", { level: 2, name: "Messages" })).toBeInTheDocument();
+    expect(fn.mock.calls.map((c) => String(c[0]))).toContain(
+      `/api/admin/orders/${NUMBER}/notifications`,
+    );
+    expect(await screen.findByText("No messages were sent for this order.")).toBeInTheDocument();
+  });
+
   it("shows the timeline in words, the items, the totals, the address and the payment", async () => {
     mockApi([view()]);
     await mount();
@@ -431,7 +453,7 @@ describe("the order detail", () => {
         ? json(409, { error: "stale" })
         : json(200, { order: delivered(gets++ === 0 ? 4 : 5) }),
     );
-    vi.stubGlobal("fetch", fn);
+    vi.stubGlobal("fetch", withMessages(fn));
     await mount({ ...OPERATIONS, caps: [...OPERATIONS.caps, "returns.act"] });
     const panel = screen.getByRole("region", { name: "Open a return" });
     fireEvent.change(within(panel).getByLabelText("Reason"), { target: { value: "damaged" } });
@@ -537,7 +559,7 @@ describe("the order detail", () => {
 
   it("offers Try again when the order cannot be loaded", async () => {
     const fn = vi.fn(async () => json(500, { error: "server_error" }));
-    vi.stubGlobal("fetch", fn);
+    vi.stubGlobal("fetch", withMessages(fn));
     render(
       <AdminShell me={OPERATIONS} warning={null} onSignOut={() => {}} onStay={() => {}}>
         <OrderDetail number={NUMBER} />
@@ -849,7 +871,7 @@ describe("a failed action", () => {
   it("blames the connection only when the request never got an answer", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: string, init?: RequestInit) => {
+      withMessages(async (_url: string, init?: RequestInit) => {
         if (init?.method === "POST") throw new TypeError("offline");
         return json(200, { order: view() });
       }),
@@ -903,7 +925,7 @@ describe("a failed action", () => {
         ? json(200, { order: view({ status: "on_hold", actions: ["confirm"], rev: 5 }) })
         : json(500, { error: "server_error" });
     });
-    vi.stubGlobal("fetch", fn);
+    vi.stubGlobal("fetch", withMessages(fn));
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
     // The result stays, and the failed reload says so next to it.
@@ -932,7 +954,7 @@ describe("a failed action", () => {
       if (gets++ === 0) return json(200, { order: view() });
       throw new TypeError("offline"); // no answer at all
     });
-    vi.stubGlobal("fetch", respond);
+    vi.stubGlobal("fetch", withMessages(respond));
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
     expect(
@@ -967,7 +989,7 @@ describe("a failed action", () => {
       if (init?.method === "POST") return json(200, { order: brief(view()), refund: null });
       return gets++ === 0 ? json(200, { order: view() }) : json(403, { error: "forbidden" });
     });
-    vi.stubGlobal("fetch", respond);
+    vi.stubGlobal("fetch", withMessages(respond));
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
     const words = "The order could not be read again (forbidden). The change above was saved.";
@@ -1005,7 +1027,7 @@ describe("a failed action", () => {
       if (init?.method === "POST") return json(200, { order: brief(view()), refund: null });
       return gets++ === 0 ? json(200, { order: view() }) : json(429, { error: "rate_limited" });
     });
-    vi.stubGlobal("fetch", respond);
+    vi.stubGlobal("fetch", withMessages(respond));
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
     expect(

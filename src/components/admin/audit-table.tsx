@@ -41,11 +41,13 @@ export function formatAuditWhen(iso: string, now = Date.now()): string {
 const idMessage = (type: string) =>
   type === "order"
     ? COPY.idInvalid.order
-    : type === "product" || type === "category"
-      ? COPY.idInvalid.slug
-      : COPY.idInvalid.id;
+    : type === "product"
+      ? COPY.idInvalid.product
+      : type === "category"
+        ? COPY.idInvalid.category
+        : COPY.idInvalid.id;
 
-type Failure = "invalid" | "forbidden" | "notfound" | "retry" | "refused";
+type Failure = "invalid" | "forbidden" | "notfound" | "retry" | "limited" | "refused";
 
 const metaLine = (meta: AuditRowView["meta"]) =>
   Object.entries(meta)
@@ -87,9 +89,11 @@ export function AuditTable() {
               ? "forbidden"
               : res.status === 404
                 ? "notfound"
-                : res.status === 0 || res.status >= 500
-                  ? "retry" // no answer or a server error: asking again may work
-                  : "refused";
+                : res.status === 429
+                  ? "limited" // waiting helps
+                  : res.status === 0 || res.status >= 500
+                    ? "retry" // no answer or a server error: asking again may work
+                    : "refused";
         setFailure(kind);
         // A refusal with no JSON body reaches us as "network": name the status instead.
         if (kind === "refused")
@@ -229,15 +233,18 @@ export function AuditTable() {
               ? COPY.noAccess
               : failure === "notfound"
                 ? COPY.notFound
-                : failure === "refused"
-                  ? COPY.refused(refusedCode)
-                  : COPY.loadFailed}
+                : failure === "limited"
+                  ? COPY.rateLimited
+                  : failure === "refused"
+                    ? COPY.refused(refusedCode)
+                    : COPY.loadFailed}
           </span>
-          {failure === "retry" && (
+          {(failure === "retry" || failure === "limited") && (
             <button
               type="button"
               className="btn sm"
               onClick={() => {
+                setFailure(null); // the alert goes at once: the load shows as busy or "Loading"
                 setBusy(true);
                 load(last.current.f, last.current.before);
               }}

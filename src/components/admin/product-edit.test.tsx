@@ -1,0 +1,244 @@
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ROWS,
+  UPDATED_AT,
+  flush,
+  json,
+  mockProductsApi,
+  mountProducts,
+  product,
+  type Call,
+} from "../../../tests/helpers/admin-products";
+import { mockPathname } from "../../../tests/helpers/navigation-mocks";
+
+/** The edit panel and the server's refusals (Task D20). */
+const patches = (calls: Call[]) => calls.filter((c) => c.method === "PATCH");
+const bodyRows = () => screen.getAllByRole("row").slice(1);
+
+async function openAlpha() {
+  fireEvent.click(within(bodyRows()[0]!).getByText("Alpha 500"));
+  await flush();
+  return screen.getByRole("dialog", { name: "Alpha 500" });
+}
+const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+async function save(dlg: HTMLElement) {
+  fireEvent.click(within(dlg).getByRole("button", { name: "Save changes" }));
+  await flush();
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-16T09:00:00Z") });
+  mockPathname.value = "/admin/products";
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("pasted spaces", () => {
+  it("turns no-break and thin spaces into a normal space before sending", async () => {
+    const { calls } = mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? json(200, { product: product("alpha", { name: "Alpha XR 500" }) })
+          : undefined,
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), "\u00a0Alpha\u2009XR\u00a0500 ");
+    type(within(dlg).getByLabelText("Strength 1"), "750\u202fmg");
+    await save(dlg);
+    expect(patches(calls)[0]!.body).toEqual({
+      expectedUpdatedAt: UPDATED_AT,
+      name: "Alpha XR 500",
+      composition: [{ ingredient: "Metformin", strength: "750 mg" }],
+    });
+  });
+});
+
+describe("saving", () => {
+  it("sends only the fields that changed, and closes with a saved note", async () => {
+    const saved = product("alpha", { name: "Alpha 500 XR" });
+    const { calls } = mockProductsApi({
+      by: (c) => (c.method === "PATCH" ? json(200, { product: saved }) : undefined),
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    expect(within(dlg).getByRole("button", { name: "Save changes" })).toBeDisabled();
+    type(within(dlg).getByLabelText("Name"), "Alpha 500 XR");
+    type(within(dlg).getByLabelText("Ingredient 1"), "Metformin hydrochloride");
+    await save(dlg);
+    expect(patches(calls)[0]!.body).toEqual({
+      expectedUpdatedAt: UPDATED_AT,
+      name: "Alpha 500 XR",
+      composition: [{ ingredient: "Metformin hydrochloride", strength: "500 mg" }],
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Alpha 500 XR saved.");
+    expect(within(bodyRows()[0]!).getByText("Alpha 500 XR")).toBeInTheDocument();
+  });
+
+  it("edits the composition: add and remove an ingredient", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const dlg = await openAlpha();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Add ingredient" }));
+    expect(within(dlg).getByLabelText("Ingredient 2")).toBeInTheDocument();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Remove ingredient 2" }));
+    expect(within(dlg).queryByLabelText("Ingredient 2")).not.toBeInTheDocument();
+    expect(within(dlg).getByRole("button", { name: "Remove ingredient 1" })).toBeDisabled();
+  });
+
+  it("checks the required fields before sending", async () => {
+    const { calls } = mockProductsApi();
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), " ");
+    type(within(dlg).getByLabelText("Strength 1"), "");
+    await save(dlg);
+    expect(within(dlg).getByText("Enter the product name.")).toBeInTheDocument();
+    expect(within(dlg).getByText("Strength needed.")).toBeInTheDocument();
+    expect(patches(calls)).toEqual([]);
+  });
+
+  it("asks before closing with unsaved edits, and closes freely without them", async () => {
+    mockProductsApi();
+    await mountProducts();
+    let dlg = await openAlpha();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Close panel (Esc)" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), "Changed");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
+    const ask = screen.getByRole("dialog", { name: "Discard your changes?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByRole("dialog", { name: "Alpha 500" })).toBeInTheDocument();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Discard your changes?" })).getByRole("button", {
+        name: "Discard changes",
+      }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("hiding from the panel", () => {
+  it("the edit panel's own switch asks too, when saving", async () => {
+    const { calls } = mockProductsApi();
+    await mountProducts();
+    const dlg = await openAlpha();
+    fireEvent.click(within(dlg).getByRole("switch", { name: "Active in the store" }));
+    await save(dlg);
+    expect(patches(calls)).toEqual([]);
+    expect(
+      screen.getByRole("dialog", { name: "Hide Alpha 500 from the store?" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("the server's refusals", () => {
+  const refuse = (status: number, error: string, headers?: Record<string, string>) =>
+    mockProductsApi({
+      by: (c) => (c.method === "PATCH" ? json(status, { error }, headers) : undefined),
+    });
+
+  it("claims_not_allowed names the field and the wording", async () => {
+    refuse(400, "claims_not_allowed");
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), "Sugar cure 500");
+    await save(dlg);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(
+      'The name makes a claim the store cannot make ("cure"). Reword it and try again.',
+    );
+    expect(within(dlg).getByLabelText("Name")).toBeInvalid();
+    expect(screen.getByRole("dialog", { name: "Alpha 500" })).toBeInTheDocument();
+  });
+
+  it("claims_not_allowed in a composition line names the composition", async () => {
+    refuse(400, "claims_not_allowed");
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Strength 1"), "100% effective");
+    await save(dlg);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/^The composition makes a claim/);
+  });
+
+  it("stale keeps the typed edits until the staff member chooses to discard them", async () => {
+    mockProductsApi({
+      by: (c) => (c.method === "PATCH" ? json(409, { error: "stale" }) : undefined),
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), "Mine");
+    await save(dlg);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/your edits here will be lost/);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Keep editing" }));
+    expect(within(dlg).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(dlg).getByLabelText("Name")).toHaveValue("Mine");
+  });
+
+  it("stale asks for a reload, which fetches the list again and shows the new version", async () => {
+    let list = ROWS;
+    const { calls } = mockProductsApi({
+      by: (c) => {
+        if (c.method === "PATCH") return json(409, { error: "stale" });
+        if (c.method === "GET" && c.path.startsWith("/api/admin/products"))
+          return json(200, { products: list });
+        return undefined;
+      },
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), "Mine");
+    await save(dlg);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent("changed since you opened it");
+    list = [
+      product("alpha", { name: "Alpha 500 (theirs)", updatedAt: "2026-12-16T08:00:00.000Z" }),
+      ...ROWS.slice(1),
+    ];
+    const before = calls.filter((c) => c.method === "GET").length;
+    fireEvent.click(within(dlg).getByRole("button", { name: "Discard my edits and reload" }));
+    await flush();
+    expect(calls.filter((c) => c.method === "GET").length).toBeGreaterThan(before);
+    const fresh = screen.getByRole("dialog", { name: "Alpha 500 (theirs)" });
+    expect(within(fresh).getByLabelText("Name")).toHaveValue("Alpha 500 (theirs)");
+    expect(within(fresh).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [409, "last_active_product", /last active product of a live therapy area/],
+    [400, "invalid_request", /Remove any hidden characters/],
+    [409, "no_change", /Nothing was changed/],
+    [404, "not_found", /no longer exists/],
+    [429, "rate_limited", /Too many changes/],
+    [403, "forbidden", /role cannot edit products/],
+    [500, "server", /could not be saved/],
+    [400, "constructor", /could not be saved/], // an inherited property name is not a known code
+  ])("%s %s is said in words, and the panel stays open", async (status, error, words) => {
+    refuse(status, error);
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), "Changed");
+    await save(dlg);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(words);
+    expect(within(dlg).getByLabelText("Name")).toHaveValue("Changed");
+  });
+
+  it("a lost connection keeps the edits and says so", async () => {
+    mockProductsApi({
+      by: (c) => {
+        if (c.method === "PATCH") throw new TypeError("offline");
+        return undefined;
+      },
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), "Changed");
+    await save(dlg);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/Check your connection/);
+  });
+});
