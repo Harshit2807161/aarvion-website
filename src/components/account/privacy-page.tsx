@@ -54,6 +54,30 @@ type View =
       userId: string | null;
     };
 
+// The prototype's download and trash glyphs, drawn here and not in `Icon`: that set is first-load code
+// (the home and product budgets), and these two are used only on this lazy page.
+const DOWNLOAD = ["M12 4.5V15M7.5 10.5 12 15l4.5-4.5", "M5 19.5h14"];
+const TRASH = [
+  "M4.5 7h15M9.5 7V5.2c0-.4.3-.7.7-.7h3.6c.4 0 .7.3.7.7V7M6.5 7l.8 11.3c.1.9.8 1.7 1.8 1.7h5.8c.9 0 1.7-.8 1.8-1.7L17.5 7",
+];
+
+function BoxIcon({ d }: { d: string[] }) {
+  return (
+    <svg
+      className="i"
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {d.map((p) => (
+        <path key={p} d={p} />
+      ))}
+    </svg>
+  );
+}
+
 const HEADING_ID = "privacy-heading";
 const NEXT = ACCOUNT_ROUTES.privacy;
 
@@ -233,7 +257,7 @@ function ExportBox({ onSignedOut }: { onSignedOut: () => void }) {
   return (
     <div className="box">
       <h3>
-        <Icon name="download" />
+        <BoxIcon d={DOWNLOAD} />
         {C.exportTitle}
       </h3>
       <p>{C.exportBody}</p>
@@ -301,7 +325,7 @@ function DeleteBox({
   return (
     <div className="box">
       <h3>
-        <Icon name="trash" />
+        <BoxIcon d={TRASH} />
         {C.deleteTitle}
       </h3>
       <p>{C.deleteBody}</p>

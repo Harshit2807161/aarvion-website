@@ -41,7 +41,7 @@ describe("Icon", () => {
       read("design/prototype/src/index.src.html") +
       read("design/prototype/pages/login.html") +
       read("design/prototype/pages/account.html");
-    expect(ICON_NAMES).toHaveLength(31);
+    expect(ICON_NAMES).toHaveLength(29);
     for (const name of ICON_NAMES) {
       const m = sprite.match(
         new RegExp(`<symbol id="i-${name}" viewBox="0 0 24 24">(.*?)</symbol>`),
