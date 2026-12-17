@@ -197,6 +197,28 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
     expect(normalizeCopy("Caf\u00e9")).toBe("Cafe");
   });
 
+  it("keeps a mark only on a letter of its own script family", () => {
+    const cases: [string, string, boolean][] = [
+      ["cu\u0901\u0301re", "cure", true],
+      ["c\u00fare", "cure", false],
+      ["cu\u0301re", "cure", false],
+      ["c\u093fure", "cure", true],
+      ["\u0907\u0301\u0932\u093e\u091c", "\u0907\u0932\u093e\u091c", true],
+      ["\u0907\u0932\u093e\u091c", "\u0907\u0932\u093e\u091c", false],
+      ["\u0915\u094d\u0937", "\u0915\u094d\u0937", false],
+      ["\u0ba4\u0bae\u0bbf\u0bb4\u0bcd", "\u0ba4\u0bae\u0bbf\u0bb4\u0bcd", false],
+      ["Caf\u00e9", "Cafe", false],
+      ["Cafe\u0301", "Cafe", false],
+      [" \u0301cure", " cure", true],
+      ["1\u0301", "1", true],
+      ["-\u0301", "-", true],
+    ];
+    for (const [input, screened, refused] of cases) {
+      expect(normalizeCopy(input), JSON.stringify(input)).toBe(screened);
+      expect(hasInvisibleChars(input), JSON.stringify(input)).toBe(refused);
+    }
+  });
+
   it("every pattern in the lists is already normalised, so it can match normalised text", () => {
     for (const re of [...BANNED_CLAIMS, ...THERAPEUTIC_CLAIMS]) {
       expect(normalizeCopy(re.source), String(re)).toBe(re.source);

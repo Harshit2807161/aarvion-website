@@ -228,7 +228,7 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 
 ## Phase D: therapeutic-claims list (admin write path)
 
-**`src/lib/claims.ts` (`THERAPEUTIC_CLAIMS`)**: awaiting owner/legal approval. The admin API refuses staff-edited shopper-visible text (product name, dosage form, pack, composition, category name) that matches any of these, after the text is normalised (NFKD; every combining mark except those on Indic letters, zero-width characters, soft hyphens, variation selectors and Hangul fillers removed; Devanagari vowel signs and virama kept; a mark that follows no letter is refused at write). Staff text that holds one of those invisible characters (a ZWJ or ZWNJ next to an Indic letter is allowed) is refused outright (400 `invalid_request`), so none is ever stored. Matching is whole-word and case-insensitive.
+**`src/lib/claims.ts` (`THERAPEUTIC_CLAIMS`)**: awaiting owner/legal approval. The admin API refuses staff-edited shopper-visible text (product name, dosage form, pack, composition, category name) that matches any of these, after the text is normalised (NFKD; every combining mark except an Indic mark on an Indic letter, zero-width characters, soft hyphens, variation selectors and Hangul fillers removed; Devanagari vowel signs and virama kept; a mark that follows no letter is refused at write). Staff text that holds one of those invisible characters (a ZWJ or ZWNJ next to an Indic letter is allowed) is refused outright (400 `invalid_request`), so none is ever stored. Matching is whole-word and case-insensitive.
 - [ ] cure, cures, cured, curing, curative
 - [ ] heal, heals, healed, healing
 - [ ] treat, treats, treated, treating; "treatment of", "treatment for"
