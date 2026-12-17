@@ -4,7 +4,9 @@ test("OTP login: send, read the code from the dev outbox, verify, /me, logout", 
   page,
   request,
   context,
+  baseURL,
 }) => {
+  const origin = new URL(baseURL!).origin;
   await page.goto("/");
   const email = `e2e-${Date.now()}@example.test`;
   const ip = `198.51.100.${1 + Math.floor(Math.random() * 254)}`;
@@ -50,7 +52,7 @@ test("OTP login: send, read the code from the dev outbox, verify, /me, logout", 
 
   expect((await page.request.get("/api/auth/me")).status()).toBe(200);
   const logout = await page.request.post("/api/auth/logout", {
-    headers: { origin: "http://localhost:3100" },
+    headers: { origin },
   });
   expect(logout.status()).toBe(204);
   expect((await page.request.get("/api/auth/me")).status()).toBe(401);
@@ -60,13 +62,16 @@ test("Sign out under the account rail ends the session and the private page", as
   page,
   request,
   browser,
+  baseURL,
 }) => {
+  // The same-origin check wants an Origin header on every POST; it is the server the run targets.
+  const origin = new URL(baseURL!).origin;
   const ip = `198.51.100.${1 + Math.floor(Math.random() * 254)}`;
   const email = `e2e-out-${Date.now()}@example.test`;
   await page.setExtraHTTPHeaders({ "x-real-ip": ip });
   await page.goto("/");
   const send = await page.request.post("/api/auth/otp/send", {
-    headers: { origin: "http://localhost:3100" },
+    headers: { origin },
     data: { channel: "email", identifier: email },
   });
   expect(send.status()).toBe(200);
@@ -76,7 +81,7 @@ test("Sign out under the account rail ends the session and the private page", as
   const code = /\d{6}/.exec(messages.at(-1)!.payload.text)![0];
   const signup = { name: "E2E Leaver", adult: true, termsPrivacy: true, marketing: false };
   const verify = await page.request.post("/api/auth/otp/verify", {
-    headers: { origin: "http://localhost:3100" },
+    headers: { origin },
     data: { channel: "email", identifier: email, code, signup },
   });
   expect(verify.status()).toBe(200);
@@ -96,7 +101,7 @@ test("Sign out under the account rail ends the session and the private page", as
   // The server dropped the session: the old cookie, replayed, is refused.
   const replay = await browser.newContext({ extraHTTPHeaders: { "x-real-ip": ip } });
   await replay.addCookies([cookie]);
-  expect((await replay.request.get("http://localhost:3100/api/auth/me")).status()).toBe(401);
+  expect((await replay.request.get(`${origin}/api/auth/me`)).status()).toBe(401);
   await replay.close();
 
   await page.goto("/account/prescriptions");

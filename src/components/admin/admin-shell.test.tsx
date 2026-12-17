@@ -143,10 +143,11 @@ describe("pages that do not exist yet", () => {
       "/admin/prescriptions/[id]",
       "/admin/orders",
       "/admin/orders/[number]",
+      "/admin/products",
       "/admin/staff",
     ]);
     const { onSignOut } = shell(ADMIN_ME, { livePages: undefined });
-    expect(navNames()).toEqual(["Dashboard", "Prescriptions", "Orders", "Staff"]);
+    expect(navNames()).toEqual(["Dashboard", "Prescriptions", "Orders", "Products", "Staff"]);
     expect(onSignOut).not.toHaveBeenCalled();
   });
 

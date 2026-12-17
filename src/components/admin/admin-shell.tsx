@@ -107,6 +107,7 @@ export const ADMIN_LIVE_PAGES: readonly string[] = [
   "/admin/prescriptions/[id]",
   "/admin/orders",
   "/admin/orders/[number]",
+  "/admin/products",
   "/admin/staff",
 ];
 

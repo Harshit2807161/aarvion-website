@@ -526,7 +526,8 @@ describe("Approve waits for the file", () => {
     mockApi();
     await mount();
     await screen.findByTestId("viewer");
-    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
+    // The viewer reports "ready" from an effect after it mounts: wait for that render.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled());
     expect(screen.queryByText(/Ask the customer for a new upload/)).not.toBeInTheDocument();
   });
 });

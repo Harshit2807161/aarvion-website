@@ -292,6 +292,15 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 
 ## Phase P: sign out
 
+## Phase D: products pages (D20 part A: the table)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.products`, staff-facing).** The prototype's wording is used as given ("Products", "Selling price is always MRP minus ₹20 and is never stored. MRP edits are written to the audit trail.", the column headings, the filters "Therapy area", "Status", "Needs photo swap", "Needs swap", "Go back"). The lines below are new and wait for your approval; later parts of the page add their own lists here.
+- [ ] **"Therapy area" is a staff-only label.** Your ruling that shoppers never read "therapy" is about the store; the prototype's staff table and filter use it, and so does this page. Say if staff should read "Category" or "Area" instead.
+- [ ] Page: `noAccess` "Your role cannot edit products."; `loading` "Loading the products…"; `loadFailed` "The products could not be loaded. Check your connection and try again."; the key hint "Up and down move between rows" (the prototype's "Enter edits · Esc closes" returns with the edit panel).
+- [ ] Hide question: "Hide <name> from the store?" (the plan) with "Shoppers will no longer see it or be able to buy it. You can switch it back on at any time." and the button "Hide product".
+- [ ] After a switch: "<name> is now active in the store." and "<name> is now hidden from the store."
+- [ ] The server's refusals, in words (`ADMIN_COPY.products.errors`): `stale` "This product changed since you opened it. Reload to see the latest version." (button "Reload"); `last_active_product` "This is the last active product of a live therapy area, so it cannot be hidden or moved. Switch on another product in that area first."; `invalid_request` "Some values are not allowed. Remove any hidden characters and check that the MRP is between ₹21 and ₹1,00,000."; and the lines for `confirm_required`, `no_change`, `not_found`, `rate_limited`, `forbidden`, a lost connection and any other failure.
+
 ## Phase D: prescription queue (D17 part A)
 
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.rx`, staff-facing).** Wording the prototype or the plan gives is used as given; the lines below are new and wait for your approval.
@@ -335,6 +344,13 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] `approveReady`: "The file has been drawn. Approve is available." (read out politely, not shown, when Approve unlocks)
 - [ ] `approveBlocked`: "The file could not be shown, so this cannot be approved. Ask the customer for a new upload." (the file failed; Reject stays available)
 - [ ] `rateLimited`: "Too many decisions were sent in a short time. Wait a minute, then try again."
+
+## Phase D: queues and returns (D19 part A)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.dashboard.queues`, `ADMIN_COPY.orders.queueOptions`, `ADMIN_COPY.queues`, staff-facing).** "When did the customer report it?" is the brief's. These are mine:
+- [ ] Two new queue names, on the dashboard's "Needs attention" and in the orders list's Queue select: "COD return cash to hand back" (approved COD returns whose cash is not handed back yet) and "Orders on a lapsed prescription" (orders whose approved prescription expired before they shipped)
+- [ ] Return form: "Open a return", "Reason", "Choose…", the reasons "Damaged", "Wrong item", "Expired", "Date and time in IST.", "Note (optional)", "The customer must have reported it by <date, time> IST, 48 hours after delivery.", "Open return", "Choose a reason.", "Enter when the customer reported it.", "Return opened."
+- [ ] Refusals, one sentence per server code (shared with the queue actions that follow): "This order changed while you were looking at it. The queue was reloaded: check it and try again.", "Razorpay does not show this payment as refunded yet." (the brief's), "This mismatch was already closed.", "This return has no cash to hand back.", "Razorpay shows a captured payment on this order. Use Check again, which applies it.", "Razorpay has no refund with this id for this payment. Check the id.", "Razorpay has not finished this refund yet. Wait, then try again.", "Razorpay could not be reached. Nothing was changed. Try again in a minute.", "Too many changes in a short time. Wait a minute and try again.", "This order is no longer blocked.", "This refund must not be retried. Mark it refunded instead.", "This refund cannot be marked as refunded.", "Enter the Razorpay refund id.", "Choose why no refund is needed.", "Your role cannot do this.", "This was not found. It may already be closed.", "This return is no longer open.", "This order is not paid, so it cannot be refunded.", "The cash for this order is already recorded.", "This order cannot take that step now.", "This order has no prescription to query.", "This order already has a return.", "Only a delivered order can have a return.", "The report is more than 48 hours after delivery, so a return cannot be opened.", "The report time is before the delivery.", "The report time is in the future.", "That request was not accepted. Reload the page and try again.", "Something went wrong on the server. Reload before you try again.", "That did not work. Check your connection and try again."
 
 ## Phase D: audit trail table (D21 part B2)
 
