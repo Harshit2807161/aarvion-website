@@ -22,6 +22,7 @@
     "check:rx-trace": "node --experimental-strip-types --no-warnings scripts/check-rx-trace-run.ts",
     "fonts:subset": "tsx scripts/subset-fonts.ts",
     "images:sync": "tsx scripts/sync-product-images.ts",
+    "images:placeholder": "tsx scripts/make-placeholder-pack.ts",
     "format": "prettier --write .",
     "db:up": "docker compose up -d --wait mongo",
     "db:down": "docker compose down",
