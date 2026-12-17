@@ -335,6 +335,48 @@ describe("the order detail", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled());
   });
 
+  it("a refusal that did not reload is not shown later over a successful return", async () => {
+    const history = [
+      ...view().history,
+      {
+        from: "shipped" as const,
+        to: "delivered" as const,
+        at: new Date(Date.now() - 3_600_000).toISOString(),
+        by: "staff" as const,
+      },
+    ];
+    const noReturn = view({ status: "delivered", actions: [], rev: 4, history });
+    const opened = view({
+      status: "delivered",
+      actions: [],
+      rev: 5,
+      history,
+      return: { status: "open", reason: "damaged", settlement: null, settled: false },
+    });
+    let postsSent = 0;
+    const fn = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        return postsSent++ === 0
+          ? json(429, { error: "rate_limited" })
+          : json(200, { order: {}, refund: null });
+      }
+      return json(200, { order: postsSent > 1 ? opened : noReturn });
+    });
+    vi.stubGlobal("fetch", withMessages(fn));
+    await mount({ ...OPERATIONS, caps: [...OPERATIONS.caps, "returns.act"] });
+    const panel = screen.getByRole("region", { name: "Open a return" });
+    fireEvent.change(within(panel).getByLabelText("Reason"), { target: { value: "damaged" } });
+    fireEvent.change(within(panel).getByLabelText("When did the customer report it?"), {
+      target: { value: new Date(Date.now() - 60_000 + 330 * 60_000).toISOString().slice(0, 16) },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Open return" }));
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("Too many changes");
+    fireEvent.click(within(panel).getByRole("button", { name: "Open return" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Open a return" })).toBeNull());
+    await waitFor(() => expect(screen.getByText("Return opened.")).toBeInTheDocument());
+    expect(screen.queryByText(/Too many changes/)).toBeNull();
+  });
+
   it("says a stale return's refusal once while the form stays", async () => {
     const history = [
       ...view().history,

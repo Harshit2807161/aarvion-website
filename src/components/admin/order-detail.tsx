@@ -214,8 +214,9 @@ export function OrderDetail({ number }: { number: string }) {
   const refund = refundState(order);
   const blocked = !!order.payment.refund?.blocked || order.payment.checkBlocked;
   const url = order.shipment?.trackingUrl;
-  // A blocked unpaid order is cancelled only by Cancel unpaid, which asks Razorpay first (the
-  // server refuses the plain cancel too, `use_cancel_unpaid`).
+  // A blocked unpaid order is cancelled only by Cancel unpaid, which asks Razorpay first. This
+  // page hides the plain cancel; the server's own refusal (`use_cancel_unpaid`) comes with D19's
+  // next part.
   const plainActions = order.payment.checkBlocked
     ? { ...order, actions: order.actions.filter((a) => a !== "cancel") }
     : order;
@@ -526,8 +527,11 @@ export function OrderDetail({ number }: { number: string }) {
                     // A success closes the form, so it is said at the top. A refusal is said at
                     // the form, and at the top only if the reload closes the form too (a return a
                     // colleague just opened): see the effect on `order`.
+                    // Kept only when a reload follows (it alone can close the form); a success
+                    // drops any earlier one, so an old refusal never replaces this answer.
+                    returnRefusal.current =
+                      said.kind === "error" && reload ? { ...said, reload } : null;
                     if (said.kind === "ok") setNotice({ ...said, reload });
-                    else returnRefusal.current = { ...said, reload };
                     if (reload) {
                       setSync("reloading");
                       load(true);
