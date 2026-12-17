@@ -5,7 +5,7 @@ import type { CategoryEditBody } from "@/server/catalogue/admin";
 import type { Category } from "@/server/catalogue/schema";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
-import { Panel } from "./product-parts";
+import { Panel, failureText, tidy } from "./product-parts";
 
 const COPY = ADMIN_COPY.products;
 const STATUSES = ["live", "coming_soon", "hidden"] as const satisfies readonly Category["status"][];
@@ -28,7 +28,7 @@ export function CategoryEdit({
   const [note, setNote] = useState<string | null>(null);
   return (
     <Panel title={COPY.areasTitle} sub={COPY.areasSub} onClose={onClose}>
-      {note && <p role="status">{note}</p>}
+      <p role="status">{note}</p>
       {categories.map((c) => (
         <AreaForm
           key={`${c.slug}:${c.name}:${c.status}`}
@@ -49,7 +49,7 @@ function AreaForm({ category, onSaved }: { category: Category; onSaved: (c: Cate
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const changed: CategoryEditBody = {
-    ...(name.trim() !== category.name && { name: name.trim() }),
+    ...(tidy(name) !== category.name && { name: tidy(name) }),
     ...(status !== category.status && { status }),
   };
 
@@ -66,7 +66,7 @@ function AreaForm({ category, onSaved }: { category: Category; onSaved: (c: Cate
     if (res.ok) onSaved(res.data.category);
     else {
       const errors: Record<string, string> = COPY.areaErrors;
-      setError(errors[res.error] ?? COPY.errors[res.status === 0 ? "network" : "other"]);
+      setError(Object.hasOwn(errors, res.error) ? errors[res.error]! : failureText(res));
     }
   };
 

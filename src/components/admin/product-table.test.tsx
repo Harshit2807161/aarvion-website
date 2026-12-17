@@ -232,6 +232,42 @@ describe("the therapy-area panel", () => {
     ).toBeInTheDocument();
   });
 
+  it("returns focus to the Therapy areas button when the panel closes", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const btn = screen.getByRole("button", { name: "Therapy areas" });
+    btn.focus();
+    fireEvent.click(btn);
+    await flush();
+    document.body.focus();
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Therapy areas" })).getByRole("button", {
+        name: "Close panel (Esc)",
+      }),
+    );
+    expect(btn).toHaveFocus();
+  });
+
+  it.each([
+    [429, "rate_limited", /Too many changes/],
+    [403, "forbidden", /role cannot edit/],
+    [400, "constructor", /could not be saved/],
+  ])("words a %s %s on an area save", async (status, error, words) => {
+    mockProductsApi({
+      by: (c) => (c.method === "PATCH" ? json(status, { error }) : undefined),
+    });
+    await mountProducts();
+    fireEvent.click(screen.getByRole("button", { name: "Therapy areas" }));
+    await flush();
+    const form = within(screen.getByRole("dialog", { name: "Therapy areas" })).getByRole("form", {
+      name: "Edit Urinary care",
+    });
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Kidney care" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await flush();
+    expect(within(form).getByRole("alert")).toHaveTextContent(words);
+  });
+
   it.each([
     [400, "no_active_products", /cannot go live with no active product/],
     [400, "claims_not_allowed", /makes a claim the store cannot make/],

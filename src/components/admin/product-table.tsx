@@ -124,14 +124,14 @@ function Products() {
   // after the dialog has closed (its own restore would run too early). If that element is gone
   // (a hidden product drops out of a Status filter), the row now under the cursor takes it.
   useEffect(() => {
-    if (hiding || editing || pending.size > 0) return; // a switch's answer is still to come
+    if (hiding || editing || areasOpen || pending.size > 0) return; // a switch's answer is still to come
     const from = opener.current;
     opener.current = null;
     if (!from) return;
     const rows = body.current?.querySelectorAll<HTMLElement>("tr[tabindex]");
     (from.isConnected ? from : rows?.[Math.min(cursor, (rows?.length ?? 1) - 1)])?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a dialog ends
-  }, [hiding, editing, pending]);
+  }, [hiding, editing, areasOpen, pending]);
   const open = (slug: string, from: HTMLElement) => {
     opener.current = from;
     setEditing(slug);
@@ -162,7 +162,14 @@ function Products() {
           <h1>{COPY.title}</h1>
           <p>{COPY.sub}</p>
         </div>
-        <button type="button" className="btn" onClick={() => setAreasOpen(true)}>
+        <button
+          type="button"
+          className="btn"
+          onClick={(e) => {
+            opener.current = e.currentTarget;
+            setAreasOpen(true);
+          }}
+        >
           {COPY.areasButton}
         </button>
       </div>

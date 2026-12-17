@@ -116,6 +116,55 @@ describe("the MRP field", () => {
   });
 });
 
+describe("MRP spellings", () => {
+  it("'630.00' and '630.0' are the same MRP: no edit, Save stays off, no discard question", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const dlg = await openAlpha();
+    for (const same of ["630.00", "630.0", "\u20b9630"]) {
+      type(mrpInput(dlg), same);
+      expect(within(dlg).getByRole("button", { name: "Save changes" })).toBeDisabled();
+    }
+    fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("refuses more than two decimals with a field message, and sends nothing", async () => {
+    const { calls } = mockProductsApi();
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(mrpInput(dlg), "630.001");
+    await save(dlg);
+    expect(within(dlg).getByText(/MRP must be a number/)).toBeInTheDocument();
+    expect(patches(calls)).toEqual([]);
+  });
+
+  it("a server confirm_required opens the MRP question, and Change MRP sends the flag", async () => {
+    let first = true;
+    const { calls } = mockProductsApi({
+      by: (c) => {
+        if (c.method !== "PATCH") return undefined;
+        if (first) {
+          first = false;
+          return json(409, { error: "confirm_required" });
+        }
+        return json(200, { product: product("alpha", { name: "Alpha 500", mrpPaise: 65000 }) });
+      },
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(mrpInput(dlg), "650"); // under 25%: the client sends no flag, the server disagrees
+    await save(dlg);
+    const ask = screen.getByRole("dialog", { name: /Change MRP from/ });
+    fireEvent.click(within(ask).getByRole("button", { name: "Change MRP" }));
+    await flush();
+    expect(patches(calls).map((c) => c.body)).toEqual([
+      { expectedUpdatedAt: UPDATED_AT, mrpPaise: 65000 },
+      { expectedUpdatedAt: UPDATED_AT, mrpPaise: 65000, confirmLargeMrpChange: true },
+    ]);
+  });
+});
+
 describe("saving once", () => {
   it("a second Save while the first is in flight sends nothing", async () => {
     let release!: (r: Response) => void;

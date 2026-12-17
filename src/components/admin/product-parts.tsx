@@ -135,6 +135,14 @@ export function Confirm({
   );
 }
 
+/**
+ * Pasted text often carries no-break or thin spaces, which the server refuses (staff text may hold
+ * no space but U+0020). They become a normal space, and the ends are trimmed, before the text is
+ * checked or sent.
+ */
+export const tidy = (t: string) =>
+  t.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, " ").trim();
+
 export type MrpParse = { ok: true; paise: number } | { ok: false; error: string };
 
 /** The MRP field's text (rupees, "₹" and commas allowed) to integer paise, or the words to show. */

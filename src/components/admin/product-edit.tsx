@@ -8,7 +8,15 @@ import { sellingPricePaise } from "@/server/catalogue/pricing";
 import type { Category } from "@/server/catalogue/schema";
 import { adminFetch, type AdminResult } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
-import { Confirm, Panel, claimsFailure, failureText, mrpText, parseMrp } from "./product-parts";
+import {
+  Confirm,
+  Panel,
+  claimsFailure,
+  failureText,
+  mrpText,
+  parseMrp,
+  tidy,
+} from "./product-parts";
 
 const COPY = ADMIN_COPY.products;
 const MAX_INGREDIENTS = 6; // ProductEditBody.composition
@@ -25,13 +33,6 @@ type Form = {
 };
 type Ask = "mrp" | "hide" | "discard";
 const price = (paise: number) => formatRupees(sellingPricePaise(paise));
-
-/**
- * Pasted text often carries no-break or thin spaces, which the server refuses (staff text may hold
- * no space but U+0020). They become a normal space, and the ends are trimmed, before the text is
- * checked or sent.
- */
-const tidy = (t: string) => t.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, " ").trim();
 
 const formOf = (r: StaffProductRow): Form => ({
   name: r.name,
@@ -69,6 +70,7 @@ export function ProductEdit({
   const [failure, setFailure] = useState<{ text: string; stale: boolean } | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [busy, setBusy] = useState(false);
+  const mustConfirm = useRef(false); // the server wants the confirm flag the client did not think needed
   const form = useRef<HTMLFormElement>(null);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((p) => ({ ...p, [k]: v }));
@@ -98,8 +100,9 @@ export function ProductEdit({
     };
   };
   const changes = diff();
-  // After tidying, spaces alone are not an edit; an MRP typed but not yet valid is.
-  const dirty = Object.keys(changes).length > 0 || f.mrp.trim() !== start.mrp;
+  // After tidying, spaces alone are not an edit, nor is another spelling of the same MRP; an MRP
+  // typed but not valid is, so Save can say what is wrong.
+  const dirty = Object.keys(changes).length > 0 || !mrp.ok;
 
   const requestClose = () => (dirty ? setAsk("discard") : onClose());
 
@@ -129,7 +132,7 @@ export function ProductEdit({
     const body: ProductEditBody = {
       expectedUpdatedAt: row.updatedAt,
       ...changes,
-      ...(confirmedMrp && { confirmLargeMrpChange: true }),
+      ...((confirmedMrp || mustConfirm.current) && { confirmLargeMrpChange: true }),
     };
     const res: AdminResult<{ product: StaffProductRow }> = await adminFetch(
       `/api/admin/products/${row.slug}`,
@@ -147,6 +150,11 @@ export function ProductEdit({
             : COPY.nowHidden(p.name)
           : COPY.saved(p.name),
       );
+      return;
+    }
+    if (res.error === "confirm_required" && changes.mrpPaise !== undefined) {
+      mustConfirm.current = true;
+      setAsk("mrp");
       return;
     }
     if (res.error === "claims_not_allowed") {
@@ -395,10 +403,7 @@ export function ProductEdit({
             </div>
             <div className="field">
               <span className="lbl">{COPY.selling}</span>
-              <div
-                className={`price-preview${!mrp.ok && f.mrp.trim() ? " bad" : ""}`}
-                aria-live="polite"
-              >
+              <div className={`price-preview${!mrp.ok && f.mrp.trim() ? " bad" : ""}`}>
                 {mrp.ok ? (
                   <>
                     <span>{COPY.selling}</span>
