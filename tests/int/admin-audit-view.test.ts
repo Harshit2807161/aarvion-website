@@ -1,0 +1,198 @@
+import { ObjectId } from "mongodb";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { GET as AUDIT_ROUTE } from "@/app/api/admin/audit/route";
+import { GET as STAFF_ROUTE } from "@/app/api/admin/staff/route";
+import { listAudit } from "@/server/admin/audit-view";
+import { appendAudit, type AuditEntry } from "@/server/audit";
+import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
+import { USERS_COLLECTION, type UserDoc } from "@/server/auth/users";
+import { getDb } from "@/server/db/client";
+import { ensureIndexes } from "@/server/db/indexes";
+import "@/server/db/register-all.ts";
+import { resetDepsForTests } from "@/server/deps";
+import { ORDERS_COLLECTION } from "@/server/orders/orders";
+import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
+import { installClock } from "../helpers/clock";
+import { getReq } from "../helpers/http";
+import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
+import { seedOrder } from "../helpers/orders";
+import { seedStaff } from "../helpers/staff";
+
+/** The audit trail and the staff list for the admin pages (Task D21). */
+const AUDIT = "audit_logs";
+const PHONE = "+919812345678";
+let clock: ReturnType<typeof installClock>;
+
+beforeAll(async () => {
+  resetDepsForTests();
+  await startMemoryReplSet();
+  await ensureIndexes(await getDb());
+}, 120_000);
+afterAll(async () => {
+  resetDepsForTests();
+  await stopMemoryReplSet();
+});
+beforeEach(async () => {
+  clock = installClock("2026-12-15T05:00:00Z");
+  await clearCollections(
+    AUDIT,
+    ORDERS_COLLECTION,
+    USERS_COLLECTION,
+    SESSIONS_COLLECTION,
+    RATE_LIMITS_COLLECTION,
+  );
+});
+
+const at = (min: number) => new Date(clock.now().getTime() + min * 60_000);
+const SYSTEM = { type: "system" } as const;
+const userActor = (u: UserDoc) => ({ type: "user", userId: u._id, role: u.role }) as never;
+const add = (e: AuditEntry) => appendAudit(e);
+const asAdmin = async () => (await seedStaff("admin")).cookie;
+
+describe("listAudit", () => {
+  it("filtering by an order's id lists its rows newest first, with the order number as label", async () => {
+    const order = await seedOrder();
+    const id = order._id.toHexString();
+    const target = { type: "order", id };
+    await add({ at: at(1), action: "order.view", actor: SYSTEM, target });
+    await add({
+      at: at(2),
+      action: "order.status",
+      actor: SYSTEM,
+      target,
+      meta: { to: "confirmed" },
+    });
+    await add({ at: at(3), action: "refund.requested", actor: SYSTEM, target });
+    await add({
+      at: at(4),
+      action: "order.view",
+      actor: SYSTEM,
+      target: { type: "order", id: "f".repeat(24) },
+    });
+    const res = await listAudit({ targetId: id });
+    expect(res.rows.map((r) => r.action)).toEqual([
+      "refund.requested",
+      "order.status",
+      "order.view",
+    ]);
+    expect(res.rows[0]!.target).toEqual({ type: "order", id, label: order.number });
+    expect(res.next).toBeNull();
+  });
+
+  it("names a staff actor, labels a product by its slug and never a person", async () => {
+    const staff = await seedStaff("operations");
+    await add({
+      at: at(1),
+      action: "product.update",
+      actor: userActor(staff.user),
+      target: { type: "product", id: "sacuwin-100" },
+    });
+    const [row] = (await listAudit({ action: "product.update" })).rows;
+    expect(row!.actor).toEqual({ name: staff.user.staff!.displayName, role: "operations" });
+    expect(row!.target.label).toBe("sacuwin-100");
+  });
+
+  it("shows who captured a payment on the paired order.status row (system actor)", async () => {
+    const staff = await seedStaff("operations");
+    const order = await seedOrder();
+    const target = { type: "order", id: order._id.toHexString() };
+    await add({
+      at: at(1),
+      action: "order.status",
+      actor: SYSTEM,
+      target,
+      meta: { to: "placed", by: "system" },
+    });
+    await add({
+      at: at(1),
+      action: "payment.paid",
+      actor: userActor(staff.user),
+      target,
+      meta: { source: "staff", amountPaise: 100 },
+    });
+    // Another order.status row, not paired with a capture, stays the system.
+    await add({
+      at: at(2),
+      action: "order.status",
+      actor: SYSTEM,
+      target,
+      meta: { to: "confirmed" },
+    });
+    const rows = (await listAudit({ targetId: target.id, action: "order.status" })).rows;
+    expect(rows[0]!.actor).toBe("system");
+    expect(rows[1]!.actor).toEqual({ name: staff.user.staff!.displayName, role: "operations" });
+    expect(rows[1]!.via).toBe("payment.paid");
+    expect(rows[0]!.via).toBeUndefined();
+  });
+
+  it("pages 50 at a time by `before`, dropping none of the rows that share a timestamp", async () => {
+    for (let i = 0; i < 60; i++)
+      await add({ at: at(Math.floor(i / 2)), action: "auth.login", actor: SYSTEM });
+    const first = await listAudit({});
+    expect(first.rows).toHaveLength(50);
+    expect(first.next).not.toBeNull();
+    const second = await listAudit({ before: first.next! });
+    expect(second.rows).toHaveLength(10);
+    expect(second.next).toBeNull();
+    const ids = new Set([...first.rows, ...second.rows].map((r) => r.id));
+    expect(ids.size).toBe(60);
+  });
+});
+
+describe("GET /api/admin/audit", () => {
+  it("is for an admin only: operations and pharmacists get 403, nobody signed in 401", async () => {
+    for (const role of ["operations", "pharmacist"] as const) {
+      const { cookie } = await seedStaff(role);
+      expect((await AUDIT_ROUTE(getReq("/api/admin/audit", { cookie }))).status).toBe(403);
+    }
+    expect((await AUDIT_ROUTE(getReq("/api/admin/audit"))).status).toBe(401);
+  });
+
+  it("answers an admin with rows, and a bad filter with 400", async () => {
+    const cookie = await asAdmin();
+    await add({ at: at(1), action: "auth.login", actor: SYSTEM });
+    const ok = await AUDIT_ROUTE(getReq("/api/admin/audit?action=auth.login", { cookie }));
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).rows).toHaveLength(1);
+    for (const q of ["action=nope", "targetType=nope", "before=yesterday", "extra=1"])
+      expect((await AUDIT_ROUTE(getReq(`/api/admin/audit?${q}`, { cookie }))).status).toBe(400);
+  });
+
+  it("carries no phone or email, even when the order's customer has both", async () => {
+    const cookie = await asAdmin();
+    const order = await seedOrder();
+    await (await getDb()).collection(USERS_COLLECTION).insertOne({
+      _id: new ObjectId(),
+      phone: PHONE,
+      email: "x.private@example.com",
+      role: "customer",
+    });
+    await add({
+      at: at(1),
+      action: "order.view",
+      actor: SYSTEM,
+      target: { type: "order", id: order._id.toHexString() },
+    });
+    const body = await (await AUDIT_ROUTE(getReq("/api/admin/audit", { cookie }))).text();
+    expect(body).not.toContain(PHONE);
+    expect(body).not.toContain("private@example.com");
+    expect(body).not.toContain(order.address.mobile);
+  });
+});
+
+describe("GET /api/admin/staff", () => {
+  it("lists staff without a phone or email, for an admin only", async () => {
+    const cookie = await asAdmin();
+    const res = await STAFF_ROUTE(getReq("/api/admin/staff", { cookie }));
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    const { rows } = JSON.parse(text) as { rows: Record<string, unknown>[] };
+    expect(rows).toHaveLength(1);
+    expect(Object.keys(rows[0]!).sort()).toEqual(
+      ["displayName", "id", "lastLoginAt", "pharmacistRegNo", "role", "status"].sort(),
+    );
+    expect(text).not.toMatch(/\+91\d{10}/);
+    const ops = (await seedStaff("operations")).cookie;
+    expect((await STAFF_ROUTE(getReq("/api/admin/staff", { cookie: ops }))).status).toBe(403);
+  });
+});
