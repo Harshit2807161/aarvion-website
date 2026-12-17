@@ -12,9 +12,9 @@ import {
 
 /** A pattern's source with \uXXXX, \u{X} and \xHH escapes turned into the characters they name. */
 const unescapeSource = (src: string) =>
-  src
-    .replace(/\\u\{([0-9a-f]+)\}/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/\\[ux]([0-9a-f]{2,4})/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)));
+  src.replace(/\\(\\|u\{[0-9a-f]+\}|u[0-9a-f]{4}|x[0-9a-f]{2})/gi, (m, e: string) =>
+    e === "\\" ? m : String.fromCodePoint(parseInt(e.replace(/^u\{?|^x|\}$/gi, ""), 16)),
+  );
 
 describe("findClaims: visible-text bans", () => {
   it.each([
@@ -264,8 +264,9 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
   it("every pattern in the lists is already normalised, so it can match normalised text", () => {
     for (const re of [...BANNED_CLAIMS, ...THERAPEUTIC_CLAIMS]) {
       // A no-break space written as an escape ("\\u00a0") normalises to a plain one: same pattern.
-      const spaces = (t: string) => t.replace(/\s/g, " ");
+      const spaces = (t: string) => t.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ");
       const src = unescapeSource(re.source);
+      expect(src.trim(), String(re)).not.toBe("");
       expect(spaces(normalizeCopy(src)), String(re)).toBe(spaces(src));
     }
   });
@@ -317,5 +318,9 @@ describe("findSlugClaims: therapeutic wording in slugs", () => {
 describe("unescapeSource", () => {
   it("makes an escaped non-ASCII letter visible to the guards", () => {
     expect(unescapeSource("\\u0915\\u{1F600}\\xe9\\bcure")).toBe("\u0915\u{1F600}\u00e9\\bcure");
+    // Exact forms only: an escaped backslash stays, \x needs two digits, \u needs four.
+    expect(unescapeSource("\\\\u0915")).toBe("\\\\u0915");
+    expect(unescapeSource("\\xe")).toBe("\\xe");
+    expect(unescapeSource("\\u041")).toBe("\\u041");
   });
 });

@@ -273,6 +273,7 @@
 .admin-root .pd-dlg-list dt { color: var(--color-text-muted) }
 .admin-root .pd-dlg-list dd { margin: 0; font-variant-numeric: tabular-nums }
 .admin-root .pd-swap-on { background: var(--adm-warn-bg); border-color: var(--adm-warn-dot); color: var(--adm-warn-fg) }
+.admin-root .pd-note:empty { display: none }
 .admin-root .pd-note { margin: 0 0 0.875rem; font-size: 0.8125rem; color: var(--color-forest-800); font-weight: 500 }
 .admin-root .tbl .mono, .admin-root .btn .mono { font: 600 0.6875rem var(--font-mono); font-variant-numeric: tabular-nums }
 @keyframes pd-pop { from { opacity: 0; transform: scale(0.96) } }

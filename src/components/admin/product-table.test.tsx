@@ -217,6 +217,92 @@ describe("a switch in flight", () => {
   });
 });
 
+describe("focus around the hide question", () => {
+  const sw = () => within(bodyRows()[0]!).getByRole("switch", { name: "Alpha 500 active" });
+  const ask = () => screen.getByRole("dialog", { name: "Hide Alpha 500 from the store?" });
+
+  it("returns to the switch after Go back, Escape and Hide product", async () => {
+    mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? json(200, { product: product("alpha", { name: "Alpha 500", active: false }) })
+          : undefined,
+    });
+    await mountProducts();
+    sw().focus();
+    fireEvent.click(sw());
+    document.body.focus();
+    fireEvent.click(within(ask()).getByRole("button", { name: "Go back" }));
+    expect(sw()).toHaveFocus();
+
+    sw().focus();
+    fireEvent.click(sw());
+    document.body.focus();
+    fireEvent(ask(), new Event("cancel", { cancelable: true }));
+    expect(sw()).toHaveFocus();
+
+    sw().focus();
+    fireEvent.click(sw());
+    document.body.focus();
+    fireEvent.click(within(ask()).getByRole("button", { name: "Hide product" }));
+    await flush();
+    expect(sw()).toHaveFocus();
+  });
+});
+
+describe("rows that drop out of the list", () => {
+  it("keeps one row in the tab order when the cursor row is filtered away", async () => {
+    mockProductsApi();
+    await mountProducts();
+    bodyRows()[2]!.focus();
+    fireEvent.keyDown(bodyRows()[1]!, { key: "End" });
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "on" } });
+    expect(bodyRows()).toHaveLength(2);
+    expect(bodyRows().filter((r) => r.tabIndex === 0)).toHaveLength(1);
+  });
+});
+
+describe("the status region", () => {
+  it("is in the page before any text is set, then carries the loading line and the notes", async () => {
+    mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH" ? json(200, { product: { ...ROWS[2]!, active: true } }) : undefined,
+    });
+    await mountProducts();
+    const region = screen.getByRole("status");
+    expect(region).toHaveTextContent("");
+    fireEvent.click(within(bodyRows()[2]!).getByRole("switch", { name: "Caftop active" }));
+    await flush();
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent("Caftop is now active in the store.");
+  });
+});
+
+describe("a stale switch", () => {
+  it("offers Reload, which fetches the list again and shows the newer row", async () => {
+    let list = ROWS;
+    const { calls } = mockProductsApi({
+      by: (c) => {
+        if (c.method === "PATCH") return json(409, { error: "stale" });
+        if (c.method === "GET" && c.path.startsWith("/api/admin/products"))
+          return json(200, { products: list });
+        return undefined;
+      },
+    });
+    await mountProducts();
+    fireEvent.click(within(bodyRows()[2]!).getByRole("switch", { name: "Caftop active" }));
+    await flush();
+    expect(screen.getByRole("alert")).toHaveTextContent("changed since you opened it");
+    list = [...ROWS.slice(0, 2), product("caftop", { name: "Caftop 2", active: false })];
+    const before = calls.filter((c) => c.method === "GET").length;
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    await flush();
+    expect(calls.filter((c) => c.method === "GET").length).toBeGreaterThan(before);
+    expect(within(bodyRows()[2]!).getByText("Caftop 2")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
 describe("a refused switch", () => {
   const refuse = (status: number, error: string) =>
     mockProductsApi({ by: (c) => (c.method === "PATCH" ? json(status, { error }) : undefined) });

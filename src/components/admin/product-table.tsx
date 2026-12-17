@@ -35,6 +35,7 @@ function Products() {
   const [hiding, setHiding] = useState<StaffProductRow | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [cursor, setCursor] = useState(0);
+  const opener = useRef<HTMLElement | null>(null); // the switch that opened the hide question
   const body = useRef<HTMLTableSectionElement>(null);
 
   const load = useCallback(() => {
@@ -92,6 +93,15 @@ function Products() {
       });
     } else setNotice({ kind: "error", text: failureText(res), reload: res.error === "stale" });
   };
+
+  // Whichever way the hide question ends (Go back, Escape, Hide product) focus goes back to the
+  // switch that opened it, after the dialog has closed (its own restore would run too early).
+  useEffect(() => {
+    if (!hiding) {
+      opener.current?.focus();
+      opener.current = null;
+    }
+  }, [hiding]);
 
   const move = (to: number) => {
     const i = Math.min(shown.length - 1, Math.max(0, to));
@@ -168,21 +178,19 @@ function Products() {
         </button>
       </div>
 
-      {notice &&
-        (notice.kind === "ok" ? (
-          <p className="pd-note" role="status">
-            {notice.text}
-          </p>
-        ) : (
-          <div className="signout-error" role="alert">
-            <span>{notice.text}</span>
-            {notice.reload && (
-              <button type="button" className="btn sm" onClick={reload}>
-                {COPY.reload}
-              </button>
-            )}
-          </div>
-        ))}
+      <p className="pd-note" role="status">
+        {state === "loading" ? COPY.loading : notice?.kind === "ok" ? notice.text : ""}
+      </p>
+      {notice?.kind === "error" && (
+        <div className="signout-error" role="alert">
+          <span>{notice.text}</span>
+          {notice.reload && (
+            <button type="button" className="btn sm" onClick={reload}>
+              {COPY.reload}
+            </button>
+          )}
+        </div>
+      )}
       {state === "failed" && (
         <div className="signout-error" role="alert">
           <span>{COPY.loadFailed}</span>
@@ -198,7 +206,6 @@ function Products() {
           </button>
         </div>
       )}
-      {state === "loading" && <p role="status">{COPY.loading}</p>}
       {state === "ready" && (
         <div className="tbl-wrap" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
           <table className="tbl" aria-describedby="pd-grid-hint" style={{ minWidth: "56rem" }}>
@@ -229,7 +236,7 @@ function Products() {
                 return (
                   <tr
                     key={r.slug}
-                    tabIndex={i === cursor ? 0 : -1}
+                    tabIndex={i === Math.min(cursor, shown.length - 1) ? 0 : -1}
                     onKeyDown={(e) => onKeyDown(e, i)}
                     onFocus={(e) => e.target === e.currentTarget && setCursor(i)}
                   >
@@ -280,8 +287,10 @@ function Products() {
                         onClick={(e) => {
                           e.stopPropagation();
                           if (pending.has(r.slug)) return;
-                          if (r.active) setHiding(r);
-                          else void setActive(r, true);
+                          if (r.active) {
+                            opener.current = e.currentTarget;
+                            setHiding(r);
+                          } else void setActive(r, true);
                         }}
                       />
                     </td>
