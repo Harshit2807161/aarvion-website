@@ -16,7 +16,7 @@ const root = resolve(fileURLToPath(import.meta.url), "../../../..");
 const NAMES_CATALOGUE =
   /(?:PRODUCTS|CATEGORIES)_COLLECTION|collection(?:<[^>]*>)?\(\s*["'`](?:products|categories)["'`]\s*\)/;
 const WRITES =
-  /\.(?:updateOne|updateMany|findOneAndUpdate|findOneAndReplace|replaceOne|insertOne|insertMany|bulkWrite|deleteOne|deleteMany|findOneAndDelete|drop)\s*\(|\$out\b|\$merge\b|\$replaceRoot\b|\$replaceWith\b|\b(?:insertOne|insertMany|updateOne|updateMany|replaceOne|deleteOne|deleteMany)\s*:\s*\{/;
+  /\.(?:updateOne|updateMany|findOneAndUpdate|findOneAndReplace|replaceOne|insertOne|insertMany|bulkWrite|deleteOne|deleteMany|findOneAndDelete|drop)\s*\(|\$out\b|\$merge\b|\$replaceRoot\b|\$replaceWith\b|\b(?:insertOne|insertMany|updateOne|updateMany|replaceOne|deleteOne|deleteMany)\s*(?:[:,}]|$)/m;
 
 const writesCatalogue = (src: string) => NAMES_CATALOGUE.test(src) && WRITES.test(src);
 
@@ -42,6 +42,18 @@ it("detects a write to products or categories by constant or by name", () => {
   expect(writesCatalogue('db.collection("products").aggregate([{ $replaceWith: "$a" }]);')).toBe(
     true,
   );
+  // ... including an operation passed as a variable, by key or as a shorthand property.
+  expect(
+    writesCatalogue(
+      "const op = { filter, update }; ops.push({ updateOne: op }); // PRODUCTS_COLLECTION",
+    ),
+  ).toBe(true);
+  expect(
+    writesCatalogue(
+      "const insertOne = { document }; const ops = [{ insertOne }]; // PRODUCTS_COLLECTION",
+    ),
+  ).toBe(true);
+  expect(writesCatalogue("const ops = [{\n  deleteMany\n}]; // CATEGORIES_COLLECTION")).toBe(true);
   expect(writesCatalogue('db.collection("products").find({});')).toBe(false);
   expect(writesCatalogue('db.collection("orders").updateOne({}, {});')).toBe(false);
 });

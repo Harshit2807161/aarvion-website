@@ -8,7 +8,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { MongoServerError, type Filter } from "mongodb";
 import { z } from "zod";
-import { findSlugClaims, findStaffCopyClaims } from "../../lib/claims.ts";
+import { findSlugClaims, findStaffCopyClaims, hasInvisibleChars } from "../../lib/claims.ts";
 import { MAX_MRP_PAISE, mrpNeedsConfirm } from "../admin/rules.ts";
 import type { StaffContext } from "../admin/guard.ts";
 import { appendAudit } from "../audit.ts";
@@ -43,11 +43,13 @@ const products = async () => (await getDb()).collection<Product>(PRODUCTS_COLLEC
 type CategoryDoc = Category & { guardRev?: number };
 const categories = async () => (await getDb()).collection<CategoryDoc>(CATEGORIES_COLLECTION);
 
-/** One line of the staff product list. `thumb` is the cutout, else the first photo. */
+/** One line of the staff product list, with what the edit form shows. `thumb` is the cutout, else the first photo. */
 export type StaffProductRow = {
   slug: string;
   name: string;
   packLabel: string;
+  composition: Product["composition"];
+  dosageForm: string;
   category: CategorySlug;
   mrpPaise: number;
   mrpSource: Product["mrpSource"];
@@ -61,10 +63,8 @@ export type StaffProductRow = {
   updatedAt: string;
 };
 
-/** The row plus what the edit form shows. */
+/** The row plus the photos' page's data. */
 export type StaffProductDetail = StaffProductRow & {
-  composition: Product["composition"];
-  dosageForm: string;
   schedule: Product["schedule"];
   rxRequired: boolean;
   images: ProductImage[];
@@ -75,6 +75,8 @@ function toRow(p: Product): StaffProductRow {
     slug: p.slug,
     name: p.name,
     packLabel: p.packLabel,
+    composition: p.composition,
+    dosageForm: p.dosageForm,
     category: p.category,
     mrpPaise: p.mrpPaise,
     mrpSource: p.mrpSource,
@@ -90,8 +92,6 @@ function toRow(p: Product): StaffProductRow {
 function toDetail(p: Product): StaffProductDetail {
   return {
     ...toRow(p),
-    composition: p.composition,
-    dosageForm: p.dosageForm,
     schedule: p.schedule,
     rxRequired: p.rxRequired,
     images: p.images,
@@ -126,7 +126,18 @@ export async function getProductForStaff(slug: string): Promise<StaffProductDeta
   return doc ? toDetail(doc) : null;
 }
 
-const text = (max: number) => z.string().trim().min(1).max(max);
+/**
+ * Staff text is stored as typed, so it may not hold a character that draws nothing (zero-width
+ * and format characters, variation selectors, Hangul fillers: `hasInvisibleChars`): a 400
+ * `invalid_request`. They have no use in a name or a pack label and are how a banned word is
+ * disguised (the screening also looks past them, as a second line).
+ */
+const plain = (s: string) => !hasInvisibleChars(s);
+const text = (max: number) => z.string().trim().min(1).max(max).refine(plain);
+/** A composition line: both parts plain (`CompositionItem` is shared with the seed, which stays as is). */
+const StaffCompositionItem = CompositionItem.refine(
+  (c) => plain(c.ingredient) && plain(c.strength),
+);
 
 /**
  * True when any of `texts` makes a claim the store must not make (legal ruling, Drugs and Magic
@@ -147,7 +158,7 @@ export function hasBannedClaims(texts: readonly (string | null | undefined)[]): 
 export const ProductEditBody = z.strictObject({
   expectedUpdatedAt: z.iso.datetime(),
   name: text(80).optional(),
-  composition: z.array(CompositionItem).min(1).max(6).optional(),
+  composition: z.array(StaffCompositionItem).min(1).max(6).optional(),
   dosageForm: text(40).optional(),
   packLabel: text(40).optional(),
   mrpPaise: z.int().min(MIN_MRP_PAISE).max(MAX_MRP_PAISE).optional(),
@@ -179,6 +190,17 @@ export type UpdateProductResult =
         | "claims_not_allowed"
         | "last_active_product";
     };
+
+/** The alt text `resolveImages` writes, for the photos `p` already has under a new `name`. */
+function renamedImages(p: Product, name: string): Pick<Product, "images" | "cutout"> {
+  return {
+    images: p.images.map((img, k) => ({
+      ...img,
+      alt: `${name} pack, photo ${k + 1} of ${p.images.length}`,
+    })),
+    cutout: p.cutout ? { ...p.cutout, alt: `${name} pack` } : p.cutout,
+  };
+}
 
 /**
  * Applies the fields of `body` that differ from the stored product. An MRP sets `mrpSource:
@@ -236,6 +258,8 @@ export async function updateProduct(i: {
   const set: Partial<Product> = { updatedAt };
   for (const k of changed) Object.assign(set, { [k]: body[k] });
   if (mrpChanged) set.mrpSource = "admin";
+  // The alt text names the product, so a rename rewrites it (the photos themselves stay).
+  if (changed.includes("name")) Object.assign(set, renamedImages(current, body.name!));
 
   // The product leaves the shelf of its current category when it is made inactive or moved.
   const leavesShelf =
@@ -436,15 +460,15 @@ export const ProductCreateBody = z.strictObject({
   slug: Slug,
   name: text(80),
   familySlug: Slug,
-  variantLabel: z.string().trim().min(1).max(20).nullable(),
+  variantLabel: z.string().trim().min(1).max(20).refine(plain).nullable(),
   category: z.enum(CATEGORY_SLUGS),
-  composition: z.array(CompositionItem).min(1).max(6),
+  composition: z.array(StaffCompositionItem).min(1).max(6),
   dosageForm: text(40),
   packLabel: text(40),
   mrpPaise: z.int().min(MIN_MRP_PAISE).max(MAX_MRP_PAISE).nullable(),
   schedule: Schedule,
   rxRequired: z.boolean(),
-  manufacturer: z.string().trim().min(1).max(120).nullable(),
+  manufacturer: z.string().trim().min(1).max(120).refine(plain).nullable(),
   marketer: text(120),
   images: z
     .array(MediaSrc)
@@ -464,11 +488,15 @@ export type CreateProductResult =
     };
 
 /**
- * Inserts the product (`active: false`, `sortOrder` the highest plus one, read in the transaction, `internalNotes` null)
- * and its `product.create` audit row in one transaction; `Product.parse` runs first, so nothing
- * the read side cannot parse is stored. A taken slug is `slug_taken` whether found up front or
- * by the unique index (two creates at once). The audit row holds the slug, category, MRP and
- * its source, never the copy.
+ * Adds the product and its `product.create` audit row in one transaction. Refusals, before any
+ * write: `claims_not_allowed` (the slug or family slug has therapeutic wording; any copy field
+ * has a banned or therapeutic claim), `rx_rule`, `slug_taken` (found up front, or by the unique
+ * index when two creates race), then the photo checks of `resolveImages`.
+ *
+ * The row is inactive (`active: false`) with `internalNotes` null. `sortOrder` is the highest
+ * plus one, read inside the transaction. `Product.parse` runs first, so nothing the read side
+ * cannot parse is stored. The audit row holds the slug, category, MRP and its source, never the
+ * copy.
  */
 export async function createProduct(i: {
   body: ProductCreateBody;
@@ -571,9 +599,15 @@ export async function createProduct(i: {
   return { ok: true, row: toDetail(doc) };
 }
 
+/** Every category, hidden and coming-soon ones included, in shelf order (no internal fields). */
+export async function listCategoriesForStaff(): Promise<Category[]> {
+  const docs = await (await categories()).find({}).sort({ sortOrder: 1 }).toArray();
+  return docs.map(({ slug, name, status, sortOrder }) => ({ slug, name, status, sortOrder }));
+}
+
 /** Name and status of a category (its slug, and so its URL, never changes). */
 export const CategoryEditBody = z.strictObject({
-  name: z.string().trim().min(2).max(40).optional(),
+  name: z.string().trim().min(2).max(40).refine(plain).optional(),
   status: CategoryStatus.optional(),
 });
 export type CategoryEditBody = z.infer<typeof CategoryEditBody>;

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { GET as LIST_CATEGORIES } from "@/app/api/admin/categories/route";
 import { PATCH as PATCH_CATEGORY } from "@/app/api/admin/categories/[slug]/route";
 import { GET as LIST } from "@/app/api/admin/products/route";
 import { GET as GET_ONE, PATCH as PATCH_ONE } from "@/app/api/admin/products/[slug]/route";
@@ -77,6 +78,25 @@ const auditOf = async (action: string) =>
 const productDoc = async (slug: string) =>
   (await getDb()).collection<Product>(PRODUCTS_COLLECTION).findOne({ slug });
 
+describe("GET /api/admin/categories", () => {
+  it("lists every category with its status, in shelf order, and nothing else", async () => {
+    const res = await LIST_CATEGORIES(getReq("/api/admin/categories", { cookie: admin.cookie }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const { categories } = await res.json();
+    expect(categories).toEqual(CATEGORY_LIST);
+    expect(categories.map((c: { slug: string }) => c.slug)).toHaveLength(8);
+  });
+
+  it("is for admins: operations staff and visitors are refused", async () => {
+    const ops = await seedStaff("operations");
+    expect(
+      (await LIST_CATEGORIES(getReq("/api/admin/categories", { cookie: ops.cookie }))).status,
+    ).toBe(403);
+    expect((await LIST_CATEGORIES(getReq("/api/admin/categories"))).status).toBe(401);
+  });
+});
+
 describe("GET /api/admin/products", () => {
   it("lists every product with price, source and the photo-swap flag", async () => {
     const res = await list();
@@ -96,6 +116,13 @@ describe("GET /api/admin/products", () => {
       updatedAt: SEEDED_AT,
     });
     expect(row.thumb.src).toMatch(/^\/products\/bemptor-r40\//);
+    // The list shows the composition and the form, so the edit form needs no second read.
+    expect(row.composition.length).toBeGreaterThan(0);
+    expect(row.composition[0]).toEqual({
+      ingredient: expect.any(String),
+      strength: expect.any(String),
+    });
+    expect(typeof row.dosageForm).toBe("string");
   });
 
   it("needsPhotoSwap=1 lists exactly the 8 products whose photos are not Aarvion's", async () => {
@@ -314,8 +341,8 @@ describe("PATCH /api/admin/products/[slug]", () => {
   it("screens therapeutic wording, including text disguised with invisible characters", async () => {
     for (const body of [
       { name: "Reverses diabetes" },
-      { name: "Hea\u200bls the heart" },
-      { packLabel: "Pre\u00advents heart attack" },
+      { name: "Hea\u0301ls the heart" },
+      { packLabel: "Pre\u0327vents heart attack" },
       { dosageForm: "Tablet, no side effects" },
       { composition: [{ ingredient: "Metformin", strength: "Permanent relief" }] },
     ]) {
@@ -324,6 +351,55 @@ describe("PATCH /api/admin/products/[slug]", () => {
       expect(await res.json()).toEqual({ error: "claims_not_allowed" });
     }
     expect(await auditOf("product.update")).toHaveLength(0);
+  });
+
+  it("refuses text with an invisible character (400 invalid_request) and writes nothing", async () => {
+    for (const body of [
+      { name: "Hea\u200bls the heart" },
+      { name: "Pre\u00advents" },
+      { packLabel: "Strip\ufe0f of 10" },
+      { dosageForm: "Tab\u3164let" },
+      { dosageForm: "Tab\u034flet" },
+      { composition: [{ ingredient: "Metformin", strength: "500\u2060 mg" }] },
+    ]) {
+      const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, ...body });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+    }
+    const cat = await patchCategory("cardiology", { name: "Heart\u200b care" });
+    expect(cat.status).toBe(400);
+    expect(await cat.json()).toEqual({ error: "invalid_request" });
+    expect(await auditOf("product.update")).toHaveLength(0);
+    expect(await auditOf("category.update")).toHaveLength(0);
+    // A visible accent is stored as typed.
+    const ok = await patch("bemptor-r40", {
+      expectedUpdatedAt: SEEDED_AT,
+      packLabel: "Caf\u00e9 strip",
+    });
+    expect(ok.status).toBe(200);
+  });
+
+  it("a rename rewrites the alt text of the photos and the cutout to the new name", async () => {
+    const before = (await productDoc("caftop"))!;
+    expect(before.images.length).toBeGreaterThan(0);
+    const res = await patch("caftop", { expectedUpdatedAt: SEEDED_AT, name: "Caftop Plus" });
+    expect(res.status).toBe(200);
+    const doc = (await productDoc("caftop"))!;
+    expect(doc.name).toBe("Caftop Plus");
+    expect(doc.images.map((i) => i.alt)).toEqual(
+      doc.images.map((_, k) => `Caftop Plus pack, photo ${k + 1} of ${doc.images.length}`),
+    );
+    if (doc.cutout) expect(doc.cutout.alt).toBe("Caftop Plus pack");
+    expect(doc.images.map((i) => i.src)).toEqual(before.images.map((i) => i.src));
+    // An edit that leaves the name alone leaves the alt text alone.
+    const again = await patch("caftop", {
+      expectedUpdatedAt: (await res.json()).product.updatedAt,
+      mrpPaise: 27000,
+    });
+    expect(again.status).toBe(200);
+    expect((await productDoc("caftop"))!.images.map((i) => i.alt)).toEqual(
+      doc.images.map((i) => i.alt),
+    );
   });
 
   it("answers 404 for an unknown product and 400 for a malformed slug", async () => {
@@ -522,7 +598,7 @@ describe("PATCH /api/admin/categories/[slug]", () => {
   });
 
   it("refuses a rename that makes a banned or therapeutic claim, and writes nothing", async () => {
-    for (const name of ["Cardiology", "Diabetes therapy", "Heart cure", "Heals\u200b the heart"]) {
+    for (const name of ["Cardiology", "Diabetes therapy", "Heart cure", "Heals\u0301 the heart"]) {
       const res = await patchCategory("urology", { name });
       expect(res.status, name).toBe(400);
       expect(await res.json()).toEqual({ error: "claims_not_allowed" });
