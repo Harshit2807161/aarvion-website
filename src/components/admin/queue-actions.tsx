@@ -50,8 +50,16 @@ export type Act = {
  * and `reload` runs after every answer the server gave (a success, or a refusal that may mean the
  * order moved), so the screen shows the order as it now is. Nothing is retried by itself.
  */
-export function useAct(reload: () => void): Act {
+export function useAct(
+  reload: () => void,
+  /** Hears each server answer and whether it calls for a reload (the order detail's notice). */
+  onAnswer?: (said: Said, reload: boolean) => void,
+): Act {
   const lock = useRef(false);
+  const answer = useRef(onAnswer);
+  useEffect(() => {
+    answer.current = onAnswer;
+  });
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Said | null>(null);
   const run = useCallback(
@@ -63,15 +71,13 @@ export function useAct(reload: () => void): Act {
       const res = await adminFetch<T>(path, { method: "POST", body });
       lock.current = false;
       setBusy(false);
-      setSaid(
-        res.ok
-          ? { kind: "ok", text: ok(res.data) }
-          : {
-              kind: "error",
-              text: failureText(res.status, res.error),
-            },
-      );
-      if (res.ok || [400, 404, 409].includes(res.status)) reload();
+      const said: Said = res.ok
+        ? { kind: "ok", text: ok(res.data) }
+        : { kind: "error", text: failureText(res.status, res.error) };
+      const again = res.ok || [400, 404, 409].includes(res.status);
+      setSaid(said);
+      answer.current?.(said, again);
+      if (again) reload();
       return res.ok;
     },
     [reload],
