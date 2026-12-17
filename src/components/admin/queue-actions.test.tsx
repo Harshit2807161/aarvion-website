@@ -6,7 +6,9 @@ import {
   CheckBlockedActions,
   failureText,
   RefundBlockedActions,
+  ReturnDecision,
   SaidLine,
+  SimpleAction,
   useAct,
   type Act,
   type QueueRow,
@@ -201,6 +203,8 @@ describe("server refusals, each in its own words", () => {
     ["retry", 429, "rate_limited", "Too many changes in a short time"],
     ["mark", 409, "refund_not_found", "Razorpay has no refund with this id for this payment."],
     ["mark", 409, "refund_not_processed", "Razorpay has not finished this refund yet."],
+    ["settle", 409, "not_settleable", "This return has no cash to hand back."],
+    ["settle", 0, "network", "Check your connection"],
     ["check", 0, "network", "Check your connection"],
   ] as const)("%s answered %i %s", async (what, status, error, text) => {
     const fn =
@@ -215,6 +219,8 @@ describe("server refusals, each in its own words", () => {
         {(a) =>
           what === "check" ? (
             <CheckBlockedActions row={ROW} act={a} />
+          ) : what === "settle" ? (
+            <SimpleAction row={ROW} act={a} kind="settle" />
           ) : (
             <RefundBlockedActions
               row={blocked(what === "retry" ? "rejected" : "already_refunded")}
@@ -234,6 +240,7 @@ describe("server refusals, each in its own words", () => {
         {
           check: "Cancel unpaid",
           retry: "Retry refund",
+          settle: "Mark cash handed back",
         }[what],
       );
     }
@@ -285,12 +292,24 @@ describe("the question itself", () => {
 });
 
 describe("the questions name what is at stake", () => {
-  it("Retry refund states the amount", async () => {
+  it("Retry refund and Approve and refund state the amount", async () => {
     mockApi();
     const row = { ...ROW, flags: { ...NO_FLAGS, refundBlocked: "rejected" as const } };
-    render(<Group>{(a) => <RefundBlockedActions row={row} act={a} />}</Group>);
+    const { unmount } = render(<Group>{(a) => <RefundBlockedActions row={row} act={a} />}</Group>);
     await click("Retry refund");
     expect(screen.getByRole("group")).toHaveTextContent("₹1,299");
+    unmount();
+    render(<Group>{(a) => <ReturnDecision row={ROW} act={a} />}</Group>);
+    await click("Approve and refund");
+    expect(screen.getByRole("group")).toHaveTextContent("₹1,299");
+  });
+
+  it("the hold says a paid order's refund waits and the order is cancelled after 7 days", async () => {
+    mockApi();
+    render(<Group>{(a) => <SimpleAction row={ROW} act={a} kind="hold" />}</Group>);
+    await click("Put on hold: Prescription query");
+    expect(screen.getByRole("group")).toHaveTextContent(/refund waits/);
+    expect(screen.getByRole("group")).toHaveTextContent(/7 days/);
   });
 
   it("a 401 says the session ended, not the connection", () => {
@@ -298,8 +317,65 @@ describe("the questions name what is at stake", () => {
   });
 });
 
-describe("copy", () => {
+describe("returns, COD cash and the lapsed-Rx hold", () => {
+  it("approves an online return with a refund and says the refund's outcome", async () => {
+    const fn = mockApi(200, { order: {}, refund: "requested" });
+    render(<Group>{(a) => <ReturnDecision row={ROW} act={a} />}</Group>);
+    expect(screen.queryByRole("button", { name: /COD/ })).toBeNull();
+    await confirm("Approve and refund");
+    expect(posts(fn)).toEqual([
+      {
+        url: "/api/admin/orders/AAR-2026-00041/return",
+        body: { action: "approve", expectedRev: 7 },
+      },
+    ]);
+    expect(screen.getByRole("status")).toHaveTextContent("Refund sent to Razorpay.");
+  });
+
+  it("approves a COD return outside the app, and rejects", async () => {
+    const fn = mockApi();
+    render(<Group>{(a) => <ReturnDecision row={{ ...ROW, method: "cod" }} act={a} />}</Group>);
+    expect(screen.queryByRole("button", { name: "Approve and refund" })).toBeNull();
+    await confirm("Approve (COD, refund outside the app)");
+    expect(screen.getByRole("status")).toHaveTextContent("Hand the cash back");
+    await confirm("Reject");
+    expect(posts(fn).map((p) => p.body)).toEqual([
+      { action: "approve", expectedRev: 7 },
+      { action: "reject", expectedRev: 7 },
+    ]);
+  });
+
+  it.each([
+    ["codCollected", "Mark COD collected", "actions", { action: "cod_collected" }],
+    ["settle", "Mark cash handed back", "return", { action: "settle" }],
+    ["hold", "Put on hold: Prescription query", "actions", { action: "hold", reason: "rx_query" }],
+  ] as const)("%s sends its own action with the row's rev", async (kind, label, tail, body) => {
+    const fn = mockApi();
+    render(<Group>{(a) => <SimpleAction row={ROW} act={a} kind={kind} />}</Group>);
+    await confirm(label);
+    expect(posts(fn)).toEqual([
+      { url: `/api/admin/orders/AAR-2026-00041/${tail}`, body: { ...body, expectedRev: 7 } },
+    ]);
+  });
+
   it("says nothing it may not claim", async () => {
+    mockApi();
+    render(
+      <Group>
+        {(a) => (
+          <>
+            <ReturnDecision row={ROW} act={a} />
+          </>
+        )}
+      </Group>,
+    );
+    await click("Approve and refund");
+    expect(findClaims(document.body.textContent ?? "")).toEqual([]);
+  });
+});
+
+describe("copy of the blocked-refund question", () => {
+  it("says nothing it may not claim either", async () => {
     mockApi();
     const row = { ...ROW, flags: { ...NO_FLAGS, refundBlocked: "already_refunded" as const } };
     render(<Group>{(a) => <RefundBlockedActions row={row} act={a} />}</Group>);

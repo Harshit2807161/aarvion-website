@@ -651,7 +651,6 @@ export const ADMIN_COPY = {
       not_cod: "Cash can only be collected on a cash on delivery order.",
       already_collected: "The cash for this order is already recorded.",
       rx_not_required: "This order has no prescription to query.",
-      // Staged: answered once the server refuses this cancel (D19's next part); the page hides it now.
       use_cancel_unpaid:
         "This order's payment is being checked. Use Cancel unpaid, which checks the payment first.",
       forbidden: "You do not have access to change orders.",
