@@ -185,6 +185,18 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
     expect(normalizeCopy("\u0434\u0301")).toBe("\u0434");
   });
 
+  it("strips a mark after a space, digit or hyphen, and refuses it at write", () => {
+    for (const bad of [" \u0301cure", "5\u0301cure", "-\u0301cure", "\u0301cure"]) {
+      expect(normalizeCopy(bad), JSON.stringify(bad)).not.toMatch(/\p{M}/u);
+      if (!/^\d/.test(bad)) expect(findStaffCopyClaims([bad]).length).toBeGreaterThan(0);
+      expect(hasInvisibleChars(bad), JSON.stringify(bad)).toBe(true);
+    }
+    expect(hasInvisibleChars("Caf\u00e9")).toBe(false);
+    expect(hasInvisibleChars("cafe\u0301")).toBe(false);
+    expect(hasInvisibleChars("\u0907\u0932\u093e\u091c")).toBe(false);
+    expect(normalizeCopy("Caf\u00e9")).toBe("Cafe");
+  });
+
   it("every pattern in the lists is already normalised, so it can match normalised text", () => {
     for (const re of [...BANNED_CLAIMS, ...THERAPEUTIC_CLAIMS]) {
       expect(normalizeCopy(re.source), String(re)).toBe(re.source);

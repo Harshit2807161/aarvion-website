@@ -88,7 +88,7 @@ export const THERAPEUTIC_CLAIMS: RegExp[] = [
 ];
 
 const INDIC =
-  "\\p{Script=Devanagari}\\p{Script=Bengali}\\p{Script=Gurmukhi}\\p{Script=Gujarati}\\p{Script=Oriya}\\p{Script=Tamil}\\p{Script=Telugu}\\p{Script=Kannada}\\p{Script=Malayalam}\\p{Script=Sinhala}";
+  "\\p{Script=Devanagari}\\p{Script=Bengali}\\p{Script=Gurmukhi}\\p{Script=Gujarati}\\p{Script=Oriya}\\p{Script=Tamil}\\p{Script=Telugu}\\p{Script=Kannada}\\p{Script=Malayalam}";
 /** A joiner (ZWNJ, ZWJ) is part of how Indic scripts are spelt; anywhere else it hides a word. */
 const JOINER = "\\u200c\\u200d";
 
@@ -103,8 +103,10 @@ const INVISIBLE = /[\p{Cf}\u034f\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u115f\u1160\u31
  * True when `text` holds an invisible character (see `INVISIBLE`). Staff text may not store one:
  * it has no use in a product name, pack or category name, and it is how a banned word is
  * disguised, so the admin write path refuses it (400 `invalid_request`) as well as screening
- * past it. Exceptions: a visible combining mark (the accent in "Caf\u00e9"), and a ZWJ or ZWNJ
- * next to an Indic-script letter (needed to spell Hindi and other Indic words).
+ * past it. A combining mark that follows no letter (at the start, or after a space, digit or
+ * punctuation) is refused too: it draws nothing useful and is a disguise. Exceptions: a mark on a
+ * letter (the accent in "Caf\u00e9"), and a ZWJ or ZWNJ next to an Indic-script letter (needed to
+ * spell Hindi and other Indic words).
  */
 export function hasInvisibleChars(text: string): boolean {
   const rest = text.replace(new RegExp(`[${JOINER}]`, "gu"), (j, at: number) => {
@@ -113,23 +115,23 @@ export function hasInvisibleChars(text: string): boolean {
     const indic = new RegExp(`[${INDIC}]`, "u");
     return indic.test(before) || indic.test(after) ? "" : j;
   });
-  return INVISIBLE.test(rest);
+  return INVISIBLE.test(rest) || /(?<!\p{L}\p{M}*)\p{M}/u.test(rest);
 }
 
 /**
  * The text as a shopper reads it, so a disguised word cannot slip past a pattern: NFKD (fullwidth
  * and mathematical letters become plain ones, an accented letter splits into letter and mark),
- * then every invisible character removed, and combining marks removed when they sit on a Latin,
- * Greek or Cyrillic letter (the accent in "cu\u0301re"). Marks on other scripts (Devanagari vowel
- * signs and virama) are kept: they are letters' parts there. Look-alike letters from another
- * script (a Cyrillic "\u0441") are not mapped; the owner list covers them. For screening only:
+ * then every invisible character removed, and every combining mark removed except those that
+ * follow an Indic-script letter (Devanagari vowel signs and virama are part of the letters there;
+ * the accent in "cu\u0301re", or a mark after a space, digit or hyphen, goes). Look-alike letters from another
+ *  * script (a Cyrillic "\u0441") are not mapped; the owner list covers them. For screening only:
  * never store the result.
  */
 export function normalizeCopy(text: string): string {
   return text
     .normalize("NFKD")
     .replace(new RegExp(INVISIBLE.source, "gu"), "")
-    .replace(/(?<=[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]\p{M}*)\p{M}/gu, "");
+    .replace(new RegExp(`(?<![${INDIC}]\\p{M}*)\\p{M}`, "gu"), "");
 }
 
 /**
