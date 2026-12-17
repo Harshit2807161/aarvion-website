@@ -222,6 +222,7 @@ test("hostile PDFs render in the review page's frame and nothing escapes it", as
     if (failed === 0) {
       // The real frame's sandbox is exactly "allow-scripts": never allow-same-origin, popups, forms.
       await expect(viewerFrameEl).toHaveAttribute("sandbox", "allow-scripts");
+      await expect(viewerFrameEl).toHaveAttribute("referrerpolicy", "no-referrer");
       expect(await viewerFrameEl.evaluate((el) => (el as HTMLIFrameElement).sandbox.length)).toBe(
         1,
       );
