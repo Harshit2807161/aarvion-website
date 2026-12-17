@@ -292,7 +292,6 @@
 .admin-root .lock-note .icon { margin-top: 0.0625rem }
 .admin-root .tbl .who { display: flex; align-items: center; gap: 0.625rem }
 .admin-root .tbl .who strong { font-weight: 600 }
-.admin-root .tbl .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums }
 
 /* ── Responsive ────────────────────────────────────────────────────────── */
 @media (max-width: 1360px) { .admin-root .tbl th, .admin-root .tbl td { padding-left: 0.5rem; padding-right: 0.5rem } .admin-root .tbl th:first-child, .admin-root .tbl td:first-child { padding-left: 0.875rem } .admin-root .tbl th:last-child, .admin-root .tbl td:last-child { padding-right: 0.875rem } .admin-root .tbl .clip { max-width: 8.5rem } }
