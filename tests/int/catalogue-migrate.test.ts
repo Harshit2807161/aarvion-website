@@ -54,7 +54,8 @@ const M: CatalogueMigration = {
     },
     { slug: "bemptor-180", group: "active", when: { active: true } },
   ],
-  categories: [{ slug: "gastroenterology", from: "coming_soon", to: "live" }],
+  // Hidden and empty in the seed: going live needs an active product first.
+  categories: [{ slug: "pain-management", from: "hidden", to: "live" }],
 };
 
 beforeEach(async () => {
@@ -66,14 +67,30 @@ beforeEach(async () => {
 });
 
 describe("applyCatalogueMigration", () => {
+  // The values M expects to find, whatever the committed data holds today.
+  beforeEach(async () => {
+    const col = await products();
+    await col.updateOne(
+      { slug: "bemptor-r40" },
+      {
+        $set: {
+          mrpPaise: 63000,
+          mrpSource: "pack-back-panel",
+          "images.0.src": "/products/bemptor-r40/8657f2a7.webp",
+        },
+      },
+    );
+    await col.updateOne({ slug: "bemptor-180" }, { $set: { active: true } });
+  });
+
   it("sets each group that still holds its old values, from the seed's document", async () => {
     const report = await applyCatalogueMigration(M, next, { now: NOW });
     expect(report.map((r) => [r.slug, r.group, r.outcome])).toEqual([
       ["bemptor-r40", "mrp", "applied"],
       ["bemptor-r40", "photos", "applied"],
       ["bemptor-180", "active", "applied"],
-      // No active product in Digestive care: it stays coming soon.
-      ["gastroenterology", "status", "conflict"],
+      // No active product in Pain Management: it stays hidden.
+      ["pain-management", "status", "conflict"],
     ]);
     const r40 = (await doc("bemptor-r40"))!;
     expect(r40).toMatchObject({
@@ -86,7 +103,7 @@ describe("applyCatalogueMigration", () => {
       updatedAt: new Date(NOW.getTime() + 1),
     });
     expect((await doc("bemptor-180"))!.active).toBe(false);
-    expect((await category("gastroenterology"))!.status).toBe("coming_soon");
+    expect((await category("pain-management"))!.status).toBe("hidden");
   });
 
   it("writes one system audit row per change, naming the migration and the fields", async () => {
@@ -136,14 +153,14 @@ describe("applyCatalogueMigration", () => {
   it("takes a category live once it has an active product, and reports it done after", async () => {
     await (
       await products()
-    ).updateOne({ slug: "caftop" }, { $set: { category: "gastroenterology" } });
+    ).updateOne({ slug: "caftop" }, { $set: { category: "pain-management" } });
     const report = await applyCatalogueMigration(M, next, { now: NOW });
-    expect(report.at(-1)).toMatchObject({ slug: "gastroenterology", outcome: "applied" });
-    expect((await category("gastroenterology"))!.status).toBe("live");
+    expect(report.at(-1)).toMatchObject({ slug: "pain-management", outcome: "applied" });
+    expect((await category("pain-management"))!.status).toBe("live");
     expect((await audits()).at(-1)).toMatchObject({
       action: "category.update",
       actor: { type: "system" },
-      meta: { slug: "gastroenterology", fields: "status", migration: "test-migration" },
+      meta: { slug: "pain-management", fields: "status", migration: "test-migration" },
     });
     expect((await applyCatalogueMigration(M, next, { now: NOW })).at(-1)!.outcome).toBe("done");
   });
