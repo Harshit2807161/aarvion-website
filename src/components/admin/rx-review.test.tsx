@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { mockParams, mockPathname } from "../../../tests/helpers/navigation-mocks";
@@ -552,23 +552,36 @@ describe("Approve and the page's announcements", () => {
 
 describe("focus after a decision", () => {
   it("returns to the status region on every 409, even when the region is already shown", async () => {
-    const fn = vi.fn(async (_url: string, init?: RequestInit) =>
-      init?.method === "POST" ? json(409, { error: "decision_conflict" }) : json(200, PENDING),
+    // The reload after each 409 is held, so the forms are gone until it is released and come back
+    // as new instances (attestation cleared).
+    const reloads: ((r: Response) => void)[] = [];
+    let first = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") return json(409, { error: "decision_conflict" });
+        if (first) {
+          first = false;
+          return json(200, PENDING);
+        }
+        return new Promise<Response>((r) => reloads.push(r));
+      }),
     );
-    vi.stubGlobal("fetch", fn);
     await mount();
     await screen.findByTestId("viewer");
     for (let n = 0; n < 2; n++) {
-      fillApprove({ attest: false });
-      const box = screen.getByRole("checkbox") as HTMLInputElement;
-      if (!box.checked) fireEvent.click(box); // the form may be the same instance as before
-      fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+      fillApprove();
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
       const region = (await screen.findByText(/Another pharmacist has already decided/)).closest(
         "[role=status]",
       ) as HTMLElement;
       await waitFor(() => expect(document.activeElement).toBe(region));
-      await screen.findByRole("button", { name: "Approve" }); // the reload brought the form back
+      expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
       (document.activeElement as HTMLElement).blur();
+      await waitFor(() => expect(reloads).toHaveLength(n + 1));
+      await act(async () => reloads[n]!(json(200, PENDING)));
+      expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
+      expect(screen.getByRole("checkbox")).not.toBeChecked();
     }
   });
 

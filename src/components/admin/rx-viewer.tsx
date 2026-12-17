@@ -135,7 +135,11 @@ function Viewer({
       : (state.status === "image" && decoded) || (state.status === "pdf" && drawn)
         ? "ready"
         : "loading";
-  useEffect(() => onStatus?.(status), [status, onStatus]);
+  useEffect(() => {
+    onStatus?.(status);
+    // Gone (another file, or the page left its viewer): nothing is drawn, so nothing is "ready".
+    return () => onStatus?.("loading");
+  }, [status, onStatus]);
 
   const V = ADMIN_COPY.viewer;
   if (state.status === "loading") return <p role="status">{V.loading}</p>;

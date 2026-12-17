@@ -153,6 +153,16 @@ describe("RxViewer (pdf)", () => {
       20_000,
     );
 
+    it("goes back to loading when the viewer unmounts, so a gate never keeps a stale ready", async () => {
+      const onStatus = vi.fn();
+      fetchBytes.mockResolvedValue(ok("image/jpeg"));
+      const { unmount } = render(<RxViewer rxId="a1" kind="image" pages={1} onStatus={onStatus} />);
+      fireEvent.load(await screen.findByAltText("Prescription file", {}, LONG));
+      await waitFor(() => expect(last(onStatus)).toBe("ready"), LONG);
+      unmount();
+      expect(last(onStatus)).toBe("loading");
+    }, 20_000);
+
     it("starts from loading again when the viewer is given another file", async () => {
       const onStatus = vi.fn();
       fetchBytes.mockResolvedValue(ok("image/jpeg"));
