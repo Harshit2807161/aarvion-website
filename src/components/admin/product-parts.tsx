@@ -11,7 +11,6 @@ export function Confirm({
   body,
   ok,
   danger = false,
-  back = COPY.goBack,
   onYes,
   onNo,
 }: {
@@ -19,7 +18,6 @@ export function Confirm({
   body?: string;
   ok: string;
   danger?: boolean;
-  back?: string;
   onYes: () => void;
   onNo: () => void;
 }) {
@@ -46,7 +44,7 @@ export function Confirm({
       </div>
       <div className="pd-dlg-foot">
         <button type="button" className="btn" onClick={onNo}>
-          {back}
+          {COPY.goBack}
         </button>
         <button
           type="button"
