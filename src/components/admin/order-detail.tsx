@@ -75,7 +75,12 @@ export function OrderDetail({ number }: { number: string }) {
   // After an action the order on screen is out of date until it is read again: its rev would be
   // refused, so the action forms wait for the reload (and for a retry when it fails).
   const [sync, setSync] = useState<"idle" | "reloading" | "failed">("idle");
+  // The status of the failed read: no answer (0) blames the connection, a server error does not.
+  const [failedStatus, setFailedStatus] = useState(0);
   const latest = useRef(0);
+  // After an action's reload, focus goes to its result: the clicked button is gone by then.
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const refocus = useRef(false);
 
   const load = useCallback(
     (quiet = false) => {
@@ -92,8 +97,10 @@ export function OrderDetail({ number }: { number: string }) {
           setOrder(null);
           setState("missing");
         } else if (quiet) {
+          setFailedStatus(res.status);
           setSync("failed");
         } else {
+          setFailedStatus(res.status);
           setState("failed");
         }
       });
@@ -105,9 +112,19 @@ export function OrderDetail({ number }: { number: string }) {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (sync === "idle" && refocus.current) {
+      refocus.current = false;
+      noticeRef.current?.focus({ preventScroll: true });
+    }
+  }, [sync, order]);
+
+  const loadFailedText = failedStatus >= 500 ? COPY.reloadServerError : COPY.detailLoadFailed;
+
   const done = (r: ActionResult) => {
     setNotice(r);
     if (r.reload) {
+      refocus.current = true;
       setSync("reloading");
       load(true);
     }
@@ -165,11 +182,12 @@ export function OrderDetail({ number }: { number: string }) {
       </div>
       {sync === "failed" && (
         <div className="signout-error" role="alert">
-          <span>{COPY.detailLoadFailed}</span>
+          <span>{loadFailedText}</span>
           <button
             type="button"
             className="btn sm"
             onClick={() => {
+              refocus.current = true;
               setSync("reloading");
               load(true);
             }}
@@ -180,6 +198,8 @@ export function OrderDetail({ number }: { number: string }) {
       )}
       {notice && (
         <div
+          ref={noticeRef}
+          tabIndex={-1}
           className={notice.kind === "error" ? "signout-error" : "notice-ok"}
           role={notice.kind === "error" ? "alert" : "status"}
         >

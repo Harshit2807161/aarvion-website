@@ -355,6 +355,8 @@ export const ADMIN_COPY = {
     notFound: "There is no order with this number.", // awaiting owner approval
     working: "Working…", // awaiting owner approval
     reloading: "Reloading the order…", // awaiting owner approval
+    reloadServerError:
+      "The order could not be reloaded: something went wrong on our side. Try again in a moment.", // awaiting owner approval
     reloadFailed: "Reload the order to make another change.", // awaiting owner approval
     nextSteps: "Next steps", // prototype ("Next step")
     noActions: "Nothing more to do on this order.", // awaiting owner approval
@@ -494,6 +496,10 @@ export const ADMIN_COPY = {
     }, // awaiting owner approval
     errors: {
       stale: "This order changed while you were looking at it. Check it and try again.", // plan (awaiting owner approval)
+      conflict:
+        "Another change to this order was saved at the same moment. Check it and try again.",
+      refused: (code: string) =>
+        `The server refused this action (${code}). Reload the order and try again.`,
       invalid_transition: "This order cannot take that step now. Check it and try again.",
       rx_not_valid: "The prescription on this order is not valid now. Check it before going on.",
       payment_required: "This order is not paid yet.",

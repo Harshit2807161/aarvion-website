@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { plainText } from "@/lib/plain-text";
 import type { StaffOrderView } from "@/server/admin/orders";
+import type { RefundOutcome } from "@/server/orders/refunds";
 import { ShipInput, STAFF_CANCEL_REASONS, type StaffAction } from "@/server/admin/rules";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
@@ -12,11 +13,8 @@ const COPY = ADMIN_COPY.orders;
 /** What an action left behind for the page to show; `reload` asks it to read the order again. */
 export type ActionResult = { kind: "ok" | "error"; text: string; reload: boolean };
 
-type Outcome =
-  "requested" | "processed" | "not_due" | "busy" | "failed" | "blocked" | "refund_unconfirmed";
-
 /** The refund outcome of a cancel in words (null when no refund is involved). */
-function refundWords(outcome: Outcome | null): string | null {
+function refundWords(outcome: RefundOutcome | null): string | null {
   switch (outcome) {
     case "requested":
       return COPY.refundWords.requested;
@@ -39,23 +37,25 @@ function refundWords(outcome: Outcome | null): string | null {
  * unknown code falls back by status, and only a transport failure (status 0) blames the network.
  */
 function failure(status: number, error: string): ActionResult {
-  const known = COPY.errors as Record<string, string>;
-  const byStatus =
-    status === 409
-      ? known.stale
-      : status === 403
-        ? known.forbidden
-        : status === 429
-          ? known.rate_limited
-          : status === 404
-            ? known.not_found
-            : status === 400 || status === 413
-              ? known.invalid_request
-              : status >= 500
-                ? known.server
-                : known.network;
-  const text = status === 0 ? known.network : (known[error] ?? byStatus);
-  return { kind: "error", text: text!, reload: status === 409 };
+  const known = COPY.errors as unknown as Record<string, string | undefined>;
+  const reload = status === 409;
+  // A transport failure is the only case that blames the connection.
+  if (status === 0) return { kind: "error", text: known.network!, reload };
+  if (Object.hasOwn(known, error) && typeof known[error] === "string") {
+    return { kind: "error", text: known[error]!, reload };
+  }
+  const byStatus: Record<number, string> = {
+    400: known.invalid_request!,
+    403: known.forbidden!,
+    404: known.not_found!,
+    409: known.conflict!,
+    413: known.invalid_request!,
+    429: known.rate_limited!,
+  };
+  // An unknown 4xx is still a refusal: name its code (only when it looks like one).
+  const code = /^[a-z_]{1,40}$/.test(error) ? error : "unknown";
+  const text = byStatus[status] ?? (status >= 500 ? known.server! : COPY.errors.refused(code));
+  return { kind: "error", text, reload };
 }
 
 type Open = "ship" | "deliver" | "cancel" | null;
@@ -94,7 +94,7 @@ export function OrderActionForm({
     if (inflight.current) return;
     inflight.current = true;
     setBusy(true);
-    const res = await adminFetch<{ refund: Outcome | null }>(
+    const res = await adminFetch<{ refund: RefundOutcome | null }>(
       `/api/admin/orders/${encodeURIComponent(order.number)}/actions`,
       { method: "POST", body: { action, ...fields, expectedRev: order.rev } },
     );
@@ -309,7 +309,7 @@ export function OrderActionForm({
               <span>{COPY.deliverForm.no}</span>
             </label>
             {cashError && (
-              <span className="err" role="alert" style={{ display: "block" }}>
+              <span className="err" role="alert">
                 {COPY.deliverForm.choose}
               </span>
             )}

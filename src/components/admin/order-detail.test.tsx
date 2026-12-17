@@ -504,6 +504,13 @@ describe("cancelling", () => {
     expect(screen.getByLabelText("Note (optional)")).toHaveAttribute("aria-invalid", "true");
   });
 
+  it("offers Cancel on an order whose only action is cancel (an unpaid order)", async () => {
+    mockApi([view({ status: "pending_payment", actions: ["cancel"] })]);
+    await mount();
+    expect(buttonNames(actionsPanel())).toEqual(["Cancel order"]);
+    expect(screen.queryByText("Nothing more to do on this order.")).toBeNull();
+  });
+
   it("starts with no reason chosen and refuses to cancel until one is", async () => {
     const fn = mockApi([open], () => json(200, { order: brief(open), refund: null }));
     await mount();
@@ -582,6 +589,17 @@ describe("a failed action", () => {
     [404, "not_found", "This order no longer exists. Go back to the orders list."],
     [403, "forbidden", "You do not have access to change orders."],
     [429, "rate_limited", "Too many changes in a short time. Wait a minute and try again."],
+    [
+      409,
+      "conflict",
+      "Another change to this order was saved at the same moment. Check it and try again.",
+    ],
+    [418, "teapot", "The server refused this action (teapot). Reload the order and try again."],
+    [
+      415,
+      "Not A Code!",
+      "The server refused this action (unknown). Reload the order and try again.",
+    ],
   ])("answers %s %s with its own message", async (status, error, text) => {
     await holdWith(json(status, { error, order: brief(view()) }));
     expect(await screen.findByText(text)).toBeInTheDocument();
@@ -605,7 +623,7 @@ describe("a failed action", () => {
     expect(await screen.findByText("Order put on hold.")).toBeInTheDocument();
     expect(
       await screen.findByText(
-        "This order could not be loaded. Check your connection and try again.",
+        "The order could not be reloaded: something went wrong on our side. Try again in a moment.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Order put on hold.")).toBeInTheDocument();
@@ -618,6 +636,42 @@ describe("a failed action", () => {
     expect(await screen.findByRole("button", { name: "Confirm order" })).toBeInTheDocument();
     expect(screen.getByText("Order put on hold.")).toBeInTheDocument();
     expect(posts(fn)).toHaveLength(1);
+  });
+
+  it("words a failed reload by what happened: a server error is not a lost connection", async () => {
+    let gets = 0;
+    const respond = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return json(200, { order: brief(view()), refund: null });
+      if (gets++ === 0) return json(200, { order: view() });
+      throw new TypeError("offline"); // no answer at all
+    });
+    vi.stubGlobal("fetch", respond);
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    expect(
+      await screen.findByText(
+        "This order could not be loaded. Check your connection and try again.",
+      ),
+    ).toBeInTheDocument();
+    respond.mockImplementation(async () => json(500, { error: "server_error" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByText(
+        "The order could not be reloaded: something went wrong on our side. Try again in a moment.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+  });
+
+  it("puts focus on the result after the reload, so it is announced and the keyboard is not lost", async () => {
+    mockApi([view(), view({ status: "on_hold", actions: ["confirm"], rev: 5 })], () =>
+      json(200, { order: brief(view()), refund: null }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    const result = await screen.findByText("Order put on hold.");
+    await screen.findByRole("button", { name: "Confirm order" });
+    expect(document.activeElement).toBe(result.closest("[role=status]"));
   });
 
   it("holds the action forms while the reload after an action is under way", async () => {

@@ -16,7 +16,7 @@ import {
 import { executeRefund, type RefundOutcome } from "../orders/refunds.ts";
 import { log } from "../log.ts";
 import type { StaffContext } from "./guard.ts";
-import { RETURN_REASONS, returnWindow } from "./rules.ts";
+import { RETURN_REASONS, returnWindow, type ReturnReason } from "./rules.ts";
 
 const expectedRev = z.int().min(0);
 
@@ -49,15 +49,24 @@ export type ActOnReturnResult =
   | { ok: true; order: OrderDoc; refund: RefundOutcome | null }
   | { ok: false; error: ActOnReturnError; order?: OrderDoc };
 
-/** What a return answer says of the return: its state, never the note or a staff id. */
+/**
+ * What any staff read or answer says of a return: its state, reason and settlement, never the note
+ * or a staff id. The one projection of the return record (the detail read and the return route).
+ */
 export function returnBrief(order: OrderDoc): {
   status: "open" | "approved" | "rejected";
+  reason: ReturnReason;
   settlement: "gateway" | "offline" | null;
   settled: boolean;
 } | null {
   const r = order.return;
   if (!r) return null;
-  return { status: r.status, settlement: r.settlement, settled: (r.settledAt ?? null) !== null };
+  return {
+    status: r.status,
+    reason: r.reason,
+    settlement: r.settlement,
+    settled: (r.settledAt ?? null) !== null,
+  };
 }
 
 /** When the order was delivered: the `at` of the last history entry that moved it there. */

@@ -50,6 +50,7 @@ import { HttpError } from "../http.ts";
 import { log } from "../log.ts";
 import type { StaffContext } from "./guard.ts";
 import { countOpenMismatches } from "./queues.ts";
+import { returnBrief } from "./returns.ts";
 import {
   istDayRange,
   ShipInput,
@@ -374,29 +375,8 @@ export type StaffOtherOrder = {
   possibleDuplicate: boolean;
 };
 
-/**
- * What the order pages show of a return: its status, reason and how it was settled. The record's
- * staff note and the ids of the staff who opened, decided and settled it stay out of this read,
- * which every role with `orders.read` gets.
- */
-export type StaffOrderReturn = {
-  status: NonNullable<OrderDoc["return"]>["status"];
-  reason: NonNullable<OrderDoc["return"]>["reason"];
-  settlement: NonNullable<OrderDoc["return"]>["settlement"];
-  /** Cash handed back for an approved cash on delivery return. */
-  settled: boolean;
-};
-
-function staffReturn(order: OrderDoc): StaffOrderReturn | null {
-  const r = order.return;
-  if (!r) return null;
-  return {
-    status: r.status,
-    reason: r.reason,
-    settlement: r.settlement,
-    settled: Boolean(r.settledAt),
-  };
-}
+/** What the order pages show of a return (`returnBrief`): never the note or a staff id. */
+export type StaffOrderReturn = NonNullable<ReturnType<typeof returnBrief>>;
 
 export type StaffOrderView = StaffOrderRow & {
   lines: OrderLine[];
@@ -446,7 +426,7 @@ export async function buildStaffOrderView(order: OrderDoc, now: Date): Promise<S
     },
     shipment: order.shipment,
     cancel: order.cancel,
-    return: staffReturn(order),
+    return: returnBrief(order),
     history: order.statusHistory.map((h) => ({ ...h, at: h.at.toISOString() })),
     rx: order.rxId && rxStatus ? { id: order.rxId.toHexString(), status: rxStatus } : null,
     actions: offeredActions(order),
