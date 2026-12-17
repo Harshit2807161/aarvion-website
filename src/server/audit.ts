@@ -6,6 +6,8 @@ import type { Role } from "./auth/roles.ts";
 
 registerIndexes("audit_logs", [
   { key: { at: -1 }, name: "at_desc" },
+  // The audit page's unfiltered list: newest first, `_id` breaking ties (`listAuditRows`).
+  { key: { at: -1, _id: -1 }, name: "at_id" },
   { key: { "actor.userId": 1, at: -1 }, name: "actorUserId_at_desc" },
   // A row that must be written once per event (`appendAudit`'s `dedupeKey`). Partial: most rows
   // have none.

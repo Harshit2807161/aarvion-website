@@ -69,7 +69,7 @@ describe("listAudit", () => {
       actor: SYSTEM,
       target: { type: "order", id: "f".repeat(24) },
     });
-    const res = await listAudit({ targetId: id });
+    const res = await listAudit({ targetType: "order", targetId: id });
     expect(res.rows.map((r) => r.action)).toEqual([
       "refund.requested",
       "order.status",
@@ -118,24 +118,103 @@ describe("listAudit", () => {
       target,
       meta: { to: "confirmed" },
     });
-    const rows = (await listAudit({ targetId: target.id, action: "order.status" })).rows;
+    const rows = (
+      await listAudit({ targetType: "order", targetId: target.id, action: "order.status" })
+    ).rows;
     expect(rows[0]!.actor).toBe("system");
     expect(rows[1]!.actor).toEqual({ name: staff.user.staff!.displayName, role: "operations" });
     expect(rows[1]!.via).toBe("payment.paid");
     expect(rows[0]!.via).toBeUndefined();
   });
 
-  it("pages 50 at a time by `before`, dropping none of the rows that share a timestamp", async () => {
-    for (let i = 0; i < 60; i++)
-      await add({ at: at(Math.floor(i / 2)), action: "auth.login", actor: SYSTEM });
+  it("pairs only the placed row: a rejected-Rx hold written at the same instant stays System", async () => {
+    const staff = await seedStaff("operations");
+    const order = await seedOrder();
+    const target = { type: "order", id: order._id.toHexString() };
+    await add({
+      at: at(1),
+      action: "order.status",
+      actor: SYSTEM,
+      target,
+      meta: { from: "pending_payment", to: "placed", by: "system" },
+    });
+    await add({
+      at: at(1),
+      action: "order.status",
+      actor: SYSTEM,
+      target,
+      meta: { from: "placed", to: "on_hold", by: "system" },
+    });
+    await add({
+      at: at(1),
+      action: "payment.paid",
+      actor: userActor(staff.user),
+      target,
+      meta: { source: "staff", amountPaise: 100 },
+    });
+    const rows = (
+      await listAudit({ targetType: "order", targetId: target.id, action: "order.status" })
+    ).rows;
+    const by = (to: string) => rows.find((r) => r.meta.to === to)!;
+    expect(by("placed").actor).toEqual({ name: staff.user.staff!.displayName, role: "operations" });
+    expect(by("on_hold").actor).toBe("system");
+  });
+
+  it("keeps rows that share the boundary instant on one page, so a `before` cursor drops none", async () => {
+    // 49 distinct instants, then 3 rows at one instant (rows 50 to 52: the page boundary falls
+    // inside it), then 8 older ones. A plain `at < last` cursor would lose two rows.
+    for (let i = 0; i < 49; i++)
+      await add({ at: at(100 - i), action: "auth.login", actor: SYSTEM });
+    for (let i = 0; i < 3; i++) await add({ at: at(10), action: "auth.login", actor: SYSTEM });
+    for (let i = 0; i < 8; i++) await add({ at: at(i), action: "auth.login", actor: SYSTEM });
+    const first = await listAudit({});
+    expect(first.rows).toHaveLength(52);
+    expect(first.next).toBe(at(10).toISOString());
+    const second = await listAudit({ before: first.next! });
+    expect(second.rows).toHaveLength(8);
+    expect(second.next).toBeNull();
+    expect(new Set([...first.rows, ...second.rows].map((r) => r.id)).size).toBe(60);
+  });
+
+  it("pages 50 at a time when no instant straddles the boundary", async () => {
+    for (let i = 0; i < 60; i++) await add({ at: at(i), action: "auth.login", actor: SYSTEM });
     const first = await listAudit({});
     expect(first.rows).toHaveLength(50);
-    expect(first.next).not.toBeNull();
-    const second = await listAudit({ before: first.next! });
-    expect(second.rows).toHaveLength(10);
-    expect(second.next).toBeNull();
-    const ids = new Set([...first.rows, ...second.rows].map((r) => r.id));
-    expect(ids.size).toBe(60);
+    expect((await listAudit({ before: first.next! })).rows).toHaveLength(10);
+  });
+
+  it("accepts an order number as the record id, a slug for a product, and an unknown number lists nothing", async () => {
+    const order = await seedOrder();
+    const target = { type: "order", id: order._id.toHexString() };
+    await add({ at: at(1), action: "order.view", actor: SYSTEM, target });
+    await add({
+      at: at(2),
+      action: "product.update",
+      actor: SYSTEM,
+      target: { type: "product", id: "sacuwin-100" },
+    });
+    const byNumber = await listAudit({ targetType: "order", targetId: order.number });
+    expect(byNumber.rows.map((r) => r.action)).toEqual(["order.view"]);
+    expect((await listAudit({ targetType: "order", targetId: "AAR-2611-99999" })).rows).toEqual([]);
+    expect((await listAudit({ targetType: "product", targetId: "sacuwin-100" })).rows).toHaveLength(
+      1,
+    );
+  });
+
+  it("labels a customer actor as a customer, not as former staff", async () => {
+    await add({
+      at: at(1),
+      action: "order.place",
+      actor: { type: "user", userId: new ObjectId(), role: "customer" },
+    });
+    await add({
+      at: at(2),
+      action: "order.view",
+      actor: { type: "user", userId: new ObjectId(), role: "operations" },
+    });
+    const rows = (await listAudit({})).rows;
+    expect(rows[1]!.actor).toEqual({ name: null, role: "customer" });
+    expect(rows[0]!.actor).toEqual({ name: null, role: "operations" });
   });
 });
 
@@ -154,7 +233,15 @@ describe("GET /api/admin/audit", () => {
     const ok = await AUDIT_ROUTE(getReq("/api/admin/audit?action=auth.login", { cookie }));
     expect(ok.status).toBe(200);
     expect((await ok.json()).rows).toHaveLength(1);
-    for (const q of ["action=nope", "targetType=nope", "before=yesterday", "extra=1"])
+    for (const q of [
+      "action=nope",
+      "targetType=nope",
+      "before=yesterday",
+      "extra=1",
+      "targetId=" + "a".repeat(24), // an id without a record type
+      "targetType=user&targetId=nope", // not an ObjectId
+      "targetType=product&targetId=Not%20A%20Slug",
+    ])
       expect((await AUDIT_ROUTE(getReq(`/api/admin/audit?${q}`, { cookie }))).status).toBe(400);
   });
 

@@ -1,4 +1,4 @@
-import type { Filter, ObjectId } from "mongodb";
+import type { Filter, ObjectId, Sort } from "mongodb";
 import { getDb } from "./db/client.ts";
 import type { AuditEntry } from "./audit.ts";
 
@@ -104,7 +104,9 @@ export type AuditRowFilter = {
  * One page of the audit trail, newest first (`at`, then `_id`), `limit` rows, and whether older
  * rows remain. Rows that share the last row's `at` all come on this page, so the cursor (`at` of
  * the last row, read with `before`) never skips one: a staff capture writes two rows at one
- * instant. Uses `action_at`, `target_at` or `at_desc`.
+ * instant. Unfiltered it sorts on `at_id`; a filtered read sorts on `at` alone, which `action_at`
+ * and `target_at` carry (a sort on `_id` too would block on the sort), and the rows of one
+ * instant are put in `_id` order here.
  */
 export async function listAuditRows(
   f: AuditRowFilter,
@@ -115,16 +117,20 @@ export async function listAuditRows(
   if (f.targetType) base["target.type"] = f.targetType;
   if (f.targetId) base["target.id"] = f.targetId;
   const db = await getDb();
-  const order = { at: -1, _id: -1 } as const;
+  const filtered = Object.keys(base).length > 0;
+  const order: Sort = filtered ? { at: -1 } : { at: -1, _id: -1 };
+  const newest = (a: AuditRowDoc, b: AuditRowDoc) =>
+    b.at.getTime() - a.at.getTime() || (a._id.toHexString() < b._id.toHexString() ? 1 : -1);
   const rows = await db
     .collection<AuditRowDoc>("audit_logs")
     .find(f.before ? { ...base, at: { $lt: f.before } } : base)
     .sort(order)
     .limit(limit + 1)
     .toArray();
-  if (rows.length <= limit) return { rows, more: false };
+  if (rows.length <= limit) return { rows: rows.sort(newest), more: false };
   const edge = rows[limit - 1]!.at;
-  if (rows[limit]!.at.getTime() < edge.getTime()) return { rows: rows.slice(0, limit), more: true };
+  if (rows[limit]!.at.getTime() < edge.getTime())
+    return { rows: rows.slice(0, limit).sort(newest), more: true };
   // The next row ties with the last: take every row at that instant.
   const ties = await db
     .collection<AuditRowDoc>("audit_logs")
@@ -135,7 +141,7 @@ export async function listAuditRows(
   const older = await db
     .collection<AuditRowDoc>("audit_logs")
     .findOne({ ...base, at: { $lt: edge } }, { projection: { _id: 1 } });
-  return { rows: [...newer, ...ties], more: older !== null };
+  return { rows: [...newer, ...ties].sort(newest), more: older !== null };
 }
 
 /**
