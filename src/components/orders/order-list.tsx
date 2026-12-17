@@ -62,10 +62,17 @@ export function OrderList() {
     void fetchSessionState().then(async (s) => {
       if (mine !== gen.n) return;
       if (s.state !== "in") return setView({ kind: s.state === "out" ? "out" : "failed" });
+      // Without the user's id the list could not tell a user switch from the same user: fail closed.
+      if (!s.id) return setView({ kind: "failed" });
+      const id = s.id;
       const r = await listOrders();
       if (mine !== gen.n) return; // a newer read, or the page is gone
       if (r.ok) {
-        setUserId(s.id ?? null);
+        // Another user signed in over the rows: nothing spoken for the first may stay.
+        setUserId((was) => {
+          if (was !== null && was !== id) clearAnnouncement();
+          return id;
+        });
         setView({ kind: "in", orders: r.orders, more: r.more });
       } else setView({ kind: r.error === "unauthenticated" ? "out" : "failed" });
     });
@@ -91,7 +98,13 @@ export function OrderList() {
     setUserId(null);
     setView({ kind: "out" });
   }, []);
-  useSignedOutWatch(onSignedOut, view.kind === "in", userId);
+  // A back/forward-cache restore hides the rows until the reload reads them again.
+  const onRestore = useCallback(() => {
+    reading.current.n++;
+    clearAnnouncement();
+    setView({ kind: "loading" });
+  }, []);
+  useSignedOutWatch(onSignedOut, view.kind === "in", userId, onRestore);
 
   // After a sign-in that brings the list in place of the panel, focus goes to the list: the
   // panel's Sign in is gone, so the dialog would otherwise return focus to the header pill.

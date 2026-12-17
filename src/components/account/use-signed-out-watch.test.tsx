@@ -147,4 +147,48 @@ describe("useSignedOutWatch", () => {
       expect(onOut).not.toHaveBeenCalled();
     });
   });
+
+  describe("a page restored from the back/forward cache (I1)", () => {
+    /** happy-dom drops `persisted` from `PageTransitionEvent`'s init (as checkout-flow.test does). */
+    const pageshow = (persisted: boolean) =>
+      act(() => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted })));
+
+    it("hides the data at once and reloads; a normal show does neither", () => {
+      const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+      try {
+        const onOut = vi.fn();
+        const onRestore = vi.fn();
+        renderHook(() => useSignedOutWatch(onOut, true, "aaa", onRestore));
+        pageshow(false);
+        expect(onRestore).not.toHaveBeenCalled();
+        expect(reload).not.toHaveBeenCalled();
+        pageshow(true);
+        expect(onRestore).toHaveBeenCalledTimes(1);
+        expect(reload).toHaveBeenCalledTimes(1);
+        // It asks nothing first: a restored page never waits on the network to hide.
+        expect(session).not.toHaveBeenCalled();
+        expect(onOut).not.toHaveBeenCalled();
+      } finally {
+        reload.mockRestore();
+      }
+    });
+
+    it("without a restore callback it hides through onSignedOut; with nothing shown it only reloads", () => {
+      const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+      try {
+        const onOut = vi.fn();
+        const { rerender } = renderHook(({ on }) => useSignedOutWatch(onOut, on, "aaa"), {
+          initialProps: { on: true },
+        });
+        pageshow(true);
+        expect(onOut).toHaveBeenCalledTimes(1);
+        rerender({ on: false });
+        pageshow(true);
+        expect(onOut).toHaveBeenCalledTimes(1);
+        expect(reload).toHaveBeenCalledTimes(2);
+      } finally {
+        reload.mockRestore();
+      }
+    });
+  });
 });
