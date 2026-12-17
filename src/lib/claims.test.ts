@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
 import {
+  BANNED_CLAIMS,
   findClaims,
   findSlugClaims,
   findStaffCopyClaims,
@@ -174,6 +175,30 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
     ]) {
       expect(hasInvisibleChars(ok), JSON.stringify(ok)).toBe(false);
     }
+  });
+
+  it("keeps Devanagari vowel signs and virama; strips marks only on Latin, Greek and Cyrillic", () => {
+    expect(normalizeCopy("\u0907\u0932\u093e\u091c")).toBe("\u0907\u0932\u093e\u091c");
+    expect(normalizeCopy("\u0915\u094d\u0937")).toBe("\u0915\u094d\u0937");
+    expect(normalizeCopy("cu\u0301re")).toBe("cure");
+    expect(normalizeCopy("\u03b1\u0301")).toBe("\u03b1");
+    expect(normalizeCopy("\u0434\u0301")).toBe("\u0434");
+  });
+
+  it("every pattern in the lists is already normalised, so it can match normalised text", () => {
+    for (const re of [...BANNED_CLAIMS, ...THERAPEUTIC_CLAIMS]) {
+      expect(normalizeCopy(re.source), String(re)).toBe(re.source);
+    }
+  });
+
+  it("allows ZWJ and ZWNJ beside an Indic letter, and refuses them elsewhere", () => {
+    expect(hasInvisibleChars("\u0915\u094d\u200d\u0937")).toBe(false);
+    expect(hasInvisibleChars("\u0915\u200c\u0937")).toBe(false);
+    expect(hasInvisibleChars("cu\u200dre")).toBe(true);
+    expect(hasInvisibleChars("a\u200c b")).toBe(true);
+    expect(hasInvisibleChars("\u200d")).toBe(true);
+    // Still screened with the joiner removed.
+    expect(findStaffCopyClaims(["cu\u200dre"]).length).toBeGreaterThan(0);
   });
 
   it("skips null and undefined entries", () => {
