@@ -157,7 +157,7 @@ Helpers in `tests/helpers/`:
 - `PORT` 3100 is hard-coded in `playwright.config.ts`. When another agent holds it, run on your own
   port with a throwaway copy of the config (change `PORT` and `testDir` to an absolute path, keep it
   untracked) and `reuseExistingServer`; specs must take the origin from `baseURL`, never `:3100`
-  (`e2e/helpers/rx-api.ts` does; `e2e/auth.spec.ts` still hard-codes it).
+  (every spec does, `e2e/auth.spec.ts` included).
 - The e2e server also gets `ONLINE_PAYMENTS_PREVIEW=1` (the Pay online option and the fake gateway at
   `/dev/pay`), and a `FAKE_PAYMENTS_SECRET` and a `CRON_SECRET` that `playwright.config.ts`
   generates at load (`randomBytes(32)`, never committed). The runner's `process.env.CRON_SECRET` is
