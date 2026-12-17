@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  downloadExport,
   fetchProfile,
+  getDeletionRequest,
+  requestDeletion,
   saveName,
   sendChannelCode,
   setMarketing,
@@ -276,5 +279,121 @@ describe("account api: setMarketing", () => {
     expect(await setMarketing(false)).toEqual({ ok: false, error: "network" });
     fetchMock.mockResolvedValueOnce(reply(200, { profile: { name: 5 } }));
     expect(await setMarketing(false)).toEqual({ ok: false, error: "network" });
+  });
+});
+
+describe("account api: downloadExport", () => {
+  const file = (headers: Record<string, string> = {}) =>
+    new Response('{"format":"aarvion-export-v1"}', {
+      status: 200,
+      headers: { "Content-Type": "application/json", ...headers },
+    });
+
+  it("returns the blob and the filename the server names", async () => {
+    fetchMock.mockResolvedValueOnce(
+      file({ "Content-Disposition": 'attachment; filename="aarvion-data-2026-11-30.json"' }),
+    );
+    const r = await downloadExport();
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.filename).toBe("aarvion-data-2026-11-30.json");
+      expect(await r.blob.text()).toBe('{"format":"aarvion-export-v1"}');
+    }
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/account/privacy/export");
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "GET", cache: "no-store" });
+  });
+
+  it("has its own, longer timeout than the other calls", async () => {
+    vi.useFakeTimers();
+    let signal!: AbortSignal;
+    fetchMock.mockImplementationOnce((_u: string, init: RequestInit) => {
+      signal = init.signal as AbortSignal;
+      return new Promise(() => {});
+    });
+    void downloadExport();
+    await vi.advanceTimersByTimeAsync(15_001);
+    expect(signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(signal.aborted).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("falls back to aarvion-data.json without a usable name", async () => {
+    for (const cd of [undefined, "attachment", 'attachment; filename="../../x.json"']) {
+      fetchMock.mockResolvedValueOnce(file(cd ? { "Content-Disposition": cd } : {}));
+      const r = await downloadExport();
+      expect(r.ok && r.filename).toBe("aarvion-data.json");
+    }
+  });
+
+  it("maps 401, 429 with its wait, 409 export_too_large and the rest", async () => {
+    fetchMock.mockResolvedValueOnce(reply(401, { error: "unauthenticated" }));
+    expect(await downloadExport()).toEqual({ ok: false, error: "unauthenticated" });
+    fetchMock.mockResolvedValueOnce(reply(429, { error: "rate_limited", retryAfterSec: 3600 }));
+    expect(await downloadExport()).toEqual({
+      ok: false,
+      error: "rate_limited",
+      retryAfterSec: 3600,
+    });
+    fetchMock.mockResolvedValueOnce(reply(409, { error: "export_too_large" }));
+    expect(await downloadExport()).toEqual({ ok: false, error: "export_too_large" });
+    fetchMock.mockResolvedValueOnce(reply(403, { error: "cross_site" }));
+    expect(await downloadExport()).toEqual({ ok: false, error: "network" });
+    fetchMock.mockResolvedValueOnce(reply(500, { error: "internal_error" }));
+    expect(await downloadExport()).toEqual({ ok: false, error: "network" });
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    expect(await downloadExport()).toEqual({ ok: false, error: "network" });
+  });
+});
+
+describe("account api: deletion request", () => {
+  const OPEN = {
+    id: "a".repeat(24),
+    status: "open",
+    reason: null,
+    createdAt: "2026-12-01T05:00:00.000Z",
+    closedAt: null,
+  };
+
+  it("getDeletionRequest returns the latest request, or null", async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, { request: OPEN }));
+    expect(await getDeletionRequest()).toEqual({ ok: true, request: OPEN });
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/account/privacy/delete-request");
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "GET", cache: "no-store" });
+    fetchMock.mockResolvedValueOnce(reply(200, { request: null }));
+    expect(await getDeletionRequest()).toEqual({ ok: true, request: null });
+  });
+
+  it("getDeletionRequest refuses a shape it does not know", async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, { request: { ...OPEN, status: "weird" } }));
+    expect(await getDeletionRequest()).toEqual({ ok: false, error: "network" });
+    fetchMock.mockResolvedValueOnce(reply(200, {}));
+    expect(await getDeletionRequest()).toEqual({ ok: false, error: "network" });
+    fetchMock.mockResolvedValueOnce(reply(401, { error: "unauthenticated" }));
+    expect(await getDeletionRequest()).toEqual({ ok: false, error: "unauthenticated" });
+  });
+
+  it("requestDeletion POSTs with no body; 201 and 200 are both ok", async () => {
+    fetchMock.mockResolvedValueOnce(reply(201, { id: OPEN.id, status: "open" }));
+    expect(await requestDeletion()).toEqual({ ok: true });
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "POST" });
+    expect(fetchMock.mock.calls[0]![1].body).toBeUndefined();
+    fetchMock.mockResolvedValueOnce(reply(200, { id: OPEN.id, status: "open" }));
+    expect(await requestDeletion()).toEqual({ ok: true });
+  });
+
+  it("requestDeletion maps 401, 429 and anything else", async () => {
+    fetchMock.mockResolvedValueOnce(reply(401, { error: "unauthenticated" }));
+    expect(await requestDeletion()).toEqual({ ok: false, error: "unauthenticated" });
+    fetchMock.mockResolvedValueOnce(reply(429, { error: "rate_limited", retryAfterSec: 7200 }));
+    expect(await requestDeletion()).toEqual({
+      ok: false,
+      error: "rate_limited",
+      retryAfterSec: 7200,
+    });
+    fetchMock.mockResolvedValueOnce(reply(403, { error: "forbidden" }));
+    expect(await requestDeletion()).toEqual({ ok: false, error: "network" });
+    fetchMock.mockResolvedValueOnce(reply(200, { nope: 1 }));
+    expect(await requestDeletion()).toEqual({ ok: false, error: "network" });
   });
 });

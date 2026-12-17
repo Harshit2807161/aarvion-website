@@ -285,6 +285,13 @@
 .admin-root .idle-warning .btn.quiet { background: transparent; border-color: rgb(255 255 255 / 0.3); color: var(--color-white) }
 @keyframes adm-toast-in { from { opacity: 0; transform: translateY(10px) scale(0.98) } }
 
+/* ── Staff (D21) ── */
+.admin-root .lock-note { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.625rem 0.75rem; margin-bottom: 1rem; background: var(--color-neutral-100); border-radius: var(--radius-xs); color: var(--color-neutral-700); font-size: 0.8125rem }
+.admin-root .lock-note .icon { margin-top: 0.0625rem }
+.admin-root .tbl .who { display: flex; align-items: center; gap: 0.625rem }
+.admin-root .tbl .who strong { font-weight: 600 }
+.admin-root .tbl .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums }
+
 /* ── Responsive ────────────────────────────────────────────────────────── */
 @media (max-width: 1360px) { .admin-root .tbl th, .admin-root .tbl td { padding-left: 0.5rem; padding-right: 0.5rem } .admin-root .tbl th:first-child, .admin-root .tbl td:first-child { padding-left: 0.875rem } .admin-root .tbl th:last-child, .admin-root .tbl td:last-child { padding-right: 0.875rem } .admin-root .tbl .clip { max-width: 8.5rem } }
 @media (max-width: 1100px) {
