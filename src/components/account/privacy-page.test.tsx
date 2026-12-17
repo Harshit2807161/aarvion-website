@@ -130,6 +130,18 @@ describe("PrivacyPage: loading", () => {
     expect(await screen.findByRole("heading", { name: "Privacy" })).toBeInTheDocument();
   });
 
+  it("a failed deletion-status read says so, and Try again reads both once more", async () => {
+    session.mockResolvedValue(IN);
+    getProfile.mockResolvedValue({ ok: true, profile: PROFILE });
+    getDeletion.mockResolvedValueOnce({ ok: false, error: "network" });
+    render(<PrivacyPage />);
+    expect(await screen.findByText(C.failed)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: C.deleteButton })).toBeNull();
+    getDeletion.mockResolvedValue({ ok: true, request: OPEN });
+    await userEvent.click(screen.getByRole("button", { name: C.retry }));
+    expect(await screen.findByText(/Deletion requested on 1 Dec 2026/)).toBeInTheDocument();
+  });
+
   it("shows the heading, its line and the four boxes", async () => {
     await renderLoaded();
     expect(screen.getByText("Your data and the messages you get from us.")).toBeInTheDocument();
@@ -427,6 +439,19 @@ describe("PrivacyPage: signed out elsewhere", () => {
     await act(async () => done({ ok: true, profile: PROFILE }));
     expect(live()).not.toHaveTextContent("You’ll hear");
     expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("a different user replaces the page, and a change answered after that shows nothing", async () => {
+    await renderLoaded();
+    let done!: (v: Awaited<ReturnType<typeof setMarketing>>) => void;
+    mark.mockReturnValue(new Promise((r) => (done = r)));
+    await userEvent.click(switchEl());
+    session.mockResolvedValue({ state: "in", name: "Ravi", id: "bbb" });
+    await wake();
+    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
+    await act(async () => done({ ok: true, profile: PROFILE }));
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(live()).not.toHaveTextContent("You’ll hear");
   });
 
   it("a different user replaces the page, and a download finishing after that is not saved", async () => {

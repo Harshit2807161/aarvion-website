@@ -114,40 +114,59 @@ export const ACCOUNT_COPY = {
     "Sign-in codes and updates about your orders are always sent. This covers everything else, and it’s off unless you turn it on.",
   newsOn: "You’ll hear about new Aarvion medicines",
   newsOff: "We won’t send you news about new medicines",
+  // NEW: the plan's consents box.
   agreedTitle: "What you agreed to",
+  // NEW: the plan's Terms line (a link).
   termsLink: "Terms of Use",
+  // NEW: the plan's Terms line (a link).
   policyLink: "Privacy Policy",
+  // NEW: the plan's Terms line, version and date.
   termsTail: (version: string, day: string) => ` (version ${version}), accepted ${day}`,
+  // NEW: the plan's 18+ line.
   adultLine: (day: string) => `You confirmed you are 18 or older on ${day}`,
+  // NEW: no consent record on file.
   notRecorded: "Not recorded",
   exportTitle: "Download your data",
   exportBody: "Get a copy of your profile, addresses, orders and prescription records.",
+  // NEW: the plan's download button.
   exportButton: "Download a copy",
+  // NEW: its busy word.
   exporting: "Preparing your file…",
+  // NEW: the 5 a day limit.
   exportLimited: (wait: string) =>
     `You can download your data 5 times a day. Try again in ${wait}.`,
+  // NEW: a failed export.
   exportFailed: "We couldn’t prepare your file. Please try again.",
-  // NEW: the file is over the limit for one download; spoken when a download has started.
+  // NEW: a 409 export_too_large.
   exportTooLarge: "Your data is too large to download here. Contact us and we’ll send it to you.",
+  // NEW: spoken when the download starts.
   exportReady: "Your file is ready",
   deleteTitle: "Delete your account",
   deleteBody:
     "We delete your profile, addresses and saved prescriptions. Some records, such as invoices, may have to be kept for as long as the law requires; we’ll tell you which.",
   deleteButton: "Request deletion",
   deleteDialogTitle: "Delete your account?",
+  // NEW: the plan's 30-day wording (owner question).
   deleteDialogBody:
     "We’ll review your request and finish it within 30 days. You can keep using your account until then.",
   deleteGo: "Request deletion",
   deleteKeep: "Keep my account",
+  // NEW: the dialog's close button.
   deleteClose: "Close",
   deleting: "Requesting…",
+  // NEW: the plan's status line (owner question on 30 days).
   deleteStatus: (day: string) => `Deletion requested on ${day}. We’ll finish it within 30 days.`,
+  // NEW: a refusal for an open order.
   deleteRefusedOrders:
     "We couldn’t delete your account because an order is still open. Ask again once it’s delivered or cancelled.",
+  // NEW: a refusal, other reasons (with the link and tail).
   deleteRefusedHead: "We couldn’t delete your account. ",
+  // NEW: the link in that sentence.
   deleteRefusedLink: "Contact us",
+  // NEW: the end of that sentence.
   deleteRefusedTail: " for help.",
-  // NEW: a 429 on the request (3 a day) and a request that did not go through.
+  // NEW: a 429 on the request (3 a day).
   deleteLimited: (wait: string) => `You’ve asked a few times today. Try again in ${wait}.`,
+  // NEW: a request that did not go through.
   deleteFailed: "We couldn’t send your request. Please try again.",
 } as const;
