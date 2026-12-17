@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { AUDIT_ACTIONS, type AuditAction } from "../audit.ts";
 import { listAuditRows, listStaffPaidRows, type AuditRowDoc } from "../audit-read.ts";
-import { AUDIT_TARGET_TYPES, ORDER_NUMBER, recordIdFits } from "../../lib/audit-record.ts";
+import { AUDIT_TARGET_TYPES, HEX_ID, ORDER_NUMBER, recordIdFits } from "../../lib/audit-record.ts";
 import { findOrderByNumber, getOrderNumbers } from "../orders/orders.ts";
 import { ObjectId } from "mongodb";
 import { listStaff } from "./staff.ts";
@@ -78,9 +78,7 @@ export async function listAudit(
     { ...rest, ...(before && { before: new Date(before) }) },
     PAGE,
   );
-  const orderIds = rows.filter(
-    (r) => r.target?.type === "order" && /^[0-9a-f]{24}$/.test(r.target.id),
-  );
+  const orderIds = rows.filter((r) => r.target?.type === "order" && HEX_ID.test(r.target.id));
   const [numbers, staff, paid] = await Promise.all([
     getOrderNumbers(orderIds.map((r) => new ObjectId(r.target!.id))),
     listStaff(),

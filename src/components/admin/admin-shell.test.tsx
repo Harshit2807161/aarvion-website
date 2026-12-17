@@ -40,6 +40,7 @@ const ALL_PAGES = [
   "/admin/queues",
   "/admin/products",
   "/admin/staff",
+  "/admin/notifications",
 ];
 
 function shell(me: StaffMe, extra: Partial<Parameters<typeof AdminShell>[0]> = {}) {
@@ -145,10 +146,19 @@ describe("pages that do not exist yet", () => {
       "/admin/orders/[number]",
       "/admin/products",
       "/admin/staff",
+      "/admin/notifications",
     ]);
     const { onSignOut } = shell(ADMIN_ME, { livePages: undefined });
     expect(navNames()).toEqual(["Dashboard", "Prescriptions", "Orders", "Products", "Staff"]);
     expect(onSignOut).not.toHaveBeenCalled();
+  });
+
+  it("show Messages to a role with notify.act, linking to the dead notifications", () => {
+    shell({ ...ADMIN_ME, caps: [...ADMIN_ME.caps, "notify.act"] });
+    expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute(
+      "href",
+      "/admin/notifications",
+    );
   });
 
   it("show only when live and allowed: a live page the role lacks stays hidden", () => {

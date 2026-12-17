@@ -20,3 +20,10 @@ it("normalises a pasted id: trimmed, an order number upper-cased, a slug lower-c
   expect(normaliseRecordId("category", "Hair-Care")).toBe("hair-care");
   expect(normaliseRecordId("user", " ABC ")).toBe("ABC");
 });
+
+it("an ObjectId pasted in capitals is lower-cased, in any record type", () => {
+  const id = "A".repeat(12) + "0".repeat(12);
+  expect(normaliseRecordId("user", ` ${id} `)).toBe(id.toLowerCase());
+  expect(normaliseRecordId("order", id)).toBe(id.toLowerCase());
+  expect(recordIdFits("user", normaliseRecordId("user", id))).toBe(true);
+});

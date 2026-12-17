@@ -6,6 +6,7 @@
  */
 import type { AuditAction } from "@/server/audit";
 import type { StaffRole } from "@/server/auth/roles";
+import type { NotifyChannel, NotifyType } from "@/server/notifications/rules";
 import type { OrderStatus } from "@/server/orders/status";
 import type { RxRejectReason } from "@/server/prescriptions/review";
 
@@ -29,6 +30,7 @@ export const ADMIN_COPY = {
     queues: "Queues",
     products: "Products",
     staff: "Staff",
+    messages: "Messages", // awaiting owner approval
   }, // prototype and plan
   gate: {
     loading: "Loading the staff admin…", // awaiting owner approval
@@ -701,12 +703,14 @@ export const ADMIN_COPY = {
     needType: "Choose a record type first.", // awaiting owner approval
     idInvalid: {
       order: "Enter an order number such as AAR-2026-00041.",
-      slug: "Enter the product's slug, such as sacuwin-100, in lower case.",
+      product: "Enter the product's slug, such as sacuwin-100, in lower case.",
+      category: "Enter the category's slug, such as hair-care, in lower case.",
       id: "Enter the record's 24-character id.",
       server: "That record id is not valid for this record type.",
     }, // awaiting owner approval
     noAccess: "Your account can no longer open the audit trail.", // awaiting owner approval
     notFound: "The audit trail was not found. Reload the page.", // awaiting owner approval
+    rateLimited: "Too many requests. Wait a minute, then try again.", // awaiting owner approval
     refused: (code: string) => `The audit trail was refused (${code}).`, // awaiting owner approval (any other 4xx)
     none: "none", // awaiting owner approval (read by a screen reader for an empty cell)
     apply: "Filter", // awaiting owner approval
@@ -771,5 +775,77 @@ export const ADMIN_COPY = {
       "privacy.refuse": "Erase request refused",
       "retention.run": "Retention run",
     } satisfies Record<AuditAction, string>, // awaiting owner approval
+  },
+  // Messages: dead letters and an order's messages (D21)
+  messages: {
+    title: "Messages", // awaiting owner approval
+    sub: "Customer messages that did not go out. Resend one only if the customer still needs it.", // awaiting owner approval
+    noAccess: "Your role cannot open the messages.", // awaiting owner approval
+    deadTitle: "Dead notifications", // plan
+    orderTitle: "Messages", // plan
+    tableLabel: "Messages, scrollable", // awaiting owner approval
+    cols: {
+      order: "Order",
+      status: "Status",
+      message: "Message",
+      channel: "Channel",
+      problem: "Problem",
+      to: "Sent to",
+      when: "Created",
+      action: "Action",
+    }, // awaiting owner approval
+    types: {
+      order_placed: "Order placed",
+      rx_approved: "Prescription approved",
+      rx_rejected: "Prescription rejected",
+      shipped: "Shipped",
+      delivered: "Delivered",
+      cancelled: "Cancelled",
+      refunded: "Refunded",
+    } satisfies Record<NotifyType, string>, // awaiting owner approval
+    channels: { sms: "SMS", email: "Email" } satisfies Record<NotifyChannel, string>, // awaiting owner approval
+    status: {
+      pending: "Waiting",
+      sending: "Sending",
+      sent: "Sent",
+      skipped: "Not needed",
+      dead: "Failed",
+    }, // awaiting owner approval
+    errors: {
+      retryable: "Kept failing",
+      permanent: "Refused for good",
+      no_template: "No template",
+      no_channel: "No phone or email to send to",
+      outcome_unknown: "Unknown whether it was sent",
+      stale: "Too old to send",
+      mock_in_production: "Test sender in use",
+    }, // awaiting owner approval
+    noDestination: "–", // awaiting owner approval
+    resend: "Resend", // plan
+    resending: "Resending…", // awaiting owner approval
+    resent: "Resent", // awaiting owner approval
+    cannot: "Cannot resend", // awaiting owner approval
+    cannotHint: "A message is not resent after 48 hours or after three resends.", // awaiting owner approval
+    confirm: "I checked that the customer did not get this message.", // ruling R7
+    resendDone: "A copy was queued and will go out shortly.", // awaiting owner approval
+    resendFailed: {
+      not_dead: "This message is no longer failed. Refresh the list.",
+      stale: "This message is too old to resend.",
+      already_resent: "This message was already resent.",
+      resend_limit: "This message was resent three times already.",
+      confirm_required: "Tick the box to confirm the customer did not get it.",
+      not_found: "This message was not found.",
+      resend_unconfirmed:
+        "We could not confirm the resend. Wait a minute and refresh before trying again.",
+      rate_limited: "Too many resends in a short time. Wait a few minutes, then try again.",
+      other: "The message could not be resent. Try again.",
+    }, // awaiting owner approval
+    empty: "No failed messages.", // awaiting owner approval
+    emptyOrder: "No messages were sent for this order.", // awaiting owner approval
+    count: (n: number) => `${n} ${n === 1 ? "message" : "messages"}`, // awaiting owner approval
+    more: "Load more", // awaiting owner approval
+    refresh: "Refresh", // awaiting owner approval
+    loading: "Loading the messages…", // awaiting owner approval
+    loadFailed: "The messages could not be loaded. Check your connection and try again.", // awaiting owner approval
   },
 } as const;

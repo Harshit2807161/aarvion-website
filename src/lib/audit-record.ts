@@ -24,9 +24,13 @@ export function recordIdFits(type: AuditTargetType, id: string): boolean {
   return HEX_ID.test(id);
 }
 
-/** A pasted record id as the API wants it: trimmed; an order number in capitals, a slug in lower case. */
+/**
+ * A pasted record id as the API wants it: trimmed; an order number in capitals, a slug in lower
+ * case, an ObjectId (24 hex digits, as copied in either case) in lower case.
+ */
 export function normaliseRecordId(type: string, raw: string): string {
   const id = raw.trim();
+  if (/^[0-9a-f]{24}$/i.test(id)) return id.toLowerCase();
   if (type === "order") return /^aar-/i.test(id) ? id.toUpperCase() : id;
   return type === "product" || type === "category" ? id.toLowerCase() : id;
 }

@@ -75,6 +75,12 @@ const ICONS = {
       <path d="M17 14.2c2.8.2 4.5 2.1 4.5 5" />
     </>
   ),
+  mail: (
+    <>
+      <rect x="3" y="5.5" width="18" height="13" rx="2" />
+      <path d="M3.5 7l8.5 6 8.5-6" />
+    </>
+  ),
   out: <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />,
   clock: (
     <>
@@ -109,6 +115,7 @@ export const ADMIN_LIVE_PAGES: readonly string[] = [
   "/admin/orders/[number]",
   "/admin/products",
   "/admin/staff",
+  "/admin/notifications",
 ];
 
 const NAV = [
@@ -117,6 +124,7 @@ const NAV = [
   { key: "orders", href: "/admin/orders", cap: "orders.read", icon: "orders" },
   { key: "queues", href: "/admin/queues", cap: "queues.act", icon: "queues" },
   { key: "products", href: "/admin/products", cap: "products.edit", icon: "products" },
+  { key: "messages", href: "/admin/notifications", cap: "notify.act", icon: "mail" },
   { key: "staff", href: "/admin/staff", cap: "staff.read", icon: "staff" },
 ] as const satisfies readonly {
   key: keyof typeof ADMIN_COPY.nav;
