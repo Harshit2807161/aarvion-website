@@ -266,6 +266,9 @@
   .admin-root .q-tbl tbody tr:last-child { border-bottom: 0 }
   .admin-root .q-tbl td, .admin-root .q-tbl td:first-child, .admin-root .q-tbl td:last-child { display: block; height: auto; padding: 0; border: 0; white-space: normal }
   .admin-root .q-tbl td.q-act { flex-basis: 100% }
+  /* The hidden header's words, above each fact (the order number and the actions speak for themselves) */
+  .admin-root .q-tbl td[data-label]::before { content: attr(data-label); display: block; font-size: 0.6875rem; font-weight: 600; color: var(--color-text-muted) }
+  .admin-root .q-tbl td:first-child::before, .admin-root .q-tbl td.q-act::before { content: none }
 }
 
 /* ── Orders list: search ────────────────────────────────────────────────── */

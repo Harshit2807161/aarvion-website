@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Rupees } from "@/components/base/rupees";
 import type { DashboardCounts, StaffOrderRow } from "@/server/admin/orders";
 import type { StaffCap } from "@/server/admin/permissions";
@@ -30,10 +38,33 @@ type Page<T> = { rows: T[]; next?: string | null; truncated?: boolean };
 type Loaded<T> = { rows: T[] | null; failed: boolean; more: boolean; at: number; load: () => void };
 
 /**
- * One list, read on mount and again after every action in its section. A newer read wins over an
+ * What the page shares with its sections: `round` counts the actions so far (every list and the
+ * counts are read again after each, since a move can take an order from one queue to another),
+ * `acted` starts the next round, `counts` are the dashboard's exact counts (null until read, or
+ * after a failed read) and `settled` reports a section's first read, so the page can land on the
+ * address's section once the lists above it have their height.
+ */
+type Shared = {
+  round: number;
+  acted: () => void;
+  counts: DashboardCounts["queues"] | null;
+  countsFailed: boolean;
+  reloadCounts: () => void;
+  settled: (id: Key) => void;
+};
+const SharedCtx = createContext<Shared | null>(null);
+function useShared(): Shared {
+  const v = useContext(SharedCtx);
+  if (!v) throw new Error("A queue section renders inside Queues");
+  return v;
+}
+
+/**
+ * One list, read on mount and again after every action on the page. A newer read wins over an
  * older one still in flight; a failed read keeps the rows it had and says so. Never on a timer.
  */
-function useList<T>(url: string | null): Loaded<T> {
+function useList<T>(id: Key, url: string): Loaded<T> {
+  const { round, settled } = useShared();
   const [state, setState] = useState<Omit<Loaded<T>, "load">>({
     rows: null,
     failed: false,
@@ -42,7 +73,6 @@ function useList<T>(url: string | null): Loaded<T> {
   });
   const latest = useRef(0);
   const load = useCallback(() => {
-    if (!url) return;
     const mine = ++latest.current;
     void adminFetch<Page<T>>(url).then((res) => {
       if (mine !== latest.current) return;
@@ -56,9 +86,10 @@ function useList<T>(url: string | null): Loaded<T> {
             }
           : { ...prev, failed: true },
       );
+      settled(id);
     });
-  }, [url]);
-  useEffect(() => load(), [load]);
+  }, [url, id, settled]);
+  useEffect(() => load(), [load, round]);
   return { ...state, load };
 }
 
@@ -79,12 +110,16 @@ function Section({
   children: ReactNode;
 }) {
   const s = COPY.sections[id];
-  const n = list.rows?.length;
+  // The dashboard's exact count; until it is read, the rows this page holds.
+  const exact = useShared().counts?.[id];
+  const n = exact ?? list.rows?.length;
   return (
     <section className="panel q-sec" id={id} aria-labelledby={`${id}-h`} tabIndex={-1}>
       <div className="panel-head">
         <h2 id={`${id}-h`}>{s.title}</h2>
-        {n !== undefined && n > 0 && <span className="attn-n">{list.more ? `${n}+` : n}</span>}
+        {n !== undefined && n > 0 && (
+          <span className="attn-n">{exact === undefined && list.more ? `${n}+` : n}</span>
+        )}
       </div>
       <p className="q-hint">{s.hint}</p>
       {act && <SaidLine said={act.said} />}
@@ -178,16 +213,11 @@ function actions(id: OrderQueueKey, r: StaffOrderRow, act: Act): ReactNode {
 
 /** An order queue (`GET /api/admin/orders?queue=…`, the oldest change first, one page of 50). */
 function OrderQueue({ id, me }: { id: OrderQueueKey; me: StaffMe }) {
-  const list = useList<StaffOrderRow>(`/api/admin/orders?queue=${QUEUE_OF[id]}`);
-  const act = useAct(list.load);
+  const list = useList<StaffOrderRow>(id, `/api/admin/orders?queue=${QUEUE_OF[id]}`);
+  const act = useAct(useShared().acted);
   const canAct = hasCap(me, ACT_CAP[id]);
-  const cols = [
-    C.order,
-    C.customer,
-    C.payment,
-    id === "refundsBlocked" ? C.reason : id === "rxLapsed" ? C.rx : C.status,
-    C.waiting,
-  ];
+  const middle = id === "refundsBlocked" ? C.reason : id === "rxLapsed" ? C.rx : C.status;
+  const cols = [C.order, C.customer, C.payment, middle, C.waiting];
   const more = (
     <Link href={`/admin/orders?queue=${QUEUE_OF[id]}`} prefetch={false}>
       {COPY.seeAll}
@@ -203,19 +233,27 @@ function OrderQueue({ id, me }: { id: OrderQueueKey; me: StaffMe }) {
     >
       {list.rows?.map((r) => (
         <tr key={`${r.number}:${r.rev}`}>
-          <td>
+          <td data-label={C.order}>
             <OrderLink number={r.number} />
           </td>
-          <td className="clip">{r.customerName}</td>
-          <td>
+          <td data-label={C.customer} className="clip">
+            {r.customerName}
+          </td>
+          <td data-label={C.payment}>
             <PayChip order={r} />{" "}
             <span className="muted">
               <Rupees paise={r.payablePaise} />
             </span>
           </td>
-          <td>{detail(id, r)}</td>
-          <td className="age">{formatAge(r.updatedAt, list.at)}</td>
-          {canAct && <td className="q-act">{actions(id, r, act)}</td>}
+          <td data-label={middle}>{detail(id, r)}</td>
+          <td data-label={C.waiting} className="age">
+            {formatAge(r.updatedAt, list.at)}
+          </td>
+          {canAct && (
+            <td data-label={C.action} className="q-act">
+              {actions(id, r, act)}
+            </td>
+          )}
         </tr>
       ))}
     </Section>
@@ -224,8 +262,11 @@ function OrderQueue({ id, me }: { id: OrderQueueKey; me: StaffMe }) {
 
 /** Open payment mismatches (`queues.act` only: the list route refuses everyone else). */
 function Mismatches({ me }: { me: StaffMe }) {
-  const list = useList<Omit<MismatchRow, "at"> & { at: string }>("/api/admin/queues/mismatches");
-  const act = useAct(list.load);
+  const list = useList<Omit<MismatchRow, "at"> & { at: string }>(
+    "mismatches",
+    "/api/admin/queues/mismatches",
+  );
+  const act = useAct(useShared().acted);
   return (
     <Section
       id="mismatches"
@@ -236,18 +277,20 @@ function Mismatches({ me }: { me: StaffMe }) {
     >
       {list.rows?.map((r) => (
         <tr key={`${r.orderId}:${r.paymentId}`}>
-          <td>
+          <td data-label={C.order}>
             <OrderLink number={r.orderNumber} />
           </td>
-          <td>
+          <td data-label={C.paymentId}>
             <span className="id">{r.paymentId}</span>
           </td>
-          <td>{COPY.mismatchReasons[r.reason]}</td>
-          <td>
+          <td data-label={C.reason}>{COPY.mismatchReasons[r.reason]}</td>
+          <td data-label={C.amounts}>
             <Rupees paise={r.amountPaise} /> / <Rupees paise={r.expectedPaise} />
           </td>
-          <td className="age">{formatAge(r.at, list.at)}</td>
-          <td className="q-act">
+          <td data-label={C.waiting} className="age">
+            {formatAge(r.at, list.at)}
+          </td>
+          <td data-label={C.action} className="q-act">
             <MismatchResolve row={r} isAdmin={me.role === "admin"} act={act} />
           </td>
         </tr>
@@ -258,18 +301,14 @@ function Mismatches({ me }: { me: StaffMe }) {
 
 /**
  * Failed customer messages: only their count here (the dashboard's `deadNotifications`) and a link
- * to `/admin/notifications`, where staff read and resend them (D21).
+ * to `/admin/notifications`, where staff read and resend them (D21). The count is the page's shared
+ * read of the dashboard counts.
  */
 function DeadMessages() {
-  const [count, setCount] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(() => {
-    void adminFetch<DashboardCounts>("/api/admin/dashboard").then((res) => {
-      setFailed(!res.ok);
-      if (res.ok) setCount(res.data.queues.deadNotifications);
-    });
-  }, []);
-  useEffect(() => load(), [load]);
+  const { counts, countsFailed, reloadCounts } = useShared();
+  const count = counts?.deadNotifications ?? null;
+  const failed = countsFailed;
+  const load = reloadCounts;
   const s = COPY.sections.deadNotifications;
   return (
     <section
@@ -306,20 +345,51 @@ function DeadMessages() {
 /**
  * The staff queues (`/admin/queues`): one section per count on the dashboard's "Needs attention",
  * under the same id (`#checkBlocked` …). Each section reads its own list and acts on its own rows:
- * every action asks first where it changes money or an order, sends the row's `rev`, sends one
- * request at a time, says the server's answer in words and reloads its section. Staff without the
- * capability of a section's route see its rows and no buttons.
+ * every action that moves money or an order asks first, sends the row's `rev`, sends one request at
+ * a time and says the server's answer in its section. After any action every list and the counts
+ * are read again (an approved COD return moves to the cash-back queue; a recheck can add a
+ * mismatch). Once every section has its first answer, the page scrolls to and focuses the
+ * address's section. Staff without the capability of a section's route see its rows and no
+ * buttons.
  */
 export function Queues() {
   const me = useStaff();
   const canQueues = hasCap(me, "queues.act");
-  // The sections exist from the first render, so a "#refundsBlocked" link can land on its section.
-  useEffect(() => {
+  const keys = QUEUE_KEYS.filter((k) => k !== "mismatches" || canQueues);
+  const [round, setRound] = useState(0);
+  const acted = useCallback(() => setRound((r) => r + 1), []);
+  // Land on the address's section once, after every section's first answer: before that, the
+  // lists above it have no height yet and the scroll would stop short.
+  const pending = useRef(new Set<Key>(keys));
+  const landed = useRef(false);
+  const settled = useCallback((id: Key) => {
+    pending.current.delete(id);
+    if (landed.current || pending.current.size > 0) return;
+    landed.current = true;
     const target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
-    if (target?.classList.contains("q-sec")) target.scrollIntoView();
+    if (target?.classList.contains("q-sec")) {
+      target.scrollIntoView();
+      target.focus({ preventScroll: true });
+    }
   }, []);
+
+  const [counts, setCounts] = useState<DashboardCounts["queues"] | null>(null);
+  const [countsFailed, setCountsFailed] = useState(false);
+  const countsLatest = useRef(0);
+  const reloadCounts = useCallback(() => {
+    const mine = ++countsLatest.current;
+    void adminFetch<DashboardCounts>("/api/admin/dashboard").then((res) => {
+      if (mine !== countsLatest.current) return;
+      setCountsFailed(!res.ok);
+      if (res.ok) setCounts(res.data.queues);
+      settled("deadNotifications");
+    });
+  }, [settled]);
+  useEffect(() => reloadCounts(), [reloadCounts, round]);
+
+  const shared: Shared = { round, acted, counts, countsFailed, reloadCounts, settled };
   return (
-    <>
+    <SharedCtx.Provider value={shared}>
       <div className="page-head">
         <div>
           <h1>{COPY.title}</h1>
@@ -328,9 +398,9 @@ export function Queues() {
       </div>
       {!canQueues && <p className="why q-view">{COPY.viewOnly}</p>}
       <div className="stack">
-        {QUEUE_KEYS.map((k) =>
+        {keys.map((k) =>
           k === "mismatches" ? (
-            canQueues && <Mismatches key={k} me={me} />
+            <Mismatches key={k} me={me} />
           ) : k === "deadNotifications" ? (
             <DeadMessages key={k} />
           ) : (
@@ -338,6 +408,6 @@ export function Queues() {
           ),
         )}
       </div>
-    </>
+    </SharedCtx.Provider>
   );
 }

@@ -99,6 +99,18 @@ const MISMATCHES = {
   ],
   truncated: false,
 };
+/** The dashboard's counts: exact, so they can differ from the rows one page shows. */
+const COUNTS = {
+  mismatches: 1,
+  checkBlocked: 1,
+  refundsBlocked: 57,
+  codToCollect: 1,
+  returnsOpen: 2,
+  returnsCashDue: 1,
+  rxLapsed: 1,
+  deadNotifications: 3,
+};
+
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
     status,
@@ -115,7 +127,7 @@ function mockApi(post: (url: string, body: unknown) => Answer = () => ({ status:
       return json(a.status, a.body);
     }
     if (url === "/api/admin/queues/mismatches") return json(200, MISMATCHES);
-    if (url === "/api/admin/dashboard") return json(200, { queues: { deadNotifications: 3 } });
+    if (url === "/api/admin/dashboard") return json(200, { queues: COUNTS });
     const q = new URL(url, "http://x").searchParams.get("queue");
     if (q && QUEUES[q]) return json(200, { rows: QUEUES[q], next: null });
     return json(404, { error: "not_found" });
@@ -278,6 +290,27 @@ describe("acting in a section", () => {
     );
   });
 
+  it("after any action every section and the counts are read again", async () => {
+    const fn = mockApi(() => ({ status: 200, body: { order: {}, refund: null } }));
+    await mount();
+    const before = {
+      cash: gets(fn, "queue=returns_cash_due"),
+      mismatches: gets(fn, "/api/admin/queues/mismatches"),
+      counts: gets(fn, "/api/admin/dashboard"),
+    };
+    const cod = rowOf("returnsOpen", 6);
+    await click(within(cod).getByRole("button", { name: "Approve (COD, refund outside the app)" }));
+    await click(within(cod).getByRole("button", { name: "Confirm" }));
+    // The approved COD return moves to "COD return cash to hand back": that list is read again.
+    expect(gets(fn, "queue=returns_cash_due")).toBe(before.cash + 1);
+    expect(gets(fn, "/api/admin/queues/mismatches")).toBe(before.mismatches + 1);
+    expect(gets(fn, "/api/admin/dashboard")).toBe(before.counts + 1);
+    // The answer stays in the section that acted.
+    expect(within(section("returnsOpen")).getByRole("status")).toHaveTextContent(
+      "Hand the cash back",
+    );
+  });
+
   it("a section that fails to load says so and keeps the others", async () => {
     const fn = mockApi();
     fn.mockImplementation(async (url: string) =>
@@ -292,6 +325,56 @@ describe("acting in a section", () => {
       "could not be loaded",
     );
     expect(within(section("checkBlocked")).getByText("Nothing waiting.")).toBeInTheDocument();
+  });
+});
+
+describe("landing and counts", () => {
+  it("scrolls to and focuses the hash's section once every list has loaded", async () => {
+    const scrolled: string[] = [];
+    const spy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      scrolled.push(this.id);
+    });
+    window.history.replaceState(null, "", "#refundsBlocked");
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const fn = mockApi();
+    const base = fn.getMockImplementation()!;
+    fn.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes("queue=check_blocked")) await gate; // a list above the target is slow
+      return base(url, init);
+    });
+    await mount();
+    expect(scrolled).toEqual([]);
+    release();
+    await flush();
+    expect(scrolled).toEqual(["refundsBlocked"]);
+    expect(document.activeElement).toBe(section("refundsBlocked"));
+    window.history.replaceState(null, "", "#");
+    spy.mockRestore();
+  });
+
+  it("shows each section's exact count from the dashboard, not the rows one page holds", async () => {
+    mockApi();
+    await mount();
+    expect(
+      within(section("refundsBlocked")).getByRole("heading", { level: 2 }).parentElement,
+    ).toHaveTextContent("57");
+  });
+
+  it("labels each cell for the phone layout", async () => {
+    mockApi();
+    await mount();
+    const cells = rowOf("checkBlocked", 1).querySelectorAll("td");
+    expect([...cells].map((c) => c.dataset.label)).toEqual([
+      "Order",
+      "Customer",
+      "Payment",
+      "Status",
+      "Waiting",
+      "Action",
+    ]);
   });
 });
 
