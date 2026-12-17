@@ -754,6 +754,42 @@ export const ADMIN_COPY = {
     claims: (field: string, word: string) =>
       `${field} makes a claim the store cannot make ("${word}"). Reword it and try again.`, // awaiting owner approval
     claimsUnknown: "The text makes a claim the store cannot make. Reword it and try again.", // awaiting owner approval
+    areasButton: "Therapy areas", // awaiting owner approval
+    mrp: "MRP (₹ per pack)", // prototype
+    mrpHint: "Must be ₹21 or more. Use ₹404 when the printed MRP cannot be read.", // prototype
+    selling: "Selling price", // prototype
+    sellingFormula: "(MRP − ₹20)", // plan
+    sellingNote: "Never stored. Always MRP − ₹20.", // prototype
+    enterMrp: "Enter an MRP", // prototype
+    cannotCompute: "Cannot compute yet", // prototype
+    errMrpEmpty: "Enter the MRP.", // prototype
+    errMrpNumber: "MRP must be a number, like 380 or 404.50.", // prototype
+    errMrpLow: "MRP must be ₹21 or more, so the selling price (MRP − ₹20) stays above ₹0.", // prototype
+    errMrpHigh: "MRP cannot be more than ₹1,00,000.", // awaiting owner approval
+    confirmMrpTitle: (from: string, to: string) =>
+      `Change MRP from ${from} to ${to}? That is more than 25%.`, // plan
+    confirmMrpBody: "Check it is not a typo. It goes live on the store as soon as you save.", // prototype
+    confirmMrpOk: "Change MRP", // prototype
+    was: "Was", // prototype
+    now: "Now", // prototype
+    wasNow: (mrp: string, price: string) => `${mrp}, price ${price}`, // prototype
+    // The therapy-area panel
+    areasTitle: "Therapy areas", // awaiting owner approval
+    areasSub: "Rename an area, or change whether shoppers can see it.", // awaiting owner approval
+    areaName: "Name", // awaiting owner approval
+    areaStatus: "Shown to shoppers", // awaiting owner approval
+    areaStatuses: { live: "Live", coming_soon: "Coming soon", hidden: "Hidden" }, // awaiting owner approval
+    areaSave: "Save", // awaiting owner approval
+    areaSaved: (name: string) => `${name} saved.`, // awaiting owner approval
+    areaEdit: (name: string) => `Edit ${name}`, // awaiting owner approval
+    areaErrors: {
+      invalid_request: "The name must be 2 to 40 characters, with no hidden characters.", // awaiting owner approval
+      claims_not_allowed: "The name makes a claim the store cannot make. Reword it and try again.", // awaiting owner approval
+      no_active_products:
+        "An area cannot go live with no active product. Switch a product on in it first.", // awaiting owner approval
+      no_change: "Nothing was changed.", // awaiting owner approval
+      not_found: "This area is missing from the store. Reload the page.", // awaiting owner approval
+    },
     errors: {
       invalid_request:
         "Some values are not allowed. Remove any hidden characters and check that the MRP is between ₹21 and ₹1,00,000.", // awaiting owner approval
