@@ -106,8 +106,8 @@ describe("the table", () => {
     expect(bodyRows()).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: /Needs photo swap/ }));
     expect(bodyRows()).toHaveLength(1);
+    expect(screen.queryByText("No products match.")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Therapy area"), { target: { value: "diabetology" } });
-    expect(screen.getByText("No products match.")).toBeInTheDocument();
     expect(screen.getByText("Clear a filter to see all 3.")).toBeInTheDocument();
   });
 
