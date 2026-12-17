@@ -100,12 +100,12 @@ const JOINER = "\\u200c\\u200d";
 
 /**
  * Characters that draw nothing: format characters (`\p{Cf}`), control characters (`\p{Cc}`, so a
- * tab or line break too), unassigned code points (`\p{Cn}`), default-ignorable ones (joiners,
+ * tab or line break too), unassigned (`\p{Cn}`) and private-use (`\p{Co}`) code points, default-ignorable ones (joiners,
  * soft hyphen, variation selectors, the grapheme joiner, tag characters), the Hangul fillers and
  * the braille blank (letters that render blank).
  */
 const INVISIBLE =
-  /[\p{Cf}\p{Cc}\p{Cn}\p{Default_Ignorable_Code_Point}\u034f\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u115f\u1160\u3164\uffa0\u2800]/u;
+  /[\p{Cf}\p{Cc}\p{Cn}\p{Co}\p{Default_Ignorable_Code_Point}\u034f\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u115f\u1160\u3164\uffa0\u2800]/u;
 /** Spaces other than U+0020 (thin, hair, no-break, line and paragraph separators). */
 const ODD_SPACE = /(?!\u0020)[\p{Zs}\p{Zl}\p{Zp}]/u;
 

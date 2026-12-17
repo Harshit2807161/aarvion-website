@@ -54,6 +54,13 @@ registerIndexes(ORDERS_COLLECTION, [
   },
   // The orders an Rx is attached to (a pharmacist's rejection holds them, phase D).
   { key: { rxId: 1, status: 1 }, name: "rxId_status" },
+  // Partial: only orders that ever had a return. The staff return queues (`return_open`,
+  // `returns_cash_due`) read it in their keyset order; their filters carry `$type: "string"`.
+  {
+    key: { "return.status": 1, updatedAt: 1, _id: 1 },
+    name: "return_status_updatedAt_id",
+    partialFilterExpression: { "return.status": { $type: "string" } },
+  },
 ]);
 
 export type OrderRefund = {
@@ -187,7 +194,8 @@ export async function listOrdersForUser(
  * matches a return with no `settledAt` stored. The erase guard and `returnsCashDue` use it.
  */
 export const COD_CASH_DUE = {
-  "return.status": "approved" as const,
+  // `$type` lets the planner use the partial `return_status_updatedAt_id`.
+  "return.status": { $type: "string" as const, $eq: "approved" as const },
   "return.settlement": "offline" as const,
   "return.settledAt": null,
 };
@@ -200,6 +208,8 @@ export const STAFF_QUEUES = [
   "cod_to_collect",
   "return_open",
   "needs_confirm",
+  "returns_cash_due",
+  "rx_lapsed",
 ] as const;
 export type StaffQueue = (typeof STAFF_QUEUES)[number];
 
@@ -207,12 +217,13 @@ export type StaffQueue = (typeof STAFF_QUEUES)[number];
  * The predicate of each queue. `check_blocked` needs `pending_payment` (ruling R17: a placed order
  * must not sit in it). `return_open` is a delivered order whose return staff have not decided.
  */
-const QUEUE_FILTER: Record<Exclude<StaffQueue, "needs_confirm">, Filter<OrderDoc>> = {
+const QUEUE_FILTER: Record<Exclude<StaffQueue, "needs_confirm" | "rx_lapsed">, Filter<OrderDoc>> = {
   check_blocked: { status: "pending_payment", "payment.checkBlocked": true },
   refund_blocked: { "payment.refund.blocked": { $type: "string" } },
   refund_pending: { "payment.status": "refund_pending" },
   cod_to_collect: { status: "delivered", "payment.method": "cod", "payment.codCollectedAt": null },
-  return_open: { status: "delivered", "return.status": "open" },
+  return_open: { status: "delivered", "return.status": { $type: "string", $eq: "open" } },
+  returns_cash_due: { status: "delivered", ...COD_CASH_DUE },
 };
 
 /**
@@ -234,8 +245,34 @@ async function needsConfirmFilter(now: Date): Promise<Filter<OrderDoc>> {
   return { status: "placed", $or: [{ rxId: null }, { rxId: { $in: usable } }] };
 }
 
-const queueFilter = async (queue: StaffQueue, now: Date): Promise<Filter<OrderDoc>> =>
-  queue === "needs_confirm" ? needsConfirmFilter(now) : QUEUE_FILTER[queue];
+/** The statuses an order may still move on from only with a valid Rx (confirm, pack, ship). */
+const RX_GATED: OrderStatus[] = ["placed", "confirmed", "packed"];
+
+/**
+ * `rx_lapsed`: orders placed, confirmed or packed on an Rx that was approved but is no longer
+ * valid at `now` (its date plus six months, or the pharmacist's end date, has passed). Every
+ * next step is refused (`rx_not_valid`), so staff put them on hold with `rx_query` and ask the
+ * customer for a new prescription. Read like `needs_confirm`: the Rx of those orders, then one filter.
+ */
+async function rxLapsedFilter(now: Date): Promise<Filter<OrderDoc>> {
+  const rxIds = await (
+    await orders()
+  ).distinct("rxId", { status: { $in: RX_GATED }, rxId: { $ne: null } });
+  const snaps = await getRxSnapshots(rxIds.flatMap((id) => (id ? [id] : [])));
+  const lapsed = rxIds.flatMap((id) => {
+    const snap = id ? snaps.get(id.toHexString()) : undefined;
+    return id && snap && snap.status === "approved" && !isRxValidOn(snap, now) ? [id] : [];
+  });
+  return { status: { $in: RX_GATED }, rxId: { $in: lapsed } };
+}
+
+/** The filter of `queue` at `now` (exported for the index tests). */
+export const staffQueueFilter = async (queue: StaffQueue, now: Date): Promise<Filter<OrderDoc>> =>
+  queue === "needs_confirm"
+    ? needsConfirmFilter(now)
+    : queue === "rx_lapsed"
+      ? rxLapsedFilter(now)
+      : QUEUE_FILTER[queue];
 
 /** The order numbers of the orders `ids`, by hex id; an unknown id is absent. */
 export async function getOrderNumbers(ids: readonly ObjectId[]): Promise<Map<string, string>> {
@@ -250,7 +287,7 @@ export async function getOrderNumbers(ids: readonly ObjectId[]): Promise<Map<str
 
 /** How many orders are in `queue`. */
 export async function countStaffQueue(queue: StaffQueue, now: Date): Promise<number> {
-  return (await orders()).countDocuments(await queueFilter(queue, now));
+  return (await orders()).countDocuments(await staffQueueFilter(queue, now));
 }
 
 /** How many orders are in `status`. */
@@ -297,7 +334,7 @@ export async function listOrdersForStaffPage(i: {
   const col = await orders();
   const and: Filter<OrderDoc>[] = [];
   if (i.status) and.push({ status: i.status });
-  if (i.queue) and.push(await queueFilter(i.queue, i.now));
+  if (i.queue) and.push(await staffQueueFilter(i.queue, i.now));
   if (i.number) and.push({ number: i.number });
   if (i.method) and.push({ "payment.method": i.method });
   if (i.after) {
@@ -1671,5 +1708,5 @@ export async function settleReturn(i: {
 
 /** Delivered orders whose approved COD return is not yet settled (`returnsCashDue`). */
 export async function countReturnsCashDue(): Promise<number> {
-  return (await orders()).countDocuments({ status: "delivered", ...COD_CASH_DUE });
+  return (await orders()).countDocuments(QUEUE_FILTER.returns_cash_due);
 }

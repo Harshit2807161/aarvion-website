@@ -230,6 +230,16 @@
 .admin-root .attn a:hover { background: var(--color-forest-50) }
 .admin-root .attn-n { font: 600 0.8125rem var(--font-mono); font-variant-numeric: tabular-nums; background: var(--adm-warn-bg); color: var(--adm-warn-fg); padding: 0.1875rem 0.5rem; border-radius: var(--radius-pill) }
 
+/* ── Return form (D19): the answer line and the form grid ── */
+.admin-root .q-said { margin: 0; padding: 0.5rem 1rem 0; font-weight: 500; color: var(--color-forest-800) }
+.admin-root .q-said:empty { display: none }
+.admin-root .q-said.bad { color: var(--adm-danger-fg) }
+.admin-root .q-return { display: grid; gap: 0.75rem }
+.admin-root .q-return .q-said, .admin-root .panel-body > .q-said { padding: 0 }
+.admin-root .q-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem 1rem }
+.admin-root .q-grid .q-full { grid-column: 1 / -1 }
+@media (max-width: 760px) { .admin-root .q-grid { grid-template-columns: minmax(0, 1fr) } }
+
 /* ── Orders list: search ────────────────────────────────────────────────── */
 .admin-root .order-search { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap }
 .admin-root .order-search-err { flex-basis: 100%; font-size: 0.75rem; color: var(--adm-danger); font-weight: 500 }
@@ -261,6 +271,18 @@
 .admin-root .action-row { display: flex; flex-wrap: wrap; gap: 0.5rem }
 .admin-root .inline-form { display: grid; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px dashed var(--color-forest-300) }
 .admin-root .inline-form fieldset.bare { display: grid; gap: 0.75rem }
+/* ── Products (D20): confirm dialog, status line and filter button ── */
+.admin-root dialog.pd-dlg::backdrop { background: rgb(14 30 21 / 0.4) }
+.admin-root dialog.pd-dlg { padding: 0; border: 0; border-radius: var(--radius-md); box-shadow: var(--shadow-lg); width: min(30rem, calc(100vw - 2rem)); background: var(--adm-surface); color: var(--color-text) }
+.admin-root dialog.pd-dlg[open] { animation: pd-pop 200ms var(--ease-out) }
+.admin-root .pd-dlg-body { padding: 1.25rem 1.25rem 0.75rem; display: grid; gap: 0.75rem }
+.admin-root .pd-dlg-body h2 { font: 600 1.125rem/1.25 var(--font-display); letter-spacing: -0.015em }
+.admin-root .pd-dlg-foot { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem 1.25rem }
+.admin-root .pd-swap-on { background: var(--adm-warn-bg); border-color: var(--adm-warn-dot); color: var(--adm-warn-fg) }
+.admin-root .pd-note:empty { display: none }
+.admin-root .pd-note { margin: 0 0 0.875rem; font-size: 0.8125rem; color: var(--color-forest-800); font-weight: 500 }
+.admin-root .btn .mono { font: 600 0.6875rem var(--font-mono); font-variant-numeric: tabular-nums }
+@keyframes pd-pop { from { opacity: 0; transform: scale(0.96) } }
 
 /* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
 .admin-root .idle-warning-wrap { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90; width: min(24rem, calc(100vw - 2rem)) }
@@ -274,6 +296,13 @@
 .admin-root .idle-warning .btn:hover { background: var(--color-sand-100) }
 .admin-root .idle-warning .btn.quiet { background: transparent; border-color: rgb(255 255 255 / 0.3); color: var(--color-white) }
 @keyframes adm-toast-in { from { opacity: 0; transform: translateY(10px) scale(0.98) } }
+
+/* ── Staff (D21) ── */
+.admin-root .lock-note { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.625rem 0.75rem; margin-bottom: 1rem; background: var(--color-neutral-100); border-radius: var(--radius-xs); color: var(--color-neutral-700); font-size: 0.8125rem }
+.admin-root .lock-note .icon { margin-top: 0.0625rem }
+.admin-root .tbl .who { display: flex; align-items: center; gap: 0.625rem }
+.admin-root .tbl .who strong { font-weight: 600 }
+.admin-root .tbl .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums }
 
 /* ── Responsive ────────────────────────────────────────────────────────── */
 @media (max-width: 1360px) { .admin-root .tbl th, .admin-root .tbl td { padding-left: 0.5rem; padding-right: 0.5rem } .admin-root .tbl th:first-child, .admin-root .tbl td:first-child { padding-left: 0.875rem } .admin-root .tbl th:last-child, .admin-root .tbl td:last-child { padding-right: 0.875rem } .admin-root .tbl .clip { max-width: 8.5rem } }

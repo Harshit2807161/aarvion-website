@@ -255,6 +255,8 @@ export const ADMIN_COPY = {
       refundsBlocked: "Refunds blocked",
       codToCollect: "COD cash to collect",
       returnsOpen: "Open returns",
+      returnsCashDue: "COD return cash to hand back",
+      rxLapsed: "Orders on a lapsed prescription",
       deadNotifications: "Failed messages",
     }, // awaiting owner approval
     cols: {
@@ -270,6 +272,63 @@ export const ADMIN_COPY = {
     review: "Review", // prototype
     online: "Online", // prototype
     cod: "COD", // prototype
+  },
+  // Queues page and return form (D19). Labels from the brief are marked; the rest await owner approval.
+  queues: {
+    errors: {
+      stale:
+        "This order changed while you were looking at it. It has been read again: check it and try again.",
+      conflict:
+        "This order changed while you were looking at it. It has been read again: check it and try again.",
+      not_refunded_at_gateway: "Razorpay does not show this payment as refunded yet.", // brief
+      already_resolved: "This mismatch was already closed.",
+      not_settleable: "This return has no cash to hand back.",
+      payment_captured:
+        "Razorpay shows a captured payment on this order. Use Check again, which applies it.",
+      refund_not_found: "Razorpay has no refund with this id for this payment. Check the id.",
+      refund_not_processed: "Razorpay has not finished this refund yet. Wait, then try again.",
+      gateway_unavailable:
+        "Razorpay could not be reached. Nothing was changed. Try again in a minute.",
+      rate_limited: "Too many changes in a short time. Wait a minute and try again.",
+      not_blocked: "This order is no longer blocked.",
+      not_retryable: "This refund must not be retried. Mark it refunded instead.",
+      not_markable: "This refund cannot be marked as refunded.",
+      refund_id_required: "Enter the Razorpay refund id.",
+      why_required: "Choose why no refund is needed.",
+      forbidden: "Your role cannot do this.",
+      not_found: "This was not found. It may already be closed.",
+      no_open_return: "This return is no longer open.",
+      not_refundable: "This order is not paid, so it cannot be refunded.",
+      already_collected: "The cash for this order is already recorded.",
+      invalid_transition: "This order cannot take that step now.",
+      rx_not_required: "This order has no prescription to query.",
+      return_exists: "This order already has a return.",
+      not_delivered: "Only a delivered order can have a return.",
+      window_closed:
+        "The report is more than 48 hours after delivery, so a return cannot be opened.",
+      reported_before_delivery: "The report time is before the delivery.",
+      reported_in_future: "The report time is in the future.",
+      invalid_request: "That request was not accepted. Reload the page and try again.",
+      server: "Something went wrong on the server. Reload before you try again.",
+      network: "That did not work. Check your connection and try again.",
+    },
+    done: {
+      opened: "Return opened.",
+    },
+    returnForm: {
+      title: "Open a return",
+      reason: "Reason",
+      choose: "Choose…",
+      reasons: { damaged: "Damaged", wrong_item: "Wrong item", expired: "Expired" },
+      reportedAt: "When did the customer report it?", // brief
+      reportedHint: "Date and time in IST.",
+      note: "Note (optional)",
+      deadline: (when: string) =>
+        `The customer must have reported it by ${when} IST, 48 hours after delivery.`,
+      submit: "Open return",
+      missingReason: "Choose a reason.",
+      missingTime: "Enter when the customer reported it.",
+    },
   },
   // Orders list and detail (D18)
   orders: {
@@ -313,6 +372,8 @@ export const ADMIN_COPY = {
       cod_to_collect: "COD cash to collect",
       return_open: "Open returns",
       needs_confirm: "Orders to confirm",
+      returns_cash_due: "COD return cash to hand back",
+      rx_lapsed: "Orders on a lapsed prescription",
     }, // awaiting owner approval
     tableLabel: "Orders, scrollable", // prototype
     cols: {
@@ -491,5 +552,93 @@ export const ADMIN_COPY = {
       server: "Something went wrong on our side. Try again in a moment.",
       network: "That did not work. Check your connection and try again.",
     }, // awaiting owner approval
+  },
+  // Products (D20)
+  products: {
+    title: "Products", // prototype
+    sub: "Selling price is always MRP minus ₹20 and is never stored. MRP edits are written to the audit trail.", // prototype
+    noAccess: "Your role cannot edit products.", // awaiting owner approval
+    areaLabel: "Therapy area", // prototype
+    allAreas: "All", // prototype
+    statusLabel: "Status", // prototype
+    statuses: { all: "All", on: "Active", off: "Inactive" }, // prototype
+    needsSwap: "Needs photo swap", // prototype
+    gridHint: "Use the up and down arrow keys to move between rows.", // prototype ("..., Enter to open details." once rows open an edit panel)
+    tableLabel: "Products, scrollable", // prototype
+    cols: {
+      photo: "Photo",
+      product: "Product",
+      composition: "Composition",
+      pack: "Pack",
+      mrp: "MRP",
+      price: "Selling price",
+      area: "Therapy area",
+      photoState: "Photo",
+      active: "Active",
+    }, // prototype
+    count: (n: number, total: number) => `${n} of ${total} products`, // prototype
+    foot: "Up and down move between rows", // prototype ("Up and down move · Enter edits · Esc closes" once rows open an edit panel)
+    emptyTitle: "No products match.", // prototype
+    emptyHint: (total: number) => `Clear a filter to see all ${total}.`, // prototype
+    swapChip: "Needs swap", // prototype
+    sources: {
+      aarvion: "Aarvion pack",
+      win2age: "Win2Age pack",
+      unbranded: "Unbranded",
+      placeholder: "Placeholder",
+    }, // plan (the photo editor's four choices)
+    loading: "Loading the products…", // awaiting owner approval
+    loadFailed: "The products could not be loaded. Check your connection and try again.", // awaiting owner approval
+    retry: "Try again", // awaiting owner approval
+    switchLabel: (name: string) => `${name} active`, // prototype
+    goBack: "Go back", // prototype
+    hideTitle: (name: string) => `Hide ${name} from the store?`, // plan
+    hideBody:
+      "Shoppers will no longer see it or be able to buy it. You can switch it back on at any time.", // awaiting owner approval
+    hideOk: "Hide product", // awaiting owner approval
+    nowActive: (name: string) => `${name} is now active in the store.`, // awaiting owner approval
+    nowHidden: (name: string) => `${name} is now hidden from the store.`, // awaiting owner approval
+    reload: "Reload", // awaiting owner approval
+    errors: {
+      invalid_request:
+        "Some values are not allowed. Remove any hidden characters and check that the MRP is between ₹21 and ₹1,00,000.", // awaiting owner approval
+      stale: "This product changed since you opened it. Reload to see the latest version.", // awaiting owner approval
+      last_active_product:
+        "This is the last active product of a live therapy area, so it cannot be hidden or moved. Switch on another product in that area first.", // awaiting owner approval
+      confirm_required: "That MRP change is more than 25%. Confirm it, then save again.", // awaiting owner approval
+      no_change: "Nothing was changed.", // awaiting owner approval
+      not_found: "This product no longer exists. Reload the list.", // awaiting owner approval
+      rate_limited: "Too many changes in a short time. Wait a few minutes, then try again.", // awaiting owner approval
+      forbidden: "Your role cannot edit products.", // awaiting owner approval
+      network: "The change could not be sent. Check your connection and try again.", // awaiting owner approval
+      other: "The change could not be saved. Try again.", // awaiting owner approval
+    },
+  },
+  // Staff list (D21)
+  staff: {
+    title: "Staff", // prototype
+    sub: "Everyone signs in with an OTP. Sessions end after 30 minutes idle.", // prototype
+    lockNote:
+      "Read only here. Roles are granted from the command line by an admin, and every change is written to the audit trail.", // prototype
+    noAccess: "Only an administrator can open the staff list.", // awaiting owner approval
+    tableLabel: "Staff, scrollable", // prototype
+    cols: {
+      name: "Name",
+      role: "Role",
+      reg: "Registration no.",
+      status: "Status",
+      last: "Last sign-in",
+    }, // prototype (no Mobile column: DPDP minimisation)
+    status: { active: "Active", suspended: "Suspended" }, // prototype
+    never: "Not yet", // awaiting owner approval
+    none: "none", // awaiting owner approval (read by a screen reader for an empty cell)
+    forbidden: "Your account can no longer open the staff list.", // awaiting owner approval (an account that lost staff access; a signed-out one meets the sign-in panel)
+    refused: (code: string) => `The staff list was refused (${code}).`, // awaiting owner approval (any other 4xx)
+    ago: (age: string) => `${age} ago`, // prototype
+    count: (n: number, pharmacists: number, operations: number, admins: number) =>
+      `${n} staff: ${pharmacists} ${pharmacists === 1 ? "pharmacist" : "pharmacists"}, ${operations} operations, ${admins} admin`, // awaiting owner approval (the prototype always says "pharmacists")
+    loading: "Loading the staff…", // awaiting owner approval
+    loadFailed: "The staff list could not be loaded. Check your connection and try again.", // awaiting owner approval
+    retry: "Try again", // awaiting owner approval
   },
 } as const;
