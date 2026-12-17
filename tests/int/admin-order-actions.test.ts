@@ -456,6 +456,42 @@ describe("cancel", () => {
     expect(await outbox(o)).toEqual([]);
   });
 
+  it("refuses a plain cancel of an unpaid order whose payment checks are blocked (use cancel_unpaid), and does not offer it", async () => {
+    const o = await seedOrder({
+      status: "pending_payment",
+      rxId: null,
+      rxRequired: false,
+      payment: {
+        method: "prepaid",
+        status: "pending",
+        gatewayOrderId: "order_blocked1",
+        paymentId: null,
+        paidAt: null,
+        codCollectedAt: null,
+        refund: null,
+        checkBlocked: true,
+      },
+    });
+    expect(offeredActions(o)).not.toContain("cancel");
+    const res = await actOnOrder({
+      number: o.number,
+      body: body({ action: "cancel", reason: "payment_not_completed", expectedRev: 0 }),
+      staff: await staffCtx(),
+      now: clock.now(),
+    });
+    expect(res).toMatchObject({ ok: false, error: "use_cancel_unpaid" });
+    expect(await reread(o)).toEqual(o);
+    expect(await audits("order.status")).toEqual([]);
+    // Without the block, the plain cancel of an unpaid order is still offered.
+    const free = await seedOrder({
+      status: "pending_payment",
+      rxId: null,
+      rxRequired: false,
+      payment: { ...o.payment, gatewayOrderId: "order_free1", checkBlocked: false },
+    });
+    expect(offeredActions(free)).toContain("cancel");
+  });
+
   it("cancels a paid duplicate prepaid order with the ordinary reason and refunds it (O17)", async () => {
     const staff = await staffCtx();
     const o = await seedPaid("placed");

@@ -86,22 +86,36 @@ export type ActOnOrderError =
   | "not_found"
   | "not_cod"
   | "already_collected"
-  | "rx_not_required";
+  | "rx_not_required"
+  | "use_cancel_unpaid";
 
 export type ActOnOrderResult =
   | { ok: true; order: OrderDoc; refund: RefundOutcome | null }
   | { ok: false; error: ActOnOrderError; order?: OrderDoc };
 
 /**
+ * An unpaid order whose payment checks the cron stopped (`checkBlocked`): it is cancelled only
+ * with the queue's "Cancel unpaid" (`resolvePaymentCheck`), which asks the gateway for a captured
+ * payment first. The plain cancel asks nothing, and the late-payment sweep may not see a payment
+ * the gateway kept failing to report.
+ */
+const cancelNeedsGatewayCheck = (order: OrderDoc) =>
+  order.status === "pending_payment" && order.payment.checkBlocked === true;
+
+/**
  * The actions to offer staff on `order`: `staffActions`, less `hold` unless the order needs an Rx
- * (ruling R8: a hold's message and auto-cancel are about the prescription).
+ * (ruling R8: a hold's message and auto-cancel are about the prescription), and less `cancel` on
+ * an unpaid order whose checks are blocked (`cancelNeedsGatewayCheck`).
  */
 export function offeredActions(order: OrderDoc): StaffAction[] {
   return staffActions({
     status: order.status,
     method: order.payment.method,
     codCollectedAt: order.payment.codCollectedAt,
-  }).filter((a) => a !== "hold" || order.rxRequired);
+  }).filter(
+    (a) =>
+      (a !== "hold" || order.rxRequired) && (a !== "cancel" || !cancelNeedsGatewayCheck(order)),
+  );
 }
 
 /**
@@ -154,7 +168,7 @@ function eventFor(
  *    `cod_collected` on an order already collected is `already_collected` first, whatever the rev;
  * 3. the action becomes an order store event (`deliver` with cash on a COD order stamps
  *    `codCollectedAt`; on a prepaid order it is `not_cod`; `hold` on an order with no Rx is
- *    `rx_not_required`) and goes through `applyTransition` as `by: "staff"`, which writes the
+ *    `rx_not_required`; `cancel` on an unpaid order whose checks are blocked is `use_cancel_unpaid`) and goes through `applyTransition` as `by: "staff"`, which writes the
  *    status, the history, the audit row and the customer message in one transaction. A lost race
  *    (`conflict`) is re-read: `stale` with the fresh order if the order moved;
  * 4. `cod_collected` is `recordCodCollected`;
@@ -194,6 +208,9 @@ export async function actOnOrder(i: {
 
   if (body.action === "hold" && !order.rxRequired) {
     return { ok: false, error: "rx_not_required", order };
+  }
+  if (body.action === "cancel" && cancelNeedsGatewayCheck(order)) {
+    return { ok: false, error: "use_cancel_unpaid", order };
   }
   const event = eventFor(order, body, now);
   if (event === "not_cod") return { ok: false, error: "not_cod", order };
