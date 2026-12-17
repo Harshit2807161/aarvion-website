@@ -96,6 +96,7 @@ export function OrderDetail({ number }: { number: string }) {
           setOrder(res.data.order);
           setState("ready");
           setSync("idle");
+          retried.current = false;
         } else if (res.status === 404) {
           setOrder(null);
           setState("missing");
@@ -124,14 +125,28 @@ export function OrderDetail({ number }: { number: string }) {
     }
   }, [sync, order]);
 
-  // What went wrong decides the words: no answer is the connection, a server error is ours, and a
-  // refusal (a non-404 4xx) names its code.
-  const loadFailedText =
+  // What went wrong decides the words: no answer is the connection, a server error is ours, a
+  // rate limit says wait, and a refusal (any other 4xx) names its code. After an action a failed
+  // read is worded as a read, with "saved" only when the action succeeded; it never reads as the
+  // action having failed.
+  const code = /^[a-z_]{1,40}$/.test(failedCode) ? failedCode : "unknown";
+  const saved = notice?.kind === "ok" ? ` ${COPY.readAgain.saved}` : "";
+  const readAgainText =
+    (failedStatus >= 500
+      ? COPY.readAgain.server
+      : failedStatus === 429
+        ? COPY.readAgain.rateLimited
+        : failedStatus >= 400
+          ? COPY.readAgain.refused(code)
+          : COPY.readAgain.network) + saved;
+  const firstLoadText =
     failedStatus >= 500
-      ? COPY.reloadServerError
-      : failedStatus >= 400
-        ? COPY.errors.refused(/^[a-z_]{1,40}$/.test(failedCode) ? failedCode : "unknown")
-        : COPY.detailLoadFailed;
+      ? COPY.loadServer
+      : failedStatus === 429
+        ? COPY.readAgain.rateLimited
+        : failedStatus >= 400
+          ? COPY.loadRefused(code)
+          : COPY.detailLoadFailed;
 
   useEffect(() => {
     if (sync === "failed" && retried.current) alertRef.current?.focus({ preventScroll: true });
@@ -139,6 +154,7 @@ export function OrderDetail({ number }: { number: string }) {
 
   const done = (r: ActionResult) => {
     setNotice(r);
+    retried.current = false;
     if (r.reload) {
       refocus.current = true;
       setSync("reloading");
@@ -165,9 +181,7 @@ export function OrderDetail({ number }: { number: string }) {
           <p className="empty">{COPY.notFound}</p>
         ) : (
           <div className="signout-error" role="alert">
-            <span>
-              {failedStatus >= 400 && failedStatus < 500 ? loadFailedText : COPY.detailLoadFailed}
-            </span>
+            <span>{firstLoadText}</span>
             <button type="button" className="btn sm" onClick={() => load()}>
               {ADMIN_COPY.retry}
             </button>
@@ -200,7 +214,7 @@ export function OrderDetail({ number }: { number: string }) {
       </div>
       {sync === "failed" && (
         <div className="signout-error" role="alert" ref={alertRef} tabIndex={-1}>
-          <span>{loadFailedText}</span>
+          <span>{readAgainText}</span>
           <button
             type="button"
             className="btn sm"

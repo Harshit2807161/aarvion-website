@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
@@ -276,7 +276,9 @@ describe("the order detail", () => {
         <OrderDetail number={NUMBER} />
       </AdminShell>,
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent("This order could not be loaded.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This order could not be loaded: something went wrong on our side. Try again in a moment.",
+    );
     fn.mockImplementation(async () => json(200, { order: view() }));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("list", { name: "Order history" })).toBeInTheDocument();
@@ -641,7 +643,7 @@ describe("a failed action", () => {
     expect(await screen.findByText("Order put on hold.")).toBeInTheDocument();
     expect(
       await screen.findByText(
-        "The order could not be reloaded: something went wrong on our side. Try again in a moment.",
+        "The order could not be read again: something went wrong on our side. Try again in a moment. The change above was saved.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Order put on hold.")).toBeInTheDocument();
@@ -668,14 +670,14 @@ describe("a failed action", () => {
     fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
     expect(
       await screen.findByText(
-        "This order could not be loaded. Check your connection and try again.",
+        "The order could not be read again. Check your connection and try again. The change above was saved.",
       ),
     ).toBeInTheDocument();
     respond.mockImplementation(async () => json(500, { error: "server_error" }));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(
       await screen.findByText(
-        "The order could not be reloaded: something went wrong on our side. Try again in a moment.",
+        "The order could not be read again: something went wrong on our side. Try again in a moment. The change above was saved.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Check your connection/)).toBeNull();
@@ -692,7 +694,7 @@ describe("a failed action", () => {
     expect(document.activeElement).toBe(result.closest("[role=status]"));
   });
 
-  it("names the code of a refused reload (a non-404 4xx), never 'check your connection', and keeps focus on the alert when Try again fails again", async () => {
+  it("words a refused re-read as a read, beside a saved change, and keeps focus on the alert when Try again fails again", async () => {
     let gets = 0;
     const respond = vi.fn(async (_url: string, init?: RequestInit) => {
       if (init?.method === "POST") return json(200, { order: brief(view()), refund: null });
@@ -701,17 +703,63 @@ describe("a failed action", () => {
     vi.stubGlobal("fetch", respond);
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
-    const alert = await screen.findByText(
-      "The server refused this action (forbidden). Reload the order and try again.",
-    );
+    const words = "The order could not be read again (forbidden). The change above was saved.";
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.queryByText(/refused this action/)).toBeNull();
     expect(screen.queryByText(/Check your connection/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await act(async () => {});
-    const again = screen.getByText(
-      "The server refused this action (forbidden). Reload the order and try again.",
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByText(words).closest("[role=alert]")),
     );
-    expect(document.activeElement).toBe(again.closest("[role=alert]"));
-    expect(alert).toBeDefined();
+  });
+
+  it("does not say a change was saved when the action itself was refused and the re-read fails", async () => {
+    let gets = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") return json(409, { error: "stale", order: brief(view()) });
+        return gets++ === 0 ? json(200, { order: view() }) : json(500, { error: "server_error" });
+      }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    expect(
+      await screen.findByText(
+        "The order could not be read again: something went wrong on our side. Try again in a moment.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/change above was saved/)).toBeNull();
+  });
+
+  it("words a rate-limited re-read as waiting, and an initial 4xx as a load refusal naming its code", async () => {
+    let gets = 0;
+    const respond = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return json(200, { order: brief(view()), refund: null });
+      return gets++ === 0 ? json(200, { order: view() }) : json(429, { error: "rate_limited" });
+    });
+    vi.stubGlobal("fetch", respond);
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    expect(
+      await screen.findByText(
+        "Too many requests in a short time. Wait a minute and try again. The change above was saved.",
+      ),
+    ).toBeInTheDocument();
+    cleanup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(403, { error: "forbidden" })),
+    );
+    render(
+      <AdminShell me={OPERATIONS} warning={null} onSignOut={() => {}} onStay={() => {}}>
+        <OrderDetail number={NUMBER} />
+      </AdminShell>,
+    );
+    expect(
+      await screen.findByText("This order could not be loaded (forbidden)."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
   });
 
   it("holds the action forms while the reload after an action is under way", async () => {

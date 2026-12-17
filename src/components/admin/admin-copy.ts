@@ -355,8 +355,19 @@ export const ADMIN_COPY = {
     notFound: "There is no order with this number.", // awaiting owner approval
     working: "Working…", // awaiting owner approval
     reloading: "Reloading the order…", // awaiting owner approval
-    reloadServerError:
-      "The order could not be reloaded: something went wrong on our side. Try again in a moment.", // awaiting owner approval
+    // A read of the order that failed. After an action it is worded as a read (never as the action
+    // failing), with "saved" only when the action itself succeeded; the first load has its own words.
+    readAgain: {
+      server:
+        "The order could not be read again: something went wrong on our side. Try again in a moment.",
+      refused: (code: string) => `The order could not be read again (${code}).`,
+      rateLimited: "Too many requests in a short time. Wait a minute and try again.",
+      network: "The order could not be read again. Check your connection and try again.",
+      saved: "The change above was saved.",
+    }, // awaiting owner approval
+    loadServer:
+      "This order could not be loaded: something went wrong on our side. Try again in a moment.", // awaiting owner approval
+    loadRefused: (code: string) => `This order could not be loaded (${code}).`, // awaiting owner approval
     reloadFailed: "Reload the order to make another change.", // awaiting owner approval
     nextSteps: "Next steps", // prototype ("Next step")
     noActions: "Nothing more to do on this order.", // awaiting owner approval
