@@ -9,7 +9,6 @@ const COPY = ADMIN_COPY.products;
 export function Confirm({
   title,
   body,
-  rows,
   ok,
   danger = false,
   back = COPY.goBack,
@@ -18,7 +17,6 @@ export function Confirm({
 }: {
   title: string;
   body?: string;
-  rows?: readonly (readonly [string, string])[];
   ok: string;
   danger?: boolean;
   back?: string;
@@ -45,16 +43,6 @@ export function Confirm({
       <div className="pd-dlg-body">
         <h2 id={id}>{title}</h2>
         {body && <p>{body}</p>}
-        {rows && (
-          <dl className="pd-dlg-list">
-            {rows.map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
       </div>
       <div className="pd-dlg-foot">
         <button type="button" className="btn" onClick={onNo}>
