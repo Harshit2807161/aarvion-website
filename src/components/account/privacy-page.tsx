@@ -2,19 +2,23 @@
 
 /**
  * The /account/privacy body (prototype account.html `#panel-privacy`; the band, the rail and Sign
- * out are `AccountShell`'s): the marketing switch and what the customer agreed to. The data
- * download and the deletion request join it in the next part. It loads behind `PrivacyLoader`'s
- * leaf Suspense.
+ * out are `AccountShell`'s): the marketing switch, what the customer agreed to, the data download
+ * and the deletion request. It loads behind `PrivacyLoader`'s leaf Suspense.
  *
- * Privacy rules, as on /account: it asks the session first and the profile only when someone is
- * signed in; a 401 shows the sign-in panel; `useSignedOutWatch` replaces the page (and clears the
- * live region) when the session ends or another user signs in. The body is keyed by the user id,
- * and the switch drops an answer that arrives after it unmounted, so a late change never shows or
- * toasts anything for the person who left. The retention notice itself lives on the legal privacy
- * page, which the consents box links.
+ * Privacy rules, as on /account: it asks the session first and the profile and the deletion
+ * request only when someone is signed in; a 401 from any call shows the sign-in panel;
+ * `useSignedOutWatch` replaces the page (and clears the live region) when the session ends or
+ * another user signs in. The body is keyed by the user id, and every box drops an answer that
+ * arrives after it unmounted, so a late switch change, a late file or a late deletion request
+ * never shows, toasts or saves anything for the person who left.
+ *
+ * Deletion is a request, not an action: the owner reviews it (and may refuse it). The page shows
+ * the request's status from `GET`; the server has no way to withdraw a request, so there is no
+ * cancel. A refusal for an open order lets the customer ask again; any other refusal says to
+ * contact us. The retention notice itself lives on the legal privacy page, which the consents box links.
  */
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { LOGIN_COPY, waitText } from "@/components/auth/login-copy";
 import { fetchSessionState } from "@/components/auth/session-state";
@@ -24,9 +28,17 @@ import { clearAnnouncement } from "@/components/feedback/live-region";
 import { dismissToast, toast } from "@/components/feedback/toast";
 import { ROUTES } from "@/config/routes";
 import { formatIstDay, istDayOf } from "@/components/rx/rx-page-copy";
-import { type ProfileView, fetchProfile, setMarketing } from "./account-api";
+import {
+  type DeletionRequestView,
+  type ProfileView,
+  downloadExport,
+  fetchProfile,
+  getDeletionRequest,
+  setMarketing,
+} from "./account-api";
 import { ACCOUNT_COPY as C } from "./account-copy";
 import { ACCOUNT_ROUTES } from "./account-routes";
+import { DeleteDialog } from "./delete-dialog";
 import { ProfileLoading } from "./profile-loading";
 import { SignInPanel } from "./sign-in-panel";
 import { useSignedOutWatch } from "./use-signed-out-watch";
@@ -35,19 +47,52 @@ type View =
   | { kind: "loading" }
   | { kind: "out" }
   | { kind: "failed" }
-  | { kind: "in"; profile: ProfileView; userId: string | null };
+  | {
+      kind: "in";
+      profile: ProfileView;
+      request: DeletionRequestView | null;
+      userId: string | null;
+    };
+
+// The prototype's download and trash glyphs, drawn here and not in `Icon`: that set is first-load code
+// (the home and product budgets), and these two are used only on this lazy page.
+const DOWNLOAD = ["M12 4.5V15M7.5 10.5 12 15l4.5-4.5", "M5 19.5h14"];
+const TRASH = [
+  "M4.5 7h15M9.5 7V5.2c0-.4.3-.7.7-.7h3.6c.4 0 .7.3.7.7V7M6.5 7l.8 11.3c.1.9.8 1.7 1.8 1.7h5.8c.9 0 1.7-.8 1.8-1.7L17.5 7",
+];
+
+function BoxIcon({ d }: { d: string[] }) {
+  return (
+    <svg
+      className="i"
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {d.map((p) => (
+        <path key={p} d={p} />
+      ))}
+    </svg>
+  );
+}
 
 const HEADING_ID = "privacy-heading";
 const NEXT = ACCOUNT_ROUTES.privacy;
 
-/** The session first, then (signed in only) the profile: a signed-out visitor never asks for it. */
+/** The session first, then (signed in only) the profile and the deletion request together. */
 async function readView(signal: AbortSignal): Promise<View> {
   const session = await fetchSessionState();
   if (session.state !== "in") return { kind: session.state === "out" ? "out" : "failed" };
   if (signal.aborted) return { kind: "loading" };
-  const p = await fetchProfile(signal);
-  if (p.ok) return { kind: "in", profile: p.profile, userId: session.id ?? null };
-  return { kind: p.error === "unauthenticated" ? "out" : "failed" };
+  const [p, d] = await Promise.all([fetchProfile(signal), getDeletionRequest(signal)]);
+  if (!p.ok || !d.ok) {
+    const out =
+      (!p.ok && p.error === "unauthenticated") || (!d.ok && d.error === "unauthenticated");
+    return { kind: out ? "out" : "failed" };
+  }
+  return { kind: "in", profile: p.profile, request: d.request, userId: session.id ?? null };
 }
 
 /** An ISO instant as the store words a day: "1 Dec 2026". */
@@ -156,6 +201,177 @@ function ConsentsBox({ profile }: { profile: ProfileView }) {
   );
 }
 
+const REVOKE_AFTER_MS = 60_000;
+
+/** Saves a file through a temporary object URL and a click on an `a[download]`. */
+function saveFile(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.hidden = true;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  // The browser reads the blob after the click; a short delay can cut a large file off.
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS);
+}
+
+function ExportBox({ onSignedOut }: { onSignedOut: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sending = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  async function download() {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError(null);
+    const r = await downloadExport();
+    sending.current = false;
+    // The session ended or another user came while the file was prepared: it is not saved.
+    if (!alive.current) return;
+    setBusy(false);
+    if (r.ok) {
+      saveFile(r.blob, r.filename);
+      toast(C.exportReady);
+      return;
+    }
+    if (r.error === "unauthenticated") return onSignedOut();
+    setError(
+      r.error === "rate_limited"
+        ? C.exportLimited(waitText(r.retryAfterSec))
+        : r.error === "export_too_large"
+          ? C.exportTooLarge
+          : C.exportFailed,
+    );
+  }
+
+  return (
+    <div className="box">
+      <h3>
+        <BoxIcon d={DOWNLOAD} />
+        {C.exportTitle}
+      </h3>
+      <p>{C.exportBody}</p>
+      <Button variant="quiet" busy={busy ? C.exporting : false} onClick={() => void download()}>
+        {C.exportButton}
+      </Button>
+      {error ? (
+        <p className="note note--bad" role="alert">
+          <Icon name="alert" size={22} />
+          <span>{error}</span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function DeleteBox({
+  request,
+  onRequest,
+  onSignedOut,
+}: {
+  request: DeletionRequestView | null;
+  onRequest: (request: DeletionRequestView) => void;
+  onSignedOut: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  // Focus returns to the status once the request shows (the button is gone by then), else to the button.
+  const returnTo = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        return statusRef.current ?? buttonRef.current;
+      },
+    }),
+    [],
+  );
+
+  const onRequested = useCallback(async () => {
+    const r = await getDeletionRequest();
+    if (!alive.current) return;
+    if (r.ok && r.request?.status === "open") return onRequest(r.request);
+    // The request went through but could not be read back: show it as asked just now.
+    onRequest({
+      id: "",
+      status: "open",
+      reason: null,
+      createdAt: new Date().toISOString(),
+      closedAt: null,
+    });
+  }, [onRequest]);
+
+  const refused = request?.status === "refused";
+  const ordersOpen = refused && request.reason === "open_orders";
+  const contactUs = refused && !ordersOpen;
+  const showButton = request?.status !== "open" && !contactUs;
+
+  return (
+    <div className="box">
+      <h3>
+        <BoxIcon d={TRASH} />
+        {C.deleteTitle}
+      </h3>
+      <p>{C.deleteBody}</p>
+      {request?.status === "open" ? (
+        <p className="field-ok" tabIndex={-1} ref={statusRef}>
+          <Icon name="check" />
+          {C.deleteStatus(dayOf(request.createdAt))}
+        </p>
+      ) : null}
+      {ordersOpen ? (
+        <p className="note note--sand">
+          <Icon name="info" size={22} />
+          <span>{C.deleteRefusedOrders}</span>
+        </p>
+      ) : null}
+      {contactUs ? (
+        <p className="note note--sand">
+          <Icon name="info" size={22} />
+          <span>
+            {C.deleteRefusedHead}
+            <Link href={ROUTES.contact}>{C.deleteRefusedLink}</Link>
+            {C.deleteRefusedTail}
+          </span>
+        </p>
+      ) : null}
+      {showButton ? (
+        <Button
+          variant="danger-quiet"
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
+          ref={buttonRef}
+        >
+          {C.deleteButton}
+        </Button>
+      ) : null}
+      <DeleteDialog
+        open={open}
+        onOpenChange={setOpen}
+        returnFocusTo={returnTo}
+        onRequested={onRequested}
+        onSignedOut={onSignedOut}
+      />
+    </div>
+  );
+}
+
 export function PrivacyPage() {
   const [view, setView] = useState<View>({ kind: "loading" });
   const reading = useRef<AbortController | null>(null);
@@ -212,6 +428,11 @@ export function PrivacyPage() {
       setView((v) => (v.kind === "in" && v.userId === userId ? { ...v, profile } : v)),
     [userId],
   );
+  const onRequest = useCallback(
+    (request: DeletionRequestView) =>
+      setView((v) => (v.kind === "in" && v.userId === userId ? { ...v, request } : v)),
+    [userId],
+  );
 
   if (view.kind === "loading") return <ProfileLoading />;
 
@@ -252,6 +473,8 @@ export function PrivacyPage() {
       <div className="privacy">
         <MessagesBox profile={view.profile} onProfile={onProfile} onSignedOut={onSignedOut} />
         <ConsentsBox profile={view.profile} />
+        <ExportBox onSignedOut={onSignedOut} />
+        <DeleteBox request={view.request} onRequest={onRequest} onSignedOut={onSignedOut} />
       </div>
     </Fragment>
   );
