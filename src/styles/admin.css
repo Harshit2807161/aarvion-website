@@ -247,6 +247,27 @@
 .admin-root .q-grid .q-full { grid-column: 1 / -1 }
 @media (max-width: 760px) { .admin-root .q-grid { grid-template-columns: minmax(0, 1fr) } }
 
+/* ── Queues page (D19): sections, tables, phones ── */
+.admin-root .q-sec { scroll-margin-top: 4rem }
+.admin-root .q-sec:focus { outline: none }
+.admin-root .q-hint { margin: 0; padding: 0.75rem 1rem 0; color: var(--color-text-muted); font-size: 0.8125rem; max-width: 62rem }
+.admin-root .q-sec .signout-error { margin-top: 0.75rem; padding-inline: 1rem }
+.admin-root .q-sec .tbl-wrap { margin-top: 0.75rem; border-top: 1px solid var(--adm-line) }
+.admin-root .q-tbl tbody tr { cursor: default }
+.admin-root .q-tbl td.q-act { white-space: normal; height: auto; padding-block: 0.375rem }
+.admin-root .q-more { margin: 0; padding: 0.625rem 1rem; font-size: 0.75rem; color: var(--color-text-muted); border-top: 1px solid var(--adm-line) }
+.admin-root .q-view { margin-bottom: 1rem }
+@media (max-width: 760px) { .admin-root .q-hint { padding-inline: 0.75rem } }
+/* Phones: each queue row is a small card (order and customer, then the facts, then the actions), so the action never sits off-screen */
+@media (max-width: 560px) {
+  .admin-root .tbl.q-tbl, .admin-root .q-tbl tbody { display: block; min-width: 0; width: 100% }
+  .admin-root .q-tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .admin-root .q-tbl tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.75rem; padding: 0.75rem; border-bottom: 1px solid var(--adm-line) }
+  .admin-root .q-tbl tbody tr:last-child { border-bottom: 0 }
+  .admin-root .q-tbl td, .admin-root .q-tbl td:first-child, .admin-root .q-tbl td:last-child { display: block; height: auto; padding: 0; border: 0; white-space: normal }
+  .admin-root .q-tbl td.q-act { flex-basis: 100% }
+}
+
 /* ── Orders list: search ────────────────────────────────────────────────── */
 .admin-root .order-search { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap }
 .admin-root .order-search-err { flex-basis: 100%; font-size: 0.75rem; color: var(--adm-danger); font-weight: 500 }
