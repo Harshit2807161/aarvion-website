@@ -215,9 +215,9 @@ describe("productionGateProblems", () => {
     ]);
   });
 
-  it("uses the real config by default: today's pending routes and legal fields refuse production", () => {
+  it("uses the real config by default: no route is pending (P9), but the legal fields refuse production", () => {
     const keys = productionGateProblems(GOOD).map((p) => p.key);
-    expect(keys).toContain("PENDING_ROUTES");
+    expect(keys).not.toContain("PENDING_ROUTES");
     expect(keys).toContain("SITE_CONFIG");
   });
 
@@ -273,7 +273,7 @@ describe("assertProductionReady", () => {
     expect(err.keys).toEqual(expect.arrayContaining(["CRON_SECRET", "SMS_PROVIDER"]));
     expect(err.message).toContain("CRON_SECRET");
     // M4: each key is printed once per line, never "KEY: KEY rule".
-    for (const key of ["CRON_SECRET", "SMS_PROVIDER", "PENDING_ROUTES"]) {
+    for (const key of ["CRON_SECRET", "SMS_PROVIDER", "SITE_CONFIG"]) {
       expect(err.message.split(key).length - 1).toBe(1);
     }
     for (const key of ["CRON_SECRET", "OTP_PEPPER", "MONGODB_URI", "APP_URL"]) {

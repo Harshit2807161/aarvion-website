@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isExpectedNotFound } from "../e2e/helpers/console";
+
+// The real list shrinks to empty as pages are built, so these cases name their own pending route.
+vi.mock("../src/config/routes", () => ({ PENDING_ROUTES: ["/account/example-pending"] }));
 
 // Lives in scripts/ because Vitest's `unit` project does not include e2e/ (and Playwright
 // would try to run a *.test.ts under e2e/).
@@ -17,11 +20,11 @@ describe("isExpectedNotFound", () => {
   });
 
   it("ignores the _rsc prefetch 404 of a pending route", () => {
-    expect(isExpectedNotFound(PAGE, text(404), "http://localhost:3100/account/privacy?_rsc=abc")).toBe(true);
+    expect(isExpectedNotFound(PAGE, text(404), "http://localhost:3100/account/example-pending?_rsc=abc")).toBe(true);
   });
 
   it("keeps a 500 prefetch of a pending route", () => {
-    expect(isExpectedNotFound(PAGE, text(500), "http://localhost:3100/account/privacy?_rsc=abc")).toBe(false);
+    expect(isExpectedNotFound(PAGE, text(500), "http://localhost:3100/account/example-pending?_rsc=abc")).toBe(false);
   });
 
   it("keeps a 404 prefetch of a route that is not pending", () => {
