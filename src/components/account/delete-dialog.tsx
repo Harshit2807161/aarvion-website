@@ -79,9 +79,12 @@ export function DeleteDialog({
       title={C.deleteDialogTitle}
       closeLabel={C.deleteClose}
       returnFocusTo={returnFocusTo}
+      describedBy="del-desc"
     >
       <div className="form">
-        <p className="muted">{C.deleteDialogBody}</p>
+        <p className="muted" id="del-desc">
+          {C.deleteDialogBody}
+        </p>
         {error ? (
           <p className="note note--bad" role="alert">
             <Icon name="alert" size={22} />

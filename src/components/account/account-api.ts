@@ -10,6 +10,7 @@
 import { call } from "@/components/auth/api";
 import type { AddressInput, AddressView } from "@/server/account/addresses";
 import type { ProfileView } from "@/server/account/profile";
+import type { DeleteRequestView } from "@/server/privacy/requests";
 
 export type { AddressInput, AddressView, ProfileView };
 
@@ -22,14 +23,18 @@ export type Failure<E extends string = never> = {
 };
 
 const TIMEOUT_MS = 15_000;
+const EXPORT_TIMEOUT_MS = 60_000;
 
 /**
  * One signal for the request: the 15 s timeout, and the caller's abort when given. `call` spreads
  * `init` after its own timeout signal, so passing the caller's signal alone would drop the timeout.
  */
-function requestSignal(caller?: AbortSignal): { signal: AbortSignal; done: () => void } {
+function requestSignal(
+  caller?: AbortSignal,
+  timeoutMs = TIMEOUT_MS,
+): { signal: AbortSignal; done: () => void } {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const onAbort = () => ctl.abort();
   if (caller?.aborted) ctl.abort();
   else caller?.addEventListener("abort", onAbort, { once: true });
@@ -309,7 +314,8 @@ function exportFilename(header: string | null): string {
  */
 export async function downloadExport(signal?: AbortSignal): Promise<ExportResult> {
   if (signal?.aborted) return { ok: false, error: "network" };
-  const { signal: s, done } = requestSignal(signal);
+  // A whole account's JSON can be large: the file read (headers and body) has its own, longer limit.
+  const { signal: s, done } = requestSignal(signal, EXPORT_TIMEOUT_MS);
   try {
     const res = await fetch("/api/account/privacy/export", {
       method: "GET",
@@ -337,10 +343,8 @@ export async function downloadExport(signal?: AbortSignal): Promise<ExportResult
   }
 }
 
-export type DeletionRequestView = {
-  id: string;
-  status: "open" | "done" | "refused";
-  reason: "open_orders" | "staff_account" | "legal_hold" | "other" | null;
+/** The server's request as it travels in JSON: the two dates are ISO strings. */
+export type DeletionRequestView = Omit<DeleteRequestView, "createdAt" | "closedAt"> & {
   createdAt: string;
   closedAt: string | null;
 };

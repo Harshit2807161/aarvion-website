@@ -303,6 +303,21 @@ describe("account api: downloadExport", () => {
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "GET", cache: "no-store" });
   });
 
+  it("has its own, longer timeout than the other calls", async () => {
+    vi.useFakeTimers();
+    let signal!: AbortSignal;
+    fetchMock.mockImplementationOnce((_u: string, init: RequestInit) => {
+      signal = init.signal as AbortSignal;
+      return new Promise(() => {});
+    });
+    void downloadExport();
+    await vi.advanceTimersByTimeAsync(15_001);
+    expect(signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(signal.aborted).toBe(true);
+    vi.useRealTimers();
+  });
+
   it("falls back to aarvion-data.json without a usable name", async () => {
     for (const cd of [undefined, "attachment", 'attachment; filename="../../x.json"']) {
       fetchMock.mockResolvedValueOnce(file(cd ? { "Content-Disposition": cd } : {}));

@@ -177,6 +177,8 @@ function ConsentsBox({ profile }: { profile: ProfileView }) {
   );
 }
 
+const REVOKE_AFTER_MS = 60_000;
+
 /** Saves a file through a temporary object URL and a click on an `a[download]`. */
 function saveFile(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -187,7 +189,8 @@ function saveFile(blob: Blob, filename: string) {
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  // The browser reads the blob after the click; a short delay can cut a large file off.
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS);
 }
 
 function ExportBox({ onSignedOut }: { onSignedOut: () => void }) {

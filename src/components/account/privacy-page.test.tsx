@@ -94,7 +94,10 @@ beforeEach(() => {
     clicks.push({ download: this.download, href: this.href });
   });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("PrivacyPage: loading", () => {
   it("never asks for the profile or the request when signed out", async () => {
@@ -243,6 +246,7 @@ describe("PrivacyPage: messages and consents", () => {
 describe("PrivacyPage: download", () => {
   it("saves the file through an object URL and an a[download] click, then revokes the URL", async () => {
     await renderLoaded();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const blob = new Blob(["{}"], { type: "application/json" });
     exportFile.mockResolvedValue({ ok: true, blob, filename: "aarvion-data-2026-11-30.json" });
     await userEvent.click(screen.getByRole("button", { name: "Download a copy" }));
@@ -252,7 +256,10 @@ describe("PrivacyPage: download", () => {
       download: "aarvion-data-2026-11-30.json",
       href: "blob:aarvion-test",
     });
-    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:aarvion-test"));
+    // Not at once: the browser may still be reading the blob.
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(60_000);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:aarvion-test");
     expect(document.querySelector("a[download]")).toBeNull();
     await waitFor(() => expect(live()).toHaveTextContent(C.exportReady));
   });
@@ -299,6 +306,7 @@ describe("PrivacyPage: deletion", () => {
     await userEvent.click(deleteButton());
     const dialog = await screen.findByRole("dialog", { name: "Delete your account?" });
     expect(dialog).toHaveTextContent(C.deleteDialogBody);
+    expect(dialog).toHaveAccessibleDescription(C.deleteDialogBody);
     await userEvent.click(within(dialog).getByRole("button", { name: "Keep my account" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(askDeletion).not.toHaveBeenCalled();
