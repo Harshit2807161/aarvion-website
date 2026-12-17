@@ -135,6 +135,17 @@ Helpers in `tests/helpers/`:
     (`limitOverride`) and keep the attempt cap, which is exactly enough for 25 writers.
   - **`userEvent` types with a per-key delay.** Component tests that type many characters use
     `userEvent.setup({ delay: null })` so the 5 s default timeout is not spent on idle waits.
+    Use it in every file that types (`channel-row.test.tsx` timed out at 5 s in full-suite runs
+    under load until it did), not only in the ones that already failed.
+  - **Flush effects before dispatching a `window` or `document` event.** A component's listener is
+    attached by a passive effect, which can run one commit after the DOM it rendered is visible
+    (`findBy` and `waitFor` resolve on the DOM). `await act(async () => {})` first, then dispatch
+    (`order-list.test.tsx` `wake`), or the event is lost on a loaded machine.
+  - **Do not raise Testing Library's 1 s `asyncUtilTimeout` globally.** Tests that prove a toast
+    went away rely on the window being shorter than the toast's own expiry; a longer default makes
+    them pass vacuously. Wait for the thing that is actually missing instead.
+  - **A mocked child that reports state to its parent does it in a layout effect**, so the state
+    is in the same commit as the child (`rx-review.test.tsx`'s mocked `RxViewer`).
 - **Concurrency tests wait on the database, not on time.** To prove that a write outside a
   transaction waits for it, poll `$currentOp` until the write shows as in progress with
   `writeConflicts > 0` (`vi.waitFor`), and read the commit order back from a change stream opened
