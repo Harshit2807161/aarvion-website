@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { DashboardCounts, StaffOrderRow } from "@/server/admin/orders";
 import type { RxQueueRow } from "@/server/admin/rx-queue";
 import { adminFetch } from "./admin-api";
@@ -44,6 +44,9 @@ type Loaded = {
   counts: DashboardCounts;
   rx: RxQueueRow[] | null;
   orders: StaffOrderRow[] | null;
+  /** The table's own request failed on the last load (the counts and the other table are fine). */
+  rxFailed: boolean;
+  ordersFailed: boolean;
   at: number;
 };
 
@@ -87,11 +90,14 @@ export function Dashboard() {
         return;
       }
       setFailed(false);
-      // A table that failed to load keeps its previous rows (or none): the counts are the page.
+      // A table that failed to load keeps its previous rows (or none) and says so: the counts
+      // are the page, but empty headers would read as "nothing waiting".
       setData((prev) => ({
         counts: counts.data,
         rx: rx?.ok ? rx.data.rows.slice(0, ROWS) : (prev?.rx ?? null),
         orders: orders?.ok ? orders.data.rows.slice(0, ROWS) : (prev?.orders ?? null),
+        rxFailed: rx !== null && !rx.ok,
+        ordersFailed: orders !== null && !orders.ok,
         at: Date.now(),
       }));
     });
@@ -130,9 +136,9 @@ export function Dashboard() {
           <span>{COPY.loadFailed}</span>
         </div>
       )}
-      <ul className="counts" aria-label={COPY.countsLabel}>
+      <ul className="counts" aria-label={COPY.countsLabel} aria-busy={busy}>
         <li>
-          <Link className="count" href="/admin/prescriptions" prefetch={false}>
+          <RxCell canOpen={canRx}>
             <span className="count-l">{COPY.rx}</span>
             <span className="count-n">{n(counts?.rxPending)}</span>
             <span className="count-s">
@@ -142,7 +148,7 @@ export function Dashboard() {
                   ? COPY.queueClear
                   : ""}
             </span>
-          </Link>
+          </RxCell>
         </li>
         <li>
           <Link className="count" href="/admin/orders?queue=needs_confirm" prefetch={false}>
@@ -191,8 +197,14 @@ export function Dashboard() {
                   {COPY.rxOpen}
                 </Link>
               </div>
+              {data?.rxFailed && (
+                <p className="empty" role="alert">
+                  {COPY.rxFailed}
+                </p>
+              )}
               <div
                 className="tbl-wrap flush"
+                hidden={data?.rxFailed && !data.rx}
                 tabIndex={0}
                 role="region"
                 aria-label={`${COPY.rxTitle}, scrollable`}
@@ -233,7 +245,7 @@ export function Dashboard() {
                         <td className="r">
                           <Link
                             className="btn sm"
-                            href={`/admin/prescriptions#${r.id}`}
+                            href={`/admin/prescriptions/${r.id}`}
                             prefetch={false}
                           >
                             {COPY.review}
@@ -262,8 +274,14 @@ export function Dashboard() {
                   {COPY.packOpen}
                 </Link>
               </div>
+              {data?.ordersFailed && (
+                <p className="empty" role="alert">
+                  {COPY.packFailed}
+                </p>
+              )}
               <div
                 className="tbl-wrap flush"
+                hidden={data?.ordersFailed && !data.orders}
                 tabIndex={0}
                 role="region"
                 aria-label={`${COPY.packLabel}, scrollable`}
@@ -337,5 +355,19 @@ export function Dashboard() {
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * The "Rx awaiting review" cell: a link to the queue for staff who may read prescriptions, a
+ * plain count for the rest (operations see the number but the page behind it is not theirs).
+ */
+function RxCell({ canOpen, children }: { canOpen: boolean; children: ReactNode }) {
+  return canOpen ? (
+    <Link className="count" href="/admin/prescriptions" prefetch={false}>
+      {children}
+    </Link>
+  ) : (
+    <div className="count">{children}</div>
   );
 }

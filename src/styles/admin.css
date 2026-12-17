@@ -209,6 +209,25 @@
 .admin-root .order-search { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap }
 .admin-root .order-search-err { flex-basis: 100%; font-size: 0.75rem; color: var(--adm-danger); font-weight: 500 }
 
+/* ── Orders detail: facts, items, timeline (ported from the prototype's Drawer) ── */
+.admin-root .page-head h1 .id { font: 600 1.25rem/1.15 var(--font-mono); letter-spacing: -0.01em; margin-right: 0.375rem }
+.admin-root .why { font-size: 0.75rem; color: var(--color-text-muted); display: flex; align-items: flex-start; gap: 0.375rem }
+.admin-root .order-items .r { width: 5.5rem } /* amounts are wider than D17's quantity column */
+.admin-root .mini-tbl tfoot td { font-weight: 600; border-bottom: 0 }
+.admin-root .timeline { list-style: none; margin: 0; padding: 0; display: grid }
+.admin-root .timeline li { display: grid; grid-template-columns: 1.25rem 1fr auto; gap: 0.625rem; position: relative; padding-bottom: 0.875rem; align-items: start }
+.admin-root .timeline li::before { content: ""; position: absolute; left: 0.5625rem; top: 1.125rem; bottom: -0.125rem; width: 0; border-left: 1.5px solid var(--adm-line-strong) }
+.admin-root .timeline li:last-child { padding-bottom: 0 }
+.admin-root .timeline li:last-child::before { display: none }
+.admin-root .timeline .dot { width: 1.125rem; height: 1.125rem; border-radius: 50%; border: 1.5px solid var(--color-neutral-400); background: var(--adm-surface); display: grid; place-items: center; margin-top: 0.0625rem; z-index: 1 }
+.admin-root .timeline .done .dot { background: var(--color-forest-700); border-color: var(--color-forest-700) }
+.admin-root .timeline .done::before { border-left-color: var(--color-forest-600) }
+.admin-root .timeline .now .dot { background: var(--color-forest-700); border-color: var(--color-forest-700); box-shadow: 0 0 0 3px var(--color-forest-100) }
+.admin-root .timeline .bad .dot { background: var(--adm-danger); border-color: var(--adm-danger) }
+.admin-root .timeline .step { display: block; font-weight: 600 } /* the storefront's .step is a grid */
+.admin-root .timeline .meta { display: block; font-size: 0.75rem; color: var(--color-text-muted); font-weight: 400 }
+.admin-root .timeline time { font-size: 0.75rem; color: var(--color-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums }
+
 /* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
 .admin-root .idle-warning-wrap { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90; width: min(24rem, calc(100vw - 2rem)) }
 .admin-root .idle-warning { display: grid; grid-template-columns: auto 1fr; gap: 0.625rem; align-items: start; padding: 0.75rem 0.875rem; border-radius: var(--radius-sm); background: var(--color-forest-950); color: var(--color-white); box-shadow: var(--shadow-md); animation: adm-toast-in 240ms var(--ease-out) }
