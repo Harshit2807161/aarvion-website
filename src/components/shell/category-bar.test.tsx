@@ -65,6 +65,9 @@ describe("CategoryBar", () => {
       "Diabetes care",
       "Eye care",
       "Respiratory care",
+      "Digestive care",
+      "Bone and joint care",
+      "Urinary care",
       "All medicines",
     ]);
   });

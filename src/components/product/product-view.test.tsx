@@ -79,7 +79,7 @@ describe("ProductView", () => {
   it("has no Win2Age caption for an Aarvion-printed pack, and one for a Win2Age pack", () => {
     expect(view(sacuwin).textContent).not.toContain("Win2Age");
     document.body.innerHTML = "";
-    const c = view(bySlug("bemptor-180"));
+    const c = view(bySlug("oloage-kt"));
     expect(c.textContent).toContain(
       "Photo shows the pack printed under Win2Age Pharma, Aarvion’s earlier marketing name.",
     );
@@ -99,7 +99,7 @@ describe("ProductView", () => {
     const related = [...c.querySelectorAll(".related li.pocket")].map((li) => (li as HTMLElement).dataset.slug);
     expect(related.length).toBeLessThanOrEqual(4);
     expect(related).not.toContain("sacuwin-100");
-    expect(related).toContain("bemptor-180");
+    expect(related).toContain("bemptor-r40");
     expect(c.querySelector(".related h2")?.textContent).toBe("More in Heart care");
   });
 

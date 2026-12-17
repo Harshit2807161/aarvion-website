@@ -75,8 +75,18 @@ describe("toProductDoc", () => {
     }
   });
 
-  it("produces valid documents for all 11 products", () => {
-    expect(catalogue.products).toHaveLength(11);
+  it("gives a product on the shared placeholder its own alt text and the placeholder cutout", () => {
+    const doc = toProductDoc(json("empamed-10"), manifest["empamed-10"]!, DEFAULT_MRP_PAISE, now);
+    expect(doc.imageSource).toBe("placeholder");
+    expect(doc.images).toEqual([
+      expect.objectContaining({ alt: "Empamed 10 pack, photo 1 of 1", width: 1500, height: 1500 }),
+    ]);
+    expect(doc.images[0]!.src).toMatch(/^\/products\/empamed-10\/[0-9a-f]{8}\.webp$/);
+    expect(doc.cutout?.alt).toBe("Empamed 10 pack");
+  });
+
+  it("produces valid documents for all 52 products", () => {
+    expect(catalogue.products).toHaveLength(52);
     for (const p of catalogue.products) {
       const doc = toProductDoc(p, manifest[p.slug]!, catalogue.defaultMrpPaise, now);
       expect(Product.safeParse(doc).success, p.slug).toBe(true);

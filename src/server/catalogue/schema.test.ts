@@ -15,10 +15,18 @@ const sacuwin = () =>
 describe("CatalogueJson", () => {
   it("parses data/products.json", () => {
     const c = CatalogueJson.parse(raw);
-    expect(c.products).toHaveLength(11);
-    expect(new Set(c.products.map((p) => p.slug)).size).toBe(11);
+    expect(c.products).toHaveLength(52);
+    expect(new Set(c.products.map((p) => p.slug)).size).toBe(52);
     expect(new Set(c.products.map((p) => p.category))).toEqual(
-      new Set(["cardiology", "diabetology", "ophthalmology", "respiratory"]),
+      new Set([
+        "cardiology",
+        "diabetology",
+        "ophthalmology",
+        "respiratory",
+        "gastroenterology",
+        "orthopaedics",
+        "urology",
+      ]),
     );
   });
 
@@ -93,9 +101,12 @@ describe("Product", () => {
     expect(Product.safeParse(doc()).success).toBe(true);
   });
 
-  it.each(["pack-back-panel", "price-list", "default", "admin"])("accepts mrpSource %s", (mrpSource) => {
-    expect(Product.safeParse({ ...doc(), mrpSource }).success).toBe(true);
-  });
+  it.each(["pack-back-panel", "price-list", "default", "admin"])(
+    "accepts mrpSource %s",
+    (mrpSource) => {
+      expect(Product.safeParse({ ...doc(), mrpSource }).success).toBe(true);
+    },
+  );
 
   it("rejects a non-hashed image src", () => {
     const d = doc();
@@ -125,9 +136,9 @@ describe("CATEGORY_LIST", () => {
       { slug: "diabetology", name: "Diabetes care", status: "live", sortOrder: 2 },
       { slug: "ophthalmology", name: "Eye care", status: "live", sortOrder: 3 },
       { slug: "respiratory", name: "Respiratory care", status: "live", sortOrder: 4 },
-      { slug: "gastroenterology", name: "Digestive care", status: "coming_soon", sortOrder: 5 },
-      { slug: "orthopaedics", name: "Bone and joint care", status: "coming_soon", sortOrder: 6 },
-      { slug: "urology", name: "Urinary care", status: "coming_soon", sortOrder: 7 },
+      { slug: "gastroenterology", name: "Digestive care", status: "live", sortOrder: 5 },
+      { slug: "orthopaedics", name: "Bone and joint care", status: "live", sortOrder: 6 },
+      { slug: "urology", name: "Urinary care", status: "live", sortOrder: 7 },
       { slug: "pain-management", name: "Pain Management", status: "hidden", sortOrder: 8 },
     ]);
   });
@@ -140,8 +151,16 @@ describe("CATEGORY_LIST", () => {
 
   it("groups slugs by status", () => {
     const by = (s: string) => CATEGORY_LIST.filter((c) => c.status === s).map((c) => c.slug);
-    expect(by("live")).toEqual(["cardiology", "diabetology", "ophthalmology", "respiratory"]);
-    expect(by("coming_soon")).toEqual(["gastroenterology", "orthopaedics", "urology"]);
+    expect(by("live")).toEqual([
+      "cardiology",
+      "diabetology",
+      "ophthalmology",
+      "respiratory",
+      "gastroenterology",
+      "orthopaedics",
+      "urology",
+    ]);
+    expect(by("coming_soon")).toEqual([]);
     expect(by("hidden")).toEqual(["pain-management"]);
   });
 });

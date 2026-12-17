@@ -15,26 +15,23 @@ describe("sellingPricePaise", () => {
   });
 
   it("prices every listed product at MRP - Rs 20", () => {
+    // Spot pins: the three MRPs the owner's list changed (2026-12-17) and the product page e2e uses.
     const expected: Record<string, number> = {
-      "sacuwin-50": 26100,
       "sacuwin-100": 38700,
-      "sacuwin-200": 27000,
-      "bemptor-180": 36000,
-      "bemptor-r40": 61000,
-      "vildage-m-50-500": 16500,
-      hyloage: 40500,
-      "sysnet-ultra": 39600,
-      caftop: 24300,
-      "oloage-kt": 18900,
-      mucohelp: 18900,
+      "bemptor-r40": 63000,
+      "vildage-m-50-500": 25900,
+      "sysnet-ultra": 25900,
+      "glyciwin-m1": 5800,
     };
     const { products } = JSON.parse(readFileSync("data/products.json", "utf8")) as {
       products: { slug: string; mrpPaise: number }[];
     };
-    expect(products).toHaveLength(11);
+    expect(products).toHaveLength(52);
     for (const p of products) {
-      expect(sellingPricePaise(p.mrpPaise), p.slug).toBe(expected[p.slug]);
+      expect(sellingPricePaise(p.mrpPaise), p.slug).toBe(p.mrpPaise - 2000);
+      if (p.slug in expected) expect(sellingPricePaise(p.mrpPaise), p.slug).toBe(expected[p.slug]);
     }
+    expect(products.filter((p) => p.slug in expected)).toHaveLength(5);
   });
 });
 

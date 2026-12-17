@@ -2,9 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { publicCatalogue } from "../../tests/helpers/catalogue";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
 
+// Every area is live in the seed, so the test makes Urinary care coming soon (with no products,
+// as the queries return it) to check that a coming-soon category stays out of the sitemap.
+const CATEGORIES = CATEGORY_LIST.map((c) =>
+  c.slug === "urology" ? { ...c, status: "coming_soon" as const } : c,
+);
 vi.mock("@/lib/catalogue/cached", () => ({
-  getCachedProducts: async () => publicCatalogue(),
-  getCachedCategories: async () => CATEGORY_LIST.filter((c) => c.status !== "hidden"),
+  getCachedProducts: async () => publicCatalogue().filter((p) => p.category !== "urology"),
+  getCachedCategories: async () => CATEGORIES.filter((c) => c.status !== "hidden"),
 }));
 
 import robots from "./robots";
@@ -16,8 +21,9 @@ describe("sitemap", () => {
   it("lists the home page, live categories, products, policies and contact, as absolute URLs", async () => {
     vi.stubEnv("APP_URL", "https://aarvion.example");
     const urls = (await sitemap()).map((e) => e.url);
-    const live = CATEGORY_LIST.filter((c) => c.status === "live");
-    expect(urls).toHaveLength(1 + live.length + publicCatalogue().length + 6 + 1);
+    const live = CATEGORIES.filter((c) => c.status === "live");
+    const listed = publicCatalogue().filter((p) => p.category !== "urology");
+    expect(urls).toHaveLength(1 + live.length + listed.length + 6 + 1);
     expect(urls).toContain("https://aarvion.example/");
     expect(urls).toContain("https://aarvion.example/product/sacuwin-100");
     expect(urls).toContain("https://aarvion.example/category/cardiology");

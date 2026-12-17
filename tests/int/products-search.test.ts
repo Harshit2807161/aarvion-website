@@ -46,12 +46,38 @@ const slugs = async (qs: string) => (await hits(qs)).map((h) => h.slug);
 describe("GET /api/products", () => {
   it("matches in shelf order", async () => {
     expect(await slugs("q=sacu")).toEqual(["sacuwin-50", "sacuwin-100", "sacuwin-200"]);
-    expect(await slugs("q=bempedoic")).toEqual(["bemptor-180", "bemptor-r40"]);
-    expect(await slugs("q=hydrochloride")).toEqual(["vildage-m-50-500", "oloage-kt", "mucohelp"]);
+    expect(await slugs("q=bempedoic")).toEqual(["bemptor-r40"]);
+    expect(await slugs("q=hydrochloride")).toEqual([
+      "vildage-m-50-500",
+      "vildage-m-50-1000",
+      "glyciwin-m1",
+      "glyciwin-m2",
+      "istaglip-m-50-500",
+      "istaglip-m-50-1000",
+      "natesure-forte",
+      "natesure-plus",
+      "natesure-m-60",
+      "empamed-m-12-5-500",
+      "empamed-m-12-5-850",
+      "linasure-2-5-500",
+      "oloage-kt",
+      "mucohelp",
+    ]);
   });
 
   it("filters by strength, alone or with a query", async () => {
-    expect(await slugs("strength=50")).toEqual(["sacuwin-50", "vildage-m-50-500"]);
+    expect(await slugs("strength=50")).toEqual([
+      "sacuwin-50",
+      "vildage-m-50-500",
+      "vildage-m-50-1000",
+      "istaglip-50",
+      "istaglip-m-50-500",
+      "istaglip-m-50-1000",
+      "vildage-50",
+      "qcerin-50",
+    ]);
+    // A decimal strength is one number: 5 finds 10/5 and 25/5, never 0.5 or 12.5/500.
+    expect(await slugs("strength=5")).toEqual(["empamed-l-10-5", "empamed-l-25-5", "linasure-5"]);
     expect(await slugs("q=sacu&strength=200")).toEqual(["sacuwin-200"]);
   });
 

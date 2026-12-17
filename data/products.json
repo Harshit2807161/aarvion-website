@@ -1,5 +1,5 @@
 {
-  "_comment": "Seed data for the 11 listed products. Selling price is derived (MRP - Rs 20), never stored. MRP default when unknown: Rs 404.",
+  "_comment": "Seed data: the owner's product list of 2026-12-17 (51 products, all listed; 19 on the shared placeholder photo until theirs arrive) plus Bemptor-180 (inactive). Selling price is derived (MRP - Rs 20), never stored. MRP default when unknown: Rs 404.",
   "defaultMrpPaise": 40400,
   "products": [
     {
@@ -20,22 +20,20 @@
       ],
       "dosageForm": "Film-coated tablet",
       "packLabel": "Strip of 10 tablets",
-      "mrpPaise": 63000,
-      "mrpSource": "pack-back-panel",
+      "mrpPaise": 65000,
+      "mrpSource": "price-list",
       "schedule": "H",
       "rxRequired": true,
       "manufacturer": "Mascot Health Series Pvt. Ltd., Plot 52, Sec-6A, IIE, SIDCUL, Haridwar 249403",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
-        "assets/products/original/bemptor-r40--1--bemptor-r40-3.webp",
-        "assets/products/original/bemptor-r40--2--bemptor-r40.webp",
-        "assets/products/original/bemptor-r40--3--bemptor-r40-2.webp"
+        "assets/products/original/bemptor-r40--1--portal-25.webp"
       ],
-      "heroImage": "assets/products/original/bemptor-r40--1--bemptor-r40-3.webp",
-      "imageSource": "win2age",
+      "heroImage": "assets/products/original/bemptor-r40--1--portal-25.webp",
+      "imageSource": "aarvion",
       "active": true,
       "sortOrder": 3,
-      "notes": "MRP print is tiny; read as 630 (OCR said 650). Confirm."
+      "notes": "MRP Rs 650 from the owner's price list (2026-12-17); the old Win2Age pack was read as Rs 630."
     },
     {
       "slug": "bemptor-180",
@@ -64,9 +62,9 @@
       ],
       "heroImage": "assets/products/original/bemptor-180--1--bemptor-180.webp",
       "imageSource": "win2age",
-      "active": true,
+      "active": false,
       "sortOrder": 4,
-      "notes": null
+      "notes": "Not in the owner's product list of 2026-12-17, so inactive. Kept because orders may name it."
     },
     {
       "slug": "sacuwin-100",
@@ -93,11 +91,11 @@
       "manufacturer": "Mascot Health Series Pvt. Ltd., Plot 79-80, Sec-6A, IIE, SIDCUL, Haridwar 249403",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
-        "assets/products/original/sacuwin-100--1--sacuwin-100-2.webp",
+        "assets/products/original/sacuwin-100--1--portal-3.webp",
         "assets/products/original/sacuwin-100--2--sacuwin-100-3.webp",
         "assets/products/original/sacuwin-100--3--sacuwin-100.webp"
       ],
-      "heroImage": "assets/products/original/sacuwin-100--1--sacuwin-100-2.webp",
+      "heroImage": "assets/products/original/sacuwin-100--1--portal-3.webp",
       "imageSource": "aarvion",
       "active": true,
       "sortOrder": 1,
@@ -128,11 +126,11 @@
       "manufacturer": "Mascot Health Series Pvt. Ltd., Plot 79-80, Sec-6A, IIE, SIDCUL, Haridwar 249403",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
-        "assets/products/original/sacuwin-200--1--sacuwin-200-3.webp",
+        "assets/products/original/sacuwin-200--1--portal-31.webp",
         "assets/products/original/sacuwin-200--2--sacuwin-200-2.webp",
         "assets/products/original/sacuwin-200--3--sacuwin-200.webp"
       ],
-      "heroImage": "assets/products/original/sacuwin-200--1--sacuwin-200-3.webp",
+      "heroImage": "assets/products/original/sacuwin-200--1--portal-31.webp",
       "imageSource": "aarvion",
       "active": true,
       "sortOrder": 2,
@@ -163,11 +161,11 @@
       "manufacturer": "Mascot Health Series Pvt. Ltd., Plot 79-80, Sec-6A, IIE, SIDCUL, Haridwar 249403",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
-        "assets/products/original/sacuwin-50--1--sacuwin-50-2.webp",
+        "assets/products/original/sacuwin-50--1--portal-4.webp",
         "assets/products/original/sacuwin-50--2--sacuwin-50.webp",
         "assets/products/original/sacuwin-50--3--preloton-d-3.webp"
       ],
-      "heroImage": "assets/products/original/sacuwin-50--1--sacuwin-50-2.webp",
+      "heroImage": "assets/products/original/sacuwin-50--1--portal-4.webp",
       "imageSource": "aarvion",
       "active": true,
       "sortOrder": 0,
@@ -191,22 +189,20 @@
       ],
       "dosageForm": "Film-coated tablet",
       "packLabel": "Strip of 15 tablets",
-      "mrpPaise": 18500,
-      "mrpSource": "pack-back-panel",
+      "mrpPaise": 27900,
+      "mrpSource": "price-list",
       "schedule": "H",
       "rxRequired": true,
       "manufacturer": "Sarv Pharmaceuticals, Plot 28, Sector-3A, IIE, SIDCUL, Haridwar 249403",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
-        "assets/products/original/vildage-m-50-500--1--vildage-500.webp",
-        "assets/products/original/vildage-m-50-500--2--vildage-500-3.webp",
-        "assets/products/original/vildage-m-50-500--3--vildage-500-2.webp"
+        "assets/products/original/vildage-m-50-500--1--portal-13.webp"
       ],
-      "heroImage": "assets/products/original/vildage-m-50-500--1--vildage-500.webp",
-      "imageSource": "win2age",
+      "heroImage": "assets/products/original/vildage-m-50-500--1--portal-13.webp",
+      "imageSource": "aarvion",
       "active": true,
       "sortOrder": 20,
-      "notes": "Only the 50/500 strength is photographed. 50/1000 is listed in docs/missing-products.md."
+      "notes": "MRP Rs 279 from the owner's price list (2026-12-17); the old Win2Age pack said Rs 185. 50/1000 is in the data on the placeholder photo."
     },
     {
       "slug": "hyloage",
@@ -233,12 +229,10 @@
       "manufacturer": null,
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
-        "assets/products/original/hyloage--1--hyloage-3.webp",
-        "assets/products/original/hyloage--2--hyloage-2.webp",
-        "assets/products/original/hyloage--3--hyloage.webp"
+        "assets/products/original/hyloage--1--portal-15.webp"
       ],
-      "heroImage": "assets/products/original/hyloage--1--hyloage-3.webp",
-      "imageSource": "win2age",
+      "heroImage": "assets/products/original/hyloage--1--portal-15.webp",
+      "imageSource": "aarvion",
       "active": true,
       "sortOrder": 25,
       "notes": "Manufacturer name too small to read on the photos. Confirm."
@@ -257,30 +251,24 @@
         {
           "ingredient": "Propylene Glycol",
           "strength": "0.3% w/v"
-        },
-        {
-          "ingredient": "Stabilized Oxychloro Complex (preservative)",
-          "strength": "0.005% w/v"
         }
       ],
       "dosageForm": "Eye drops",
       "packLabel": "10 ml",
-      "mrpPaise": 41600,
-      "mrpSource": "pack-back-panel",
+      "mrpPaise": 27900,
+      "mrpSource": "price-list",
       "schedule": "H",
       "rxRequired": true,
       "manufacturer": null,
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
-        "assets/products/original/sysnet-ultra--1--sysnet.webp",
-        "assets/products/original/sysnet-ultra--2--sysnet-3.webp",
-        "assets/products/original/sysnet-ultra--3--sysnet-2.webp"
+        "assets/products/original/sysnet-ultra--1--portal-1.webp"
       ],
-      "heroImage": "assets/products/original/sysnet-ultra--1--sysnet.webp",
-      "imageSource": "win2age",
+      "heroImage": "assets/products/original/sysnet-ultra--1--portal-1.webp",
+      "imageSource": "aarvion",
       "active": true,
       "sortOrder": 26,
-      "notes": "Manufacturer name only partly legible (Kerala GIDC address). Confirm."
+      "notes": "Composition from the owner's price list (2026-12-17): PEG 400 0.4% + PG 0.3%. The old Win2Age pack also listed Stabilized Oxychloro Complex 0.005% (preservative); confirm which is right. Manufacturer only partly legible (Kerala GIDC address). Confirm."
     },
     {
       "slug": "caftop",
@@ -373,14 +361,1322 @@
       "manufacturer": "Dr. Edwin Medilabs Pvt. Ltd., Plot B-29, Industrial Area, Focal Point, Chanalon, Kurali, SAS Nagar 140103 (Pb.)",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
-        "assets/products/original/mucohelp--1--38.webp",
-        "assets/products/original/mucohelp--2--38-2.webp"
+        "assets/products/original/mucohelp--1--portal-21.webp"
       ],
-      "heroImage": "assets/products/original/mucohelp--1--38.webp",
-      "imageSource": "win2age",
+      "heroImage": "assets/products/original/mucohelp--1--portal-21.webp",
+      "imageSource": "aarvion",
       "active": true,
       "sortOrder": 29,
-      "notes": "Probable match: same composition and Win2Age marketer, but no photo shows the product name. Only back/side panels exist. Confirm."
+      "notes": "Flagged row: the list says Tablet, 200 ml bottle; the Aarvion pack photo shows Ambroxol 75 mg controlled-release tablets, 10 x 10, so form and pack follow the photo. Confirm with the owner."
+    },
+    {
+      "slug": "empamed-10",
+      "name": "Empamed 10",
+      "familySlug": "empamed",
+      "variantLabel": "10",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Empagliflozin",
+          "strength": "10 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 16500,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 42,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "empamed-25",
+      "name": "Empamed 25",
+      "familySlug": "empamed",
+      "variantLabel": "25",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Empagliflozin",
+          "strength": "25 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 26600,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 43,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "empamed-l-10-5",
+      "name": "Empamed-L 10/5",
+      "familySlug": "empamed-l",
+      "variantLabel": "10/5",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Empagliflozin",
+          "strength": "10 mg"
+        },
+        {
+          "ingredient": "Linagliptin",
+          "strength": "5 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 19900,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 44,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "empamed-l-25-5",
+      "name": "Empamed-L 25/5",
+      "familySlug": "empamed-l",
+      "variantLabel": "25/5",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Empagliflozin",
+          "strength": "25 mg"
+        },
+        {
+          "ingredient": "Linagliptin",
+          "strength": "5 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 29000,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 45,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "empamed-m-12-5-500",
+      "name": "Empamed-M 12.5/500",
+      "familySlug": "empamed-m",
+      "variantLabel": "12.5/500",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Empagliflozin",
+          "strength": "12.5 mg"
+        },
+        {
+          "ingredient": "Metformin Hydrochloride",
+          "strength": "500 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 19400,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 46,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "empamed-m-12-5-850",
+      "name": "Empamed-M 12.5/850",
+      "familySlug": "empamed-m",
+      "variantLabel": "12.5/850",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Empagliflozin",
+          "strength": "12.5 mg"
+        },
+        {
+          "ingredient": "Metformin Hydrochloride",
+          "strength": "850 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 21600,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 47,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "empamed-s-25-100",
+      "name": "Empamed-S 25/100",
+      "familySlug": "empamed-s",
+      "variantLabel": "25/100",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Empagliflozin",
+          "strength": "25 mg"
+        },
+        {
+          "ingredient": "Sitagliptin",
+          "strength": "100 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 41000,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 48,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "glyciwin-m1",
+      "name": "Glyciwin-M1",
+      "familySlug": "glyciwin-m",
+      "variantLabel": "M1",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Glimepiride",
+          "strength": "1 mg"
+        },
+        {
+          "ingredient": "Metformin Hydrochloride (extended release)",
+          "strength": "500 mg"
+        }
+      ],
+      "dosageForm": "Extended-release tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 7800,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/glyciwin-m1--1--portal-24.webp"
+      ],
+      "heroImage": "assets/products/original/glyciwin-m1--1--portal-24.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 30,
+      "notes": "Dosage form from the pack photo (extended-release); the list says Tablet."
+    },
+    {
+      "slug": "glyciwin-m2",
+      "name": "Glyciwin-M2",
+      "familySlug": "glyciwin-m",
+      "variantLabel": "M2",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Glimepiride",
+          "strength": "2 mg"
+        },
+        {
+          "ingredient": "Metformin Hydrochloride (extended release)",
+          "strength": "500 mg"
+        }
+      ],
+      "dosageForm": "Extended-release tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 11200,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/glyciwin-m2--1--portal-23.webp"
+      ],
+      "heroImage": "assets/products/original/glyciwin-m2--1--portal-23.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 31,
+      "notes": "Dosage form from the pack photo (extended-release); the list says Tablet."
+    },
+    {
+      "slug": "istaglip-50",
+      "name": "Istaglip 50",
+      "familySlug": "istaglip",
+      "variantLabel": "50",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Sitagliptin",
+          "strength": "50 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 7 tablets",
+      "mrpPaise": 10300,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/istaglip-50--1--portal-27.webp"
+      ],
+      "heroImage": "assets/products/original/istaglip-50--1--portal-27.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 32,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "istaglip-100",
+      "name": "Istaglip 100",
+      "familySlug": "istaglip",
+      "variantLabel": "100",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Sitagliptin",
+          "strength": "100 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 7 tablets",
+      "mrpPaise": 14500,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/istaglip-100--1--portal-20.webp"
+      ],
+      "heroImage": "assets/products/original/istaglip-100--1--portal-20.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 33,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "istaglip-d-10-100",
+      "name": "Istaglip D 10/100",
+      "familySlug": "istaglip-d",
+      "variantLabel": "10/100",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Dapagliflozin",
+          "strength": "10 mg"
+        },
+        {
+          "ingredient": "Sitagliptin",
+          "strength": "100 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 24500,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/istaglip-d-10-100--1--portal-26.webp"
+      ],
+      "heroImage": "assets/products/original/istaglip-d-10-100--1--portal-26.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 34,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "istaglip-m-50-500",
+      "name": "Istaglip-M 50/500",
+      "familySlug": "istaglip-m",
+      "variantLabel": "50/500",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Sitagliptin",
+          "strength": "50 mg"
+        },
+        {
+          "ingredient": "Metformin Hydrochloride",
+          "strength": "500 mg"
+        }
+      ],
+      "dosageForm": "Film-coated tablet",
+      "packLabel": "Strip of 15 tablets",
+      "mrpPaise": 19500,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/istaglip-m-50-500--1--portal-6.webp"
+      ],
+      "heroImage": "assets/products/original/istaglip-m-50-500--1--portal-6.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 35,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "istaglip-m-50-1000",
+      "name": "Istaglip-M 50/1000",
+      "familySlug": "istaglip-m",
+      "variantLabel": "50/1000",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Sitagliptin",
+          "strength": "50 mg"
+        },
+        {
+          "ingredient": "Metformin Hydrochloride",
+          "strength": "1000 mg"
+        }
+      ],
+      "dosageForm": "Film-coated tablet",
+      "packLabel": "Strip of 15 tablets",
+      "mrpPaise": 19900,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/istaglip-m-50-1000--1--portal-7.webp"
+      ],
+      "heroImage": "assets/products/original/istaglip-m-50-1000--1--portal-7.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 36,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "linasure-2-5-500",
+      "name": "Linasure 2.5/500",
+      "familySlug": "linasure-m",
+      "variantLabel": "2.5/500",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Linagliptin",
+          "strength": "2.5 mg"
+        },
+        {
+          "ingredient": "Metformin Hydrochloride",
+          "strength": "500 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 15400,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 49,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "linasure-5",
+      "name": "Linasure-5",
+      "familySlug": "linasure",
+      "variantLabel": "5",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Linagliptin",
+          "strength": "5 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 19100,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 50,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "lobemed-0-5",
+      "name": "Lobemed-0.5",
+      "familySlug": "lobemed",
+      "variantLabel": "0.5",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Lobeglitazone Sulfate",
+          "strength": "0.5 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 11000,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/lobemed-0-5--1--portal-22.webp"
+      ],
+      "heroImage": "assets/products/original/lobemed-0-5--1--portal-22.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 37,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "natesure-plus",
+      "name": "Natesure Plus",
+      "familySlug": "natesure",
+      "variantLabel": "Plus",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Nateglinide",
+          "strength": "60 mg"
+        },
+        {
+          "ingredient": "Metformin Hydrochloride",
+          "strength": "500 mg"
+        },
+        {
+          "ingredient": "Voglibose",
+          "strength": "0.2 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 29800,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/natesure-plus--1--portal-11.webp"
+      ],
+      "heroImage": "assets/products/original/natesure-plus--1--portal-11.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 38,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "natesure-forte",
+      "name": "Natesure Forte",
+      "familySlug": "natesure",
+      "variantLabel": "Forte",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Nateglinide",
+          "strength": "60 mg"
+        },
+        {
+          "ingredient": "Metformin Hydrochloride",
+          "strength": "500 mg"
+        },
+        {
+          "ingredient": "Voglibose",
+          "strength": "0.3 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 32000,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/natesure-forte--1--portal-12.webp"
+      ],
+      "heroImage": "assets/products/original/natesure-forte--1--portal-12.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 39,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "natesure-m-60",
+      "name": "Natesure-M 60",
+      "familySlug": "natesure-m",
+      "variantLabel": "60",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Nateglinide",
+          "strength": "60 mg"
+        },
+        {
+          "ingredient": "Metformin Hydrochloride",
+          "strength": "500 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 26500,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/natesure-m-60--1--portal-14.webp"
+      ],
+      "heroImage": "assets/products/original/natesure-m-60--1--portal-14.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 40,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "qdapa-10",
+      "name": "Qdapa-10",
+      "familySlug": "qdapa",
+      "variantLabel": "10",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Dapagliflozin",
+          "strength": "10 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 19100,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/qdapa-10--1--portal-18.webp"
+      ],
+      "heroImage": "assets/products/original/qdapa-10--1--portal-18.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 41,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "repage-2",
+      "name": "Repage-2",
+      "familySlug": "repage",
+      "variantLabel": "2",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Repaglinide",
+          "strength": "2 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 28500,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 51,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "vgnorm-0-2",
+      "name": "Vgnorm 0.2",
+      "familySlug": "vgnorm",
+      "variantLabel": "0.2",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Voglibose",
+          "strength": "0.2 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 15 tablets",
+      "mrpPaise": 12700,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 52,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "vgnorm-0-3",
+      "name": "Vgnorm 0.3",
+      "familySlug": "vgnorm",
+      "variantLabel": "0.3",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Voglibose",
+          "strength": "0.3 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 15 tablets",
+      "mrpPaise": 15400,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 53,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "vildage-50",
+      "name": "Vildage 50",
+      "familySlug": "vildage",
+      "variantLabel": "50",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Vildagliptin",
+          "strength": "50 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 15 tablets",
+      "mrpPaise": 23000,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 54,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "vildage-m-50-1000",
+      "name": "Vildage-M 50/1000",
+      "familySlug": "vildage-m",
+      "variantLabel": "50/1000",
+      "category": "diabetology",
+      "composition": [
+        {
+          "ingredient": "Vildagliptin",
+          "strength": "50 mg"
+        },
+        {
+          "ingredient": "Metformin Hydrochloride",
+          "strength": "1000 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 26300,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 55,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "erdogem",
+      "name": "Erdogem",
+      "familySlug": "erdogem",
+      "variantLabel": null,
+      "category": "respiratory",
+      "composition": [
+        {
+          "ingredient": "Erdosteine",
+          "strength": "300 mg"
+        }
+      ],
+      "dosageForm": "Capsule",
+      "packLabel": "Strip of 10 capsules",
+      "mrpPaise": 44700,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 30,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "erdogem-ab",
+      "name": "Erdogem-AB",
+      "familySlug": "erdogem-ab",
+      "variantLabel": null,
+      "category": "respiratory",
+      "composition": [
+        {
+          "ingredient": "Erdosteine",
+          "strength": "300 mg"
+        },
+        {
+          "ingredient": "Acebrophylline",
+          "strength": "100 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 46500,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 31,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "febuneo-40",
+      "name": "Febuneo-40",
+      "familySlug": "febuneo",
+      "variantLabel": "40",
+      "category": "orthopaedics",
+      "composition": [
+        {
+          "ingredient": "Febuxostat",
+          "strength": "40 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 24000,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 42,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "imecal-xt",
+      "name": "Imecal-XT",
+      "familySlug": "imecal-xt",
+      "variantLabel": null,
+      "category": "orthopaedics",
+      "composition": [
+        {
+          "ingredient": "Calcium Carbonate (eq. to elemental Calcium)",
+          "strength": "500 mg"
+        },
+        {
+          "ingredient": "Vitamin D3",
+          "strength": "2000 IU"
+        },
+        {
+          "ingredient": "Methylcobalamin",
+          "strength": "1500 mcg"
+        },
+        {
+          "ingredient": "Calcium L-5-Methyltetrahydrofolate",
+          "strength": "1 mg"
+        },
+        {
+          "ingredient": "Pyridoxal 5-Phosphate",
+          "strength": "20 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 15 tablets",
+      "mrpPaise": 41500,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/imecal-xt--1--portal-28.webp"
+      ],
+      "heroImage": "assets/products/original/imecal-xt--1--portal-28.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 40,
+      "notes": "Composition typo in the list fixed (\"Viitamin\" to Vitamin)."
+    },
+    {
+      "slug": "qcerin-50",
+      "name": "Qcerin-50",
+      "familySlug": "qcerin",
+      "variantLabel": "50",
+      "category": "orthopaedics",
+      "composition": [
+        {
+          "ingredient": "Diacerein",
+          "strength": "50 mg"
+        }
+      ],
+      "dosageForm": "Capsule",
+      "packLabel": "Strip of 10 capsules",
+      "mrpPaise": 15500,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/qcerin-50--1--portal-29.webp"
+      ],
+      "heroImage": "assets/products/original/qcerin-50--1--portal-29.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 41,
+      "notes": "Flagged row: the list says Tablet; the pack photo says Diacerein Capsules IP 50 mg, so Capsule. Confirm with the owner."
+    },
+    {
+      "slug": "dexmore-60",
+      "name": "Dexmore-60",
+      "familySlug": "dexmore",
+      "variantLabel": "60",
+      "category": "gastroenterology",
+      "composition": [
+        {
+          "ingredient": "Dexlansoprazole (modified release)",
+          "strength": "60 mg"
+        }
+      ],
+      "dosageForm": "Modified-release capsule",
+      "packLabel": "Strip of 10 capsules",
+      "mrpPaise": 31100,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/dexmore-60--1--portal-30.webp"
+      ],
+      "heroImage": "assets/products/original/dexmore-60--1--portal-30.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 50,
+      "notes": "Dosage form from the pack photo (MR capsules); the list says Capsule."
+    },
+    {
+      "slug": "qraft",
+      "name": "Qraft Oral Suspension",
+      "familySlug": "qraft",
+      "variantLabel": null,
+      "category": "gastroenterology",
+      "composition": [
+        {
+          "ingredient": "Sodium Alginate",
+          "strength": "250 mg per 5 ml"
+        },
+        {
+          "ingredient": "Sodium Bicarbonate",
+          "strength": "133.5 mg per 5 ml"
+        },
+        {
+          "ingredient": "Calcium Carbonate",
+          "strength": "80 mg per 5 ml"
+        }
+      ],
+      "dosageForm": "Oral suspension",
+      "packLabel": "200 ml",
+      "mrpPaise": 23600,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/qraft--1--portal-5.webp"
+      ],
+      "heroImage": "assets/products/original/qraft--1--portal-5.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 51,
+      "notes": "The list says Syrup; the pack photo says oral suspension. Sodium Bicarbonate has no unit in the list (133.5/5ml): read as mg. Confirm."
+    },
+    {
+      "slug": "irbepex-am",
+      "name": "Irbepex-AM",
+      "familySlug": "irbepex-am",
+      "variantLabel": null,
+      "category": "cardiology",
+      "composition": [
+        {
+          "ingredient": "Irbesartan",
+          "strength": "150 mg"
+        },
+        {
+          "ingredient": "Amlodipine",
+          "strength": "2.5 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 26700,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 13,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md. Amlodipine 2.5 mg as in the list; confirm against the pack when it is photographed."
+    },
+    {
+      "slug": "pitatab-2",
+      "name": "Pitatab 2",
+      "familySlug": "pitatab",
+      "variantLabel": "2",
+      "category": "cardiology",
+      "composition": [
+        {
+          "ingredient": "Pitavastatin (as calcium)",
+          "strength": "2 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 20900,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/pitatab-2--1--portal-17.webp"
+      ],
+      "heroImage": "assets/products/original/pitatab-2--1--portal-17.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 10,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "pitatab-4",
+      "name": "Pitatab 4",
+      "familySlug": "pitatab",
+      "variantLabel": "4",
+      "category": "cardiology",
+      "composition": [
+        {
+          "ingredient": "Pitavastatin (as calcium)",
+          "strength": "4 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 29000,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/pitatab-4--1--portal-16.webp"
+      ],
+      "heroImage": "assets/products/original/pitatab-4--1--portal-16.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 11,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "pitatab-f",
+      "name": "Pitatab-F",
+      "familySlug": "pitatab-f",
+      "variantLabel": null,
+      "category": "cardiology",
+      "composition": [
+        {
+          "ingredient": "Pitavastatin (as calcium)",
+          "strength": "2 mg"
+        },
+        {
+          "ingredient": "Fenofibrate",
+          "strength": "67.5 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 10 tablets",
+      "mrpPaise": 32600,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/pitatab-f--1--portal-19.webp"
+      ],
+      "heroImage": "assets/products/original/pitatab-f--1--portal-19.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 12,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "telmineo-ct",
+      "name": "Telmineo-CT",
+      "familySlug": "telmineo-ct",
+      "variantLabel": null,
+      "category": "cardiology",
+      "composition": [
+        {
+          "ingredient": "Telmisartan",
+          "strength": "40 mg"
+        },
+        {
+          "ingredient": "Chlorthalidone",
+          "strength": "12.5 mg"
+        }
+      ],
+      "dosageForm": "Tablet",
+      "packLabel": "Strip of 15 tablets",
+      "mrpPaise": 33000,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/placeholder/pack.webp"
+      ],
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
+      "active": true,
+      "sortOrder": 14,
+      "notes": "Placeholder photo: the owner sent no pack photo (2026-12-17). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
+    },
+    {
+      "slug": "hyloage-pg",
+      "name": "Hyloage-PG Eye Drops",
+      "familySlug": "hyloage-pg",
+      "variantLabel": null,
+      "category": "ophthalmology",
+      "composition": [
+        {
+          "ingredient": "Sodium Hyaluronate",
+          "strength": "0.15% w/v"
+        },
+        {
+          "ingredient": "Polyethylene Glycol 400",
+          "strength": "0.4% w/v"
+        },
+        {
+          "ingredient": "Propylene Glycol",
+          "strength": "0.3% w/v"
+        }
+      ],
+      "dosageForm": "Eye drops",
+      "packLabel": "10 ml",
+      "mrpPaise": 49700,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/hyloage-pg--1--portal-2.webp"
+      ],
+      "heroImage": "assets/products/original/hyloage-pg--1--portal-2.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 25,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "silonice-8",
+      "name": "Silonice 8",
+      "familySlug": "silonice",
+      "variantLabel": "8",
+      "category": "urology",
+      "composition": [
+        {
+          "ingredient": "Silodosin",
+          "strength": "8 mg"
+        }
+      ],
+      "dosageForm": "Capsule",
+      "packLabel": "Strip of 10 capsules",
+      "mrpPaise": 29000,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/silonice-8--1--portal-9.webp"
+      ],
+      "heroImage": "assets/products/original/silonice-8--1--portal-9.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 60,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
+    },
+    {
+      "slug": "silonice-d8",
+      "name": "Silonice D8",
+      "familySlug": "silonice-d",
+      "variantLabel": "D8",
+      "category": "urology",
+      "composition": [
+        {
+          "ingredient": "Silodosin",
+          "strength": "8 mg"
+        },
+        {
+          "ingredient": "Dutasteride",
+          "strength": "0.5 mg"
+        }
+      ],
+      "dosageForm": "Capsule",
+      "packLabel": "Strip of 10 capsules",
+      "mrpPaise": 47000,
+      "mrpSource": "price-list",
+      "schedule": "H",
+      "rxRequired": true,
+      "manufacturer": null,
+      "marketer": "Aarvion Pharmaceuticals",
+      "images": [
+        "assets/products/original/silonice-d8--1--portal-8.webp"
+      ],
+      "heroImage": "assets/products/original/silonice-d8--1--portal-8.webp",
+      "imageSource": "aarvion",
+      "active": true,
+      "sortOrder": 61,
+      "notes": "Manufacturer not read: only the front of the pack is photographed."
     }
   ]
 }
