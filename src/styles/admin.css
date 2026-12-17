@@ -247,6 +247,7 @@
 /* ── Orders detail: facts, items, timeline (ported from the prototype's Drawer) ── */
 .admin-root .page-head h1 .id { font: 600 1.25rem/1.15 var(--font-mono); letter-spacing: -0.01em; margin-right: 0.375rem }
 .admin-root .why { font-size: 0.75rem; color: var(--color-text-muted); display: flex; align-items: flex-start; gap: 0.375rem }
+.admin-root .order-items td { overflow-wrap: anywhere } /* long medicine names wrap inside the fixed layout */
 .admin-root .order-items .r { width: 5.5rem } /* amounts are wider than D17's quantity column */
 .admin-root .mini-tbl tfoot td { font-weight: 600; border-bottom: 0 }
 .admin-root .timeline { list-style: none; margin: 0; padding: 0; display: grid }
@@ -262,6 +263,14 @@
 .admin-root .timeline .step { display: block; font-weight: 600 } /* the storefront's .step is a grid */
 .admin-root .timeline .meta { display: block; font-size: 0.75rem; color: var(--color-text-muted); font-weight: 400 }
 .admin-root .timeline time { font-size: 0.75rem; color: var(--color-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums }
+
+/* ── Orders actions: next steps, forms, result notice ── */
+.admin-root .notice-ok { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1.75rem; margin: 0 -1.75rem 1rem; background: var(--color-forest-50); color: var(--color-forest-800); font-weight: 500 }
+.admin-root .actions-box { background: var(--color-forest-50); border: 1px solid var(--color-forest-200); border-radius: var(--radius-sm); padding: 0.875rem; display: grid; gap: 0.75rem }
+.admin-root .actions-box h2 { font: 600 0.8125rem/1.3 var(--font-sans); color: var(--color-text-muted); margin: 0 }
+.admin-root .action-row { display: flex; flex-wrap: wrap; gap: 0.5rem }
+.admin-root .inline-form { display: grid; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px dashed var(--color-forest-300) }
+.admin-root .inline-form fieldset.bare { display: grid; gap: 0.75rem }
 
 /* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
 .admin-root .idle-warning-wrap { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90; width: min(24rem, calc(100vw - 2rem)) }
@@ -295,6 +304,7 @@
   .admin-root .page, .admin-root .topbar { padding-inline: 0.75rem }
   .admin-root .me-text { display: none }
   .admin-root .search { max-width: none }
+  .admin-root .notice-ok { margin-inline: -0.75rem; padding-inline: 0.75rem }
   .admin-root .counts { grid-template-columns: minmax(0, 1fr) }
   .admin-root .counts li + li { border-top: 1px solid var(--adm-line) }
   .admin-root .counts li + li > .count::before { display: none }

@@ -8,8 +8,8 @@ import type { StaffOrderView } from "@/server/admin/orders";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
+import { OrderActionForm, type ActionResult } from "./order-action-form";
 import { PayChip, RxChip, StatusChip } from "./order-parts";
-import { SaidLine, type Said } from "./queue-actions";
 import { ReturnForm } from "./return-form";
 
 const COPY = ADMIN_COPY.orders;
@@ -62,39 +62,58 @@ function refundState(o: StaffOrderView): string | null {
 /**
  * One order for staff (`/admin/orders/[number]`): the history in words, the items and totals, the
  * payment (with the refund state and what is blocked), the address, the shipment, the
- * cancellation, the customer's other orders and the hold's auto-cancel date. The detail read is
- * audited by the server, so this reads it once on load and again after a return is opened,
- * never on a timer. A delivered order with no return offers "Open a return" (`returns.act`, D19).
- * (The staff actions come with D18 part C.)
+ * cancellation and the actions the server lists for it (`order.actions`; a role that may not act
+ * sees none). The detail read is audited by the server, so this reads it once on load and again
+ * after each action or conflict, never on a timer. A conflict (409) shows the server's reason
+ * and shows the order as it now is. A delivered order with no return offers "Open a return"
+ * (`returns.act`, D19).
  */
 export function OrderDetail({ number }: { number: string }) {
   const me = useStaff();
+  const canAct = hasCap(me, "orders.act");
   const [order, setOrder] = useState<StaffOrderView | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "failed">("loading");
+  const [notice, setNotice] = useState<ActionResult | null>(null);
+  // After an action the order on screen is out of date until it is read again: its rev would be
+  // refused, so the action forms wait for the reload (and for a retry when it fails).
+  const [sync, setSync] = useState<"idle" | "reloading" | "failed">("idle");
   const latest = useRef(0);
 
-  const load = useCallback(() => {
-    const mine = ++latest.current;
-    void adminFetch<{ order: StaffOrderView }>(
-      `/api/admin/orders/${encodeURIComponent(number)}`,
-    ).then((res) => {
-      if (mine !== latest.current) return;
-      if (res.ok) {
-        setOrder(res.data.order);
-        setState("ready");
-      } else if (res.status === 404) {
-        setOrder(null);
-        setState("missing");
-      } else {
-        setState("failed");
-      }
-    });
-  }, [number]);
+  const load = useCallback(
+    (quiet = false) => {
+      const mine = ++latest.current;
+      void adminFetch<{ order: StaffOrderView }>(
+        `/api/admin/orders/${encodeURIComponent(number)}`,
+      ).then((res) => {
+        if (mine !== latest.current) return;
+        if (res.ok) {
+          setOrder(res.data.order);
+          setState("ready");
+          setSync("idle");
+        } else if (res.status === 404) {
+          setOrder(null);
+          setState("missing");
+        } else if (quiet) {
+          setSync("failed");
+        } else {
+          setState("failed");
+        }
+      });
+    },
+    [number],
+  );
 
   useEffect(() => {
     load();
   }, [load]);
-  const [returnSaid, setReturnSaid] = useState<Said | null>(null);
+
+  const done = (r: ActionResult) => {
+    setNotice(r);
+    if (r.reload) {
+      setSync("reloading");
+      load(true);
+    }
+  };
 
   if (state === "missing" || state === "failed" || !order) {
     return (
@@ -150,8 +169,45 @@ export function OrderDetail({ number }: { number: string }) {
           {COPY.back}
         </Link>
       </div>
+      {sync === "failed" && (
+        <div className="signout-error" role="alert">
+          <span>{COPY.detailLoadFailed}</span>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              setSync("reloading");
+              load(true);
+            }}
+          >
+            {ADMIN_COPY.retry}
+          </button>
+        </div>
+      )}
+      {notice && (
+        <div
+          className={notice.kind === "error" ? "signout-error" : "notice-ok"}
+          role={notice.kind === "error" ? "alert" : "status"}
+        >
+          <span>{notice.text}</span>
+        </div>
+      )}
       <div className="dash-grid">
         <div className="stack">
+          {canAct ? (
+            <section className="actions-box" aria-labelledby="nx-h">
+              <h2 id="nx-h">{COPY.nextSteps}</h2>
+              {sync !== "idle" ? (
+                <p className="why">{sync === "reloading" ? COPY.reloading : COPY.reloadFailed}</p>
+              ) : order.actions.every((a) => a === "cancel") ? (
+                <p className="why">{COPY.noActions}</p>
+              ) : (
+                <OrderActionForm key={order.rev} order={order} onResult={done} />
+              )}
+            </section>
+          ) : (
+            <p className="why">{COPY.needRole}</p>
+          )}
           {order.status === "on_hold" && order.holdAutoCancelAt && (
             <p className="why">{COPY.holdEnds(formatIstStamp(order.holdAutoCancelAt))}</p>
           )}
@@ -367,7 +423,6 @@ export function OrderDetail({ number }: { number: string }) {
                 <h2 id="h-return">{COPY.returnTitle}</h2>
               </div>
               <div className="panel-body">
-                <SaidLine said={returnSaid} />
                 <p>{COPY.returnStates[order.return.status]}</p>
               </div>
             </section>
@@ -384,8 +439,11 @@ export function OrderDetail({ number }: { number: string }) {
                   rev={order.rev}
                   deliveredAt={deliveredAt}
                   onDone={(said, reload) => {
-                    setReturnSaid(said);
-                    if (reload) load();
+                    setNotice({ ...said, reload });
+                    if (reload) {
+                      setSync("reloading");
+                      load(true);
+                    }
                   }}
                 />
               </div>

@@ -1,10 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
 import { ObjectId } from "mongodb";
-import type { OrderReturn } from "@/server/orders/orders";
 import type { StaffOrderView } from "@/server/admin/orders";
+import type { OrderReturn } from "@/server/orders/orders";
 import type { StaffCap } from "@/server/admin/permissions";
 import { ADMIN_LIVE_PAGES, AdminShell, type StaffMe } from "./admin-shell";
 import { OrderDetail } from "./order-detail";
@@ -16,6 +16,12 @@ const OPERATIONS: StaffMe = {
   role: "operations",
   caps: ["dashboard.read", "orders.read", "orders.act", "queues.act"] satisfies StaffCap[],
   idleMs: 1_800_000,
+};
+const PHARMACIST: StaffMe = {
+  ...OPERATIONS,
+  displayName: "Dr Meera Rao",
+  role: "pharmacist",
+  caps: ["dashboard.read", "rx.read", "orders.read"] satisfies StaffCap[],
 };
 
 const RETURN: OrderReturn = {
@@ -105,14 +111,31 @@ function json(status: number, body: unknown) {
     headers: { "Content-Type": "application/json" },
   });
 }
+const brief = (v: StaffOrderView, over: object = {}) => ({
+  number: v.number,
+  status: v.status,
+  rev: v.rev,
+  actions: v.actions,
+  ...over,
+});
 
-/** The detail read answers `views` in turn (the last repeats). */
-function mockApi(views: StaffOrderView[]) {
+/** GET answers `views` in turn (the last repeats); a POST answers `post(body)`. */
+function mockApi(views: StaffOrderView[], post?: (body: Record<string, unknown>) => Response) {
   let gets = 0;
-  const fn = vi.fn(async () => json(200, { order: views[Math.min(gets++, views.length - 1)]! }));
+  const fn = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      return post ? post(JSON.parse(init.body as string)) : json(200, { order: {}, refund: null });
+    }
+    const v = views[Math.min(gets++, views.length - 1)]!;
+    return json(200, { order: v });
+  });
   vi.stubGlobal("fetch", fn);
   return fn;
 }
+const posts = (fn: ReturnType<typeof mockApi>) =>
+  fn.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === "POST");
+const sent = (fn: ReturnType<typeof mockApi>, i = 0) =>
+  JSON.parse((posts(fn)[i]![1] as RequestInit).body as string) as Record<string, unknown>;
 
 async function mount(me: StaffMe = OPERATIONS) {
   render(
@@ -126,8 +149,17 @@ async function mount(me: StaffMe = OPERATIONS) {
       <OrderDetail number={NUMBER} />
     </AdminShell>,
   );
-  await screen.findByRole("heading", { level: 1, name: new RegExp(NUMBER) });
+  // The loading placeholder also has the number as its h1: wait for the loaded order itself.
+  await screen.findByRole("list", { name: "Order history" });
 }
+const actionsPanel = () => screen.getByRole("region", { name: "Next steps" });
+const buttonNames = (el: HTMLElement) =>
+  within(el)
+    .getAllByRole("button")
+    .map((b) => b.textContent);
+const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+const type = (label: string, value: string) =>
+  fireEvent.change(field(label), { target: { value } });
 
 beforeEach(() => {
   mockPathname.value = `/admin/orders/${NUMBER}`;
@@ -164,6 +196,24 @@ describe("the order detail", () => {
     await mount();
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+
+  it("offers only the actions the order lists: a packed order has Ship and Hold", async () => {
+    mockApi([view()]);
+    await mount();
+    expect(buttonNames(actionsPanel())).toEqual(["Ship order", "Put on hold"]);
+  });
+
+  it("gives a pharmacist the detail with no action buttons", async () => {
+    mockApi([view()]);
+    await mount(PHARMACIST);
+    expect(screen.queryByRole("region", { name: "Next steps" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /ship|hold|cancel|confirm|pack|deliver/i }),
+    ).toBeNull();
+    expect(
+      screen.getByText("Operations or Admin role needed to change orders."),
+    ).toBeInTheDocument();
   });
 
   it("shows the Rx status for operations without a link they cannot use", async () => {
@@ -267,8 +317,251 @@ describe("the order detail", () => {
   });
 
   it("uses no medical claims in any copy it shows", async () => {
-    mockApi([view({ status: "on_hold", holdAutoCancelAt: at(9) })]);
+    mockApi([
+      view({ status: "on_hold", actions: ["confirm", "hold", "cancel"], holdAutoCancelAt: at(9) }),
+    ]);
     await mount();
     expect(findClaims(document.body.textContent ?? "")).toEqual([]);
+  });
+});
+
+describe("shipping", () => {
+  async function openShip() {
+    const fn = mockApi([view(), view({ status: "shipped", actions: ["deliver"], rev: 5 })], () =>
+      json(200, { order: brief(view({ status: "shipped", rev: 5 })), refund: null }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Ship order" }));
+    return fn;
+  }
+
+  it("refuses a courier with an apostrophe before anything is sent", async () => {
+    const fn = await openShip();
+    type("Courier", "O'Neil");
+    type("AWB", "D50194227");
+    fireEvent.click(screen.getByRole("button", { name: "Mark shipped" }));
+    expect(await screen.findByText(/Courier can use letters, numbers/)).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+  });
+
+  it("refuses a tracking link that is not https, and an empty AWB", async () => {
+    const fn = await openShip();
+    type("Courier", "Delhivery");
+    type("Tracking link (https)", "http://track.example/1");
+    fireEvent.click(screen.getByRole("button", { name: "Mark shipped" }));
+    expect(await screen.findByText(/must start with https/)).toBeInTheDocument();
+    expect(screen.getByText(/Enter the AWB/)).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+  });
+
+  it("offers the five couriers and still takes free text", async () => {
+    await openShip();
+    const options = [...document.querySelectorAll("datalist option")].map((o) =>
+      o.getAttribute("value"),
+    );
+    expect(options).toEqual(["Delhivery", "Blue Dart", "DTDC", "India Post", "Ekart"]);
+    expect(field("Courier").getAttribute("list")).toBe(
+      document.querySelector("datalist")!.getAttribute("id"),
+    );
+  });
+
+  it("sends the AWB as typed with expectedRev, then shows the shipped order", async () => {
+    const fn = await openShip();
+    type("Courier", "Blue Dart");
+    type("AWB", "7743 2209 187");
+    type("Tracking link (https)", "https://www.bluedart.com/tracking?awb=77432209187");
+    fireEvent.click(screen.getByRole("button", { name: "Mark shipped" }));
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(sent(fn)).toEqual({
+      action: "ship",
+      courier: "Blue Dart",
+      awb: "7743 2209 187",
+      trackingUrl: "https://www.bluedart.com/tracking?awb=77432209187",
+      expectedRev: 4,
+    });
+    expect(await screen.findByText("Order marked as shipped.")).toBeInTheDocument();
+    expect(buttonNames(actionsPanel())).toEqual(["Mark delivered"]);
+  });
+
+  it("does not send twice when the button is pressed twice", async () => {
+    const fn = await openShip();
+    type("Courier", "DTDC");
+    type("AWB", "D50194227");
+    const submit = screen.getByRole("button", { name: "Mark shipped" });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    await screen.findByText("Order marked as shipped.");
+    expect(posts(fn)).toHaveLength(1);
+  });
+});
+
+describe("a stale order", () => {
+  it("reloads the order, says it changed, and shows the new status", async () => {
+    const moved = view({ status: "on_hold", actions: ["confirm", "cancel"], rev: 5 });
+    const fn = mockApi([view(), moved], () => json(409, { error: "stale", order: brief(moved) }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    expect(
+      await screen.findByText(
+        "This order changed while you were looking at it. Check it and try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(sent(fn)).toEqual({ action: "hold", reason: "rx_query", expectedRev: 4 });
+    await waitFor(() => expect(buttonNames(actionsPanel())).toEqual(["Confirm order"]));
+    expect(screen.getAllByText("On hold").length).toBeGreaterThan(0);
+  });
+});
+
+describe("delivering and collecting cash", () => {
+  const cod = (over: Partial<StaffOrderView> = {}) =>
+    view({
+      status: "shipped",
+      method: "cod",
+      paymentStatus: "pending",
+      payment: { ...view().payment, method: "cod", status: "pending" },
+      actions: ["deliver"],
+      ...over,
+    });
+
+  it("asks 'Cash collected?' on a COD order and sends the answer", async () => {
+    const fn = mockApi([cod(), cod({ status: "delivered", actions: [], rev: 5 })], () =>
+      json(200, { order: brief(cod({ status: "delivered", rev: 5 })), refund: null }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Mark delivered" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delivery" }));
+    expect(await screen.findByText("Say whether the cash was collected.")).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+    fireEvent.click(screen.getByRole("radio", { name: "Yes, cash collected" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delivery" }));
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(sent(fn)).toEqual({ action: "deliver", cashCollected: true, expectedRev: 4 });
+  });
+
+  it("does not ask on a prepaid order", async () => {
+    const fn = mockApi([view({ status: "shipped", actions: ["deliver"] })], () =>
+      json(200, { order: brief(view()), refund: null }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Mark delivered" }));
+    expect(screen.queryByText("Cash collected?")).toBeNull();
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(sent(fn)).toEqual({ action: "deliver", cashCollected: false, expectedRev: 4 });
+  });
+
+  it("records cash on a delivered COD order", async () => {
+    const delivered = cod({ status: "delivered", actions: ["cod_collected"] });
+    const fn = mockApi([delivered], () => json(200, { order: brief(delivered), refund: null }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Mark cash collected" }));
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(sent(fn)).toEqual({ action: "cod_collected", expectedRev: 4 });
+  });
+});
+
+describe("a failed action", () => {
+  async function holdWith(response: Response) {
+    const fn = mockApi([view()], () => response);
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    return fn;
+  }
+
+  it("keeps the order and shows the server error as a server error, then lets staff try again", async () => {
+    const fn = await holdWith(json(500, { error: "server_error" }));
+    expect(
+      await screen.findByText("Something went wrong on our side. Try again in a moment."),
+    ).toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "Put on hold" })).toBeEnabled();
+    expect(posts(fn)).toHaveLength(1);
+  });
+
+  it("blames the connection only when the request never got an answer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") throw new TypeError("offline");
+        return json(200, { order: view() });
+      }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    expect(
+      await screen.findByText("That did not work. Check your connection and try again."),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      409,
+      "rx_not_valid",
+      "The prescription on this order is not valid now. Check it before going on.",
+    ],
+    [409, "payment_required", "This order is not paid yet."],
+    [
+      400,
+      "invalid_request",
+      "The server did not accept this action. Reload the order and try again.",
+    ],
+    [404, "not_found", "This order no longer exists. Go back to the orders list."],
+    [403, "forbidden", "You do not have access to change orders."],
+    [429, "rate_limited", "Too many changes in a short time. Wait a minute and try again."],
+  ])("answers %s %s with its own message", async (status, error, text) => {
+    await holdWith(json(status, { error, order: brief(view()) }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+  });
+
+  it("keeps the result when the reload after an action fails, adds its own alert, and holds the action forms until the reload works", async () => {
+    let gets = 0;
+    const fn = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return json(200, { order: brief(view()), refund: null });
+      const n = gets++;
+      if (n === 0) return json(200, { order: view() });
+      return n === 2
+        ? json(200, { order: view({ status: "on_hold", actions: ["confirm"], rev: 5 }) })
+        : json(500, { error: "server_error" });
+    });
+    vi.stubGlobal("fetch", fn);
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    // The result stays, and the failed reload says so next to it.
+    expect(await screen.findByText("Order put on hold.")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "This order could not be loaded. Check your connection and try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Order put on hold.")).toBeInTheDocument();
+    // The order stays on screen, but no action can be sent from a stale rev.
+    expect(screen.getByRole("list", { name: "Order history" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Put on hold" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ship order" })).toBeNull();
+    // Try again reloads; the new order's actions return and the result is still there.
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Confirm order" })).toBeInTheDocument();
+    expect(screen.getByText("Order put on hold.")).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(1);
+  });
+
+  it("holds the action forms while the reload after an action is under way", async () => {
+    let release: () => void = () => {};
+    let gets = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") return json(200, { order: brief(view()), refund: null });
+        if (gets++ === 0) return json(200, { order: view() });
+        await new Promise<void>((r) => (release = r));
+        return json(200, { order: view({ status: "on_hold", actions: ["confirm"], rev: 5 }) });
+      }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    expect(await screen.findByText("Order put on hold.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Put on hold" })).toBeNull();
+    await act(async () => release());
+    expect(await screen.findByRole("button", { name: "Confirm order" })).toBeInTheDocument();
   });
 });

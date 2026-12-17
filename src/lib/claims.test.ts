@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
 import {
+  BANNED_CLAIMS,
   findClaims,
   findSlugClaims,
   findStaffCopyClaims,
+  hasInvisibleChars,
   normalizeCopy,
   THERAPEUTIC_CLAIMS,
 } from "./claims";
@@ -133,6 +135,133 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
     ]) {
       expect(findStaffCopyClaims([sneaky]).length, JSON.stringify(sneaky)).toBeGreaterThan(0);
     }
+  });
+
+  it("screens text with variation selectors, combining marks and Hangul fillers removed", () => {
+    for (const sneaky of [
+      "cu\ufe0fre",
+      "he\u{e0100}aling",
+      "cu\u034fres",
+      "tr\u0301eats",
+      "cu\u3164re",
+      "he\u115fal\u1160ing",
+      "pre\uffa0vents",
+      "no\u3164 side effects",
+      "c\u0327ures",
+    ]) {
+      expect(findStaffCopyClaims([sneaky]).length, JSON.stringify(sneaky)).toBeGreaterThan(0);
+    }
+  });
+
+  it("hasInvisibleChars names what staff text may not store", () => {
+    for (const bad of [
+      "a\u200bb",
+      "a\u00adb",
+      "a\ufe0fb",
+      "a\u034fb",
+      "a\u3164b",
+      "a\u115fb",
+      "\ufeffa",
+    ]) {
+      expect(hasInvisibleChars(bad), JSON.stringify(bad)).toBe(true);
+    }
+    // Visible text, including a letter with its accent and a non-Latin name, is stored as typed.
+    for (const ok of ["Tablet 10 mg", "Café", "e\u0301", "\u0939\u093f\u0902\u0926\u0940"]) {
+      expect(hasInvisibleChars(ok), JSON.stringify(ok)).toBe(false);
+    }
+  });
+
+  it("keeps Devanagari vowel signs and virama; strips marks only on Latin, Greek and Cyrillic", () => {
+    expect(normalizeCopy("\u0907\u0932\u093e\u091c")).toBe("\u0907\u0932\u093e\u091c");
+    expect(normalizeCopy("\u0915\u094d\u0937")).toBe("\u0915\u094d\u0937");
+    expect(normalizeCopy("cu\u0301re")).toBe("cure");
+    expect(normalizeCopy("\u03b1\u0301")).toBe("\u03b1");
+    expect(normalizeCopy("\u0434\u0301")).toBe("\u0434");
+  });
+
+  it("strips a mark after a space, digit or hyphen, and refuses it at write", () => {
+    for (const bad of [" \u0301cure", "5\u0301cure", "-\u0301cure", "\u0301cure"]) {
+      expect(normalizeCopy(bad), JSON.stringify(bad)).not.toMatch(/\p{M}/u);
+      if (!/^\d/.test(bad)) expect(findStaffCopyClaims([bad]).length).toBeGreaterThan(0);
+      expect(hasInvisibleChars(bad), JSON.stringify(bad)).toBe(true);
+    }
+    expect(hasInvisibleChars("Caf\u00e9")).toBe(false);
+    expect(hasInvisibleChars("cafe\u0301")).toBe(false);
+    expect(hasInvisibleChars("\u0907\u0932\u093e\u091c")).toBe(false);
+    expect(normalizeCopy("Caf\u00e9")).toBe("Cafe");
+  });
+
+  it("keeps a mark only on a letter of its own script family", () => {
+    const cases: [string, string, boolean][] = [
+      ["cu\u0901\u0301re", "cure", true],
+      ["c\u00fare", "cure", false],
+      ["cu\u0301re", "cure", false],
+      ["c\u093fure", "cure", true],
+      ["\u0907\u0301\u0932\u093e\u091c", "\u0907\u0932\u093e\u091c", true],
+      ["\u0907\u0932\u093e\u091c", "\u0907\u0932\u093e\u091c", false],
+      ["\u0915\u094d\u0937", "\u0915\u094d\u0937", false],
+      ["\u0ba4\u0bae\u0bbf\u0bb4\u0bcd", "\u0ba4\u0bae\u0bbf\u0bb4\u0bcd", false],
+      ["Caf\u00e9", "Cafe", false],
+      ["Cafe\u0301", "Cafe", false],
+      [" \u0301cure", " cure", true],
+      ["1\u0301", "1", true],
+      ["-\u0301", "-", true],
+    ];
+    for (const [input, screened, refused] of cases) {
+      expect(normalizeCopy(input), JSON.stringify(input)).toBe(screened);
+      expect(hasInvisibleChars(input), JSON.stringify(input)).toBe(refused);
+    }
+  });
+
+  it("screens and refuses controls, unassigned and default-ignorable characters, blank letters and odd spaces", () => {
+    for (const bad of ["cu\u2065re", "cu\ufff0re", "cu\u{E0080}re", "cu\u0081re", "cu\u2800re"]) {
+      expect(normalizeCopy(bad), JSON.stringify(bad)).toBe("cure");
+      expect(hasInvisibleChars(bad), JSON.stringify(bad)).toBe(true);
+    }
+    for (const bad of [
+      "cu\u2009re",
+      "cu\u00a0re",
+      "cu\u200ahre",
+      "cu\u2028re",
+      "cu\u2029re",
+      "cu\nre",
+      "cu\tre",
+    ]) {
+      expect(hasInvisibleChars(bad), JSON.stringify(bad)).toBe(true);
+    }
+    for (const ok of ["Sacuwin 100 mg", "Caf\u00e9", "\u0907\u0932\u093e\u091c"]) {
+      expect(hasInvisibleChars(ok), ok).toBe(false);
+    }
+  });
+
+  it("a joiner is allowed only between two Indic characters", () => {
+    expect(hasInvisibleChars("\u0915\u094d\u200d\u0937")).toBe(false);
+    expect(hasInvisibleChars("\u0915\u093f\u200dcure")).toBe(true);
+    expect(hasInvisibleChars("cure\u200d\u0915")).toBe(true);
+  });
+
+  it("a banned pattern with a non-ASCII letter does not use \\b (it does not bound such letters)", () => {
+    for (const re of [...BANNED_CLAIMS, ...THERAPEUTIC_CLAIMS]) {
+      if (/\p{L}/u.test(re.source.replace(/[\x00-\x7f]/g, ""))) {
+        expect(re.source, String(re)).not.toContain("\\b");
+      }
+    }
+  });
+
+  it("every pattern in the lists is already normalised, so it can match normalised text", () => {
+    for (const re of [...BANNED_CLAIMS, ...THERAPEUTIC_CLAIMS]) {
+      expect(normalizeCopy(re.source), String(re)).toBe(re.source);
+    }
+  });
+
+  it("allows ZWJ and ZWNJ beside an Indic letter, and refuses them elsewhere", () => {
+    expect(hasInvisibleChars("\u0915\u094d\u200d\u0937")).toBe(false);
+    expect(hasInvisibleChars("\u0915\u200c\u0937")).toBe(false);
+    expect(hasInvisibleChars("cu\u200dre")).toBe(true);
+    expect(hasInvisibleChars("a\u200c b")).toBe(true);
+    expect(hasInvisibleChars("\u200d")).toBe(true);
+    // Still screened with the joiner removed.
+    expect(findStaffCopyClaims(["cu\u200dre"]).length).toBeGreaterThan(0);
   });
 
   it("skips null and undefined entries", () => {
