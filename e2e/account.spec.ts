@@ -23,6 +23,10 @@ test.describe.configure({ timeout: 90_000 });
 const AD = CHECKOUT_COPY.address;
 const rail = (page: Page) => page.getByRole("navigation", { name: C.rail });
 
+/** The 401 Chrome logs when a page asks the session of a tab that has just signed out. */
+const isEndedSession = (text: string) =>
+  /^Failed to load resource: the server responded with a status of 401 /.test(text);
+
 /** The newest 6-digit code sent to `to` after the first `after` messages (the outbox is oldest first). */
 async function codeFor(page: Page, to: string, after = 0): Promise<string> {
   let code: string | undefined;
@@ -39,14 +43,23 @@ async function codeFor(page: Page, to: string, after = 0): Promise<string> {
 
 /**
  * Headless Chromium keeps every tab "visible" and focused, so `bringToFront` alone fires neither
- * `visibilitychange` nor `focus` (checked: the page's listeners see nothing). This sends the two
- * events a browser sends when a tab is shown again, which is what the pages' sign-out watch hears.
+ * `visibilitychange` nor `focus` (checked: the page's listeners see nothing). This sends the
+ * events a browser sends when a tab is shown again, which is what the pages' sign-out watch hears:
+ * both by default, or only one so that each listener is exercised on its own.
  */
-const showAgain = (page: Page) =>
-  page.evaluate(() => {
-    document.dispatchEvent(new Event("visibilitychange"));
-    window.dispatchEvent(new Event("focus"));
-  });
+const showAgain = (page: Page, ...events: ("visibilitychange" | "focus")[]) =>
+  page.evaluate(
+    (names) => {
+      for (const name of names) {
+        (name === "focus" ? window : document).dispatchEvent(new Event(name));
+      }
+    },
+    events.length > 0 ? events : (["visibilitychange", "focus"] as const),
+  );
+
+/** Sign out under the account rail (the button sits once in the rail's column). */
+const signOut = (page: Page) =>
+  page.locator(".acct-side").getByRole("button", { name: LOGIN_COPY.signOut });
 
 const freshMobile = () =>
   `9${String(Date.now()).slice(-6)}${100 + Math.floor(Math.random() * 900)}`;
@@ -80,7 +93,7 @@ test("the profile: a new name survives a reload, a phone is verified, and it sig
   await expect(page.locator(".toast").getByText(C.toastMobileAdded)).toBeVisible();
 
   // Sign out from the rail: the home page, and the session is gone.
-  await page.getByRole("button", { name: LOGIN_COPY.signOut }).click();
+  await signOut(page).click();
   await expect(page).toHaveURL(/\/$/);
   expect((await page.request.get("/api/auth/me")).status()).toBe(401);
 
@@ -189,17 +202,18 @@ test("privacy: the marketing switch persists, the data downloads, deletion is re
   const file = await download.path();
   expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ format: "aarvion-export-v1" });
 
+  const statusHead = C.deleteStatus("\u0000").split("\u0000")[0]!;
   // Request deletion and confirm: the open request shows, and the button is gone.
   await page.getByRole("button", { name: C.deleteButton }).click();
   const dialog = page.getByRole("dialog", { name: C.deleteDialogTitle });
   await expect(dialog.getByText(C.deleteDialogBody)).toBeVisible();
   await dialog.getByRole("button", { name: C.deleteGo }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText(/^Deletion requested on /)).toBeFocused();
+  await expect(page.getByText(statusHead)).toBeFocused();
   await expect(page.getByRole("button", { name: C.deleteButton })).toHaveCount(0);
   // A reload reads it from the server.
   await page.reload();
-  await expect(page.getByText(/^Deletion requested on /)).toBeVisible();
+  await expect(page.getByText(statusHead)).toBeVisible();
   expect(errors()).toEqual([]);
 });
 
@@ -208,6 +222,7 @@ test("a sign-out in another tab empties a private page that is shown again (Revi
   context,
   baseURL,
 }) => {
+  const errors = collectConsoleErrors(page, isEndedSession);
   const shopper = await newShopper(page, baseURL);
   await uploadRxFile(page.request, shopper.origin, shopper.ip, await samplePng());
 
@@ -219,48 +234,68 @@ test("a sign-out in another tab empties a private page that is shown again (Revi
   // Page B, in the same browser context, signs out.
   const b = await context.newPage();
   await b.goto(ACCOUNT_ROUTES.profile);
-  await b.getByRole("button", { name: LOGIN_COPY.signOut }).click();
+  await signOut(b).click();
   await expect(b).toHaveURL(/\/$/);
 
-  // Back on A: the name is gone, from the page and from the live region, and the panel shows.
+  // Back on A: the name is gone and the sign-in panel shows.
   await a.bringToFront();
   await showAgain(a);
   await expect(a.getByRole("heading", { name: RX_PAGE_COPY.signInTitle })).toBeVisible();
   await expect(a.getByText("Asha Rao")).toHaveCount(0);
-  await expect(a.locator("#live")).not.toContainText("Asha Rao");
-  await expect(a.locator(".toast")).toHaveCount(0);
+  expect(errors()).toEqual([]);
 });
 
-for (const how of ["signs out", "another shopper signs in"] as const) {
+// Each case shows the tab again with a different event, so the page's `visibilitychange` and its
+// `focus` listener are each the only thing that can have noticed the session ended.
+const ENDINGS = [
+  { how: "signs out", event: "visibilitychange" },
+  { how: "another shopper signs in", event: "focus" },
+] as const;
+
+for (const { how, event } of ENDINGS) {
   test(`${how} in another tab: the profile and its toast leave a page that is shown again`, async ({
     page,
     context,
     baseURL,
   }) => {
+    // The toast lasts 4.6 s on its own. With the clock paused once it shows, the only thing that
+    // can take it away (and clear the live region) before the clock runs again is the page's own
+    // `dismissToast()` and `clearAnnouncement()` on the sign-out.
+    await page.clock.install();
+    const errors = collectConsoleErrors(page, isEndedSession);
     const shopper = await newShopper(page, baseURL);
     await page.goto(ACCOUNT_ROUTES.profile);
     await page.getByLabel(C.nameLabel).fill("Meera Kulkarni");
     await page.getByRole("button", { name: C.saveChanges }).click();
     const saved = page.locator(".toast").getByText(C.saved);
     await expect(saved).toBeVisible();
+    await expect(page.locator("#live")).toContainText(C.saved);
+    await page.clock.pauseAt(new Date(Date.now() + 1_000));
 
     const other = await context.newPage();
     await other.goto(ACCOUNT_ROUTES.addresses);
     if (how === "signs out") {
-      await other.getByRole("button", { name: LOGIN_COPY.signOut }).click();
+      await signOut(other).click();
       await expect(other).toHaveURL(/\/$/);
     } else {
       // The same cookie jar, so this replaces the first shopper's session with a new shopper's.
       await signInByApi(other.request, shopper.origin, randomIp());
     }
 
+    // Still there, right before the tab is shown again.
+    await expect(saved).toBeVisible();
+    await expect(page.locator("#live")).toContainText(C.saved);
     await page.bringToFront();
-    await showAgain(page);
+    await showAgain(page, event);
     await expect(page.getByRole("heading", { name: C.signedOutTitle })).toBeVisible();
     await expect(page.getByLabel(C.nameLabel)).toHaveCount(0);
     await expect(page.getByText("Meera Kulkarni")).toHaveCount(0);
-    await expect(saved).toHaveCount(0);
-    await expect(page.locator("#live")).not.toContainText(C.saved);
+    await expect(page.locator("#live")).not.toContainText(C.saved, { timeout: 2_000 });
+    // Let the leave animation (0.24 s) finish: 1 s is far short of the 4.6 s the toast would
+    // otherwise stay, and about 3.6 s of that are left on its timer.
+    await page.clock.runFor(1_000);
+    await expect(saved).toHaveCount(0, { timeout: 2_000 });
+    expect(errors()).toEqual([]);
   });
 }
 
@@ -270,7 +305,6 @@ test("every rail link opens its section, marks itself current, and Back returns"
 }) => {
   const errors = collectConsoleErrors(page);
   await newShopper(page, baseURL);
-  await page.setExtraHTTPHeaders({ "x-real-ip": randomIp() });
   await page.goto(ACCOUNT_ROUTES.profile);
 
   const current = (section: (typeof ACCOUNT_SECTIONS)[number]) =>
@@ -298,5 +332,7 @@ test("every rail link opens its section, marks itself current, and Back returns"
     await page.goBack();
     await expectOnly(section);
   }
+  await page.goBack();
+  await expectOnly("profile");
   expect(errors()).toEqual([]);
 });
