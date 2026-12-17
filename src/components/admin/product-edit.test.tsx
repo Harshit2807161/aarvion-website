@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ROWS,
@@ -35,6 +35,37 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("saving once", () => {
+  it("a second Save while the first is in flight sends nothing", async () => {
+    let release!: (r: Response) => void;
+    const { calls } = mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? (new Promise<Response>((r) => (release = r)) as unknown as Response)
+          : undefined,
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), "Mine");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save changes" }));
+    fireEvent.submit(dlg.querySelector("form")!);
+    await flush();
+    expect(patches(calls)).toHaveLength(1);
+    await act(async () => release(json(200, { product: product("alpha", { name: "Mine" }) })));
+  });
+
+  it("edits that change nothing once tidied leave Save off and close without a question", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), " Alpha\u00a0500 ".replace("\u00a0", " "));
+    type(within(dlg).getByLabelText("Pack"), "Strip of 10 tablets\u00a0");
+    expect(within(dlg).getByRole("button", { name: "Save changes" })).toBeDisabled();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });
 
 describe("pasted spaces", () => {
@@ -165,6 +196,25 @@ describe("the server's refusals", () => {
     type(within(dlg).getByLabelText("Strength 1"), "100% effective");
     await save(dlg);
     expect(within(dlg).getByRole("alert")).toHaveTextContent(/^The composition makes a claim/);
+    // The whole group is marked, not only the alert.
+    expect(within(dlg).getByLabelText("Ingredient 1")).toBeInvalid();
+    expect(within(dlg).getByLabelText("Strength 1")).toBeInvalid();
+  });
+
+  it("a save after Keep editing sends the old updatedAt and is refused as stale again", async () => {
+    const { calls } = mockProductsApi({
+      by: (c) => (c.method === "PATCH" ? json(409, { error: "stale" }) : undefined),
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), "Mine");
+    await save(dlg);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Keep editing" }));
+    await save(dlg);
+    expect(
+      patches(calls).map((c) => (c.body as { expectedUpdatedAt: string }).expectedUpdatedAt),
+    ).toEqual([UPDATED_AT, UPDATED_AT]);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/changed since you opened it/);
   });
 
   it("stale keeps the typed edits until the staff member chooses to discard them", async () => {
