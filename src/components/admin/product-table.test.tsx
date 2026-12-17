@@ -17,7 +17,7 @@ import { mockPathname } from "../../../tests/helpers/navigation-mocks";
 import { ADMIN_COPY } from "./admin-copy";
 import { ADMIN_LIVE_PAGES } from "./admin-shell";
 
-/** The products table (Task D20). `findClaims` minus the staff-only label "Therapy area": the owner's "no therapy wording" ruling is about the store; the brief keeps the prototype's label. */
+// `findClaims` minus the staff-only label "Therapy area" (the owner's ruling is about the store).
 const claimsIn = (text: string) => findClaims(text.replace(/therapy areas?/gi, ""));
 const bodyRows = () => screen.getAllByRole("row").slice(1);
 const names = () => bodyRows().map((r) => within(r).getAllByRole("cell")[1]!.textContent);
@@ -324,8 +324,7 @@ describe("access and words", () => {
     const strings: string[] = [];
     const walk = (v: unknown) => {
       if (typeof v === "string") strings.push(v);
-      else if (typeof v === "function")
-        strings.push(String((v as (...a: string[]) => unknown)("Name", "word", "x")));
+      else if (typeof v === "function") strings.push(String((v as (a: string) => unknown)("Name")));
       else if (v && typeof v === "object") Object.values(v).forEach(walk);
     };
     walk(ADMIN_COPY.products);
