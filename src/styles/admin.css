@@ -271,7 +271,7 @@
 .admin-root .pd-swap-on { background: var(--adm-warn-bg); border-color: var(--adm-warn-dot); color: var(--adm-warn-fg) }
 .admin-root .pd-note:empty { display: none }
 .admin-root .pd-note { margin: 0 0 0.875rem; font-size: 0.8125rem; color: var(--color-forest-800); font-weight: 500 }
-.admin-root .tbl .mono, .admin-root .btn .mono { font: 600 0.6875rem var(--font-mono); font-variant-numeric: tabular-nums }
+.admin-root .btn .mono { font: 600 0.6875rem var(--font-mono); font-variant-numeric: tabular-nums }
 @keyframes pd-pop { from { opacity: 0; transform: scale(0.96) } }
 
 /* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
@@ -292,6 +292,7 @@
 .admin-root .lock-note .icon { margin-top: 0.0625rem }
 .admin-root .tbl .who { display: flex; align-items: center; gap: 0.625rem }
 .admin-root .tbl .who strong { font-weight: 600 }
+.admin-root .tbl .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums }
 
 /* ── Responsive ────────────────────────────────────────────────────────── */
 @media (max-width: 1360px) { .admin-root .tbl th, .admin-root .tbl td { padding-left: 0.5rem; padding-right: 0.5rem } .admin-root .tbl th:first-child, .admin-root .tbl td:first-child { padding-left: 0.875rem } .admin-root .tbl th:last-child, .admin-root .tbl td:last-child { padding-right: 0.875rem } .admin-root .tbl .clip { max-width: 8.5rem } }
