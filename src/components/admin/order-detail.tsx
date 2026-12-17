@@ -461,8 +461,9 @@ export function OrderDetail({ number }: { number: string }) {
                   deliveredAt={deliveredAt}
                   disabled={sync !== "idle"}
                   onDone={(said, reload) => {
-                    // A success closes the form, so it is said at the top; a refusal stays at the form.
-                    if (said.kind === "ok") setNotice({ ...said, reload });
+                    // Said at the top as well as at the form: a success closes the form, and so
+                    // does a stale answer whose reload shows a return a colleague just opened.
+                    setNotice({ ...said, reload });
                     if (reload) {
                       setSync("reloading");
                       load(true);

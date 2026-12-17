@@ -230,6 +230,24 @@ describe("dashboardCounts", () => {
   });
 });
 
+/** One node of an explain's winning plan (classic or SBE `queryPlan`). */
+type PlanNode = {
+  stage?: string;
+  indexName?: string;
+  queryPlan?: PlanNode;
+  inputStage?: PlanNode;
+  inputStages?: PlanNode[];
+};
+/** Every stage of the winning plan, with the index it scans when it scans one. */
+function planStages(node: PlanNode): { stage: string; indexName?: string }[] {
+  if (node.queryPlan) return planStages(node.queryPlan);
+  const self = node.stage
+    ? [{ stage: node.stage, ...(node.indexName ? { indexName: node.indexName } : {}) }]
+    : [];
+  const kids = [...(node.inputStage ? [node.inputStage] : []), ...(node.inputStages ?? [])];
+  return [...self, ...kids.flatMap(planStages)];
+}
+
 describe("the return queues' index", () => {
   it("is registered as a partial index on return.status, updatedAt, _id", async () => {
     const idx = (await (await db()).collection(ORDERS_COLLECTION).indexes()).find(
@@ -245,17 +263,16 @@ describe("the return queues' index", () => {
     "%s is read through it, in the list's keyset order",
     async (queue) => {
       await mk("delivered");
-      const plan = JSON.stringify(
-        await (
-          await db()
-        )
-          .collection<OrderDoc>(ORDERS_COLLECTION)
-          .find({ $and: [await staffQueueFilter(queue, clock.now())] })
-          .sort({ updatedAt: 1, _id: 1 })
-          .explain("queryPlanner"),
-      );
-      expect(plan).toContain("return_status_updatedAt_id");
-      expect(plan).not.toContain('"SORT"');
+      const explained = (await (
+        await db()
+      )
+        .collection<OrderDoc>(ORDERS_COLLECTION)
+        .find({ $and: [await staffQueueFilter(queue, clock.now())] })
+        .sort({ updatedAt: 1, _id: 1 })
+        .explain("queryPlanner")) as { queryPlanner: { winningPlan: PlanNode } };
+      const stages = planStages(explained.queryPlanner.winningPlan);
+      expect(stages).toContainEqual({ stage: "IXSCAN", indexName: "return_status_updatedAt_id" });
+      expect(stages.map((st) => st.stage)).not.toContain("SORT");
     },
   );
 });

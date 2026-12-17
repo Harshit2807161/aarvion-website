@@ -394,6 +394,45 @@ describe("the order detail", () => {
     expect(body.expectedRev).toBe(5);
   });
 
+  it("keeps a stale return's answer at the top when a colleague opened the return first", async () => {
+    const history = [
+      ...view().history,
+      {
+        from: "shipped" as const,
+        to: "delivered" as const,
+        at: new Date(Date.now() - 3_600_000).toISOString(),
+        by: "staff" as const,
+      },
+    ];
+    const noReturn = view({ status: "delivered", actions: [], rev: 4, history });
+    const opened = view({
+      status: "delivered",
+      actions: [],
+      rev: 5,
+      history,
+      return: { ...RETURN, status: "open", settlement: null, decidedAt: null, decidedBy: null },
+    });
+    let gets = 0;
+    const fn = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? json(409, { error: "stale" })
+        : json(200, { order: gets++ === 0 ? noReturn : opened }),
+    );
+    vi.stubGlobal("fetch", fn);
+    await mount({ ...OPERATIONS, caps: [...OPERATIONS.caps, "returns.act"] });
+    const panel = screen.getByRole("region", { name: "Open a return" });
+    fireEvent.change(within(panel).getByLabelText("Reason"), { target: { value: "damaged" } });
+    fireEvent.change(within(panel).getByLabelText("When did the customer report it?"), {
+      target: { value: new Date(Date.now() - 60_000 + 330 * 60_000).toISOString().slice(0, 16) },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Open return" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Open a return" })).toBeNull());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This order changed while you were looking at it.",
+    );
+    expect(screen.getByText("Return open")).toBeInTheDocument();
+  });
+
   it("shows no return form without returns.act, or once the order has a return", async () => {
     const delivered = view({
       status: "delivered",
