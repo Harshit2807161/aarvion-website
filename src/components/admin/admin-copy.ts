@@ -107,7 +107,24 @@ export const ADMIN_COPY = {
       itemsTitle: "Order items", // prototype
       cols: { medicine: "Medicine", pack: "Pack", qty: "Qty" }, // prototype (Pack: awaiting owner approval)
       decisionTitle: "Decision", // prototype
+      decisionLabel: "Decision", // prototype
+      approve: "Approve", // plan
+      reject: "Reject", // plan
+      revokeTitle: "Revoke this approval?", // plan
+      revoke: "Revoke", // plan
       noOrders: "No orders are linked to this prescription.", // awaiting owner approval
+      onlyPharmacist: "Only a registered pharmacist can decide prescriptions.", // prototype
+      doctorName: "Doctor's name", // plan
+      doctorRegNo: "Doctor's registration no.", // plan
+      rxDate: "Prescription date", // plan
+      validUntil: "Valid until (optional)", // plan
+      validUntilHint: "Leave empty to use 6 months from the prescription date.", // plan
+      validThrough: (day: string) => `Valid through ${day}.`, // awaiting owner approval
+      attest:
+        "I checked that this prescription covers every medicine in the linked orders and names the patient.", // ruling (plan)
+      noteLabel: "Note to the customer (optional)", // plan
+      noteHint: "Shown only on the customer's account page.", // plan
+      reasonLegend: "Reason", // prototype
       reasons: {
         unreadable: "Illegible or blurry", // prototype
         outdated: "Prescription expired", // prototype
@@ -116,6 +133,34 @@ export const ADMIN_COPY = {
         not_prescription: "Not a prescription", // awaiting owner approval
         other: "Other (explain in the note)", // prototype
       } satisfies Record<RxRejectReason, string>,
+      approveConsequence: "Moves the linked orders to Confirmed.", // prototype
+      rejectConsequence: "Linked orders go On hold.", // prototype
+      revokeConsequence: "Linked orders that are not yet shipped go On hold.", // awaiting owner approval
+      errors: {
+        doctorName: "Enter the doctor's name as printed.", // prototype
+        doctorRegNo: "Enter the doctor's registration number.", // awaiting owner approval
+        rxDateMissing: "Enter the date on the prescription.", // prototype
+        rxDateFuture: "The prescription date cannot be in the future.", // prototype
+        rxDateOld: "This prescription is more than 6 months old. Reject it as expired instead.", // awaiting owner approval
+        untilBefore: "Valid until cannot be before the prescription date or today.", // awaiting owner approval
+        untilAfter: "Valid until cannot be more than 6 months after the prescription date.", // awaiting owner approval
+        attest: "Tick the box to confirm you checked the prescription against the orders.", // prototype (reworded)
+        reason: "Choose why the prescription is rejected.", // prototype
+      },
+      sendFailed: "The decision could not be sent. Check your connection and try again.", // awaiting owner approval
+      unconfirmed:
+        "The decision may not have been saved. Open the prescription again to check, then try again.", // awaiting owner approval
+      refused: {
+        rx_date_in_future: "The prescription date cannot be in the future.",
+        rx_outdated: "This prescription is more than 6 months old. Reject it as expired instead.",
+        valid_until_out_of_range:
+          "Valid until must be after today and no more than 6 months after the prescription date.",
+        invalid_date: "One of the dates is not a real date.",
+        pharmacist_reg_required: "Only a registered pharmacist can decide prescriptions.",
+      } as Record<string, string>, // awaiting owner approval, except the last (prototype)
+      invalid: "The decision was refused. Check the details and try again.", // awaiting owner approval
+      alreadyDecided: "Another pharmacist has already decided this prescription.", // plan (awaiting owner approval)
+      busy: "Sending…", // awaiting owner approval
       record: {
         doctor: "Doctor", // prototype
         doctorRegNo: "Doctor reg. no.", // prototype
@@ -132,6 +177,28 @@ export const ADMIN_COPY = {
         regNo: (name: string, reg: string) => `${name}, reg. ${reg}`, // prototype
         expired: "This approval has expired. Orders cannot be confirmed, packed or shipped on it.", // awaiting owner approval
         final: "Decisions are final here and are written to the audit trail.", // prototype
+      },
+      report: {
+        title: "What happened to the orders", // awaiting owner approval
+        confirmed: (n: string) => `Confirmed ${n}`, // plan
+        onHold: (n: string) => `Put on hold ${n}`, // plan
+        moved: (n: string, status: string) => `${n} moved to ${status}`, // awaiting owner approval
+        none: "No orders needed to move.", // awaiting owner approval
+        untouched: (n: string, why: string) => `${n} was not changed: ${why}`, // awaiting owner approval
+        why: {
+          no_edge: {
+            pending_payment: "it is still waiting for payment.",
+            shipped: "it has already shipped.",
+            delivered: "it has already been delivered.",
+          },
+          invalid_transition: "its status does not allow this move.",
+          forbidden_actor: "staff cannot make this move.",
+          rx_not_valid: "the prescription is not valid for it.",
+          payment_required: "its payment is not settled.",
+          awb_required: "it needs a courier and tracking number first.",
+          reason_required: "it needs a reason first.",
+        } as Record<string, Record<string, string> | string>, // awaiting owner approval
+        fallback: "it was left as it is.", // awaiting owner approval
       },
       orderStatus: {
         pending_payment: "Awaiting payment",

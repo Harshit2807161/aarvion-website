@@ -1,4 +1,4 @@
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import { percentOff, sellingPricePaise } from "@/server/catalogue/pricing";
 import { Rupees } from "./rupees";
 
@@ -11,7 +11,7 @@ export function StampPrice({ mrpPaise, className }: { mrpPaise: number; classNam
   const price = sellingPricePaise(mrpPaise);
   const off = percentOff(mrpPaise);
   return (
-    <p className={cn("stamp", className)}>
+    <p className={cx("stamp", className)}>
       <span className="stamp-top">
         <s className="stamp-mrp">
           <span className="sr-only">Printed </span>

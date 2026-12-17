@@ -3,7 +3,7 @@
 import { type ReactNode, type RefObject, useRef } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/base/icon";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import { useDragDismiss } from "./use-drag-dismiss";
 
 export type OverlayProps = {
@@ -66,7 +66,7 @@ export function Overlay({
       <DialogContent
         overlayClassName="sheet-scrim"
         ref={panelRef}
-        className={cn("sheet-panel", `sheet--${variant}`)}
+        className={cx("sheet-panel", `sheet--${variant}`)}
         aria-describedby={undefined}
         // Radix hides the rest of the page but does not set aria-modal itself.
         aria-modal="true"

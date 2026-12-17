@@ -22,7 +22,7 @@ import { announce } from "@/components/feedback/live-region";
 import { Checkbox } from "@/components/form/checkbox";
 import { ErrorSummary, type SummaryError } from "@/components/form/error-summary";
 import { TextField } from "@/components/form/text-field";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import { type RxListItem, uploadRx } from "./rx-api";
 import { RX_COPY } from "./rx-copy";
 import { RX_PICK_ID, RxFilePicker, type RxPickedFile } from "./rx-file-picker";
@@ -201,7 +201,7 @@ export function RxUploadForm({ onUploaded, onCancel }: RxUploadFormProps) {
     >
       <ErrorSummary errors={many ? summary : []} focusKey={submits} />
       {note ? (
-        <p className={cn("note", note.bad && "note--bad")} id={ID.note} tabIndex={-1}>
+        <p className={cx("note", note.bad && "note--bad")} id={ID.note} tabIndex={-1}>
           <Icon name={note.bad ? "alert" : "check"} size={22} />
           {note.message}
         </p>
