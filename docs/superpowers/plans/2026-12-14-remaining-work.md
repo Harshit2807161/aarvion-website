@@ -53,6 +53,47 @@ preflight R2): P5 builds the Sign out action, under the account rail.
   code).
 - **D24** after D22. **P12** after P11. **H16** last, after every other gate.
 
+## Added by the owner (2026-12-17)
+
+### C1: catalogue from the owner's product list
+
+The owner's product list (51 products, 8 therapy segments, MRPs) and 31 Aarvion pack photos replace
+the doctor-card catalogue. Listed = in the list and has a photo (32 products); the other 19 are kept
+inactive until a photo arrives; Bemptor-180 (not in the list) becomes inactive. MRPs follow the list.
+Gastroenterology, Orthopaedics and Urology go live. Runs in the admin lane's place for the catalogue
+files (`data/`, `assets/products/`, `public/products/`); split data and images at the natural seam.
+Done when: the active set and MRPs match the list, every active product has an Aarvion photo, and
+`docs/catalogue.md` and `docs/missing-products.md` list what is waiting and the rows that disagree
+with their photo (MUCOHELP pack, QCERIN-50 form).
+
+### B1: bulk-order enquiry form
+
+A page where a clinic, hospital, pharmacy or other buyer asks for a bulk order. Fields: name, phone
+number, email and a request text box (all required). Defaults below are the controller's; the owner
+confirms the ones marked **owner**.
+
+- Page `/bulk-orders` (store shell), linked from the footer and from each product page ("Buying in
+  bulk?"); `?product=<slug>` pre-fills the request with the product name.
+- Validation shared by client and server (one zod schema): name 2–80 characters; phone an Indian
+  mobile (10 digits, `+91` optional); email; request 10–2000 characters (line breaks allowed, other
+  control and invisible characters refused, like `plainText`). A DPDP notice under the button says what
+  the details are used for and links the privacy page. No marketing opt-in on this form.
+- `POST /api/enquiries/bulk`: Origin check, the shared schema, a hidden honeypot field (no CAPTCHA),
+  rate limits per IP and per phone, `no-store`. Stores `{ kind: "bulk", name, phone, email, request,
+  productSlug?, status: "new", createdAt }` in a new `enquiries` collection with a TTL (**owner**:
+  retention, default 180 days); added to the privacy inventory (export and erase rules) and the index
+  register.
+- Notifies the owner through the notifications outbox: an email to a configured address
+  (**owner**: which inbox; env `ENQUIRY_INBOX`), never with the request text in a log line. An
+  acknowledgement email to the buyer is off by default (**owner**).
+- Staff admin: an "Enquiries" list (new nav item; `enquiries.read` for admin and operations) with
+  "Mark handled"; reads write an audit row.
+- Tests: schema unit tests, route int tests (limits, honeypot, Origin, storage, outbox, no personal
+  data in logs), an e2e that submits the form, axe on the page at 390 and 1440.
+- New copy goes to `docs/owner/copy-approvals.md` (**owner**).
+- Lanes: the form and route run in the store lane after the P12 fix wave; the admin list runs in the
+  admin lane after D22. Two PRs, each at most 1000 changed lines.
+
 ## Waiting on the owner
 
 - **D23** invoices and GST: issuer, GSTIN, HSN code and GST rate per product (owner action 8).
