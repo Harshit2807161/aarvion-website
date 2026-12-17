@@ -40,8 +40,9 @@ const formOf = (r: StaffProductRow): Form => ({
 /**
  * The edit panel of one product: name, pack, dosage form, therapy area, composition and whether
  * it is active. It sends only the fields that changed (`PATCH`), with the `updatedAt` the
- * row had when it was opened; a 409 `stale` asks to reload, which remounts the panel on the new
- * row (the parent keys it by `updatedAt`).
+ * row had when it was opened. A 409 `stale` keeps the typed edits and offers "Discard my edits
+ * and reload" (which remounts the panel on the new row: the parent keys it by `updatedAt`) or
+ * "Keep editing".
  */
 export function ProductEdit({
   row,
@@ -146,7 +147,10 @@ export function ProductEdit({
       setFailure({ text: claim.text, stale: false });
       return;
     }
-    setFailure({ text: failureText(res), stale: res.error === "stale" });
+    setFailure({
+      text: res.error === "stale" ? COPY.staleEdit : failureText(res),
+      stale: res.error === "stale",
+    });
   };
 
   /** Save: check, then the question before hiding, then send. */
@@ -199,9 +203,14 @@ export function ProductEdit({
             <div className="signout-error" role="alert">
               <span>{failure.text}</span>
               {failure.stale && (
-                <button type="button" className="btn sm" onClick={onReload}>
-                  {COPY.reload}
-                </button>
+                <>
+                  <button type="button" className="btn sm" onClick={onReload}>
+                    {COPY.reloadDiscard}
+                  </button>
+                  <button type="button" className="btn sm" onClick={() => setFailure(null)}>
+                    {COPY.keepEditing}
+                  </button>
+                </>
               )}
             </div>
           )}

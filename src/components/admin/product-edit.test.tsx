@@ -158,6 +158,29 @@ describe("the server's refusals", () => {
     expect(screen.getByRole("dialog", { name: "Alpha 500" })).toBeInTheDocument();
   });
 
+  it("claims_not_allowed in a composition line names the composition", async () => {
+    refuse(400, "claims_not_allowed");
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Strength 1"), "100% effective");
+    await save(dlg);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/^The composition makes a claim/);
+  });
+
+  it("stale keeps the typed edits until the staff member chooses to discard them", async () => {
+    mockProductsApi({
+      by: (c) => (c.method === "PATCH" ? json(409, { error: "stale" }) : undefined),
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Name"), "Mine");
+    await save(dlg);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/your edits here will be lost/);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Keep editing" }));
+    expect(within(dlg).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(dlg).getByLabelText("Name")).toHaveValue("Mine");
+  });
+
   it("stale asks for a reload, which fetches the list again and shows the new version", async () => {
     let list = ROWS;
     const { calls } = mockProductsApi({
@@ -178,7 +201,7 @@ describe("the server's refusals", () => {
       ...ROWS.slice(1),
     ];
     const before = calls.filter((c) => c.method === "GET").length;
-    fireEvent.click(within(dlg).getByRole("button", { name: "Reload" }));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Discard my edits and reload" }));
     await flush();
     expect(calls.filter((c) => c.method === "GET").length).toBeGreaterThan(before);
     const fresh = screen.getByRole("dialog", { name: "Alpha 500 (theirs)" });

@@ -291,8 +291,6 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] `actionFailed`: "We couldn’t do that. Check your connection and try again." (set as default, remove or Undo with no connection); a 429 uses `saveRateLimited`
 - [ ] The toast of a removed address has no trash icon (the prototype's `ic: "trash"`): the store's icon set has none, so it shows the check.
 
-## Phase P: sign out
-
 ## Phase D: products pages (D20 part B1: the table)
 
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.products`, staff-facing).** The prototype's wording is used as given ("Products", "Selling price is always MRP minus ₹20 and is never stored. MRP edits are written to the audit trail.", the column headings, the filters "Therapy area", "Status", "Needs photo swap", "Needs swap", "Go back"). The lines below are new and wait for your approval; later parts of the page add their own lists here.
@@ -306,8 +304,11 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 
 **`ADMIN_COPY.products`, the edit panel.** From the prototype, verbatim: the field labels "Name", "Pack", "Composition", the hint "e.g. Strip of 10 tablets", "Add ingredient", "Cancel", "Save changes", "Close panel (Esc)", "Ingredient needed.", "Strength needed.", "Enter the product name.", "Discard your changes?" with "You have unsaved edits to this product." and "Discard changes", and the audit note. New, waiting for your approval:
 - [ ] Labels: "Dosage form", "Active in the store", "Saving…", "Keep editing"; "<name> saved."
+- [ ] A product changed by someone else while the panel was open (`stale`): "This product changed since you opened it. Reload to see the latest version (your edits here will be lost), or keep editing to copy them first." with the buttons "Discard my edits and reload" and "Keep editing" (the typed edits are kept until you choose).
 - [ ] Field errors: "Enter the pack, for example Strip of 10 tablets.", "Enter the dosage form."
 - [ ] `claims_not_allowed`: "The name makes a claim the store cannot make ("<matched wording>"). Reword it and try again." (the field is "The name", "The pack", "The dosage form" or "The composition").
+
+## Phase P: sign out
 
 ## Phase D: prescription queue (D17 part A)
 

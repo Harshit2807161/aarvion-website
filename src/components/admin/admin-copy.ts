@@ -637,6 +637,9 @@ export const ADMIN_COPY = {
     hideOk: "Hide product", // awaiting owner approval
     nowActive: (name: string) => `${name} is now active in the store.`, // awaiting owner approval
     nowHidden: (name: string) => `${name} is now hidden from the store.`, // awaiting owner approval
+    staleEdit:
+      "This product changed since you opened it. Reload to see the latest version (your edits here will be lost), or keep editing to copy them first.", // awaiting owner approval
+    reloadDiscard: "Discard my edits and reload", // awaiting owner approval
     reload: "Reload", // awaiting owner approval
     edit: (name: string) => `Edit ${name}`, // prototype
     close: "Close panel (Esc)", // prototype

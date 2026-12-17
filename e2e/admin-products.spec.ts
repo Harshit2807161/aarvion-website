@@ -92,6 +92,12 @@ test("the products page: filters, hiding, the MRP preview and confirm, Escape an
   await page.keyboard.press("Escape");
   await expect(discard).toBeHidden();
   await expect(panel).toBeVisible();
+  // A third Escape must ask again, not close the panel under its own state (close-watcher rules).
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeHidden();
+  await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Cancel" }).click();
   await page
     .getByRole("dialog", { name: "Discard your changes?" })
