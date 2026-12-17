@@ -5,7 +5,7 @@ import { mockParams, mockPathname, mockSearchParams, routerSpies } from "./navig
 
 // findBy* and waitFor give up after 1 s by default, which a loaded CI runner or a busy laptop
 // exceeds before a rendered component has settled (the order list's "session ends in another tab"
-// test timed out at 1,046 ms in CI). 5 s is still far inside the project's 30 s test timeout, and a
+// test timed out at 1,046 ms in CI). 5 s is still inside the ui project's 20 s test timeout (vitest.config.ts), and a
 // passing test is no slower, because these helpers return as soon as the condition holds.
 configure({ asyncUtilTimeout: 5_000 });
 
