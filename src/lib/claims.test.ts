@@ -10,6 +10,12 @@ import {
   THERAPEUTIC_CLAIMS,
 } from "./claims";
 
+/** A pattern's source with \uXXXX, \u{X} and \xHH escapes turned into the characters they name. */
+const unescapeSource = (src: string) =>
+  src
+    .replace(/\\u\{([0-9a-f]+)\}/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/\\[ux]([0-9a-f]{2,4})/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)));
+
 describe("findClaims: visible-text bans", () => {
   it.each([
     "Cardiac therapy for you",
@@ -240,9 +246,16 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
     expect(hasInvisibleChars("cure\u200d\u0915")).toBe(true);
   });
 
+  it("a private-use character is invisible: screened away and refused", () => {
+    for (const bad of ["cu\ue000re", "cu\u{f0000}re"]) {
+      expect(normalizeCopy(bad), JSON.stringify(bad)).toBe("cure");
+      expect(hasInvisibleChars(bad), JSON.stringify(bad)).toBe(true);
+    }
+  });
+
   it("a banned pattern with a non-ASCII letter does not use \\b (it does not bound such letters)", () => {
     for (const re of [...BANNED_CLAIMS, ...THERAPEUTIC_CLAIMS]) {
-      if (/\p{L}/u.test(re.source.replace(/[\x00-\x7f]/g, ""))) {
+      if (/\p{L}/u.test(unescapeSource(re.source).replace(/[\x00-\x7f]/g, ""))) {
         expect(re.source, String(re)).not.toContain("\\b");
       }
     }
@@ -250,7 +263,10 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
 
   it("every pattern in the lists is already normalised, so it can match normalised text", () => {
     for (const re of [...BANNED_CLAIMS, ...THERAPEUTIC_CLAIMS]) {
-      expect(normalizeCopy(re.source), String(re)).toBe(re.source);
+      // A no-break space written as an escape ("\\u00a0") normalises to a plain one: same pattern.
+      const spaces = (t: string) => t.replace(/\s/g, " ");
+      const src = unescapeSource(re.source);
+      expect(spaces(normalizeCopy(src)), String(re)).toBe(spaces(src));
     }
   });
 
@@ -296,4 +312,10 @@ describe("findSlugClaims: therapeutic wording in slugs", () => {
       expect(findSlugClaims([slug])).toEqual([]);
     },
   );
+});
+
+describe("unescapeSource", () => {
+  it("makes an escaped non-ASCII letter visible to the guards", () => {
+    expect(unescapeSource("\\u0915\\u{1F600}\\xe9\\bcure")).toBe("\u0915\u{1F600}\u00e9\\bcure");
+  });
 });
