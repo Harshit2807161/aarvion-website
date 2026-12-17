@@ -291,6 +291,15 @@
 .admin-root dialog.pd-dlg[open] { animation: pd-pop 200ms var(--ease-out) }
 .admin-root .pd-dlg-body { padding: 1.25rem 1.25rem 0.75rem; display: grid; gap: 0.75rem }
 .admin-root .pd-dlg-body h2 { font: 600 1.125rem/1.25 var(--font-display); letter-spacing: -0.015em }
+.admin-root .pd-dlg-list { margin: 0; padding: 0.75rem; background: var(--color-neutral-50); border-radius: var(--radius-xs); display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1rem }
+.admin-root .pd-dlg-list > div { display: contents }
+.admin-root .pd-dlg-list dt { color: var(--color-text-muted) }
+.admin-root .pd-dlg-list dd { margin: 0; font-variant-numeric: tabular-nums }
+.admin-root .price-preview { display: flex; align-items: baseline; gap: 0.625rem; flex-wrap: wrap; padding: 0.625rem 0.75rem; background: var(--color-forest-50); border-radius: var(--radius-xs); font-variant-numeric: tabular-nums }
+.admin-root .price-preview b { font: 600 1.25rem/1 var(--font-mono); color: var(--color-forest-900); letter-spacing: -0.02em }
+.admin-root .price-preview.bad { background: var(--adm-danger-bg) }
+.admin-root .pd-area { display: grid; grid-template-columns: minmax(0, 1fr) 9rem auto; gap: 0.75rem; align-items: end; padding-bottom: 1rem; border-bottom: 1px solid var(--adm-line) }
+.admin-root .pd-area-err { grid-column: 1 / -1; margin: 0; font-size: 0.75rem; color: var(--adm-danger); font-weight: 500 }
 .admin-root .pd-dlg-foot { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem 1.25rem }
 .admin-root .pd-swap-on { background: var(--adm-warn-bg); border-color: var(--adm-warn-dot); color: var(--adm-warn-fg) }
 .admin-root .pd-note:empty { margin: 0 } /* present but visually empty: a live region must stay in the page */
@@ -300,6 +309,7 @@
 @keyframes pd-pop { from { opacity: 0; transform: scale(0.96) } }
 @media (max-width: 560px) {
   .admin-root .comp-row { grid-template-columns: minmax(0, 1fr) 6rem 2.25rem }
+  .admin-root .pd-area { grid-template-columns: minmax(0, 1fr) }
 }
 
 /* ── Idle warning: the prototype's "Still there?" toast, with a countdown ── */
