@@ -83,6 +83,19 @@ export async function resourceBytes(
   );
 }
 
+/** The URLs of every script the page fetched (the same set `scriptBytes` sums), in load order. */
+export async function scriptUrls(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    performance
+      .getEntriesByType("resource")
+      .filter(
+        (e) =>
+          (e as PerformanceResourceTiming).initiatorType === "script" || /\.js(\?|$)/.test(e.name),
+      )
+      .map((e) => e.name),
+  );
+}
+
 /**
  * First-load JS as transferred: the encoded (compressed) body size of every script the page
  * fetched, from Resource Timing (same-origin, so the sizes are exposed). Never `content-length`:
