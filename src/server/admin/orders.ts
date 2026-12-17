@@ -50,6 +50,7 @@ import { HttpError } from "../http.ts";
 import { log } from "../log.ts";
 import type { StaffContext } from "./guard.ts";
 import { countOpenMismatches } from "./queues.ts";
+import { returnBrief } from "./returns.ts";
 import {
   istDayRange,
   ShipInput,
@@ -374,6 +375,9 @@ export type StaffOtherOrder = {
   possibleDuplicate: boolean;
 };
 
+/** What the order pages show of a return (`returnBrief`): never the note or a staff id. */
+export type StaffOrderReturn = NonNullable<ReturnType<typeof returnBrief>>;
+
 export type StaffOrderView = StaffOrderRow & {
   lines: OrderLine[];
   totals: CartTotals;
@@ -388,7 +392,7 @@ export type StaffOrderView = StaffOrderRow & {
   };
   shipment: NonNullable<OrderDoc["shipment"]> | null;
   cancel: OrderDoc["cancel"];
-  return: OrderDoc["return"] | null;
+  return: StaffOrderReturn | null;
   history: (Omit<StatusHistoryEntry, "at"> & { at: string })[];
   /** The Rx as ops may see it: its id and status, never the patient or the file (ruling R16). */
   rx: { id: string; status: RxListItem["status"] } | null;
@@ -422,7 +426,7 @@ export async function buildStaffOrderView(order: OrderDoc, now: Date): Promise<S
     },
     shipment: order.shipment,
     cancel: order.cancel,
-    return: order.return ?? null,
+    return: returnBrief(order),
     history: order.statusHistory.map((h) => ({ ...h, at: h.at.toISOString() })),
     rx: order.rxId && rxStatus ? { id: order.rxId.toHexString(), status: rxStatus } : null,
     actions: offeredActions(order),

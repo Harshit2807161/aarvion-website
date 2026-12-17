@@ -411,6 +411,34 @@ describe("GET /api/admin/orders/[number]", () => {
     expect(await res.json()).toEqual({ error: "internal_error" });
   });
 
+  it("sends only the status, reason and settlement of a return, never the note or staff ids", async () => {
+    const { cookie } = await seedStaff("pharmacist");
+    const o = await mk("delivered");
+    await setOrder(o, {
+      return: {
+        reason: "damaged",
+        reportedAt: clock.now(),
+        openedAt: clock.now(),
+        openedBy: new ObjectId(),
+        status: "approved",
+        decidedAt: clock.now(),
+        decidedBy: new ObjectId(),
+        settlement: "offline",
+        note: "customer was rude about the courier",
+        settledAt: clock.now(),
+        settledBy: new ObjectId(),
+      },
+    });
+    const body = (await (await detail(cookie, o.number)).json()).order;
+    expect(body.return).toEqual({
+      status: "approved",
+      reason: "damaged",
+      settlement: "offline",
+      settled: true,
+    });
+    expect(JSON.stringify(body)).not.toMatch(/rude|openedBy|decidedBy|settledBy|note/);
+  });
+
   it("lists the customer's other live orders and flags a shared cart revision (R15)", async () => {
     const { cookie } = await seedStaff("operations");
     const uid = new ObjectId();
