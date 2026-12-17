@@ -11,9 +11,11 @@ import { hasCap, useStaff } from "./admin-shell";
 import { NotificationsPanel } from "./notifications-panel";
 import { OrderActionForm, type ActionResult } from "./order-action-form";
 import { PayChip, RxChip, StatusChip } from "./order-parts";
+import { CheckBlockedActions, RefundBlockedActions, useAct } from "./queue-actions";
 import { ReturnForm } from "./return-form";
 
 const COPY = ADMIN_COPY.orders;
+const noReload = () => {};
 
 /** A code in words: the known ones from the copy, any other made readable ("some_code" to "Some code"). */
 function words(map: Record<string, string>, code: string): string {
@@ -66,8 +68,9 @@ function refundState(o: StaffOrderView): string | null {
  * cancellation and the actions the server lists for it (`order.actions`; a role that may not act
  * sees none). The detail read is audited by the server, so this reads it once on load and again
  * after each action or conflict, never on a timer. A conflict (409) shows the server's reason
- * and shows the order as it now is. A delivered order with no return offers "Open a return"
- * (`returns.act`, D19), which waits for a reload like the action forms.
+ * and shows the order as it now is. A blocked payment check or refund offers its queue actions
+ * (`queues.act`, D19); a delivered order with no return offers "Open a return" (`returns.act`,
+ * D19), which waits for a reload like the action forms.
  */
 export function OrderDetail({ number }: { number: string }) {
   const me = useStaff();
@@ -164,6 +167,19 @@ export function OrderDetail({ number }: { number: string }) {
       load(true);
     }
   };
+  // The blocked-payment actions (D19) report like the order actions: the answer is the page's
+  // notice, which outlives the reload that unblocks the order, and the order is read again
+  // quietly (a failed read has its own alert, with "saved" after a success).
+  const act = useAct(noReload, (said, reload) => done({ ...said, reload }));
+  // While the order is read again its rev is out of date: the buttons wait, as the forms do.
+  const held = { ...act, busy: act.busy || sync !== "idle" };
+  // A return-form refusal waiting to learn whether the reload keeps the form on screen.
+  const returnRefusal = useRef<ActionResult | null>(null);
+  useEffect(() => {
+    if (!returnRefusal.current || sync === "reloading") return;
+    if (order?.return) setNotice(returnRefusal.current);
+    returnRefusal.current = null;
+  }, [order, sync]);
 
   if (state === "missing" || state === "failed" || !order) {
     return (
@@ -198,6 +214,12 @@ export function OrderDetail({ number }: { number: string }) {
   const refund = refundState(order);
   const blocked = !!order.payment.refund?.blocked || order.payment.checkBlocked;
   const url = order.shipment?.trackingUrl;
+  // A blocked unpaid order is cancelled only by Cancel unpaid, which asks Razorpay first. This
+  // page hides the plain cancel; the server's own refusal (`use_cancel_unpaid`) comes with D19's
+  // next part.
+  const plainActions = order.payment.checkBlocked
+    ? { ...order, actions: order.actions.filter((a) => a !== "cancel") }
+    : order;
   const deliveredAt =
     order.status === "delivered"
       ? (order.history.findLast((h) => h.to === "delivered")?.at ?? null)
@@ -253,10 +275,10 @@ export function OrderDetail({ number }: { number: string }) {
               <h2 id="nx-h">{COPY.nextSteps}</h2>
               {sync !== "idle" ? (
                 <p className="why">{sync === "reloading" ? COPY.reloading : COPY.reloadFailed}</p>
-              ) : order.actions.length === 0 ? (
+              ) : plainActions.actions.length === 0 ? (
                 <p className="why">{COPY.noActions}</p>
               ) : (
-                <OrderActionForm key={order.rev} order={order} onResult={done} />
+                <OrderActionForm key={order.rev} order={plainActions} onResult={done} />
               )}
             </section>
           ) : (
@@ -403,6 +425,12 @@ export function OrderDetail({ number }: { number: string }) {
                 </dd>
               </dl>
               {blocked && hasCap(me, "queues.act") && (
+                <div className="q-detail">
+                  {order.payment.checkBlocked && <CheckBlockedActions row={order} act={held} />}
+                  {order.flags.refundBlocked && <RefundBlockedActions row={order} act={held} />}
+                </div>
+              )}
+              {blocked && hasCap(me, "queues.act") && (
                 <p style={{ marginTop: "0.75rem" }}>
                   <Link href="/admin/queues" prefetch={false}>
                     {COPY.queuesLink}
@@ -496,7 +524,13 @@ export function OrderDetail({ number }: { number: string }) {
                   deliveredAt={deliveredAt}
                   disabled={sync !== "idle"}
                   onDone={(said, reload) => {
-                    // A success closes the form, so it is said at the top; a refusal stays at the form.
+                    // A success closes the form, so it is said at the top. A refusal is said at
+                    // the form, and at the top only if the reload closes the form too (a return a
+                    // colleague just opened): see the effect on `order`.
+                    // Kept only when a reload follows (it alone can close the form); a success
+                    // drops any earlier one, so an old refusal never replaces this answer.
+                    returnRefusal.current =
+                      said.kind === "error" && reload ? { ...said, reload } : null;
                     if (said.kind === "ok") setNotice({ ...said, reload });
                     if (reload) {
                       setSync("reloading");
