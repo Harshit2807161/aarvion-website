@@ -87,14 +87,65 @@ export const THERAPEUTIC_CLAIMS: RegExp[] = [
   /\bno\s+side[\s-]*effects?\b/i,
 ];
 
+const INDIC =
+  "\\p{Script=Devanagari}\\p{Script=Bengali}\\p{Script=Gurmukhi}\\p{Script=Gujarati}\\p{Script=Oriya}\\p{Script=Tamil}\\p{Script=Telugu}\\p{Script=Kannada}\\p{Script=Malayalam}";
+/** A joiner (ZWNJ, ZWJ) is part of how Indic scripts are spelt; anywhere else it hides a word. */
+// A mark belongs to a letter of its own script family: an Indic mark on an Indic letter run, any
+// other mark on a non-Indic letter. Anything else is a disguise. (`v` flag: set operations.)
+const IL = `[[${INDIC}]&&\\p{L}]`;
+const IM = `[[${INDIC}]&&\\p{M}]`;
+const NL = `[\\p{L}--[${INDIC}]]`;
+const NM = `[\\p{M}--[${INDIC}]]`;
+const JOINER = "\\u200c\\u200d";
+
 /**
- * The text as a shopper reads it, so a disguised word cannot slip past a pattern: NFKC (fullwidth
- * and mathematical letters become plain ones) and every format character (`\p{Cf}`: zero-width
- * space and joiners, soft hyphen, word joiner, byte-order mark, bidi marks) removed. Look-alike
- * letters from another script (a Cyrillic "с") are not mapped; the owner list covers them.
+ * Characters that draw nothing: format characters (`\p{Cf}`), control characters (`\p{Cc}`, so a
+ * tab or line break too), unassigned code points (`\p{Cn}`), default-ignorable ones (joiners,
+ * soft hyphen, variation selectors, the grapheme joiner, tag characters), the Hangul fillers and
+ * the braille blank (letters that render blank).
+ */
+const INVISIBLE =
+  /[\p{Cf}\p{Cc}\p{Cn}\p{Default_Ignorable_Code_Point}\u034f\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u115f\u1160\u3164\uffa0\u2800]/u;
+/** Spaces other than U+0020 (thin, hair, no-break, line and paragraph separators). */
+const ODD_SPACE = /(?!\u0020)[\p{Zs}\p{Zl}\p{Zp}]/u;
+
+/**
+ * True when `text` holds an invisible character (see `INVISIBLE`). Staff text may not store one:
+ * it has no use in a product name, pack or category name, and it is how a banned word is
+ * disguised, so the admin write path refuses it (400 `invalid_request`) as well as screening
+ * past it. A combining mark must sit on a letter of its own script family (an Indic mark on an
+ * Indic letter, any other mark on a non-Indic letter): one at the start, after a space, digit or
+ * punctuation, or on a letter of the other family ("cu" + Devanagari candra + acute) is refused
+ * too, as a disguise. Allowed: the accent in "Caf\u00e9", Devanagari vowel signs and virama, and a
+ * ZWJ or ZWNJ between two Indic-script characters (needed to spell Indic words). Spaces other
+ * than U+0020 (thin, no-break, line separator), line breaks and tabs are refused: no staff field is
+ * multi-line.
+ */
+export function hasInvisibleChars(text: string): boolean {
+  if (ODD_SPACE.test(text)) return true;
+  // A joiner stays only when both neighbours are Indic-script characters.
+  const rest = text.replace(new RegExp(`(?<=[${INDIC}])[${JOINER}](?=[${INDIC}])`, "gu"), "");
+  return (
+    INVISIBLE.test(rest) ||
+    new RegExp(`(?<!${NL}${NM}*)${NM}|(?<!${IL}${IM}*)${IM}`, "v").test(rest)
+  );
+}
+
+/**
+ * The text as a shopper reads it, so a disguised word cannot slip past a pattern: NFKD (fullwidth
+ * and mathematical letters become plain ones, an accented letter splits into letter and mark),
+ * then every invisible character removed, and every combining mark removed except an Indic mark
+ * on an Indic letter (Devanagari vowel signs and virama are part of the letters there). An accent
+ * ("cu\u0301re"), a mark after a space, digit or hyphen, and a mark of the other family on a letter
+ * all go. Look-alike letters from another script (a Cyrillic "\u0441") are not mapped; the owner
+ * list covers them. For screening only:
+ * never store the result.
  */
 export function normalizeCopy(text: string): string {
-  return text.normalize("NFKC").replace(/[\p{Cf}͏]/gu, "");
+  return text
+    .normalize("NFKD")
+    .replace(new RegExp(INVISIBLE.source, "gu"), "")
+    .replace(new RegExp(`${NM}|(?<!${IL}${IM}*)${IM}`, "gv"), "");
 }
 
 /**
