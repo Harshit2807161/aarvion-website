@@ -19,6 +19,13 @@ import { ADMIN_COPY } from "./admin-copy";
 const ZOOMS = ["fit", "100", "200"] as const;
 type Zoom = (typeof ZOOMS)[number];
 const PDF_SCALE = 1.5;
+/**
+ * What the viewer tells its parent: `ready` once the file has been drawn (every page of a PDF, or
+ * the first pages of a long one; an image once the browser has decoded it), `failed` when it
+ * could not be shown (a bad fetch, a frame that failed or timed out, an image that will not
+ * decode), `loading` before either.
+ */
+export type ViewerStatus = "loading" | "ready" | "failed";
 /** How long the frame gets to draw after it has the bytes; then it is removed (a hung render). */
 export const RENDER_TIMEOUT_MS = 30_000;
 
@@ -36,13 +43,30 @@ const whyOf = (status: number): Failure =>
  * Keyed by file, so a new `rxId` (or kind) starts from nothing: the previous patient's frame, bytes
  * and "already sent" flag are gone with the old instance, never shown beside the new file.
  */
-export function RxViewer(props: { rxId: string; kind: "image" | "pdf"; pages: number }) {
+export function RxViewer(props: {
+  rxId: string;
+  kind: "image" | "pdf";
+  pages: number;
+  /** Told on every change of the viewer's status (see `ViewerStatus`). */
+  onStatus?: (status: ViewerStatus) => void;
+}) {
   return <Viewer key={`${props.kind}:${props.rxId}`} {...props} />;
 }
 
-function Viewer({ rxId, kind, pages }: { rxId: string; kind: "image" | "pdf"; pages: number }) {
+function Viewer({
+  rxId,
+  kind,
+  pages,
+  onStatus,
+}: {
+  rxId: string;
+  kind: "image" | "pdf";
+  pages: number;
+  onStatus?: (status: ViewerStatus) => void;
+}) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [zoom, setZoom] = useState<Zoom>("fit");
+  const [decoded, setDecoded] = useState(false); // the <img> has loaded
   const [drawn, setDrawn] = useState<{ pages: number; total: number } | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const sent = useRef(false);
@@ -84,7 +108,10 @@ function Viewer({ rxId, kind, pages }: { rxId: string; kind: "image" | "pdf"; pa
         setState({ status: "failed", why: "unshown" });
       } else if (d?.type === "rendered" && Number.isInteger(d.pages) && Number.isInteger(d.total)) {
         stopTimer();
-        setDrawn({ pages: d.pages as number, total: d.total as number });
+        // The frame draws nothing at all (page 1 too large, or an empty PDF) and still says
+        // "rendered" with 0 pages: that is a file that could not be shown, never a finished one.
+        if ((d.pages as number) < 1) setState({ status: "failed", why: "unshown" });
+        else setDrawn({ pages: d.pages as number, total: d.total as number });
       }
     };
     window.addEventListener("message", onMessage);
@@ -101,6 +128,18 @@ function Viewer({ rxId, kind, pages }: { rxId: string; kind: "image" | "pdf"; pa
     );
     return stopTimer;
   }, [state.status]);
+
+  const status: ViewerStatus =
+    state.status === "failed"
+      ? "failed"
+      : (state.status === "image" && decoded) || (state.status === "pdf" && drawn)
+        ? "ready"
+        : "loading";
+  useEffect(() => {
+    onStatus?.(status);
+    // Gone (another file, or the page left its viewer): nothing is drawn, so nothing is "ready".
+    return () => onStatus?.("loading");
+  }, [status, onStatus]);
 
   const V = ADMIN_COPY.viewer;
   if (state.status === "loading") return <p role="status">{V.loading}</p>;
@@ -163,6 +202,8 @@ function Viewer({ rxId, kind, pages }: { rxId: string; kind: "image" | "pdf"; pa
         <img
           src={state.url}
           alt={V.title}
+          onLoad={() => setDecoded(true)}
+          onError={() => setState({ status: "failed", why: "unshown" })}
           style={
             zoom === "fit"
               ? { maxWidth: "100%", height: "auto" }

@@ -103,6 +103,20 @@ Staff act with `POST /api/admin/orders/<number>/refund` `{ action, refundId?, ex
   order total, and the customer gets the `refunded` message. If it was **not** refunded, refund it
   by hand in the dashboard first, in full, and then mark it. Nothing is written until every check
   passes.
+- A `rejected` block where you refunded **part** of the payment by hand: a retry sends the full
+  total, the gateway refuses it and the block stays `rejected` (not `already_refunded`), and
+  **mark_refunded** is refused (`not_markable`). Refund the rest by hand in the dashboard so the
+  payment is refunded in full, **before** you retry; the retry then ends `already_refunded` and you
+  mark it as above.
+
+## Reading the audit trail
+
+The admin Staff page (admin only) shows the audit trail. One thing to know when reading it: a
+payment a staff member captured by hand writes its `order.status` row with actor `system` and its
+`payment.paid` row with the staff member, at the same instant. The page shows the staff member's
+name on that `order.status` row too ("recorded with the payment"). The `payment.mismatch` rows a
+staff recheck writes still show System, with `source staff` in their details: the person is
+not recorded on those.
 
 ## Retention
 

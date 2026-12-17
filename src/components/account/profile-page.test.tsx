@@ -434,7 +434,7 @@ describe("ProfilePage copy", () => {
     expect(
       findClaims(
         Object.values(C)
-          .map((v) => (typeof v === "function" ? v("2 minutes") : v))
+          .map((v) => (typeof v === "function" ? v("2 minutes", "2 minutes") : v))
           .join(" "),
       ),
     ).toEqual([]);

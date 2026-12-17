@@ -147,6 +147,11 @@ export const ADMIN_COPY = {
         attest: "Tick the box to confirm you checked the prescription against the orders.", // prototype (reworded)
         reason: "Choose why the prescription is rejected.", // prototype
       },
+      approveBlocked:
+        "The file could not be shown, so this cannot be approved. Ask the customer for a new upload.", // awaiting owner approval (ruling: D17 review)
+      approveReady: "The file has been drawn. Approve is available.", // awaiting owner approval (D17 review)
+      approveWaiting: "Approve unlocks once the file has been drawn.", // awaiting owner approval (ruling: D17 review)
+      rateLimited: "Too many decisions were sent in a short time. Wait a minute, then try again.", // awaiting owner approval
       sendFailed: "The decision could not be sent. Check your connection and try again.", // awaiting owner approval
       unconfirmed:
         "The decision may not have been saved. Open the prescription again to check, then try again.", // awaiting owner approval

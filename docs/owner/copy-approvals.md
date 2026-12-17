@@ -268,6 +268,10 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
   - `verifying`: "Checking…" (the Verify button while it runs; the prototype's wording, new in this place).
   - Not done, and the owner's call: telling the old phone or email about a change needs a new message template.
   - The prototype's optional date of birth and gender fields are not built: the plan's profile is the name only, and the server stores neither.
+- [ ] The privacy section (`/account/privacy`, `PrivacyPage`, `ACCOUNT_COPY`). From the prototype (account.html `#panel-privacy`, flows.js), verbatim: "Privacy", "Your data and the messages you get from us.", "Messages from Aarvion", "Tell me about new Aarvion medicines by SMS and email", "Sign-in codes and updates about your orders are always sent. This covers everything else, and it’s off unless you turn it on.", and the two toasts "You’ll hear about new Aarvion medicines" and "We won’t send you news about new medicines". The plan's wording, not in the prototype (please confirm each):
+  - `agreedTitle`: "What you agreed to"; `termsLink` + `policyLink` + `termsTail`: "Terms of Use and Privacy Policy (version <v>), accepted <d MMM yyyy>" (the two names are links to the legal pages); `adultLine`: "You confirmed you are 18 or older on <d MMM yyyy>"; `notRecorded`: "Not recorded" (an account with no sign-up consent on file shows no switch)
+  - A failed switch change uses `saveRateLimited` ("Too many changes in a short time. Try again in <wait>.") or the login line "Something went wrong. Check your connection and try again."
+  - The download and deletion strings arrive with part B.
 
 **`src/components/rx/rx-page.tsx`**
 - [ ] The line "A pharmacist checks each one. Approved prescriptions stay valid for 6 months from their date." moves from the band to the section heading, where the prototype has it (`RX_PAGE_COPY.sub`, text unchanged).
@@ -311,3 +315,11 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 ## Phase D: dashboard carries (D17)
 
 - Dashboard (`ADMIN_COPY.dashboard`): `rxFailed` "The prescriptions could not be loaded. Check your connection and try again." and `packFailed` "The orders could not be loaded. Check your connection and try again." for a table whose own request failed.
+
+## Phase D: approving only a file that was shown (D17 follow-up)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.rx.review`).** Ruling from the D17 review: never approve before the pharmacist has seen the prescription.
+- [ ] `approveWaiting`: "Approve unlocks once the file has been drawn." (beside the disabled Approve button while the file loads or draws)
+- [ ] `approveReady`: "The file has been drawn. Approve is available." (read out politely, not shown, when Approve unlocks)
+- [ ] `approveBlocked`: "The file could not be shown, so this cannot be approved. Ask the customer for a new upload." (the file failed; Reject stays available)
+- [ ] `rateLimited`: "Too many decisions were sent in a short time. Wait a minute, then try again."

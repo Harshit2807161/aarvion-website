@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { mockParams, mockPathname } from "../../../tests/helpers/navigation-mocks";
@@ -6,15 +6,30 @@ import type { RxStaffView } from "@/server/admin/rx-queue";
 import { ADMIN_LIVE_PAGES, AdminShell, type StaffMe } from "./admin-shell";
 import { RxReview } from "./rx-review";
 
-vi.mock("./rx-viewer", () => ({
-  RxViewer: (p: { rxId: string; kind: string; pages: number; onFailed?: (f: boolean) => void }) => (
-    <div data-testid="viewer" data-rx={p.rxId} data-kind={p.kind}>
-      <button type="button" onClick={() => p.onFailed?.(true)}>
-        simulate a file that cannot be shown
-      </button>
-    </div>
-  ),
-}));
+const viewer = vi.hoisted(() => ({ status: "ready" as "loading" | "ready" | "failed" }));
+vi.mock("./rx-viewer", async () => {
+  const { useEffect } = await import("react");
+  return {
+    RxViewer: (p: {
+      rxId: string;
+      kind: string;
+      onStatus?: (s: "loading" | "ready" | "failed") => void;
+    }) => {
+      const { onStatus } = p;
+      useEffect(() => onStatus?.(viewer.status), [onStatus]);
+      return (
+        <div data-testid="viewer" data-rx={p.rxId} data-kind={p.kind}>
+          <button type="button" onClick={() => p.onStatus?.("ready")}>
+            simulate the file being drawn
+          </button>
+          <button type="button" onClick={() => p.onStatus?.("failed")}>
+            simulate a file that cannot be shown
+          </button>
+        </div>
+      );
+    },
+  };
+});
 
 const ID = "a1b2c3d4e5f6a1b2c3d4e5f6";
 const PHARMACIST: StaffMe = {
@@ -133,6 +148,7 @@ function fillApprove(extra: { until?: string; attest?: boolean } = {}) {
 }
 
 beforeEach(() => {
+  viewer.status = "ready";
   vi.useFakeTimers({ now: new Date("2026-12-12T09:00:00Z"), toFake: ["Date"] });
   mockPathname.value = `/admin/prescriptions/${ID}`;
   mockParams.value = { id: ID };
@@ -468,5 +484,152 @@ describe("one decision at a time", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
     release(json(200, REJECTED));
     expect(await screen.findByText("Please send a clearer photo.")).toBeInTheDocument();
+  });
+
+  it("a 429 says the decisions were sent too fast", async () => {
+    mockApi({ decide: () => json(429, { error: "rate_limited" }) });
+    await mount();
+    await screen.findByTestId("viewer");
+    fillApprove();
+    fireEvent.click(approveButton());
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Too many decisions/);
+  });
+});
+
+describe("Approve waits for the file", () => {
+  it("is off while the viewer is loading or drawing, with the reason", async () => {
+    viewer.status = "loading";
+    const fn = mockApi();
+    await mount();
+    await screen.findByTestId("viewer");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+    expect(screen.getByText(/unlocks once the file has been drawn/)).toBeInTheDocument();
+    fillApprove();
+    fireEvent.submit(screen.getByLabelText("Doctor's name").closest("form")!);
+    expect(posts(fn)).toHaveLength(0);
+  });
+
+  it("is off when the file cannot be shown, with the reason, and Reject stays available", async () => {
+    const fn = mockApi();
+    await mount();
+    fireEvent.click(await screen.findByText("simulate a file that cannot be shown"));
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+    expect(screen.getByText(/Ask the customer for a new upload/)).toBeInTheDocument();
+    fillApprove();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(posts(fn)).toHaveLength(0);
+    fireEvent.click(screen.getByRole("tab", { name: "Reject" }));
+    expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
+  });
+
+  it("is on once the file has been drawn (a partial render reports ready too)", async () => {
+    mockApi();
+    await mount();
+    await screen.findByTestId("viewer");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(screen.queryByText(/Ask the customer for a new upload/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Approve and the page's announcements", () => {
+  it("unlocks when the viewer reports the file drawn, and says so politely", async () => {
+    viewer.status = "loading";
+    mockApi();
+    await mount();
+    await screen.findByTestId("viewer");
+    const approve = screen.getByRole("button", { name: "Approve" });
+    expect(approve).toBeDisabled();
+    const note = screen.getByText(/unlocks once the file has been drawn/);
+    expect(approve.getAttribute("aria-describedby")).toContain(note.id);
+    fireEvent.click(screen.getByText("simulate the file being drawn"));
+    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(screen.getByText("The file has been drawn. Approve is available.")).toBeInTheDocument();
+    expect(
+      screen.getByText("The file has been drawn. Approve is available.").closest("[aria-live]"),
+    ).not.toBeNull();
+  });
+});
+
+describe("focus after a decision", () => {
+  it("returns to the status region on every 409, even when the region is already shown", async () => {
+    // The reload after each 409 is held, so the forms are gone until it is released and come back
+    // as new instances (attestation cleared).
+    const reloads: ((r: Response) => void)[] = [];
+    let first = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") return json(409, { error: "decision_conflict" });
+        if (first) {
+          first = false;
+          return json(200, PENDING);
+        }
+        return new Promise<Response>((r) => reloads.push(r));
+      }),
+    );
+    await mount();
+    await screen.findByTestId("viewer");
+    for (let n = 0; n < 2; n++) {
+      fillApprove();
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+      const region = (await screen.findByText(/Another pharmacist has already decided/)).closest(
+        "[role=status]",
+      ) as HTMLElement;
+      await waitFor(() => expect(document.activeElement).toBe(region));
+      expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+      (document.activeElement as HTMLElement).blur();
+      await waitFor(() => expect(reloads).toHaveLength(n + 1));
+      await act(async () => reloads[n]!(json(200, PENDING)));
+      expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
+      expect(screen.getByRole("checkbox")).not.toBeChecked();
+    }
+  });
+
+  it("goes to the status region when the reload after a decision fails", async () => {
+    let n = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST")
+          return json(200, {
+            status: "approved",
+            revoked: false,
+            cascade: { moved: [], untouched: [] },
+          });
+        return ++n === 1 ? json(200, PENDING) : json(500, { error: "server" });
+      }),
+    );
+    await mount();
+    await screen.findByTestId("viewer");
+    fillApprove();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByText(/could not be loaded/);
+    const region = screen.getByText("No orders needed to move.").closest("[role=status]");
+    await waitFor(() => expect(document.activeElement).toBe(region));
+  });
+
+  it("moves to the status region, not the page, after a decision", async () => {
+    let n = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST")
+          return n++ === 0
+            ? json(200, {
+                status: "approved",
+                revoked: false,
+                cascade: { moved: [], untouched: [] },
+              })
+            : json(409, { error: "decision_conflict" });
+        return json(200, PENDING);
+      }),
+    );
+    await mount();
+    await screen.findByTestId("viewer");
+    fillApprove();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByText("No orders needed to move.");
+    const region = screen.getByText("No orders needed to move.").closest("[role=status]");
+    await waitFor(() => expect(document.activeElement).toBe(region));
   });
 });

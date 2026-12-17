@@ -16,4 +16,5 @@ export const START_PAGES: string[] = [
   ROUTES.orders,
   ROUTES.account,
   ACCOUNT_ROUTES.addresses,
+  ACCOUNT_ROUTES.privacy,
 ];

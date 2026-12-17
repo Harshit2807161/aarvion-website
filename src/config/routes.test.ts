@@ -26,7 +26,7 @@ describe("ROUTES", () => {
   });
 
   it("lists the routes that must still 404", () => {
-    expect(PENDING_ROUTES).toEqual(["/account/privacy"]);
+    expect(PENDING_ROUTES).toEqual([]);
     // O17 completed the checkout.
     expect(PENDING_ROUTES).not.toContain(ROUTES.checkout);
     // O18 built the order page.
@@ -38,6 +38,8 @@ describe("ROUTES", () => {
     expect(PENDING_ROUTES).not.toContain(ROUTES.account);
     expect(PENDING_ROUTES).not.toContain(ROUTES.uploadRx);
     expect(PENDING_ROUTES).not.toContain(ROUTES.cart);
+    // P9 built the privacy section.
+    expect(PENDING_ROUTES).not.toContain("/account/privacy");
   });
 
   it("lists the home sections that links target but nothing builds yet (none today)", () => {

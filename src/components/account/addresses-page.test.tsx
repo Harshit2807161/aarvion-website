@@ -550,7 +550,7 @@ describe("AddressesPage: copy", () => {
     expect(
       findClaims(
         Object.values(C)
-          .map((v) => (typeof v === "function" ? v("Asha") : v))
+          .map((v) => (typeof v === "function" ? v("Asha", "Asha") : v))
           .join(" "),
       ),
     ).toEqual([]);

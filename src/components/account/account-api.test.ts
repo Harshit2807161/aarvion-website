@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchProfile, saveName, sendChannelCode, verifyChannelCode } from "./account-api";
+import {
+  fetchProfile,
+  saveName,
+  sendChannelCode,
+  setMarketing,
+  verifyChannelCode,
+} from "./account-api";
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(typeof body === "string" ? body : JSON.stringify(body), {
@@ -242,5 +248,33 @@ describe("account api: verifyChannelCode", () => {
       fetchMock.mockResolvedValueOnce(reply(status, body));
       expect(await verifyChannelCode("email", "a@b.co", "123456")).toEqual({ ok: false, ...want });
     }
+  });
+});
+
+describe("account api: setMarketing", () => {
+  it("PUTs { optedIn } and returns the profile", async () => {
+    expect(await setMarketing(true)).toEqual({ ok: true, profile: PROFILE });
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/account/consents/marketing");
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({
+      method: "PUT",
+      body: JSON.stringify({ optedIn: true }),
+    });
+  });
+
+  it("maps 409 no_consent_record, 401, 429 and anything else", async () => {
+    fetchMock.mockResolvedValueOnce(reply(409, { error: "no_consent_record" }));
+    expect(await setMarketing(false)).toEqual({ ok: false, error: "no_consent_record" });
+    fetchMock.mockResolvedValueOnce(reply(401, { error: "unauthenticated" }));
+    expect(await setMarketing(false)).toEqual({ ok: false, error: "unauthenticated" });
+    fetchMock.mockResolvedValueOnce(reply(429, { error: "rate_limited", retryAfterSec: 60 }));
+    expect(await setMarketing(false)).toEqual({
+      ok: false,
+      error: "rate_limited",
+      retryAfterSec: 60,
+    });
+    fetchMock.mockResolvedValueOnce(reply(500, { error: "internal_error" }));
+    expect(await setMarketing(false)).toEqual({ ok: false, error: "network" });
+    fetchMock.mockResolvedValueOnce(reply(200, { profile: { name: 5 } }));
+    expect(await setMarketing(false)).toEqual({ ok: false, error: "network" });
   });
 });
