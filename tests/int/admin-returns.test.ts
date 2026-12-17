@@ -529,7 +529,12 @@ describe("POST /api/admin/orders/[number]/return", () => {
       expectedRev: o.rev,
     });
     const opened = await open.json();
-    expect(opened.order.return).toEqual({ status: "open", settlement: null, settled: false });
+    expect(opened.order.return).toEqual({
+      status: "open",
+      reason: "damaged",
+      settlement: null,
+      settled: false,
+    });
     const stale = await call(cookie, o.number, { action: "approve", expectedRev: o.rev });
     expect(stale.status).toBe(409);
     const body = await stale.json();
@@ -538,6 +543,7 @@ describe("POST /api/admin/orders/[number]/return", () => {
     const approve = await call(cookie, o.number, { action: "approve", expectedRev: o.rev + 1 });
     expect((await approve.json()).order.return).toEqual({
       status: "approved",
+      reason: "damaged",
       settlement: "offline",
       settled: false,
     });
