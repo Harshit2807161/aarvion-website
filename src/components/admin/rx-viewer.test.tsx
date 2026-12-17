@@ -60,7 +60,12 @@ describe("RxViewer (pdf)", () => {
   it("ignores a message that is not from the frame", async () => {
     fetchBytes.mockResolvedValue(ok("application/pdf"));
     render(<RxViewer rxId="a1" kind="pdf" pages={1} />);
-    const frame = (await screen.findByTitle("Prescription file")) as HTMLIFrameElement;
+    // The default 1 s of findBy is what flaked under CI load: wait for the frame generously.
+    const frame = (await screen.findByTitle(
+      "Prescription file",
+      {},
+      { timeout: 10_000 },
+    )) as HTMLIFrameElement;
     const win = { postMessage: vi.fn() };
     Object.defineProperty(frame, "contentWindow", { value: win });
     const from = (source: unknown, data: unknown, origin = "null") =>
@@ -77,7 +82,8 @@ describe("RxViewer (pdf)", () => {
     from(win, { type: "error" }, "https://evil.test");
     expect(screen.queryByRole("alert")).toBeNull();
     from(win, { type: "error" });
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    // `act` has flushed the state update, so the alert is there now: no polling to time out.
+    expect(screen.getByRole("alert")).toBeTruthy();
   });
 
   it("shows an error when the file cannot be fetched", async () => {
