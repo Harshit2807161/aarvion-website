@@ -335,3 +335,12 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] `approveReady`: "The file has been drawn. Approve is available." (read out politely, not shown, when Approve unlocks)
 - [ ] `approveBlocked`: "The file could not be shown, so this cannot be approved. Ask the customer for a new upload." (the file failed; Reject stays available)
 - [ ] `rateLimited`: "Too many decisions were sent in a short time. Wait a minute, then try again."
+
+## Phase D: audit trail table (D21 part B2)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.audit`, staff-facing).** The prototype's lines are used as given: "Audit trail", When, Who, What, Record, "Append-only. Entries cannot be edited or removed here." and "No entries match.". New lines wait for your approval.
+- [ ] Filter: "Filter the audit trail" (accessible name), "Any action", "Record type", "Any record", "Record id", the placeholder "Number, slug or id", "Filter", "Clear filter"; the record types Order, Prescription, Product, Category, Account (a user) and Message (a notification); a plain-words label for each audit action (for example "Order status changed", "Refund marked as done").
+- [ ] Rows: "System", "Customer" and "Former staff member" for who; "recorded with the payment" (shown after the role on a payment's order status row, naming the staff member who captured it); "Show only this record's entries" (the record button's hint); a year after the date when an entry is not from this year; "N entries, newest first" (the prototype says "N of M entries"); "Load older entries"; "Try another action or a record id." under "No entries match."; "Loading the audit trail…"; "The audit trail could not be loaded. Check your connection and try again."; "none", read aloud for an empty cell.
+- [ ] Record id errors (nothing is sent): "Enter an order number such as AAR-2026-00041.", "Enter the product's slug, such as sacuwin-100, in lower case." (also for a category), "Enter the record's 24-character id.", "Choose a record type first."; and from the server, "That record id is not valid for this record type.".
+- [ ] Refused loads: "Your account can no longer open the audit trail." (403), "The audit trail was not found. Reload the page." (404) and "The audit trail was refused (<code or status>)." (any other 4xx, no Try again).
+
