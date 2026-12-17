@@ -1,5 +1,9 @@
 "use client";
 
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { StaffOrderRow } from "@/server/admin/orders";
+import type { RefundOutcome } from "@/server/orders/refunds";
+import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 
 const COPY = ADMIN_COPY.queues;
@@ -22,6 +26,56 @@ export function failureText(status: number, error: string): string {
   return status >= 500 ? known.server! : known.network!;
 }
 
+/** A refund outcome (`executeRefund`) in words. */
+export function refundText(outcome: RefundOutcome | null): string {
+  if (outcome === "requested") return COPY.refund.requested;
+  if (outcome === "processed") return COPY.refund.processed;
+  if (outcome === "blocked") return COPY.refund.blocked;
+  return COPY.refund.later;
+}
+
+export type Act = {
+  busy: boolean;
+  said: Said | null;
+  /** POSTs `body` to `path` unless a request of this group is in flight (then false, nothing sent). */
+  run: <T>(path: string, body: unknown, ok: (data: T) => string) => Promise<boolean>;
+};
+
+/**
+ * One request at a time for a group of buttons (a queue section, or one order): a double click,
+ * or a click on another row while one is in flight, sends nothing. The answer is said in words,
+ * and `reload` runs after every answer the server gave (a success, or a refusal that may mean the
+ * order moved), so the screen shows the order as it now is. Nothing is retried by itself.
+ */
+export function useAct(reload: () => void): Act {
+  const lock = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<Said | null>(null);
+  const run = useCallback(
+    async <T,>(path: string, body: unknown, ok: (data: T) => string) => {
+      if (lock.current) return false;
+      lock.current = true;
+      setBusy(true);
+      setSaid(null);
+      const res = await adminFetch<T>(path, { method: "POST", body });
+      lock.current = false;
+      setBusy(false);
+      setSaid(
+        res.ok
+          ? { kind: "ok", text: ok(res.data) }
+          : {
+              kind: "error",
+              text: failureText(res.status, res.error),
+            },
+      );
+      if (res.ok || [400, 404, 409].includes(res.status)) reload();
+      return res.ok;
+    },
+    [reload],
+  );
+  return { busy, said, run };
+}
+
 /** The last answer: a polite status for a success, an alert for a refusal. */
 export function SaidLine({ said }: { said: Said | null }) {
   return (
@@ -35,5 +89,252 @@ export function SaidLine({ said }: { said: Said | null }) {
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * A button that asks before it acts: the first press shows the question with "Confirm" and "Not
+ * now" (focus moves to the question), and only "Confirm" runs `onYes`, which closes it again. `children` are extra
+ * fields the question needs (the reason for "No refund needed").
+ */
+export function Confirm({
+  label,
+  question,
+  busy,
+  danger,
+  onYes,
+  children,
+}: {
+  label: string;
+  question: string;
+  busy: boolean;
+  danger?: boolean;
+  /** Returns false to keep the question open (a field it needs is missing). */
+  onYes: () => boolean | void;
+  children?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const qid = useId();
+  const box = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) box.current?.focus();
+    else if (wasOpen.current) trigger.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  if (!open) {
+    return (
+      <button
+        ref={trigger}
+        type="button"
+        className={danger ? "btn sm danger" : "btn sm"}
+        disabled={busy}
+        onClick={() => setOpen(true)}
+      >
+        {label}
+      </button>
+    );
+  }
+  return (
+    <span className="q-ask" role="group" aria-labelledby={qid} tabIndex={-1} ref={box}>
+      <span id={qid}>{question}</span>
+      {children}
+      <span className="q-acts">
+        <button
+          type="button"
+          className={danger ? "btn sm danger solid" : "btn sm primary"}
+          disabled={busy}
+          onClick={() => {
+            if (onYes() !== false) setOpen(false);
+          }}
+        >
+          {COPY.act.confirm}
+        </button>
+        <button
+          type="button"
+          className="btn sm ghost"
+          disabled={busy}
+          onClick={() => setOpen(false)}
+        >
+          {COPY.act.keep}
+        </button>
+      </span>
+    </span>
+  );
+}
+
+export type QueueRow = Pick<StaffOrderRow, "number" | "rev" | "method" | "flags">;
+
+const orderPath = (number: string, tail: "payment-check" | "refund" | "return" | "actions") =>
+  `/api/admin/orders/${encodeURIComponent(number)}/${tail}`;
+
+type CheckOutcome = "placed" | "already" | "refunding" | "mismatch" | "released" | "cancelled";
+
+/** An unpaid order the cron stopped checking: "Check again", and "Cancel unpaid" after a question. */
+export function CheckBlockedActions({ row, act }: { row: QueueRow; act: Act }) {
+  const path = orderPath(row.number, "payment-check");
+  return (
+    <span className="q-acts">
+      <button
+        type="button"
+        className="btn sm"
+        disabled={act.busy}
+        onClick={() =>
+          void act.run<{ outcome: CheckOutcome }>(
+            path,
+            { action: "recheck", expectedRev: row.rev },
+            (d) => COPY.done[d.outcome],
+          )
+        }
+      >
+        {COPY.act.recheck}
+      </button>
+      <Confirm
+        label={COPY.act.cancelUnpaid}
+        question={COPY.ask.cancelUnpaid}
+        busy={act.busy}
+        danger
+        onYes={() =>
+          void act.run(
+            path,
+            { action: "cancel_unpaid", expectedRev: row.rev },
+            () => COPY.done.cancelled,
+          )
+        }
+      />
+    </span>
+  );
+}
+
+const REFUND_ID = /^rfnd_[A-Za-z0-9_-]{1,60}$/;
+
+/**
+ * A refund the system blocked: "Retry refund" (after a question) only for a block that may clear
+ * (`rejected`, `payments_disabled`); for `already_refunded` and `amount_mismatch` only "Mark
+ * refunded" with the Razorpay refund id, checked here for its shape and by the server with Razorpay.
+ */
+export function RefundBlockedActions({ row, act }: { row: QueueRow; act: Act }) {
+  const [refundId, setRefundId] = useState("");
+  const [bad, setBad] = useState(false);
+  const id = useId();
+  const block = row.flags.refundBlocked;
+  if (block === null) return null;
+  const path = orderPath(row.number, "refund");
+  if (block === "rejected" || block === "payments_disabled") {
+    return (
+      <Confirm
+        label={COPY.act.retry}
+        question={COPY.ask.retry}
+        busy={act.busy}
+        onYes={() =>
+          void act.run<{ refund: RefundOutcome | null }>(
+            path,
+            { action: "retry", expectedRev: row.rev },
+            (d) => refundText(d.refund),
+          )
+        }
+      />
+    );
+  }
+  const mark = () => {
+    const value = refundId.trim();
+    if (!REFUND_ID.test(value)) {
+      setBad(true);
+      return;
+    }
+    setBad(false);
+    void act.run(
+      path,
+      { action: "mark_refunded", refundId: value, expectedRev: row.rev },
+      () => COPY.done.markedRefunded,
+    );
+  };
+  return (
+    <span className="q-acts">
+      <label className="sr-only" htmlFor={`${id}-r`}>
+        {COPY.refundId.label}
+      </label>
+      <input
+        id={`${id}-r`}
+        className="input q-refund"
+        placeholder="rfnd_…"
+        autoComplete="off"
+        spellCheck={false}
+        value={refundId}
+        aria-invalid={bad || undefined}
+        aria-describedby={bad ? `${id}-e` : undefined}
+        onChange={(e) => setRefundId(e.target.value)}
+      />
+      <button type="button" className="btn sm" disabled={act.busy} onClick={mark}>
+        {COPY.act.markRefunded}
+      </button>
+      {bad && (
+        <span id={`${id}-e`} className="q-err">
+          {COPY.refundId.bad}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** An open return: approve (with a refund online; outside the app for COD) or reject. */
+export function ReturnDecision({ row, act }: { row: QueueRow; act: Act }) {
+  const path = orderPath(row.number, "return");
+  const cod = row.method === "cod";
+  return (
+    <span className="q-acts">
+      <Confirm
+        label={cod ? COPY.act.approveCod : COPY.act.approveRefund}
+        question={cod ? COPY.ask.approveCod : COPY.ask.approveRefund}
+        busy={act.busy}
+        onYes={() =>
+          void act.run<{ refund: RefundOutcome | null }>(
+            path,
+            { action: "approve", expectedRev: row.rev },
+            (d) => (cod ? COPY.done.approvedCod : refundText(d.refund)),
+          )
+        }
+      />
+      <Confirm
+        label={COPY.act.reject}
+        question={COPY.ask.reject}
+        busy={act.busy}
+        danger
+        onYes={() =>
+          void act.run(path, { action: "reject", expectedRev: row.rev }, () => COPY.done.rejected)
+        }
+      />
+    </span>
+  );
+}
+
+/** One plain action behind a question: COD cash collected, return cash handed back, the Rx hold. */
+export function SimpleAction({
+  row,
+  act,
+  kind,
+}: {
+  row: QueueRow;
+  act: Act;
+  kind: "codCollected" | "settle" | "hold";
+}) {
+  const [path, body, done] =
+    kind === "codCollected"
+      ? [orderPath(row.number, "actions"), { action: "cod_collected" }, COPY.done.codCollected]
+      : kind === "settle"
+        ? [orderPath(row.number, "return"), { action: "settle" }, COPY.done.settled]
+        : [
+            orderPath(row.number, "actions"),
+            { action: "hold", reason: "rx_query" },
+            COPY.done.held,
+          ];
+  return (
+    <Confirm
+      label={COPY.act[kind]}
+      question={COPY.ask[kind]}
+      busy={act.busy}
+      onYes={() => void act.run(path, { ...body, expectedRev: row.rev }, () => done)}
+    />
   );
 }

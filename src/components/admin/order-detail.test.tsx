@@ -223,11 +223,12 @@ describe("the order detail", () => {
     expect(screen.queryByRole("link", { name: /prescriptions/i })).toBeNull();
   });
 
-  it("explains a blocked refund and points to the queues without re-doing the action", async () => {
+  it("explains a blocked refund, points to the queues and offers only Mark refunded for amount_mismatch", async () => {
     const v = view({
       status: "cancelled",
       actions: [],
       paymentStatus: "refund_pending",
+      flags: { ...view().flags, refundBlocked: "amount_mismatch" },
       payment: {
         ...view().payment,
         status: "refund_pending",
@@ -247,7 +248,35 @@ describe("the order detail", () => {
       "href",
       "/admin/queues",
     );
-    expect(screen.queryByRole("button", { name: /refund/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry refund" })).toBeNull();
+    expect(screen.getByLabelText("Razorpay refund id")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark refunded" })).toBeInTheDocument();
+  });
+
+  it("acts on a blocked payment check from the detail, then reads the order again", async () => {
+    const blocked = view({
+      status: "pending_payment",
+      actions: [],
+      paymentStatus: "pending",
+      flags: { ...view().flags, checkBlocked: true },
+      payment: { ...view().payment, status: "pending", paidAt: null, checkBlocked: true },
+    });
+    const fn = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? json(200, { outcome: "released", order: {} })
+        : json(200, { order: blocked }),
+    );
+    vi.stubGlobal("fetch", fn);
+    await mount();
+    expect(screen.getByRole("button", { name: "Cancel unpaid" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText(/No payment found/)).toBeInTheDocument();
+    const calls = fn.mock.calls.map((c) => [c[0], c[1]?.method ?? "GET"]);
+    expect(calls).toEqual([
+      [`/api/admin/orders/${NUMBER}`, "GET"],
+      [`/api/admin/orders/${NUMBER}/payment-check`, "POST"],
+      [`/api/admin/orders/${NUMBER}`, "GET"],
+    ]);
   });
 
   it("offers the return form on a delivered order with no return, to roles that act on returns", async () => {

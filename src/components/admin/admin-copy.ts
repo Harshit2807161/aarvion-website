@@ -312,8 +312,69 @@ export const ADMIN_COPY = {
       server: "Something went wrong on the server. Reload before you try again.",
       network: "That did not work. Check your connection and try again.",
     },
+    act: {
+      refundedInRazorpay: "I refunded it in Razorpay", // brief
+      noRefund: "No refund needed", // brief
+      recheck: "Check again", // brief
+      cancelUnpaid: "Cancel unpaid", // brief
+      retry: "Retry refund", // brief
+      markRefunded: "Mark refunded", // brief
+      codCollected: "Mark COD collected", // brief
+      approveRefund: "Approve and refund", // brief
+      approveCod: "Approve (COD, refund outside the app)", // brief
+      reject: "Reject", // brief
+      settle: "Mark cash handed back",
+      hold: "Put on hold: Prescription query",
+      confirm: "Confirm",
+      keep: "Not now",
+    },
+    ask: {
+      refundedInRazorpay:
+        "Close this mismatch? The server first checks with Razorpay that the payment is refunded in full.",
+      noRefund: "Close this mismatch without a refund? Only when no money is owed.",
+      cancelUnpaid:
+        "Cancel this unpaid order? The server checks Razorpay for a captured payment first. This cannot be undone.",
+      retry: "Send this refund to Razorpay again?",
+      codCollected: "Record the cash for this order as collected?",
+      approveRefund: "Approve this return and refund the full amount through Razorpay?",
+      approveCod: "Approve this return? You hand the cash back yourself, then mark it here.",
+      reject: "Reject this return? The customer is not refunded.",
+      settle: "Record that the customer has the cash back?",
+      hold: "Put this order on hold and ask the customer for a new prescription?",
+    },
+    why: {
+      label: "Why is no refund needed?",
+      choose: "Choose…",
+      duplicate_report: "The same payment reported twice",
+      test_payment: "A test payment",
+      other: "Other",
+    },
+    refundId: {
+      label: "Razorpay refund id",
+      bad: "Enter the refund id as Razorpay shows it, starting with rfnd_.",
+    },
     done: {
+      resolved: "Mismatch closed.",
+      placed: "Payment found: the order is placed.",
+      already: "This payment was already applied.",
+      refunding: "The order was cancelled, so this payment is being refunded.",
+      mismatch:
+        "A payment was found that does not match the order. It is listed under Payment mismatches.",
+      released: "No payment found. The system will check this order again.",
+      cancelled: "Order cancelled as unpaid.",
+      markedRefunded: "Recorded as refunded.",
+      codCollected: "Cash recorded as collected.",
+      approvedCod: "Return approved. Hand the cash back, then mark it under COD return cash.",
+      rejected: "Return rejected.",
+      settled: "Cash handed back is recorded.",
+      held: "Order put on hold. The customer is asked for a new prescription.",
       opened: "Return opened.",
+    },
+    refund: {
+      requested: "Refund sent to Razorpay.",
+      processed: "Refunded.",
+      blocked: "Razorpay refused the refund again. It stays in Refunds blocked.",
+      later: "The refund will be retried automatically.",
     },
     returnForm: {
       title: "Open a return",

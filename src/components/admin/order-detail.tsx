@@ -10,6 +10,7 @@ import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { OrderActionForm, type ActionResult } from "./order-action-form";
 import { PayChip, RxChip, StatusChip } from "./order-parts";
+import { CheckBlockedActions, RefundBlockedActions, SaidLine, useAct } from "./queue-actions";
 import { ReturnForm } from "./return-form";
 
 const COPY = ADMIN_COPY.orders;
@@ -65,8 +66,9 @@ function refundState(o: StaffOrderView): string | null {
  * cancellation and the actions the server lists for it (`order.actions`; a role that may not act
  * sees none). The detail read is audited by the server, so this reads it once on load and again
  * after each action or conflict, never on a timer. A conflict (409) shows the server's reason
- * and shows the order as it now is. A delivered order with no return offers "Open a return"
- * (`returns.act`, D19), which waits for a reload like the action forms.
+ * and shows the order as it now is. A blocked payment check or refund offers its queue actions
+ * (`queues.act`, D19); a delivered order with no return offers "Open a return" (`returns.act`,
+ * D19), which waits for a reload like the action forms.
  */
 export function OrderDetail({ number }: { number: string }) {
   const me = useStaff();
@@ -106,6 +108,13 @@ export function OrderDetail({ number }: { number: string }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The blocked-payment actions (D19): one request at a time, and the order is read again quietly.
+  const reloadQuietly = useCallback(() => {
+    setSync("reloading");
+    load(true);
+  }, [load]);
+  const act = useAct(reloadQuietly);
 
   const done = (r: ActionResult) => {
     setNotice(r);
@@ -348,6 +357,13 @@ export function OrderDetail({ number }: { number: string }) {
                   )}
                 </dd>
               </dl>
+              {blocked && hasCap(me, "queues.act") && (
+                <div className="q-detail">
+                  <SaidLine said={act.said} />
+                  {order.payment.checkBlocked && <CheckBlockedActions row={order} act={act} />}
+                  {order.flags.refundBlocked && <RefundBlockedActions row={order} act={act} />}
+                </div>
+              )}
               {blocked && hasCap(me, "queues.act") && (
                 <p style={{ marginTop: "0.75rem" }}>
                   <Link href="/admin/queues" prefetch={false}>
