@@ -337,6 +337,8 @@ export const ADMIN_COPY = {
       cancelUnpaid:
         "Cancel this unpaid order? The server checks Razorpay for a captured payment first. This cannot be undone.",
       retry: (amount: string) => `Send this ${amount} refund to Razorpay again?`,
+      markRefundedCaptured: (id: string) =>
+        `Record this order as refunded with Razorpay refund ${id}, for the whole payment Razorpay captured (it differs from the order total)? The server checks it with Razorpay first, and the customer gets a message that the order is refunded.`,
       markRefunded: (id: string, amount: string) =>
         `Record this order as refunded in full (${amount}) with Razorpay refund ${id}? The server checks it with Razorpay first, and the customer gets a message that the order is refunded.`,
       codCollected: "Record the cash for this order as collected?",

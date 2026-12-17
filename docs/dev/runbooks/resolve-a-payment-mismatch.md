@@ -54,7 +54,8 @@ After six failed gateway checks in a row the cron stops asking about a prepaid o
 `pending_payment` and flags it `checkBlocked` (one `payment.check_blocked` audit row). It shows in
 the dashboard's "Check blocked" count and `GET /api/admin/orders?queue=check_blocked`. On the
 order's admin page, operations and admin get the buttons "Check again" and "Cancel unpaid" (it asks
-first); underneath, staff act with `POST /api/admin/orders/<number>/payment-check` `{ action, expectedRev }` (`expectedRev` is the
+first). The order's plain "Cancel" is not offered on such an order and the server refuses it
+(`use_cancel_unpaid`): it would not ask the gateway. Underneath, staff act with `POST /api/admin/orders/<number>/payment-check` `{ action, expectedRev }` (`expectedRev` is the
 order's `rev` as the screen showed it; a different one is `stale`):
 
 - **recheck** ("Check again"): the server lists the gateway order's payments and applies every

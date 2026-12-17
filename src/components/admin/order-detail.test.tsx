@@ -287,6 +287,60 @@ describe("the order detail", () => {
     expect(screen.queryByRole("button", { name: "Cancel order" })).toBeNull();
   });
 
+  it("holds the blocked-payment buttons while the order is read again", async () => {
+    const blocked = view({
+      status: "pending_payment",
+      actions: [],
+      paymentStatus: "pending",
+      flags: { ...view().flags, checkBlocked: true },
+      payment: { ...view().payment, status: "pending", paidAt: null, checkBlocked: true },
+    });
+    let gets = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const fn = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return json(409, { error: "stale" });
+      if (gets++ > 0) await gate;
+      return json(200, { order: blocked });
+    });
+    vi.stubGlobal("fetch", fn);
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(fn).toHaveBeenCalledTimes(3));
+    expect(screen.getByRole("button", { name: "Check again" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel unpaid" })).toBeDisabled();
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled());
+  });
+
+  it("says a stale return's refusal once while the form stays", async () => {
+    const history = [
+      ...view().history,
+      {
+        from: "shipped" as const,
+        to: "delivered" as const,
+        at: new Date(Date.now() - 3_600_000).toISOString(),
+        by: "staff" as const,
+      },
+    ];
+    const fn = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? json(409, { error: "stale" })
+        : json(200, { order: view({ status: "delivered", actions: [], history }) }),
+    );
+    vi.stubGlobal("fetch", fn);
+    await mount({ ...OPERATIONS, caps: [...OPERATIONS.caps, "returns.act"] });
+    const panel = screen.getByRole("region", { name: "Open a return" });
+    fireEvent.change(within(panel).getByLabelText("Reason"), { target: { value: "damaged" } });
+    fireEvent.change(within(panel).getByLabelText("When did the customer report it?"), {
+      target: { value: new Date(Date.now() - 60_000 + 330 * 60_000).toISOString().slice(0, 16) },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Open return" }));
+    await waitFor(() => expect(fn).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(within(panel).getByRole("alert")).toBeInTheDocument());
+    expect(screen.getAllByText(/This order changed while you were looking at it/)).toHaveLength(1);
+  });
+
   it("keeps the answer of a payment action on screen after the reload unblocks the order", async () => {
     const blocked = view({
       status: "pending_payment",
@@ -439,7 +493,7 @@ describe("the order detail", () => {
     });
     fireEvent.click(within(panel).getByRole("button", { name: "Open return" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Open a return" })).toBeNull());
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    expect(await screen.findByRole("alert")).toHaveTextContent(
       "This order changed while you were looking at it.",
     );
     expect(screen.getByText("Return open")).toBeInTheDocument();

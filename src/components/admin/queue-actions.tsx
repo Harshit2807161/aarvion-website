@@ -103,7 +103,7 @@ export function SaidLine({ said }: { said: Said | null }) {
 
 /**
  * A button that asks before it acts: the first press shows the question with "Confirm" and "Not
- * now" (focus moves to the question), and only "Confirm" runs `onYes`, which closes it again. `children` are extra
+ * now" (focus moves to the question; Escape is Not now), and only "Confirm" runs `onYes`, which closes it again. `children` are extra
  * fields the question needs (the reason for "No refund needed").
  */
 export function Confirm({
@@ -151,7 +151,16 @@ export function Confirm({
     );
   }
   return (
-    <span className="q-ask" role="group" aria-labelledby={qid} tabIndex={-1} ref={box}>
+    <span
+      className="q-ask"
+      role="group"
+      aria-labelledby={qid}
+      tabIndex={-1}
+      ref={box}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setOpen(false);
+      }}
+    >
       <span id={qid}>{question}</span>
       {children}
       <span className="q-acts">
@@ -275,16 +284,24 @@ export function RefundBlockedActions({ row, act }: { row: QueueRow; act: Act }) 
       />
       <Confirm
         label={COPY.act.markRefunded}
-        question={COPY.ask.markRefunded(refundId.trim(), formatRupees(row.payablePaise))}
+        question={
+          // With amount_mismatch the order total is not what was captured, so name no figure.
+          block === "amount_mismatch"
+            ? COPY.ask.markRefundedCaptured(refundId.trim())
+            : COPY.ask.markRefunded(refundId.trim(), formatRupees(row.payablePaise))
+        }
         busy={act.busy}
         beforeOpen={checked}
-        onYes={() =>
+        onYes={() => {
+          // The field stays editable: check what will be sent, not what was asked about.
+          if (!checked()) return false;
           void act.run(
             path,
             { action: "mark_refunded", refundId: refundId.trim(), expectedRev: row.rev },
             () => COPY.done.markedRefunded,
-          )
-        }
+          );
+          return true;
+        }}
       />
       {bad && (
         <span id={`${id}-e`} className="q-err">

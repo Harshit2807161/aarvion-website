@@ -250,6 +250,46 @@ describe("server refusals, each in its own words", () => {
   });
 });
 
+describe("the question itself", () => {
+  it("Escape closes it, sends nothing and gives focus back to the button", async () => {
+    const fn = mockApi();
+    const row = { ...ROW, flags: { ...NO_FLAGS, refundBlocked: "already_refunded" as const } };
+    render(<Group>{(a) => <RefundBlockedActions row={row} act={a} />}</Group>);
+    fireEvent.change(screen.getByLabelText("Razorpay refund id"), { target: { value: "rfnd_1" } });
+    await click("Mark refunded");
+    fireEvent.keyDown(screen.getByRole("group"), { key: "Escape" });
+    await flush();
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.getByRole("button", { name: "Mark refunded" })).toHaveFocus();
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("checks the refund id again on Confirm: an id changed after the question opened is not sent", async () => {
+    const fn = mockApi();
+    const row = { ...ROW, flags: { ...NO_FLAGS, refundBlocked: "already_refunded" as const } };
+    render(<Group>{(a) => <RefundBlockedActions row={row} act={a} />}</Group>);
+    const input = screen.getByLabelText("Razorpay refund id");
+    fireEvent.change(input, { target: { value: "rfnd_1" } });
+    await click("Mark refunded");
+    fireEvent.change(input, { target: { value: "oops" } });
+    await click("Confirm");
+    expect(fn).not.toHaveBeenCalled();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("on amount_mismatch, names the payment Razorpay captured, not the order total", async () => {
+    mockApi();
+    const row = { ...ROW, flags: { ...NO_FLAGS, refundBlocked: "amount_mismatch" as const } };
+    render(<Group>{(a) => <RefundBlockedActions row={row} act={a} />}</Group>);
+    fireEvent.change(screen.getByLabelText("Razorpay refund id"), { target: { value: "rfnd_1" } });
+    await click("Mark refunded");
+    const ask = screen.getByRole("group");
+    expect(ask).not.toHaveTextContent("₹1,299");
+    expect(ask).toHaveTextContent("the whole payment Razorpay captured");
+    expect(ask).toHaveTextContent("the customer gets a message");
+  });
+});
+
 describe("the questions name what is at stake", () => {
   it("Retry refund and Approve and refund state the amount", async () => {
     mockApi();

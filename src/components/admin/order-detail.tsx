@@ -170,6 +170,15 @@ export function OrderDetail({ number }: { number: string }) {
   // notice, which outlives the reload that unblocks the order, and the order is read again
   // quietly (a failed read has its own alert, with "saved" after a success).
   const act = useAct(noReload, (said, reload) => done({ ...said, reload }));
+  // While the order is read again its rev is out of date: the buttons wait, as the forms do.
+  const held = { ...act, busy: act.busy || sync !== "idle" };
+  // A return-form refusal waiting to learn whether the reload keeps the form on screen.
+  const returnRefusal = useRef<ActionResult | null>(null);
+  useEffect(() => {
+    if (!returnRefusal.current || sync === "reloading") return;
+    if (order?.return) setNotice(returnRefusal.current);
+    returnRefusal.current = null;
+  }, [order, sync]);
 
   if (state === "missing" || state === "failed" || !order) {
     return (
@@ -415,8 +424,8 @@ export function OrderDetail({ number }: { number: string }) {
               </dl>
               {blocked && hasCap(me, "queues.act") && (
                 <div className="q-detail">
-                  {order.payment.checkBlocked && <CheckBlockedActions row={order} act={act} />}
-                  {order.flags.refundBlocked && <RefundBlockedActions row={order} act={act} />}
+                  {order.payment.checkBlocked && <CheckBlockedActions row={order} act={held} />}
+                  {order.flags.refundBlocked && <RefundBlockedActions row={order} act={held} />}
                 </div>
               )}
               {blocked && hasCap(me, "queues.act") && (
@@ -512,9 +521,11 @@ export function OrderDetail({ number }: { number: string }) {
                   deliveredAt={deliveredAt}
                   disabled={sync !== "idle"}
                   onDone={(said, reload) => {
-                    // Said at the top as well as at the form: a success closes the form, and so
-                    // does a stale answer whose reload shows a return a colleague just opened.
-                    setNotice({ ...said, reload });
+                    // A success closes the form, so it is said at the top. A refusal is said at
+                    // the form, and at the top only if the reload closes the form too (a return a
+                    // colleague just opened): see the effect on `order`.
+                    if (said.kind === "ok") setNotice({ ...said, reload });
+                    else returnRefusal.current = { ...said, reload };
                     if (reload) {
                       setSync("reloading");
                       load(true);
