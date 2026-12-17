@@ -10,6 +10,7 @@
 import { call } from "@/components/auth/api";
 import type { AddressInput, AddressView } from "@/server/account/addresses";
 import type { ProfileView } from "@/server/account/profile";
+import type { DeleteRequestView } from "@/server/privacy/requests";
 
 export type { AddressInput, AddressView, ProfileView };
 
@@ -22,14 +23,18 @@ export type Failure<E extends string = never> = {
 };
 
 const TIMEOUT_MS = 15_000;
+const EXPORT_TIMEOUT_MS = 60_000;
 
 /**
  * One signal for the request: the 15 s timeout, and the caller's abort when given. `call` spreads
  * `init` after its own timeout signal, so passing the caller's signal alone would drop the timeout.
  */
-function requestSignal(caller?: AbortSignal): { signal: AbortSignal; done: () => void } {
+function requestSignal(
+  caller?: AbortSignal,
+  timeoutMs = TIMEOUT_MS,
+): { signal: AbortSignal; done: () => void } {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const onAbort = () => ctl.abort();
   if (caller?.aborted) ctl.abort();
   else caller?.addEventListener("abort", onAbort, { once: true });
@@ -289,4 +294,99 @@ export async function setMarketing(optedIn: boolean): Promise<SetMarketingResult
   });
   const profile = r?.status === 200 ? toProfile(r.body) : null;
   return profile ? { ok: true, profile } : failure(r, ["no_consent_record"] as const);
+}
+
+export type ExportResult = { ok: true; blob: Blob; filename: string } | Failure<"export_too_large">;
+
+const EXPORT_FALLBACK_NAME = "aarvion-data.json";
+
+/** The name in `Content-Disposition`, if it is a plain file name; the download is never named by an odd header. */
+function exportFilename(header: string | null): string {
+  const name = header?.match(/filename="([^"]+)"/)?.[1];
+  return name && /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/.test(name) ? name : EXPORT_FALLBACK_NAME;
+}
+
+/**
+ * `GET /api/account/privacy/export`: the caller's data as a file. 200 gives the blob and the file
+ * name from `Content-Disposition` (`aarvion-data.json` without a usable one); 401; 409
+ * `export_too_large`; 429 (5 a day, with the wait); anything else, including the cross-site 403,
+ * is `network`. The body is personal data: it is returned to the caller and never kept here.
+ */
+export async function downloadExport(signal?: AbortSignal): Promise<ExportResult> {
+  if (signal?.aborted) return { ok: false, error: "network" };
+  // A whole account's JSON can be large: the file read (headers and body) has its own, longer limit.
+  const { signal: s, done } = requestSignal(signal, EXPORT_TIMEOUT_MS);
+  try {
+    const res = await fetch("/api/account/privacy/export", {
+      method: "GET",
+      cache: "no-store",
+      credentials: "same-origin",
+      signal: s,
+    });
+    if (res.status === 200) {
+      const blob = await res.blob();
+      return { ok: true, blob, filename: exportFilename(res.headers.get("Content-Disposition")) };
+    }
+    let body: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = await res.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+        body = parsed as Record<string, unknown>;
+    } catch {
+      body = null;
+    }
+    return failure({ status: res.status, ok: false, body }, ["export_too_large"] as const);
+  } catch {
+    return { ok: false, error: "network" };
+  } finally {
+    done();
+  }
+}
+
+/** The server's request as it travels in JSON: the two dates are ISO strings. */
+export type DeletionRequestView = Omit<DeleteRequestView, "createdAt" | "closedAt"> & {
+  createdAt: string;
+  closedAt: string | null;
+};
+export type DeletionRequestResult = { ok: true; request: DeletionRequestView | null } | Failure;
+
+const STATUSES = ["open", "done", "refused"];
+const REASONS = ["open_orders", "staff_account", "legal_hold", "other"];
+
+/** A request as the route sends it, or `undefined` for a shape this page does not know. */
+function toRequest(v: unknown): DeletionRequestView | null | undefined {
+  if (v === null) return null;
+  if (!v || typeof v !== "object") return undefined;
+  const r = v as Record<string, unknown>;
+  const ok =
+    typeof r.id === "string" &&
+    typeof r.status === "string" &&
+    STATUSES.includes(r.status) &&
+    (r.reason === null || (typeof r.reason === "string" && REASONS.includes(r.reason))) &&
+    typeof r.createdAt === "string" &&
+    Number.isFinite(Date.parse(r.createdAt)) &&
+    (r.closedAt === null || typeof r.closedAt === "string");
+  return ok ? (v as DeletionRequestView) : undefined;
+}
+
+/** `GET /api/account/privacy/delete-request`: 200 `{ request }`, the latest one or `null`; 401. */
+export async function getDeletionRequest(signal?: AbortSignal): Promise<DeletionRequestResult> {
+  const r = await send(
+    "/api/account/privacy/delete-request",
+    { method: "GET", cache: "no-store" },
+    signal,
+  );
+  const request = r?.status === 200 && r.body ? toRequest(r.body.request) : undefined;
+  return request === undefined ? failure(r) : { ok: true, request };
+}
+
+/**
+ * `POST /api/account/privacy/delete-request` (no body): asks the owner to delete the account.
+ * 201 for a new request, 200 for the one already open; 401; 429 (3 a day, every call counts).
+ * It deletes nothing: read the request again with `getDeletionRequest`.
+ */
+export async function requestDeletion(): Promise<{ ok: true } | Failure> {
+  const r = await send("/api/account/privacy/delete-request", { method: "POST" });
+  const done = (r?.status === 200 || r?.status === 201) && r.body?.status === "open";
+  return done ? { ok: true } : failure(r);
 }
