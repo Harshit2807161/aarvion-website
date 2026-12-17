@@ -21,6 +21,25 @@ describe("useSignedOutWatch", () => {
     expect(onOut).toHaveBeenCalledTimes(1);
   });
 
+  it("asks nothing when a tab is hidden, and asks again once it is visible", async () => {
+    session.mockResolvedValue({ state: "out" });
+    const onOut = vi.fn();
+    renderHook(() => useSignedOutWatch(onOut, true));
+    const state = vi.spyOn(document, "visibilityState", "get");
+    try {
+      state.mockReturnValue("hidden");
+      await act(async () => show());
+      expect(session).not.toHaveBeenCalled();
+      expect(onOut).not.toHaveBeenCalled();
+      state.mockReturnValue("visible");
+      await act(async () => show());
+      expect(session).toHaveBeenCalledTimes(1);
+      expect(onOut).toHaveBeenCalledTimes(1);
+    } finally {
+      state.mockRestore();
+    }
+  });
+
   it("does nothing for unknown or in", async () => {
     const onOut = vi.fn();
     renderHook(() => useSignedOutWatch(onOut, true));

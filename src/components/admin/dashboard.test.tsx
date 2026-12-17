@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
+import type { DashboardCounts } from "@/server/admin/orders";
 import type { StaffCap } from "@/server/admin/permissions";
 import { ADMIN_LIVE_PAGES, AdminShell, type StaffMe } from "./admin-shell";
 import { Dashboard } from "./dashboard";
@@ -19,7 +20,7 @@ const OPERATIONS: StaffMe = {
   caps: ["dashboard.read", "orders.read", "orders.act", "queues.act"] satisfies StaffCap[],
 };
 
-const COUNTS = {
+const COUNTS: DashboardCounts = {
   rxPending: 7,
   toPack: 3,
   toShip: 2,
@@ -31,6 +32,8 @@ const COUNTS = {
     refundsBlocked: 1,
     codToCollect: 0,
     returnsOpen: 0,
+    returnsCashDue: 0,
+    rxLapsed: 0,
     deadNotifications: 4,
   },
 };
@@ -258,6 +261,23 @@ describe("Dashboard: Needs attention", () => {
       "/admin/queues#deadNotifications",
     ]);
     expect(within(panel).queryByText(/Unpaid checks/)).not.toBeInTheDocument();
+  });
+
+  it("links every queue count, in the camelCase ids the queues page's sections carry", async () => {
+    const all = Object.fromEntries(Object.keys(COUNTS.queues).map((k) => [k, 1]));
+    mockApi({ ...COUNTS, queues: all as DashboardCounts["queues"] });
+    await mount(OPERATIONS);
+    const panel = screen.getByRole("region", { name: "Needs attention" });
+    const hrefs = within(panel)
+      .getAllByRole("link")
+      .map((a) => a.getAttribute("href"));
+    expect(hrefs.sort()).toEqual(
+      Object.keys(COUNTS.queues)
+        .map((k) => `/admin/queues#${k}`)
+        .sort(),
+    );
+    expect(within(panel).getByRole("link", { name: /COD return cash to hand back/ })).toBeVisible();
+    expect(within(panel).getByRole("link", { name: /lapsed prescription/ })).toBeVisible();
   });
 
   it("links to /admin/queues even though that page is not live yet (the nav hides it)", async () => {

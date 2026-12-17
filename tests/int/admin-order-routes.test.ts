@@ -12,7 +12,7 @@ import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests } from "@/server/deps";
-import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { ORDERS_COLLECTION, staffQueueFilter, type OrderDoc } from "@/server/orders/orders";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { installClock } from "../helpers/clock";
@@ -147,9 +147,117 @@ describe("dashboardCounts", () => {
       codToCollect: 1,
       returnsOpen: 0,
       returnsCashDue: 0,
+      rxLapsed: 0,
       deadNotifications: 0,
     });
   });
+
+  it("lists orders on an approved Rx that has lapsed at now (rx_lapsed): placed, confirmed or packed", async () => {
+    const uid = new ObjectId();
+    const lapsedRx = (
+      await seedRx(uid, {
+        status: "approved",
+        rxDate: new Date(clock.now().getTime() - 240 * 24 * HOUR), // 8 months ago
+      })
+    )._id;
+    const ended = (
+      await seedRx(uid, { status: "approved", validUntil: new Date(clock.now().getTime() - HOUR) })
+    )._id;
+    const placed = await mk("placed", { rxId: lapsedRx });
+    const confirmed = await mk("confirmed", { rxId: ended });
+    const packed = await mk("packed", { rxId: lapsedRx });
+    // Not in it: shipped or on hold already, a valid Rx, a pending or rejected Rx, no Rx.
+    await mk("shipped", { rxId: lapsedRx });
+    await mk("on_hold", { rxId: lapsedRx });
+    await mk("confirmed", { rxId: (await seedRx(uid, { status: "approved" }))._id });
+    await mk("placed", { rxId: (await seedRx(uid, { status: "pending" }))._id });
+    await mk("placed", { rxId: (await seedRx(uid, { status: "rejected" }))._id });
+    await mk("placed", { rxId: null, rxRequired: false });
+    expect((await dashboardCounts(clock.now())).queues.rxLapsed).toBe(3);
+    const { cookie } = await seedStaff("operations");
+    const rows = (await (await list(cookie, "?queue=rx_lapsed")).json()).rows as {
+      number: string;
+    }[];
+    expect(rows.map((r) => r.number).sort()).toEqual(
+      [placed.number, confirmed.number, packed.number].sort(),
+    );
+  });
+
+  it("puts an Rx in rx_lapsed from the instant it stops being valid, not before (validUntil is exclusive)", async () => {
+    const uid = new ObjectId();
+    const now = clock.now();
+    const endsNow = await mk("placed", {
+      rxId: (await seedRx(uid, { status: "approved", validUntil: now }))._id,
+    });
+    await mk("placed", {
+      rxId: (await seedRx(uid, { status: "approved", validUntil: new Date(now.getTime() + 1) }))
+        ._id,
+    });
+    const { cookie } = await seedStaff("operations");
+    const rows = (await (await list(cookie, "?queue=rx_lapsed")).json()).rows as {
+      number: string;
+    }[];
+    expect(rows.map((r) => r.number)).toEqual([endsNow.number]);
+  });
+
+  it("lists approved COD returns whose cash-back is not recorded (returns_cash_due)", async () => {
+    const ret = (over: Record<string, unknown>) => ({
+      status: "approved",
+      reason: "damaged",
+      reportedAt: clock.now(),
+      note: null,
+      openedAt: clock.now(),
+      openedBy: new ObjectId(),
+      decidedAt: clock.now(),
+      decidedBy: new ObjectId(),
+      settlement: "offline",
+      settledAt: null,
+      settledBy: null,
+      ...over,
+    });
+    const due = await mk("delivered");
+    await setOrder(due, { return: ret({}) });
+    const settled = await mk("delivered");
+    await setOrder(settled, { return: ret({ settledAt: clock.now() }) });
+    const open = await mk("delivered");
+    await setOrder(open, { return: ret({ status: "open", settlement: null }) });
+    const { cookie } = await seedStaff("operations");
+    const rows = (await (await list(cookie, "?queue=returns_cash_due")).json()).rows as {
+      number: string;
+    }[];
+    expect(rows.map((r) => r.number)).toEqual([due.number]);
+    expect((await dashboardCounts(clock.now())).queues.returnsCashDue).toBe(1);
+  });
+});
+
+describe("the return queues' index", () => {
+  it("is registered as a partial index on return.status, updatedAt, _id", async () => {
+    const idx = (await (await db()).collection(ORDERS_COLLECTION).indexes()).find(
+      (i) => i.name === "return_status_updatedAt_id",
+    );
+    expect(idx).toMatchObject({
+      key: { "return.status": 1, updatedAt: 1, _id: 1 },
+      partialFilterExpression: { "return.status": { $type: "string" } },
+    });
+  });
+
+  it.each(["return_open", "returns_cash_due"] as const)(
+    "%s is read through it, in the list's keyset order",
+    async (queue) => {
+      await mk("delivered");
+      const plan = JSON.stringify(
+        await (
+          await db()
+        )
+          .collection<OrderDoc>(ORDERS_COLLECTION)
+          .find({ $and: [await staffQueueFilter(queue, clock.now())] })
+          .sort({ updatedAt: 1, _id: 1 })
+          .explain("queryPlanner"),
+      );
+      expect(plan).toContain("return_status_updatedAt_id");
+      expect(plan).not.toContain('"SORT"');
+    },
+  );
 });
 
 describe("listOrdersForStaff and GET /api/admin/orders", () => {

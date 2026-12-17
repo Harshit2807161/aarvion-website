@@ -10,6 +10,7 @@ import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { OrderActionForm, type ActionResult } from "./order-action-form";
 import { PayChip, RxChip, StatusChip } from "./order-parts";
+import { ReturnForm } from "./return-form";
 
 const COPY = ADMIN_COPY.orders;
 
@@ -64,7 +65,8 @@ function refundState(o: StaffOrderView): string | null {
  * cancellation and the actions the server lists for it (`order.actions`; a role that may not act
  * sees none). The detail read is audited by the server, so this reads it once on load and again
  * after each action or conflict, never on a timer. A conflict (409) shows the server's reason
- * and shows the order as it now is.
+ * and shows the order as it now is. A delivered order with no return offers "Open a return"
+ * (`returns.act`, D19), which waits for a reload like the action forms.
  */
 export function OrderDetail({ number }: { number: string }) {
   const me = useStaff();
@@ -195,6 +197,10 @@ export function OrderDetail({ number }: { number: string }) {
   const refund = refundState(order);
   const blocked = !!order.payment.refund?.blocked || order.payment.checkBlocked;
   const url = order.shipment?.trackingUrl;
+  const deliveredAt =
+    order.status === "delivered"
+      ? (order.history.findLast((h) => h.to === "delivered")?.at ?? null)
+      : null;
   const addr = order.address;
 
   return (
@@ -471,6 +477,31 @@ export function OrderDetail({ number }: { number: string }) {
               </div>
               <div className="panel-body">
                 <p>{COPY.returnStates[order.return.status]}</p>
+              </div>
+            </section>
+          )}
+          {deliveredAt && !order.return && hasCap(me, "returns.act") && (
+            <section className="panel" aria-labelledby="h-open-return">
+              <div className="panel-head">
+                <h2 id="h-open-return">{ADMIN_COPY.queues.returnForm.title}</h2>
+              </div>
+              <div className="panel-body">
+                {/* Not keyed by rev: a stale answer keeps what was typed, and the error, while the
+                    order is read again. */}
+                <ReturnForm
+                  number={order.number}
+                  rev={order.rev}
+                  deliveredAt={deliveredAt}
+                  disabled={sync !== "idle"}
+                  onDone={(said, reload) => {
+                    // A success closes the form, so it is said at the top; a refusal stays at the form.
+                    if (said.kind === "ok") setNotice({ ...said, reload });
+                    if (reload) {
+                      setSync("reloading");
+                      load(true);
+                    }
+                  }}
+                />
               </div>
             </section>
           )}
