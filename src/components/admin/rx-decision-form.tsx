@@ -10,6 +10,7 @@ import type { CascadeReport } from "@/server/admin/rx-review";
 import type { RxStaffView } from "@/server/admin/rx-queue";
 import type { RxRejectReason } from "@/server/prescriptions/review";
 import { adminFetch } from "./admin-api";
+import type { ViewerStatus } from "./rx-viewer";
 import { ADMIN_COPY } from "./admin-copy";
 
 const COPY = ADMIN_COPY.rx.review;
@@ -98,11 +99,13 @@ function useDecision(rx: RxStaffView, onDecided: (r: DecisionResult) => void, on
     // `decision_conflict` and `already_reviewed` are the same answer to a pharmacist.
     if (res.status === 409) return onStale();
     setError(
-      res.status === 503
-        ? COPY.unconfirmed
-        : res.status === 0 || res.status >= 500
-          ? COPY.sendFailed
-          : (COPY.refused[res.error] ?? COPY.invalid),
+      res.status === 429
+        ? COPY.rateLimited
+        : res.status === 503
+          ? COPY.unconfirmed
+          : res.status === 0 || res.status >= 500
+            ? COPY.sendFailed
+            : (COPY.refused[res.error] ?? COPY.invalid),
     );
   }
   return { busy, error, send };
@@ -112,9 +115,13 @@ type Sender = ReturnType<typeof useDecision>;
 type Wiring = {
   rx: RxStaffView;
   send: Sender;
+  /** The file could not be shown: approving is off (rejecting is not). */
+  viewerStatus: ViewerStatus;
 };
 
-function ApproveForm({ send: sender }: Wiring) {
+function ApproveForm({ send: sender, viewerStatus }: Wiring) {
+  // Approving waits until the pharmacist has been shown the file.
+  const blocked = viewerStatus !== "ready";
   const [v, setV] = useState<ApproveValues>({
     doctorName: "",
     doctorRegNo: "",
@@ -136,6 +143,7 @@ function ApproveForm({ send: sender }: Wiring) {
       className="decision-body"
       onSubmit={(e) => {
         e.preventDefault();
+        if (blocked) return;
         const found = validateApprove(v);
         setErrors(found);
         setTries((n) => n + 1);
@@ -208,9 +216,20 @@ function ApproveForm({ send: sender }: Wiring) {
           {error}
         </p>
       )}
+      {blocked && (
+        <p className="notice">
+          {viewerStatus === "failed" ? COPY.approveBlocked : COPY.approveWaiting}
+        </p>
+      )}
       <div className="decision-foot">
         <p className="consequence">{COPY.approveConsequence}</p>
-        <Button variant="forest" className="primary" type="submit" busy={busy && COPY.busy}>
+        <Button
+          variant="forest"
+          className="primary"
+          type="submit"
+          disabled={blocked}
+          busy={busy && COPY.busy}
+        >
           {COPY.approve}
         </Button>
       </div>
@@ -306,16 +325,18 @@ function RejectForm({ rx, send: sender }: Wiring) {
  */
 export function DecisionForms({
   rx,
+  viewerStatus,
   onDecided,
   onStale,
 }: {
   rx: RxStaffView;
+  viewerStatus: ViewerStatus;
   onDecided: (r: DecisionResult) => void;
   onStale: () => void;
 }) {
   const [tab, setTab] = useState<"approve" | "reject">("approve");
   const ids = useId();
-  const props: Wiring = { rx, send: useDecision(rx, onDecided, onStale) };
+  const props: Wiring = { rx, viewerStatus, send: useDecision(rx, onDecided, onStale) };
   if (rx.status === "approved") return <RejectForm {...props} />;
   const TABS = ["approve", "reject"] as const;
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

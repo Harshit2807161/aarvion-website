@@ -103,6 +103,53 @@ describe("RxViewer (pdf)", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(ADMIN_COPY.viewer.failed);
   });
 
+  describe("tells its parent its status", () => {
+    const last = (f: ReturnType<typeof vi.fn>) => f.mock.calls.at(-1)?.[0];
+
+    it("is loading until the PDF frame has drawn, then ready, also for a partial render", async () => {
+      const onStatus = vi.fn();
+      fetchBytes.mockResolvedValue(ok("application/pdf"));
+      render(<RxViewer rxId="a1" kind="pdf" pages={31} onStatus={onStatus} />);
+      const frame = (await screen.findByTitle("Prescription file")) as HTMLIFrameElement;
+      expect(last(onStatus)).toBe("loading");
+      const win = { postMessage: vi.fn() };
+      Object.defineProperty(frame, "contentWindow", { value: win });
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: "rendered", pages: 20, total: 31 },
+          source: win as unknown as Window,
+          origin: "null",
+        }),
+      );
+      await waitFor(() => expect(last(onStatus)).toBe("ready"));
+      expect(screen.getByText(ADMIN_COPY.viewer.truncated(20, 31))).toBeTruthy();
+    });
+
+    it("is failed when the file cannot be fetched", async () => {
+      const onStatus = vi.fn();
+      fetchBytes.mockResolvedValue({ ok: false, status: 404, error: "not_found" });
+      render(<RxViewer rxId="a1" kind="pdf" pages={1} onStatus={onStatus} />);
+      await screen.findByRole("alert");
+      expect(last(onStatus)).toBe("failed");
+    });
+
+    it("an image is ready once it has decoded and failed when it will not", async () => {
+      const onStatus = vi.fn();
+      fetchBytes.mockResolvedValue(ok("image/jpeg"));
+      const { unmount } = render(<RxViewer rxId="a1" kind="image" pages={1} onStatus={onStatus} />);
+      const img = await screen.findByAltText("Prescription file");
+      expect(last(onStatus)).toBe("loading");
+      fireEvent.load(img);
+      await waitFor(() => expect(last(onStatus)).toBe("ready"));
+      unmount();
+      const bad = vi.fn();
+      render(<RxViewer rxId="a2" kind="image" pages={1} onStatus={bad} />);
+      fireEvent.error(await screen.findByAltText("Prescription file"));
+      expect((await screen.findByRole("alert")).textContent).toBe(ADMIN_COPY.viewer.unshown);
+      expect(last(bad)).toBe("failed");
+    });
+  });
+
   async function loaded(props = { rxId: "a1", pages: 2 }) {
     fetchBytes.mockResolvedValue(ok("application/pdf"));
     const view = render(<RxViewer {...props} kind="pdf" />);

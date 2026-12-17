@@ -11,7 +11,7 @@ import { hasCap, useStaff } from "./admin-shell";
 import { formatAge } from "./dashboard";
 import { DecisionForms, type DecisionResult } from "./rx-decision-form";
 import { formatWhen, rxCode } from "./rx-queue";
-import { RxViewer } from "./rx-viewer";
+import { RxViewer, type ViewerStatus } from "./rx-viewer";
 
 const COPY = ADMIN_COPY.rx.review;
 const CHIP = { pending: "warn", approved: "ok", rejected: "danger" } as const;
@@ -43,7 +43,9 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
   // A decision was answered (200 or 409) and the reload that shows its result has not returned:
   // the forms stay hidden, so nothing can be sent against the old status.
   const [settling, setSettling] = useState(false);
+  const [viewerStatus, setViewerStatus] = useState<ViewerStatus>("loading");
   const turn = useRef(0);
+  const host = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
     const mine = ++turn.current;
@@ -60,11 +62,16 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
     );
   }, [id]);
   useEffect(() => load(), [load]);
+  // The button that was pressed is gone with its form: focus goes to the status region, which
+  // holds what happened, instead of dropping to the page.
+  useEffect(() => {
+    if (done || stale) host.current?.focus();
+  }, [done, stale]);
 
   // One live region for the page: what a decision did is announced when it is put here. It is
   // outside the loading and error states, so a slow or failed reload never takes the report away.
-  const host = (
-    <div role="status" className="decision-report-host">
+  const live = (
+    <div ref={host} role="status" tabIndex={-1} className="decision-report-host">
       {stale && <p className="notice">{COPY.alreadyDecided}</p>}
       {done && <Report done={done} />}
     </div>
@@ -72,14 +79,14 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
   if (loaded.state === "loading")
     return (
       <>
-        {host}
+        {live}
         <p role="status">{ADMIN_COPY.viewer.loading}</p>
       </>
     );
   if (loaded.state !== "ready") {
     return (
       <>
-        {host}
+        {live}
         <div className="signout-error" role="alert">
           <span>{loaded.state === "notFound" ? COPY.notFound : COPY.loadFailed}</span>
           {loaded.state === "failed" && (
@@ -109,11 +116,11 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
       </div>
       <div className="rv-grid">
         <section className="viewer" aria-label={ADMIN_COPY.viewer.title}>
-          <RxViewer rxId={rx.id} kind={rx.kind} pages={rx.pages} />
+          <RxViewer rxId={rx.id} kind={rx.kind} pages={rx.pages} onStatus={setViewerStatus} />
           <p className="viewer-note">{COPY.viewerNote}</p>
         </section>
         <div className="stack">
-          {host}
+          {live}
           <section className="panel" role="region" aria-label={COPY.itemsTitle}>
             <div className="panel-head">
               <h2>{COPY.itemsTitle}</h2>
@@ -164,6 +171,7 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
                 !settling && (
                   <DecisionForms
                     rx={rx}
+                    viewerStatus={viewerStatus}
                     onDecided={(r) => {
                       setDone(r);
                       setStale(false);

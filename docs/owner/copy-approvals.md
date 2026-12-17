@@ -302,3 +302,10 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 ## Phase D: dashboard carries (D17)
 
 - Dashboard (`ADMIN_COPY.dashboard`): `rxFailed` "The prescriptions could not be loaded. Check your connection and try again." and `packFailed` "The orders could not be loaded. Check your connection and try again." for a table whose own request failed.
+
+## Phase D: approving only a file that was shown (D17 follow-up)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.rx.review`).** Ruling from the D17 review: never approve before the pharmacist has seen the prescription.
+- [ ] `approveWaiting`: "Approve unlocks once the file has been drawn." (beside the disabled Approve button while the file loads or draws)
+- [ ] `approveBlocked`: "The file could not be shown, so this cannot be approved. Ask the customer for a new upload." (the file failed; Reject stays available)
+- [ ] `rateLimited`: "Too many decisions were sent in a short time. Wait a minute, then try again."
