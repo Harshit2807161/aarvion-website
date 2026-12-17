@@ -1,0 +1,390 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Rupees } from "@/components/base/rupees";
+import { formatIstStamp } from "@/components/orders/order-time";
+import type { StaffOrderView } from "@/server/admin/orders";
+import { adminFetch } from "./admin-api";
+import { ADMIN_COPY } from "./admin-copy";
+import { hasCap, useStaff } from "./admin-shell";
+import { PayChip, RxChip, StatusChip } from "./order-parts";
+
+const COPY = ADMIN_COPY.orders;
+
+/** A code in words: the known ones from the copy, any other made readable ("some_code" to "Some code"). */
+function words(map: Record<string, string>, code: string): string {
+  if (Object.hasOwn(map, code)) return map[code]!;
+  const s = code.replaceAll("_", " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+type Step = { key: string; label: string; at: string; meta: string; tone: "done" | "bad" };
+
+/** Placed, then one step per status change, with who made it and why. */
+function stepsOf(o: StaffOrderView): Step[] {
+  const first: Step = {
+    key: "start",
+    label: COPY.orderPlaced,
+    at: o.placedAt,
+    meta: o.method === "cod" ? COPY.cod : COPY.online,
+    tone: "done",
+  };
+  const rest = o.history.map((h, i): Step => {
+    const who = COPY.actors[h.by];
+    return {
+      key: `h${i}`,
+      label: COPY.steps[h.to],
+      at: h.at,
+      meta: h.reason ? `${who} · ${words(COPY.reasons, h.reason)}` : who,
+      tone: h.to === "on_hold" || h.to === "cancelled" ? "bad" : "done",
+    };
+  });
+  return [first, ...rest];
+}
+
+/** The refund of this order in words, or null when no refund is involved. */
+function refundState(o: StaffOrderView): string | null {
+  const refund = o.payment.refund;
+  if (refund?.blocked) {
+    return `${COPY.refundWords.blocked}: ${COPY.blockReasons[refund.blocked]}`;
+  }
+  if (o.payment.status === "refunded" || refund?.processedAt) return COPY.refundWords.processed;
+  if (refund?.requestedAt) return COPY.refundWords.requested;
+  if (o.payment.status === "refund_pending") {
+    return o.status === "on_hold" ? COPY.refundWords.waiting : COPY.refundWords.retry;
+  }
+  return null;
+}
+
+/**
+ * One order for staff (`/admin/orders/[number]`): the history in words, the items and totals, the
+ * payment (with the refund state and what is blocked), the address, the shipment, the
+ * cancellation, the customer's other orders and the hold's auto-cancel date. The detail read is
+ * audited by the server, so this reads it once on load, never on a timer. (The staff actions
+ * come with the next part, D18 part C.)
+ */
+export function OrderDetail({ number }: { number: string }) {
+  const me = useStaff();
+  const [order, setOrder] = useState<StaffOrderView | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "missing" | "failed">("loading");
+  const latest = useRef(0);
+
+  const load = useCallback(() => {
+    const mine = ++latest.current;
+    void adminFetch<{ order: StaffOrderView }>(
+      `/api/admin/orders/${encodeURIComponent(number)}`,
+    ).then((res) => {
+      if (mine !== latest.current) return;
+      if (res.ok) {
+        setOrder(res.data.order);
+        setState("ready");
+      } else if (res.status === 404) {
+        setOrder(null);
+        setState("missing");
+      } else {
+        setState("failed");
+      }
+    });
+  }, [number]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (state === "missing" || state === "failed" || !order) {
+    return (
+      <>
+        <div className="page-head">
+          <div>
+            <h1>{number}</h1>
+          </div>
+          <Link className="btn" href="/admin/orders" prefetch={false}>
+            {COPY.back}
+          </Link>
+        </div>
+        {state === "loading" ? (
+          <p className="muted" role="status">
+            {COPY.working}
+          </p>
+        ) : state === "missing" ? (
+          <p className="empty">{COPY.notFound}</p>
+        ) : (
+          <div className="signout-error" role="alert">
+            <span>{COPY.detailLoadFailed}</span>
+            <button type="button" className="btn sm" onClick={() => load()}>
+              {ADMIN_COPY.retry}
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  const steps = stepsOf(order);
+  const refund = refundState(order);
+  const blocked = !!order.payment.refund?.blocked || order.payment.checkBlocked;
+  const url = order.shipment?.trackingUrl;
+  const addr = order.address;
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>
+            <span className="id">{order.number}</span> <StatusChip status={order.status} />
+          </h1>
+          <p>
+            {order.customerName}, {COPY.placedOn(formatIstStamp(order.placedAt))}
+          </p>
+        </div>
+        <Link className="btn" href="/admin/orders" prefetch={false}>
+          {COPY.back}
+        </Link>
+      </div>
+      <div className="dash-grid">
+        <div className="stack">
+          {order.status === "on_hold" && order.holdAutoCancelAt && (
+            <p className="why">{COPY.holdEnds(formatIstStamp(order.holdAutoCancelAt))}</p>
+          )}
+          <section className="panel" aria-labelledby="h-tl">
+            <div className="panel-head">
+              <h2 id="h-tl">{COPY.timelineTitle}</h2>
+            </div>
+            <div className="panel-body">
+              <ol className="timeline" aria-label={COPY.historyLabel}>
+                {steps.map((s, i) => (
+                  <li
+                    key={s.key}
+                    className={i === steps.length - 1 && s.tone === "done" ? "now" : s.tone}
+                    aria-current={i === steps.length - 1 ? "step" : undefined}
+                  >
+                    <span className="dot" aria-hidden="true" />
+                    <span className="step">
+                      {s.label}
+                      <span className="meta">{s.meta}</span>
+                    </span>
+                    <time dateTime={s.at}>{formatIstStamp(s.at)}</time>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+          <section className="panel" aria-labelledby="h-items">
+            <div className="panel-head">
+              <h2 id="h-items">{COPY.itemsTitle}</h2>
+            </div>
+            <div className="panel-body">
+              <table className="mini-tbl order-items">
+                <thead>
+                  <tr>
+                    <th scope="col">{COPY.cols2.medicine}</th>
+                    <th scope="col" className="r">
+                      {COPY.cols2.qty}
+                    </th>
+                    <th scope="col" className="r">
+                      {COPY.cols2.amount}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {order.lines.map((l) => (
+                    <tr key={l.slug}>
+                      <td>
+                        <strong>{l.name}</strong>
+                        <span className="muted" style={{ display: "block", fontSize: "0.75rem" }}>
+                          {l.packLabel} · MRP <Rupees paise={l.mrpPaise} />, price{" "}
+                          <Rupees paise={l.unitPaise} />
+                        </span>
+                      </td>
+                      <td className="r">{l.qty}</td>
+                      <td className="r">
+                        <Rupees paise={l.unitPaise * l.qty} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={2}>{COPY.totals.mrp}</td>
+                    <td className="r">
+                      <Rupees paise={order.totals.mrpPaise} />
+                    </td>
+                  </tr>
+                  <tr>
+                    <td colSpan={2}>{COPY.totals.discount}</td>
+                    <td className="r">
+                      −<Rupees paise={order.totals.discountPaise} />
+                    </td>
+                  </tr>
+                  <tr>
+                    <td colSpan={2}>{COPY.totals.delivery}</td>
+                    <td className="r">{COPY.totals.free}</td>
+                  </tr>
+                  <tr>
+                    <td colSpan={2}>{COPY.totals.total}</td>
+                    <td className="r">
+                      <Rupees paise={order.totals.payablePaise} />
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+        </div>
+        <div className="stack">
+          <section className="panel" aria-labelledby="h-pay">
+            <div className="panel-head">
+              <h2 id="h-pay">{COPY.paymentTitle}</h2>
+            </div>
+            <div className="panel-body">
+              <dl className="kv">
+                <dt>{COPY.kv.payment}</dt>
+                <dd>
+                  <PayChip order={order} />
+                </dd>
+                {order.payment.paidAt && (
+                  <>
+                    <dt>{COPY.kv.paidAt}</dt>
+                    <dd>{formatIstStamp(order.payment.paidAt)}</dd>
+                  </>
+                )}
+                {order.payment.method === "cod" && (
+                  <>
+                    <dt>{COPY.kv.cash}</dt>
+                    <dd>
+                      {order.payment.codCollectedAt
+                        ? COPY.cashCollected(formatIstStamp(order.payment.codCollectedAt))
+                        : COPY.cashNotCollected}
+                    </dd>
+                  </>
+                )}
+                {refund && (
+                  <>
+                    <dt>{COPY.kv.refund}</dt>
+                    <dd>{refund}</dd>
+                  </>
+                )}
+                {order.payment.checkBlocked && (
+                  <>
+                    <dt>{COPY.kv.blocked}</dt>
+                    <dd>{COPY.checkBlocked}</dd>
+                  </>
+                )}
+                <dt>{COPY.kv.prescription}</dt>
+                <dd>
+                  <RxChip status={order.rx?.status ?? null} />
+                  {order.rx && hasCap(me, "rx.read") && (
+                    <>
+                      {" "}
+                      <Link href={`/admin/prescriptions#${order.rx.id}`} prefetch={false}>
+                        {order.rx.id.slice(-6)}
+                      </Link>
+                    </>
+                  )}
+                </dd>
+              </dl>
+              {blocked && hasCap(me, "queues.act") && (
+                <p style={{ marginTop: "0.75rem" }}>
+                  <Link href="/admin/queues" prefetch={false}>
+                    {COPY.queuesLink}
+                  </Link>
+                </p>
+              )}
+            </div>
+          </section>
+          <section className="panel" aria-labelledby="h-addr">
+            <div className="panel-head">
+              <h2 id="h-addr">{COPY.customerTitle}</h2>
+            </div>
+            <div className="panel-body">
+              <p>
+                <strong>{addr.name}</strong>
+                <br />
+                {addr.mobile}
+              </p>
+              <p style={{ marginTop: "0.5rem" }}>
+                {addr.line1}
+                {addr.line2 ? `, ${addr.line2}` : ""}
+                {addr.landmark ? `, ${addr.landmark}` : ""}
+                <br />
+                {addr.city}, {addr.state} {addr.pincode}
+              </p>
+            </div>
+          </section>
+          {order.shipment && (
+            <section className="panel" aria-labelledby="h-ship">
+              <div className="panel-head">
+                <h2 id="h-ship">{COPY.shipmentTitle}</h2>
+              </div>
+              <div className="panel-body">
+                <dl className="kv">
+                  <dt>{COPY.shipment.courier}</dt>
+                  <dd>{order.shipment.courier}</dd>
+                  <dt>{COPY.shipment.awb}</dt>
+                  <dd>{order.shipment.awb}</dd>
+                  {url?.startsWith("https://") && (
+                    <>
+                      <dt>{COPY.shipment.tracking}</dt>
+                      <dd>
+                        <a href={url} target="_blank" rel="noopener noreferrer">
+                          {COPY.shipment.tracking}
+                        </a>
+                      </dd>
+                    </>
+                  )}
+                </dl>
+              </div>
+            </section>
+          )}
+          {order.cancel && (
+            <section className="panel" aria-labelledby="h-cancel">
+              <div className="panel-head">
+                <h2 id="h-cancel">{COPY.cancelTitle}</h2>
+              </div>
+              <div className="panel-body">
+                <p>
+                  {COPY.cancelledBy(
+                    COPY.actors[order.cancel.by],
+                    words(COPY.reasons, order.cancel.reason),
+                  )}
+                </p>
+                {order.cancel.note && <p className="muted">{order.cancel.note}</p>}
+              </div>
+            </section>
+          )}
+          {order.return && (
+            <section className="panel" aria-labelledby="h-return">
+              <div className="panel-head">
+                <h2 id="h-return">{COPY.returnTitle}</h2>
+              </div>
+              <div className="panel-body">
+                <p>{COPY.returnStates[order.return.status]}</p>
+              </div>
+            </section>
+          )}
+          {order.otherOrders.length > 0 && (
+            <section className="panel" aria-labelledby="h-other">
+              <div className="panel-head">
+                <h2 id="h-other">{COPY.otherTitle}</h2>
+              </div>
+              <ul className="attn">
+                {order.otherOrders.map((o) => (
+                  <li key={o.number}>
+                    <Link href={`/admin/orders/${o.number}`} prefetch={false}>
+                      <span>
+                        <span className="id">{o.number}</span>
+                        {o.possibleDuplicate && <span className="muted"> · {COPY.duplicate}</span>}
+                      </span>
+                      <StatusChip status={o.status} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

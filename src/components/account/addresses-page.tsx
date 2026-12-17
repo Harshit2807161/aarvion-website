@@ -68,6 +68,18 @@ async function readView(signal: AbortSignal): Promise<View> {
 
 /** `null` is closed; `edit` is the address being edited, `null` for a new one. */
 type FormState = { key: number; edit: AddressView | null } | null;
+/** Focuses the first of `ids` that is on the page and not disabled; false when none is. */
+function focusFirst(ids: string[]): boolean {
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (el && !(el as HTMLButtonElement).disabled) {
+      el.focus();
+      return true;
+    }
+  }
+  return false;
+}
+
 type Refusal = { error: string; retryAfterSec?: number };
 
 function Book({
@@ -83,8 +95,14 @@ function Book({
   const alive = useRef(true);
   const acting = useRef(false);
   const opened = useRef(0);
-  // Where focus goes once the next render has drawn it (the element may not exist before then).
-  const focusTo = useRef<string | null>(null);
+  // Where focus goes once the next render has drawn it (the element may not exist before then):
+  // the first of these that is there and not disabled (Add address is disabled at 10), so focus
+  // never falls to the body.
+  const focusTo = useRef<string[] | null>(null);
+  // Book answers are applied in the order they were asked: an older one that arrives late is dropped.
+  const asked = useRef(0);
+  const applied = useRef(0);
+  const saveTicket = useRef(0);
 
   useEffect(() => {
     alive.current = true;
@@ -96,23 +114,29 @@ function Book({
     };
   }, []);
   useEffect(() => {
-    const el = focusTo.current ? document.getElementById(focusTo.current) : null;
-    if (!el) return;
-    focusTo.current = null;
-    el.focus();
+    if (focusTo.current && focusFirst(focusTo.current)) focusTo.current = null;
   });
+
+  /** Takes a place in the order of book answers; `apply` drops an answer older than one applied. */
+  const ask = () => ++asked.current;
+  function apply(ticket: number, addresses: AddressView[]) {
+    if (ticket < applied.current) return;
+    applied.current = ticket;
+    onBook(addresses);
+  }
 
   /** Reads the book again (a 404 says it changed elsewhere). */
   async function reload() {
+    const ticket = ask();
     const r = await listAddresses();
     if (!alive.current) return;
-    if (r.ok) onBook(r.addresses);
+    if (r.ok) apply(ticket, r.addresses);
     else if (r.error === "unauthenticated") onSignedOut();
   }
 
   function gone() {
     setForm(null);
-    focusTo.current = ADD_ID;
+    focusTo.current = [ADD_ID, HEADING_ID];
     toast(C.alreadyRemoved);
     void reload();
   }
@@ -133,25 +157,27 @@ function Book({
   async function makeDefault(a: AddressView) {
     if (acting.current) return;
     acting.current = true;
+    const ticket = ask();
     const r = await setDefaultAddress(a.id);
     acting.current = false;
     if (!alive.current) return;
     if (!r.ok) return refused(r);
-    onBook(r.addresses);
-    focusTo.current = editId(a.id);
+    apply(ticket, r.addresses);
+    focusTo.current = [editId(a.id), HEADING_ID];
     toast(C.nowDefault(a.name));
   }
 
   async function remove(a: AddressView) {
     if (acting.current) return;
     acting.current = true;
+    const ticket = ask();
     const r = await deleteAddress(a.id);
     acting.current = false;
     if (!alive.current) return;
     if (!r.ok) return refused(r);
-    onBook(r.addresses);
+    apply(ticket, r.addresses);
     setForm((f) => (f?.edit?.id === a.id ? null : f));
-    focusTo.current = ADD_ID;
+    focusTo.current = [ADD_ID, HEADING_ID];
     toast(C.addressRemoved, { action: C.undo, onAction: () => void undo(a) });
   }
 
@@ -159,6 +185,7 @@ function Book({
   async function undo(a: AddressView) {
     if (!alive.current) return;
     // Field by field: the route refuses a body with any field it does not name.
+    const ticket = ask();
     const r = await addAddress({
       name: a.name,
       mobile: a.mobile,
@@ -172,10 +199,12 @@ function Book({
     });
     if (!alive.current) return;
     if (r.ok) {
-      onBook(r.addresses);
-      focusTo.current = editId(r.address.id);
+      apply(ticket, r.addresses);
+      focusTo.current = [editId(r.address.id), ADD_ID, HEADING_ID];
       return void toast(C.addressSaved);
     }
+    // The toast's Undo button has gone with the toast: focus must land somewhere.
+    focusFirst([ADD_ID, HEADING_ID]);
     if (r.error === "address_limit") return void toast(C.undoFull);
     refused(r);
   }
@@ -192,7 +221,7 @@ function Book({
           variant="forest"
           size="sm"
           icon="plus"
-          aria-expanded={form !== null}
+          aria-expanded={form !== null && form.edit === null}
           aria-controls={FORM_ID}
           disabled={addresses.length >= MAX}
           onClick={() => open(null)}
@@ -214,17 +243,20 @@ function Book({
           submitLabel={C.saveAddress}
           focusTitle
           announceSaved={false}
-          submit={(input) => (editing ? updateAddress(editing.id, input) : addAddress(input))}
+          submit={(input) => {
+            saveTicket.current = ask();
+            return editing ? updateAddress(editing.id, input) : addAddress(input);
+          }}
           onSaved={(r) => {
             if (!alive.current) return;
-            onBook(r.addresses);
+            apply(saveTicket.current, r.addresses);
             setForm(null);
-            focusTo.current = editId(r.address.id);
+            focusTo.current = [editId(r.address.id), ADD_ID, HEADING_ID];
             toast(editing ? C.addressUpdated : C.addressSaved);
           }}
           onCancel={() => {
             setForm(null);
-            focusTo.current = ADD_ID;
+            focusTo.current = [...(editing ? [editId(editing.id)] : []), ADD_ID, HEADING_ID];
           }}
           onLimit={() => void reload()}
           onRefused={(error) => {
@@ -233,8 +265,7 @@ function Book({
             if (error === "unauthenticated") onSignedOut();
             else if (error === "not_found") gone();
             else if (error === "address_limit") {
-              setForm(null);
-              focusTo.current = HEADING_ID;
+              // The form stays, with what was typed (as in the checkout); Add address is off now.
               toast(C.bookFull);
               void reload();
             } else return false;

@@ -5,19 +5,27 @@ import { findClaims } from "../../../tests/helpers/claims";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { LiveRegion } from "@/components/feedback/live-region";
+import { Toaster, toast } from "@/components/feedback/toast";
 import { LOGIN_COPY } from "@/components/auth/login-copy";
 import type { ProfileView } from "@/server/account/profile";
-import { fetchProfile, saveName } from "./account-api";
+import { fetchProfile, saveName, sendChannelCode, verifyChannelCode } from "./account-api";
 import { ACCOUNT_COPY as C } from "./account-copy";
 import { ProfilePage } from "./profile-page";
 
 const openLogin = vi.hoisted(() => vi.fn());
 vi.mock("@/components/auth/account-pill", () => ({ openLogin }));
 vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
-vi.mock("./account-api", () => ({ fetchProfile: vi.fn(), saveName: vi.fn() }));
+vi.mock("./account-api", () => ({
+  fetchProfile: vi.fn(),
+  saveName: vi.fn(),
+  sendChannelCode: vi.fn(),
+  verifyChannelCode: vi.fn(),
+}));
 const session = vi.mocked(fetchSessionState);
 const get = vi.mocked(fetchProfile);
 const save = vi.mocked(saveName);
+const send = vi.mocked(sendChannelCode);
+const verify = vi.mocked(verifyChannelCode);
 
 const PROFILE: ProfileView = {
   name: "Asha Rao",
@@ -266,6 +274,156 @@ describe("ProfilePage when the session changes elsewhere", () => {
     await wake();
     expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
     expect(text()).not.toContain("98765");
+  });
+});
+
+describe("ProfilePage channels", () => {
+  const AT = "2026-11-01T00:00:00.000Z";
+  const open = async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await userEvent.type(screen.getByLabelText("Email address"), "asha@example.com");
+    send.mockResolvedValue({ ok: true });
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    return screen.findByLabelText(/Code sent to/);
+  };
+
+  it("a verified change replaces the row's value", async () => {
+    const field = await open();
+    verify.mockResolvedValue({
+      ok: true,
+      change: "added",
+      profile: { ...PROFILE, email: { value: "asha@example.com", verifiedAt: AT } },
+    });
+    await userEvent.type(field, "123456");
+    await waitFor(() =>
+      expect(document.querySelector("[data-channel=email]")).toHaveTextContent("asha@example.com"),
+    );
+    expect(document.querySelector("[data-channel=email]")).toHaveTextContent("Verified");
+  });
+
+  it("a session that ended elsewhere drops the open form, the typed address and the code", async () => {
+    await open();
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
+    expect(text()).not.toContain("asha@example.com");
+    expect(text()).not.toContain("98765");
+    expect(live()).toHaveTextContent("");
+  });
+
+  it("a verify that lands after the sign-out brings nothing back", async () => {
+    const field = await open();
+    let done!: (r: Awaited<ReturnType<typeof verifyChannelCode>>) => void;
+    verify.mockReturnValue(new Promise((r) => (done = r)));
+    await userEvent.type(field, "123456");
+    await waitFor(() => expect(verify).toHaveBeenCalled());
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    await screen.findByRole("heading", { name: C.signedOutTitle });
+    await act(async () =>
+      done({
+        ok: true,
+        change: "added",
+        profile: { ...PROFILE, email: { value: "asha@example.com", verifiedAt: AT } },
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 120));
+    expect(text()).not.toContain("asha@example.com");
+    expect(text()).not.toContain("98765");
+    expect(live()).toHaveTextContent("");
+  });
+
+  it("a 401 from a channel call shows the sign-in panel", async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await userEvent.type(screen.getByLabelText("Email address"), "asha@example.com");
+    send.mockResolvedValue({ ok: false, error: "unauthenticated" });
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    expect(await screen.findByRole("heading", { name: C.signedOutTitle })).toBeInTheDocument();
+  });
+});
+
+describe("ProfilePage channels: who and which row", () => {
+  it("a session without a user id is a failure: no profile is asked for or shown", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha" });
+    render(<ProfilePage />);
+    expect(await screen.findByText(C.failed)).toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Add email" })).toBeNull();
+  });
+
+  it("opening one row collapses the other, and closing one leaves the other open", async () => {
+    await renderLoaded();
+    const email = screen.getByRole("button", { name: "Add email" });
+    const mobile = screen.getByRole("button", { name: "Change mobile number" });
+    await userEvent.click(email);
+    await userEvent.type(screen.getByLabelText("Email address"), "asha@example.com");
+    await userEvent.click(mobile);
+    expect(mobile).toHaveAttribute("aria-expanded", "true");
+    expect(email).toHaveAttribute("aria-expanded", "false");
+    expect(document.activeElement).toBe(screen.getByLabelText("New mobile number"));
+    await userEvent.click(email);
+    expect(screen.getByLabelText("Email address")).toHaveValue("");
+    expect(mobile).toHaveAttribute("aria-expanded", "false");
+    expect(email).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("another user signing in in this tab replaces the page and clears what #live said", async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await userEvent.type(screen.getByLabelText("Email address"), "asha@example.com");
+    send.mockResolvedValue({ ok: true });
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await waitFor(() => expect(live()).toHaveTextContent("asha@example.com"));
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    get.mockResolvedValue({
+      ok: true,
+      profile: { ...PROFILE, name: "Bo Lee", phone: null },
+    });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    expect(await screen.findByRole("textbox", { name: "Full name" })).toHaveValue("Bo Lee");
+    expect(live()).toHaveTextContent("");
+    expect(text()).not.toContain("asha@example.com");
+    expect(screen.queryByText(/Code sent to/)).toBeNull();
+  });
+});
+
+describe("ProfilePage and the toast", () => {
+  it("a toast (for example New code sent to <value>) does not outlive a sign-out or a user switch", async () => {
+    signedIn();
+    render(
+      <>
+        <ProfilePage />
+        <Toaster />
+        <LiveRegion />
+      </>,
+    );
+    await screen.findByRole("heading", { name: "Profile" });
+    act(() => toast("New code sent to asha@example.com"));
+    expect(document.querySelector(".toast")).not.toBeNull();
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    await screen.findByRole("heading", { name: C.signedOutTitle });
+    await waitFor(() => expect(document.querySelector(".toast")).toBeNull());
+  });
+
+  it("nor a user switch in the same tab", async () => {
+    signedIn();
+    render(
+      <>
+        <ProfilePage />
+        <Toaster />
+        <LiveRegion />
+      </>,
+    );
+    await screen.findByRole("heading", { name: "Profile" });
+    act(() => toast("New code sent to asha@example.com"));
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    get.mockResolvedValue({ ok: true, profile: { ...PROFILE, name: "Bo Lee", phone: null } });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    await screen.findByDisplayValue("Bo Lee");
+    await waitFor(() => expect(document.querySelector(".toast")).toBeNull());
   });
 });
 

@@ -41,10 +41,15 @@ export const ACCOUNT_COPY = {
   nowDefault: (name: string) => `${name}’s address is now the default`,
   addressRemoved: "Address removed",
   undo: "Undo",
+  // NEW (the plan's wording): awaiting owner approval.
   noAddresses: "No saved addresses yet",
+  // NEW (the plan's wording): awaiting owner approval.
   alreadyRemoved: "This address was already removed.",
+  // NEW (the plan's wording): awaiting owner approval.
   undoFull: "Your address book is full, so the address couldn’t be put back.",
+  // NEW: awaiting owner approval.
   bookFull: "You have 10 saved addresses, the most we keep. Remove one to add another.",
+  // NEW: awaiting owner approval.
   actionFailed: "We couldn’t do that. Check your connection and try again.",
   // The profile section: the heading, its line, the name form and the two read-only rows are the
   // prototype's (account.html `#panel-profile`, flows.js "Profile saved"); the rest is NEW.
