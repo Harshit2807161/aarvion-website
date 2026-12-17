@@ -40,11 +40,15 @@ export function ReturnForm({
   number,
   rev,
   deliveredAt,
+  disabled = false,
   onDone,
 }: {
   number: string;
+  /** The order's rev as last read; a reload passes the new one and keeps what was typed. */
   rev: number;
   deliveredAt: string;
+  /** While the order is being read again (its rev is out of date), nothing can be sent. */
+  disabled?: boolean;
   /** After a server answer, with what it said; reloads the order unless nothing could have changed. */
   onDone: (said: Said, reload: boolean) => void;
 }) {
@@ -62,7 +66,7 @@ export function ReturnForm({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (lock.current) return;
+    if (lock.current || disabled) return;
     if (!(RETURN_REASONS as readonly string[]).includes(reason)) return refuse(COPY.missingReason);
     const reportedAt = istInputToIso(when);
     if (!reportedAt) return refuse(COPY.missingTime);
@@ -119,7 +123,7 @@ export function ReturnForm({
             id={`${id}-when`}
             className="input"
             type="datetime-local"
-            min={istInput(delivered)}
+            min={istInput(Math.ceil(delivered / 60_000) * 60_000)}
             max={istInput(deadline)}
             value={when}
             aria-describedby={`${id}-hint`}
@@ -142,7 +146,7 @@ export function ReturnForm({
       </div>
       <SaidLine said={said} />
       <div>
-        <button type="submit" className="btn primary" disabled={busy}>
+        <button type="submit" className="btn primary" disabled={busy || disabled}>
           {COPY.submit}
         </button>
       </div>

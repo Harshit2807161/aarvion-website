@@ -66,7 +66,7 @@ function refundState(o: StaffOrderView): string | null {
  * sees none). The detail read is audited by the server, so this reads it once on load and again
  * after each action or conflict, never on a timer. A conflict (409) shows the server's reason
  * and shows the order as it now is. A delivered order with no return offers "Open a return"
- * (`returns.act`, D19).
+ * (`returns.act`, D19), which waits for a reload like the action forms.
  */
 export function OrderDetail({ number }: { number: string }) {
   const me = useStaff();
@@ -433,13 +433,16 @@ export function OrderDetail({ number }: { number: string }) {
                 <h2 id="h-open-return">{ADMIN_COPY.queues.returnForm.title}</h2>
               </div>
               <div className="panel-body">
+                {/* Not keyed by rev: a stale answer keeps what was typed, and the error, while the
+                    order is read again. */}
                 <ReturnForm
-                  key={order.rev}
                   number={order.number}
                   rev={order.rev}
                   deliveredAt={deliveredAt}
+                  disabled={sync !== "idle"}
                   onDone={(said, reload) => {
-                    setNotice({ ...said, reload });
+                    // A success closes the form, so it is said at the top; a refusal stays at the form.
+                    if (said.kind === "ok") setNotice({ ...said, reload });
                     if (reload) {
                       setSync("reloading");
                       load(true);

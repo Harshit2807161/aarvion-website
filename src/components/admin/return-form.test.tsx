@@ -121,6 +121,42 @@ describe("the return form", () => {
     expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ kind: "error" }), true); // a 409 reloads
   });
 
+  it("sends nothing while the order is being read again", async () => {
+    const fn = mockApi();
+    render(
+      <ReturnForm
+        number="AAR-2026-00041"
+        rev={7}
+        deliveredAt={DELIVERED}
+        disabled
+        onDone={onDone}
+      />,
+    );
+    fill("damaged", "2026-11-30T10:00");
+    expect(screen.getByRole("button", { name: "Open return" })).toBeDisabled();
+    fireEvent.submit(screen.getByRole("button", { name: "Open return" }).closest("form")!);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("starts the time picker at the first whole minute after the delivery", () => {
+    mockApi();
+    render(
+      <ReturnForm
+        number="AAR-2026-00041"
+        rev={7}
+        deliveredAt="2026-11-29T04:30:30.000Z"
+        onDone={onDone}
+      />,
+    );
+    expect(screen.getByLabelText("When did the customer report it?")).toHaveAttribute(
+      "min",
+      "2026-11-29T10:01",
+    );
+  });
+
   it("says nothing it may not claim", () => {
     mockApi();
     mount();

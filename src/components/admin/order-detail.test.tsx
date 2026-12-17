@@ -266,6 +266,57 @@ describe("the order detail", () => {
     expect(within(panel).getByLabelText("When did the customer report it?")).toBeInTheDocument();
   });
 
+  it("a stale return keeps what was typed, says so at the form and reads the order again quietly", async () => {
+    const delivered = (rev: number) =>
+      view({
+        status: "delivered",
+        actions: [],
+        rev,
+        history: [
+          ...view().history,
+          {
+            from: "shipped",
+            to: "delivered",
+            at: new Date(Date.now() - 3_600_000).toISOString(),
+            by: "staff",
+          },
+        ],
+      });
+    let gets = 0;
+    const fn = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? json(409, { error: "stale" })
+        : json(200, { order: delivered(gets++ === 0 ? 4 : 5) }),
+    );
+    vi.stubGlobal("fetch", fn);
+    await mount({ ...OPERATIONS, caps: [...OPERATIONS.caps, "returns.act"] });
+    const panel = screen.getByRole("region", { name: "Open a return" });
+    fireEvent.change(within(panel).getByLabelText("Reason"), { target: { value: "damaged" } });
+    const when = new Date(Date.now() - 60_000 + 330 * 60_000).toISOString().slice(0, 16);
+    fireEvent.change(within(panel).getByLabelText("When did the customer report it?"), {
+      target: { value: when },
+    });
+    fireEvent.change(within(panel).getByLabelText("Note (optional)"), {
+      target: { value: "Torn box" },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Open return" }));
+    await waitFor(() => expect(fn).toHaveBeenCalledTimes(3)); // GET, POST, quiet GET
+    const after = screen.getByRole("region", { name: "Open a return" });
+    expect(within(after).getByRole("alert")).toHaveTextContent(
+      "This order changed while you were looking at it.",
+    );
+    expect(after).not.toHaveTextContent(/queue/i);
+    expect(within(after).getByLabelText("Reason")).toHaveValue("damaged");
+    expect(within(after).getByLabelText("When did the customer report it?")).toHaveValue(when);
+    expect(within(after).getByLabelText("Note (optional)")).toHaveValue("Torn box");
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+    // The next send carries the order as it now is.
+    fireEvent.click(within(after).getByRole("button", { name: "Open return" }));
+    await waitFor(() => expect(fn).toHaveBeenCalledTimes(4));
+    const body = JSON.parse(String(fn.mock.calls[3]![1]!.body)) as { expectedRev: number };
+    expect(body.expectedRev).toBe(5);
+  });
+
   it("shows no return form without returns.act, or once the order has a return", async () => {
     const delivered = view({
       status: "delivered",

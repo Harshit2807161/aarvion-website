@@ -277,9 +277,9 @@ export const ADMIN_COPY = {
   queues: {
     errors: {
       stale:
-        "This order changed while you were looking at it. The queue was reloaded: check it and try again.",
+        "This order changed while you were looking at it. It has been read again: check it and try again.",
       conflict:
-        "This order changed while you were looking at it. The queue was reloaded: check it and try again.",
+        "This order changed while you were looking at it. It has been read again: check it and try again.",
       not_refunded_at_gateway: "Razorpay does not show this payment as refunded yet.", // brief
       already_resolved: "This mismatch was already closed.",
       not_settleable: "This return has no cash to hand back.",
