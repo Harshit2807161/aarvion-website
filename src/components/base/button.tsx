@@ -2,7 +2,7 @@
 // buttonClass() and ButtonLink can be used from server components. button.test.tsx asserts it.
 import Link from "next/link";
 import type { ComponentProps } from "react";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import { BUTTON_ICON_PX, buttonClass, type Look } from "./button-class";
 import { Icon, type IconName } from "./icon";
 
@@ -19,7 +19,7 @@ export function ButtonLink({
   ...rest
 }: ComponentProps<typeof Link> & Look & { icon?: IconName }) {
   return (
-    <Link {...rest} className={cn(buttonClass({ variant, size, block }), className)}>
+    <Link {...rest} className={cx(buttonClass({ variant, size, block }), className)}>
       {icon && <Icon name={icon} size={BUTTON_ICON_PX} />}
       {children}
     </Link>

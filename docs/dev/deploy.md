@@ -252,7 +252,7 @@ when it fails, in this order:
 
 | Key | Refused when |
 | --- | --- |
-| `PENDING_ROUTES` | `src/config/routes.ts` still lists a route (`/checkout` until O17, `/account` and `/order/…` until P) |
+| `PENDING_ROUTES` | `src/config/routes.ts` still lists a route (empty since P9; it listed `/checkout` until O17 and the account pages until P) |
 | `APP_URL` | unset, not a URL, not `https:`, or host `localhost`, `*.localhost`, `127.x.x.x`, `[::1]`, `[::]`, `0.0.0.0` or an IPv4-mapped loopback (`[::ffff:127.0.0.1]`) (`getDeps()` also refuses non-https at run time, N9) |
 | `MONGODB_URI` | unset |
 | `MONGODB_DB` | not exactly `aarvion_prod`, or the URI path names another database |
@@ -272,7 +272,7 @@ when it fails, in this order:
 | `SITE_CONFIG` | any `pendingLegalFields()` (drug licence numbers, pharmacist, grievance officer, GSTIN, customer care phone and email) |
 | `NODE_ENV` | `development` (`next.config.ts` would add `'unsafe-eval'` and `ws:` to the CSP) |
 
-Today a production build fails on `PENDING_ROUTES` and `SITE_CONFIG` whatever the env, by design.
+Today a production build fails on `SITE_CONFIG` whatever the env, by design (`PENDING_ROUTES` is empty since P9).
 
 The gate does not see:
 

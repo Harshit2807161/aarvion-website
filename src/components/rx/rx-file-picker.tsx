@@ -13,7 +13,7 @@ import { buttonClass } from "@/components/base/button-class";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
 import { announce } from "@/components/feedback/live-region";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import { prepareRxFile } from "./prepare-file";
 import { fileSize, RX_COPY } from "./rx-copy";
 
@@ -135,7 +135,7 @@ export function RxFilePicker({ file, error, disabled, onChange, onRefused }: RxF
         </div>
       ) : (
         <div
-          className={cn("drop", over && "is-over", message && "is-invalid")}
+          className={cx("drop", over && "is-over", message && "is-invalid")}
           onDragEnter={onDrag}
           onDragOver={onDrag}
           onDragLeave={onDrag}

@@ -274,3 +274,19 @@ export async function deleteAddress(id: string) {
 export async function setDefaultAddress(id: string) {
   return bookOr(await send(`${addressPath(id)}/default`, { method: "POST" }), ["not_found"] as const);
 }
+
+export type SetMarketingResult = { ok: true; profile: ProfileView } | Failure<"no_consent_record">;
+
+/**
+ * `PUT /api/account/consents/marketing` `{ optedIn }`: 200 `{ profile }`; 409 `no_consent_record`
+ * (the account has no sign-up consent on file, so there is nothing to change); 401; 429.
+ */
+export async function setMarketing(optedIn: boolean): Promise<SetMarketingResult> {
+  const r = await send("/api/account/consents/marketing", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ optedIn }),
+  });
+  const profile = r?.status === 200 ? toProfile(r.body) : null;
+  return profile ? { ok: true, profile } : failure(r, ["no_consent_record"] as const);
+}

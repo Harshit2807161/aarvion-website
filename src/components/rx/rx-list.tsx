@@ -1,6 +1,6 @@
 import { StatusTag, type StatusTone } from "@/components/base/badge";
 import { Icon, type IconName } from "@/components/base/icon";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 import type { RxListItem } from "./rx-api";
 import { RX_COPY } from "./rx-copy";
 import { formatIstDay, istDayOf, RX_PAGE_COPY as C } from "./rx-page-copy";
@@ -42,7 +42,7 @@ function Why({
   children: React.ReactNode;
 }) {
   return (
-    <p className={cn("rx-why", bad && "is-bad")}>
+    <p className={cx("rx-why", bad && "is-bad")}>
       <Icon name={icon} size={18} />
       <span>{children}</span>
     </p>

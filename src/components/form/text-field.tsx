@@ -1,6 +1,6 @@
 import type { InputHTMLAttributes } from "react";
 import { Icon } from "@/components/base/icon";
-import { cn } from "@/lib/cn";
+import { cx } from "@/lib/cx";
 
 export type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "prefix"> & {
   id: string;
@@ -41,11 +41,11 @@ export function TextField({
       .filter(Boolean)
       .join(" ") || undefined;
   return (
-    <div className={cn("field", hasError && "is-invalid")}>
+    <div className={cx("field", hasError && "is-invalid")}>
       <label className="label" htmlFor={id}>
         {label}
       </label>
-      <div className={cn("input-wrap", prefix && "has-prefix")}>
+      <div className={cx("input-wrap", prefix && "has-prefix")}>
         {prefix ? (
           <span className="prefix" aria-hidden="true">
             {prefix}
@@ -54,7 +54,7 @@ export function TextField({
         <input
           {...input}
           id={id}
-          className={cn("field-box", "input", mono && "mono", className)}
+          className={cx("field-box", "input", mono && "mono", className)}
           aria-describedby={describedBy}
           aria-invalid={hasError ? true : undefined}
         />

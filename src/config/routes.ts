@@ -33,8 +33,8 @@ export const ROUTES = {
   },
 } as const;
 
-/** Linked from the chrome but not built yet; each owning task deletes its entry. */
-export const PENDING_ROUTES = ["/account/privacy"] as const;
+/** Linked from the chrome but not built yet; each owning task deletes its entry (none today: P9 removed the last). */
+export const PENDING_ROUTES: readonly string[] = [];
 
 /**
  * Ids of home-page sections that links already point at (`ROUTES.questions`, `ROUTES.faqWin2age`)
