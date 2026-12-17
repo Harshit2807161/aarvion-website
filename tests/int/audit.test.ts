@@ -82,11 +82,12 @@ describe("audit log", () => {
     await ensureIndexes(await getDb());
     const names = (await (await getDb()).collection(AUDIT).indexes()).map((i) => i.name);
     expect(names).toEqual(
-      expect.arrayContaining(["at_desc", "actorUserId_at_desc", "action_at", "target_at"]),
+      expect.arrayContaining(["at_desc", "at_id", "actorUserId_at_desc", "action_at", "target_at"]),
     );
     const keys = Object.fromEntries(
       (await (await getDb()).collection(AUDIT).indexes()).map((i) => [i.name, i.key]),
     );
+    expect(keys.at_id).toEqual({ at: -1, _id: -1 });
     expect(keys.action_at).toEqual({ action: 1, at: -1 });
     expect(keys.target_at).toEqual({ "target.type": 1, "target.id": 1, at: -1 });
   });
