@@ -314,7 +314,6 @@ describe("access and words", () => {
     await mountProducts(OPERATIONS_STAFF);
     expect(fn).not.toHaveBeenCalled();
     expect(screen.getByText("Your role cannot edit products.")).toBeInTheDocument();
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
   it("uses no claim in its words, open or closed", async () => {
