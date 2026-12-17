@@ -8,10 +8,29 @@
 import { z } from "zod";
 import { AUDIT_ACTIONS, type AuditAction } from "../audit.ts";
 import { listAuditRows, listStaffPaidRows, type AuditRowDoc } from "../audit-read.ts";
-import { AUDIT_TARGET_TYPES, ORDER_NUMBER, recordIdFits } from "../../lib/audit-record.ts";
 import { findOrderByNumber, getOrderNumbers } from "../orders/orders.ts";
 import { ObjectId } from "mongodb";
 import { listStaff } from "./staff.ts";
+
+export const AUDIT_TARGET_TYPES = [
+  "order",
+  "prescription",
+  "product",
+  "category",
+  "user",
+  "notification",
+] as const;
+
+const HEX = /^[0-9a-f]{24}$/;
+const ORDER_NUMBER = /^AAR-\d{4}-\d{5,}$/;
+const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/** Whether `id` is a record id of that type: an order's number or id, a slug, or an ObjectId. */
+function recordIdFits(type: (typeof AUDIT_TARGET_TYPES)[number], id: string): boolean {
+  if (type === "order") return HEX.test(id) || ORDER_NUMBER.test(id);
+  if (type === "product" || type === "category") return SLUG.test(id);
+  return HEX.test(id);
+}
 
 /**
  * `targetId` is a record id, so it needs its `targetType` (every filtered read then uses the
@@ -28,7 +47,6 @@ export const AuditFilter = z
   .refine(
     (f) => f.targetId === undefined || (f.targetType && recordIdFits(f.targetType, f.targetId)),
   );
-export { AUDIT_TARGET_TYPES };
 export type AuditFilter = z.infer<typeof AuditFilter>;
 
 const PAGE = 50;

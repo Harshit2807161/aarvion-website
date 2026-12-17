@@ -4,7 +4,6 @@
  * marked; the rest are written for this task and await owner approval, like the plan's other
  * staff copy.
  */
-import type { AuditAction } from "@/server/audit";
 import type { StaffRole } from "@/server/auth/roles";
 import type { OrderStatus } from "@/server/orders/status";
 import type { RxRejectReason } from "@/server/prescriptions/review";
@@ -518,95 +517,5 @@ export const ADMIN_COPY = {
     loading: "Loading the staff…", // awaiting owner approval
     loadFailed: "The staff list could not be loaded. Check your connection and try again.", // awaiting owner approval
     retry: "Try again", // awaiting owner approval
-  },
-  audit: {
-    title: "Audit trail", // prototype
-    filterLabel: "Filter the audit trail", // awaiting owner approval
-    actionLabel: "What", // prototype column
-    actionAll: "Any action", // awaiting owner approval
-    typeLabel: "Record type", // awaiting owner approval
-    typeAll: "Any record", // awaiting owner approval
-    types: {
-      order: "Order",
-      prescription: "Prescription",
-      product: "Product",
-      category: "Category",
-      user: "Account",
-      notification: "Message",
-    }, // awaiting owner approval
-    recordLabel: "Record id", // prototype ("Record id, person or action")
-    recordPlaceholder: "Number, slug or id", // awaiting owner approval
-    needType: "Choose a record type first.", // awaiting owner approval
-    idInvalid: {
-      order: "Enter an order number such as AAR-2026-00041.",
-      slug: "Enter the product's slug, such as sacuwin-100, in lower case.",
-      id: "Enter the record's 24-character id.",
-      server: "That record id is not valid for this record type.",
-    }, // awaiting owner approval
-    noAccess: "Your account can no longer open the audit trail.", // awaiting owner approval
-    notFound: "The audit trail was not found. Reload the page.", // awaiting owner approval
-    none: "none", // awaiting owner approval (read by a screen reader for an empty cell)
-    apply: "Filter", // awaiting owner approval
-    clear: "Clear filter", // awaiting owner approval
-    tableLabel: "Audit trail, scrollable", // prototype
-    cols: { when: "When", who: "Who", what: "What", record: "Record" }, // prototype
-    system: "System", // awaiting owner approval
-    customer: "Customer", // awaiting owner approval
-    removedStaff: "Former staff member", // awaiting owner approval
-    viaPaid: "recorded with the payment", // awaiting owner approval (B3: who did a staff capture)
-    filterRecord: "Show only this record's entries", // awaiting owner approval
-    foot: "Append-only. Entries cannot be edited or removed here.", // prototype
-    count: (n: number) => `${n} ${n === 1 ? "entry" : "entries"}, newest first`, // awaiting owner approval (the prototype says "N of M entries")
-    more: "Load older entries", // awaiting owner approval
-    empty: "No entries match.", // prototype
-    emptyHint: "Try another action or a record id.", // awaiting owner approval
-    loading: "Loading the audit trail…", // awaiting owner approval
-    loadFailed: "The audit trail could not be loaded. Check your connection and try again.", // awaiting owner approval
-    actions: {
-      "auth.login": "Signed in",
-      "auth.logout": "Signed out",
-      "rx.upload": "Prescription uploaded",
-      "rx.view": "Prescription file opened",
-      "rx.approve": "Prescription approved",
-      "rx.reject": "Prescription rejected",
-      "order.place": "Order placed",
-      "order.status": "Order status changed",
-      "order.view": "Order opened",
-      "order.cod_collected": "COD cash collected",
-      "payment.paid": "Payment received",
-      "payment.mismatch": "Payment mismatch found",
-      "payment.mismatch_resolved": "Payment mismatch resolved",
-      "payment.failed": "Payment failed",
-      "payment.check_blocked": "Payment check blocked",
-      "payment.check_resolved": "Payment check resolved",
-      "refund.requested": "Refund requested",
-      "refund.processed": "Refund processed",
-      "refund.failed": "Refund failed",
-      "refund.blocked": "Refund blocked",
-      "refund.mismatch": "Refund mismatch",
-      "refund.retry": "Refund retried",
-      "refund.resolved": "Refund marked as done",
-      "return.open": "Return opened",
-      "return.decide": "Return decided",
-      "return.settle": "Return settled",
-      "product.create": "Product added",
-      "product.update": "Product edited",
-      "product.photos": "Product photos changed",
-      "category.update": "Category edited",
-      "notify.resend": "Message resent",
-      "staff.role": "Staff role changed",
-      "staff.status": "Staff status changed",
-      "staff.profile": "Staff profile changed",
-      "files.sweep": "Stored files swept",
-      "account.profile": "Account details changed",
-      "account.marketing": "Marketing choice changed",
-      "account.channel_add": "Phone or email added",
-      "account.channel_change": "Phone or email changed",
-      "privacy.export": "Data export made",
-      "privacy.request": "Privacy request received",
-      "privacy.erase": "Account erased",
-      "privacy.refuse": "Erase request refused",
-      "retention.run": "Retention run",
-    } satisfies Record<AuditAction, string>, // awaiting owner approval
   },
 } as const;

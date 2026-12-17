@@ -316,11 +316,10 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 
 - Dashboard (`ADMIN_COPY.dashboard`): `rxFailed` "The prescriptions could not be loaded. Check your connection and try again." and `packFailed` "The orders could not be loaded. Check your connection and try again." for a table whose own request failed.
 
-## Phase D: staff page and audit trail (D21 part B)
+## Phase D: staff page (D21 part B)
 
-**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.staff`, `.audit`, staff-facing).** The prototype's staff page lines are used as given: the title, "Everyone signs in with an OTP. Sessions end after 30 minutes idle.", "Read only here. Roles are granted from the command line by an admin, and every change is written to the audit trail.", the column names (the Mobile column is dropped for DPDP minimisation), "Audit trail", When, Who, What, Record, "Append-only. Entries cannot be edited or removed here." and "No entries match.". New lines wait for your approval.
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.staff`, staff-facing).** The prototype's staff page lines are used as given: the title, "Everyone signs in with an OTP. Sessions end after 30 minutes idle.", "Read only here. Roles are granted from the command line by an admin, and every change is written to the audit trail.", the column names (the Mobile column is dropped for DPDP minimisation), New lines wait for your approval.
 - [ ] Staff: "Only an administrator can open the staff list."; "Not yet" (never signed in); the footer count "N staff: a pharmacist(s), b operations, c admin" (the prototype always says "pharmacists"); the load and retry lines.
-- [ ] Audit trail: the filter labels ("Any action", "Record type", "Any record", "Record id", the placeholder "Number, slug or id", "Choose a record type first.", "Filter", "Clear filter"); "System", "Customer" and "Former staff member" for who; "recorded with the payment" (a payment's order status row shows the staff member who captured it); "Load older entries"; the count "N entries, newest first" (the prototype says "N of M entries"); and a plain-words label for each audit action (for example "Order status changed", "Refund marked as done").
 
 ## Phase D: approving only a file that was shown (D17 follow-up)
 
@@ -329,8 +328,4 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] `approveReady`: "The file has been drawn. Approve is available." (read out politely, not shown, when Approve unlocks)
 - [ ] `approveBlocked`: "The file could not be shown, so this cannot be approved. Ask the customer for a new upload." (the file failed; Reject stays available)
 - [ ] `rateLimited`: "Too many decisions were sent in a short time. Wait a minute, then try again."
-- [ ] Audit trail, the rest of the new lines: the filter's accessible name "Filter the audit trail"; the record cell's hint "Show only this record's entries"; "Try another action or a record id." under "No entries match."; "Loading the audit trail…" and "The audit trail could not be loaded. Check your connection and try again."; the record types Order, Prescription, Product, Category, Account (a user) and Message (a notification); the combined line under a payment's order status row, "<role>, recorded with the payment"; a year after the date when an entry is not from this year ("2 Mar 2025, 10:00 am").
-- [ ] Record id errors (nothing is sent): "Enter an order number such as AAR-2026-00041.", "Enter the product's slug, such as sacuwin-100, in lower case." (also for a category), "Enter the record's 24-character id.", "Choose a record type first."; and from the server, "That record id is not valid for this record type.".
-- [ ] When the account loses access or the page is stale: "Your account can no longer open the audit trail.", "Your account can no longer open the staff list." and "The audit trail was not found. Reload the page."
-- [ ] Read aloud for an empty cell: "none".
-
+- [ ] A refused load: "Your account can no longer open the staff list." (a 403); and "none", read aloud for an empty registration number.

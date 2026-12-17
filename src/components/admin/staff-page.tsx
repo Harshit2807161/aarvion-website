@@ -5,7 +5,6 @@ import type { StaffRow } from "@/server/admin/staff";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
-import { AuditTable } from "./audit-table";
 import { formatAge } from "./dashboard";
 
 const COPY = ADMIN_COPY.staff;
@@ -24,7 +23,7 @@ const initials = (name: string) =>
 
 /**
  * `/admin/staff`: who has staff access, read only (roles change from the command line, never
- * here), and below it the audit trail for an admin. There is no phone or email column: the list
+ * here), (the audit trail joins it in the next part). There is no phone or email column: the list
  * holds neither (DPDP minimisation).
  */
 export function StaffPage() {
@@ -46,7 +45,6 @@ export function StaffPage() {
         <span>{COPY.lockNote}</span>
       </p>
       <StaffTable />
-      {hasCap(me, "audit.read") && <AuditTable />}
     </>
   );
 }
