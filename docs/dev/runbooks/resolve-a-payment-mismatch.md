@@ -55,7 +55,12 @@ After six failed gateway checks in a row the cron stops asking about a prepaid o
 the dashboard's "Check blocked" count and `GET /api/admin/orders?queue=check_blocked`. On the
 order's admin page, operations and admin get the buttons "Check again" and "Cancel unpaid" (it asks
 first). The order's plain "Cancel" is not offered on such an order and the server refuses it
-(`use_cancel_unpaid`, 409): it would not ask the gateway. Underneath, staff act with `POST /api/admin/orders/<number>/payment-check` `{ action, expectedRev }` (`expectedRev` is the
+(`use_cancel_unpaid`, 409): it would not ask the gateway. The customer's own cancel and the
+supersede of an earlier unpaid order (the customer places the same cart again) ask the gateway
+first, as Cancel unpaid does: a captured payment is applied (the order is placed and paid, not
+cancelled); if the gateway cannot answer, the customer's cancel answers 409
+`payment_check_unavailable` ("We're checking your payment…") and the supersede leaves the older order
+in place, still blocked, for the sweep and for you. Underneath, staff act with `POST /api/admin/orders/<number>/payment-check` `{ action, expectedRev }` (`expectedRev` is the
 order's `rev` as the screen showed it; a different one is `stale`):
 
 - **recheck** ("Check again"): the server lists the gateway order's payments and applies every
