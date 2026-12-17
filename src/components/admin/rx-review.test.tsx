@@ -8,7 +8,7 @@ import { RxReview } from "./rx-review";
 
 const viewer = vi.hoisted(() => ({ status: "ready" as "loading" | "ready" | "failed" }));
 vi.mock("./rx-viewer", async () => {
-  const { useEffect } = await import("react");
+  const { useLayoutEffect } = await import("react");
   return {
     RxViewer: (p: {
       rxId: string;
@@ -16,7 +16,10 @@ vi.mock("./rx-viewer", async () => {
       onStatus?: (s: "loading" | "ready" | "failed") => void;
     }) => {
       const { onStatus } = p;
-      useEffect(() => onStatus?.(viewer.status), [onStatus]);
+      // A layout effect, so the status is in the same synchronous commit as the viewer: a test
+      // that waits for the viewer then sees Approve already unlocked. (A passive effect left a
+      // window, widened by a loaded machine, in which the viewer was there and Approve was not.)
+      useLayoutEffect(() => onStatus?.(viewer.status), [onStatus]);
       return (
         <div data-testid="viewer" data-rx={p.rxId} data-kind={p.kind}>
           <button type="button" onClick={() => p.onStatus?.("ready")}>
