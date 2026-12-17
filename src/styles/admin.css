@@ -114,7 +114,8 @@
 .admin-root .toolbar .field { display: flex; align-items: center; gap: 0.5rem }
 .admin-root .toolbar .field > label { font-weight: 500; color: var(--color-text-muted); white-space: nowrap }
 .admin-root .toolbar .select { width: auto; min-width: 8.5rem; max-width: min(14rem, 100%) }
-.admin-root .tbl-wrap { background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md); overflow: auto; max-height: calc(100vh - 12rem) }
+/* position: relative keeps the absolutely positioned visually-hidden text of a cell inside the scroll box (else it widens the page). */
+.admin-root .tbl-wrap { position: relative; background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--radius-md); overflow: auto; max-height: calc(100vh - 12rem) }
 .admin-root .tbl-wrap:focus-visible { outline-offset: -2px }
 .admin-root .tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; min-width: 46rem }
 .admin-root .tbl caption { text-align: left }
@@ -310,6 +311,10 @@
 .admin-root .tbl .who { display: flex; align-items: center; gap: 0.625rem }
 .admin-root .tbl .who strong { font-weight: 600 }
 .admin-root .tbl .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums }
+.admin-root .audit { margin-top: 1.25rem }
+.admin-root .audit-filter { padding: 0.75rem 1rem; margin: 0; border-bottom: 1px solid var(--adm-line) }
+.admin-root .audit .tbl-foot { flex-wrap: wrap }
+.admin-root .tbl td .id-btn { font-family: var(--font-mono); font-size: 0.8125rem; text-align: left; overflow-wrap: anywhere }
 
 /* ── Responsive ────────────────────────────────────────────────────────── */
 @media (max-width: 1360px) { .admin-root .tbl th, .admin-root .tbl td { padding-left: 0.5rem; padding-right: 0.5rem } .admin-root .tbl th:first-child, .admin-root .tbl td:first-child { padding-left: 0.875rem } .admin-root .tbl th:last-child, .admin-root .tbl td:last-child { padding-right: 0.875rem } .admin-root .tbl .clip { max-width: 8.5rem } }
