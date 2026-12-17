@@ -69,7 +69,7 @@ export const ADMIN_COPY = {
     noAccess: "Your role cannot open prescriptions.", // awaiting owner approval
     filterLabel: "Filter by status", // prototype
     tabs: { pending: "Awaiting review", approved: "Approved", rejected: "Rejected" }, // prototype
-    gridHint: "Use the up and down arrow keys to move between rows.", // prototype ("..., Enter to open details." once rows open an edit panel)
+    gridHint: "Use the up and down arrow keys to move between rows, Enter to open details.", // prototype
     tableLabel: "Prescription queue, scrollable", // prototype
     cols: {
       rx: "Rx",
