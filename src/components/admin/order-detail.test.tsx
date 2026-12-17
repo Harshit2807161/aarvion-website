@@ -281,7 +281,7 @@ describe("the order detail", () => {
         ? json(200, { outcome: "released", order: {} })
         : json(200, { order: blocked }),
     );
-    vi.stubGlobal("fetch", fn);
+    vi.stubGlobal("fetch", withMessages(fn));
     await mount();
     expect(screen.getByRole("button", { name: "Cancel unpaid" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
@@ -325,7 +325,7 @@ describe("the order detail", () => {
       if (gets++ > 0) await gate;
       return json(200, { order: blocked });
     });
-    vi.stubGlobal("fetch", fn);
+    vi.stubGlobal("fetch", withMessages(fn));
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(fn).toHaveBeenCalledTimes(3));
@@ -350,7 +350,7 @@ describe("the order detail", () => {
         ? json(409, { error: "stale" })
         : json(200, { order: view({ status: "delivered", actions: [], history }) }),
     );
-    vi.stubGlobal("fetch", fn);
+    vi.stubGlobal("fetch", withMessages(fn));
     await mount({ ...OPERATIONS, caps: [...OPERATIONS.caps, "returns.act"] });
     const panel = screen.getByRole("region", { name: "Open a return" });
     fireEvent.change(within(panel).getByLabelText("Reason"), { target: { value: "damaged" } });
@@ -378,7 +378,7 @@ describe("the order detail", () => {
         ? json(200, { outcome: "placed", order: {} })
         : json(200, { order: gets++ === 0 ? blocked : placed }),
     );
-    vi.stubGlobal("fetch", fn);
+    vi.stubGlobal("fetch", withMessages(fn));
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(fn).toHaveBeenCalledTimes(3));
@@ -402,7 +402,7 @@ describe("the order detail", () => {
           ? json(200, { order: blocked })
           : json(500, { error: "server" }),
     );
-    vi.stubGlobal("fetch", fn);
+    vi.stubGlobal("fetch", withMessages(fn));
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(fn).toHaveBeenCalledTimes(3));
@@ -506,7 +506,7 @@ describe("the order detail", () => {
         ? json(409, { error: "stale" })
         : json(200, { order: gets++ === 0 ? noReturn : opened }),
     );
-    vi.stubGlobal("fetch", fn);
+    vi.stubGlobal("fetch", withMessages(fn));
     await mount({ ...OPERATIONS, caps: [...OPERATIONS.caps, "returns.act"] });
     const panel = screen.getByRole("region", { name: "Open a return" });
     fireEvent.change(within(panel).getByLabelText("Reason"), { target: { value: "damaged" } });
