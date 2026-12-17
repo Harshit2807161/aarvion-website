@@ -724,10 +724,10 @@ export async function holdForRejectedRx(
 export async function listUnpaidForCartRev(
   userId: ObjectId,
   cartRev: number,
-  session: ClientSession,
+  session?: ClientSession,
 ): Promise<OrderDoc[]> {
   return (await orders())
-    .find({ userId, cartRev, status: "pending_payment" }, { session })
+    .find({ userId, cartRev, status: "pending_payment" }, session ? { session } : {})
     .toArray();
 }
 

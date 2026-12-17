@@ -24,6 +24,7 @@ import {
   setGatewayOrderId,
   type OrderDoc,
 } from "./orders.ts";
+import { checkBeforeCancel } from "./payment.ts";
 import { onlinePaymentsEnabled } from "./payments-config.ts";
 import { paymentOptions, rxNeeded, rxUsableAt, snapshotLines } from "./rules.ts";
 import { initialStatus } from "./status.ts";
@@ -240,7 +241,10 @@ const isKeyReplay = (e: unknown) =>
  * 2. `preparePlacement`'s checks (cart, price, address, Rx, method); a refusal writes nothing.
  * 3. The order number, taken outside the transaction, so a failed placement leaves a gap.
  * 4. One transaction: the user's other `pending_payment` orders of the same `cartRev` are
- *    cancelled `superseded` by `system` (at most one unpaid order per cart revision); the order
+ *    cancelled `superseded` by `system` (at most one unpaid order per cart revision), except one
+ *    whose payment checks are blocked: it is first asked about at the gateway, outside the
+ *    transaction (`checkBeforeCancel`); a captured payment places it instead, and one the gateway
+ *    cannot answer for is left in place for the sweep and staff; the order
  *    insert (at `initialStatus(method)`, empty history, payment `pending`, `createdAt` = `now`,
  *    when the Rx was judged); a write to the cart at `cartRev` (COD
  *    clears it; prepaid marks it `placing` and keeps the lines), whose miss (a cart edited since
@@ -270,6 +274,15 @@ export async function placeOrder(i: {
 
   const prior = await findOrderByKey(userId, input.idempotencyKey);
   if (prior) return { ok: true, replay: true, order: prior };
+
+  // An earlier unpaid placement of this cart whose payment checks are blocked is asked about at
+  // the gateway before it may be superseded (outside the transaction: it is a network call). A
+  // captured payment is applied, so that order is placed and takes the cart (the checks below
+  // then refuse); one the gateway cannot answer for is left for the sweep and staff.
+  const cleared = new Set<string>();
+  for (const earlier of await listUnpaidForCartRev(userId, input.cartRev)) {
+    if ((await checkBeforeCancel(earlier, now)) === "clear") cleared.add(earlier._id.toHexString());
+  }
 
   const checked = await preparePlacement({ user, input, now });
   if (!checked.ok) return checked;
@@ -312,6 +325,11 @@ export async function placeOrder(i: {
       // refund path and the sweep covers a lost webhook. A conflict means it was paid meanwhile
       // (the capture bumps the cart's `rev`): abort as `cart_changed`.
       for (const earlier of await listUnpaidForCartRev(userId, input.cartRev, session)) {
+        // Blocked and not cleared by the gateway check above (unanswered, or blocked since):
+        // never cancelled blind.
+        if (earlier.payment.checkBlocked === true && !cleared.has(earlier._id.toHexString())) {
+          continue;
+        }
         const res = await applyTransition({
           order: earlier,
           event: { type: "cancel", reason: "superseded" },

@@ -279,3 +279,79 @@ export async function verifyCheckoutPayment(i: {
   if (outcome === "mismatch") return { ok: false, error: "payment_mismatch" };
   return { ok: true, order: (await findOrderForUser(body.number, i.user._id)) ?? order };
 }
+
+/**
+ * The captured payments of the order's gateway order, the one that pays it first, then oldest
+ * first (the cron reports them in that order too). An unknown gateway order, or none stored,
+ * holds no payment. Any other gateway error is thrown as a `GatewayError`.
+ */
+export async function capturedPayments(order: OrderDoc): Promise<GatewayPayment[]> {
+  const gatewayOrderId = order.payment.gatewayOrderId;
+  if (!gatewayOrderId) return [];
+  let payments: GatewayPayment[];
+  try {
+    payments = await getDeps().payments.fetchOrderPayments(gatewayOrderId);
+  } catch (e) {
+    if (e instanceof GatewayError && e.code === "not_found") return [];
+    throw e;
+  }
+  const captured = payments.filter((p) => p.status === "captured");
+  const payable = order.totals.payablePaise;
+  return [
+    ...captured.filter((p) => isPaid(p, payable)),
+    ...captured.filter((p) => !isPaid(p, payable)),
+  ];
+}
+
+/** What a cancel by the customer, or the system's supersede, may do after `checkBeforeCancel`. */
+export type CancelCheck = "clear" | "captured" | "unavailable";
+
+/**
+ * Asks the gateway before an unpaid order whose payment checks the cron stopped (`checkBlocked`)
+ * is cancelled by anyone but staff's "Cancel unpaid" (which runs the same check): the customer's
+ * own cancel and the supersede of an earlier placement of the same cart. Such an order is blocked
+ * because the gateway kept failing for it, so a cancel that asks nothing could leave a captured
+ * payment behind, unrefunded, with no mismatch row.
+ *
+ * - Any other order is `clear` at once: no gateway call.
+ * - With no captured payment the cancel may go ahead: `clear`.
+ * - Each captured payment is applied as the cron would (`capturePayment`, source `reconcile`): the
+ *   one that pays the order places it, the rest become mismatch rows. The order is paid, not to be
+ *   cancelled: `captured`. If the gateway fails after something was applied, every payment left is
+ *   recorded from the listing (as staff's check again does).
+ * - A gateway error before anything was applied: `unavailable`, nothing written, never cancel blind.
+ */
+export async function checkBeforeCancel(order: OrderDoc, now: Date): Promise<CancelCheck> {
+  if (order.status !== "pending_payment" || order.payment.checkBlocked !== true) return "clear";
+  const orderId = order._id.toHexString();
+  let captured: GatewayPayment[];
+  try {
+    captured = await capturedPayments(order);
+  } catch (e) {
+    if (!(e instanceof GatewayError)) throw e;
+    log.error("cancel payment check", e, { orderId });
+    return "unavailable";
+  }
+  if (captured.length === 0) return "clear";
+  let applied = false;
+  for (const [n, payment] of captured.entries()) {
+    try {
+      const outcome = await capturePayment({
+        order,
+        paymentId: payment.id,
+        source: "reconcile",
+        now,
+      });
+      if (outcome !== "not_captured") applied = true;
+    } catch (e) {
+      if (!(e instanceof GatewayError)) throw e;
+      log.error("cancel payment capture", e, { orderId });
+      if (!applied) return "unavailable";
+      for (const left of captured.slice(n)) {
+        await recordListedPaymentMismatch({ order, payment: left, source: "reconcile", now });
+      }
+      break;
+    }
+  }
+  return applied ? "captured" : "clear";
+}

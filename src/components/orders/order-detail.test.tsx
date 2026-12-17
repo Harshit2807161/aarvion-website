@@ -243,6 +243,25 @@ describe("the order page", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [
+      "payment_check_unavailable",
+      "We’re checking your payment. Please try again in a few minutes.",
+    ],
+    [
+      "payment_received",
+      "Your payment has just come through, so your order is placed. You can still cancel it for a full refund.",
+    ],
+  ])("a cancel answered %s says so in the dialog", async (error, text) => {
+    await show();
+    cancel.mockResolvedValue({ ok: false, error });
+    await click("Cancel order");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "I ordered by mistake" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it("an order on hold marks the prescription step as rejected and offers a new upload", async () => {
     await show(orderViewOf("on_hold"));
     const held = document.querySelector(".tl-item.is-hold");

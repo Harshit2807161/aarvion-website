@@ -395,6 +395,54 @@ describe("placeOrder: at most one unpaid order per cart revision (I1)", () => {
     expect((await reread(a)).status).toBe("placed");
   });
 
+  const blockChecks = async (o: OrderDoc) =>
+    (await getDb())
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .updateOne({ _id: o._id }, { $set: { "payment.checkBlocked": true } });
+
+  it("an earlier order whose payment checks are blocked is asked about first: none captured, it is superseded", async () => {
+    const a = await first();
+    await blockChecks(a);
+    const res = await place(await input({ method: "cod" }));
+    expect(res).toMatchObject({ ok: true, order: { status: "placed" } });
+    expect((await reread(a)).cancel?.reason).toBe("superseded");
+  });
+
+  it("a captured payment on a blocked earlier order is applied, not cancelled: that order is placed and paid", async () => {
+    const a = await first();
+    await blockChecks(a);
+    const stale = await input({ method: "cod" });
+    const { paymentId } = await simulateFakePayment({
+      gatewayOrderId: a.payment.gatewayOrderId!,
+      outcome: "captured",
+    });
+    // The paid order took the cart: there is nothing left to place again.
+    expect(await place(stale)).toMatchObject({ ok: false });
+    expect(await orderCount()).toBe(1);
+    expect(await reread(a)).toMatchObject({
+      status: "placed",
+      cancel: null,
+      payment: { status: "paid", paymentId, checkBlocked: false },
+    });
+  });
+
+  it("when the gateway cannot answer, the blocked earlier order is left for the sweep and staff; the new order still places", async () => {
+    const a = await first();
+    await blockChecks(a);
+    const fake = createFakePayments();
+    setDepsForTests({
+      payments: {
+        ...fake,
+        fetchOrderPayments: async () => {
+          throw new GatewayError("unavailable");
+        },
+      },
+    });
+    const res = await place(await input({ method: "cod" }));
+    expect(res).toMatchObject({ ok: true, order: { status: "placed" } });
+    expect(await reread(a)).toMatchObject({ status: "pending_payment", cancel: null });
+  });
+
   it("a different cart revision leaves the earlier unpaid order alone", async () => {
     const a = await first();
     await addToCart(s.user._id, "sacuwin-100", 1, clock.now());
