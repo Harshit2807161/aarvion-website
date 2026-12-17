@@ -69,12 +69,20 @@ it("the read-only audit module only reads: no write, drop, rename, index, comman
     /\.(?:insert|update|replace|delete|bulkWrite|findOneAnd|drop|rename|createIndex|dropIndex|createIndexes|createSearchIndex|dropSearchIndex|initializeOrderedBulkOp|initializeUnorderedBulkOp|dropIndexes|command|watch|runCommand)\w*\s*\(/,
   );
   expect(src).not.toMatch(/\$(?:out|merge|lookup|unionWith|graphLookup)\b/);
-  // Positive check: the only calls made on the collection are these two reads.
-  const calls = [...src.matchAll(/\.collection\("audit_logs"\)\s*\.(\w+)(?:<[^>]*>)?\(/g)].map(
-    (m) => m[1],
-  );
-  expect(calls.sort()).toEqual(["aggregate", "aggregate", "findOne"]);
-  expect(calls.every((c) => c === "aggregate" || c === "findOne")).toBe(true);
+  // Positive check: the only calls made on the collection are these reads.
+  const calls = [
+    ...src.matchAll(/\.collection(?:<[^>]*>)?\("audit_logs"\)\s*\.(\w+)(?:<[^>]*>)?\(/g),
+  ].map((m) => m[1]);
+  expect(calls.sort()).toEqual([
+    "aggregate",
+    "aggregate",
+    "find",
+    "find",
+    "find",
+    "findOne",
+    "findOne",
+  ]);
+  expect(calls.every((c) => c === "aggregate" || c === "find" || c === "findOne")).toBe(true);
   // Nothing exports a pipeline runner or the collection handle.
   expect(src).not.toMatch(/export\s+(?:async\s+)?function\s+(?:aggregateAudit|auditCollection)/);
 });
