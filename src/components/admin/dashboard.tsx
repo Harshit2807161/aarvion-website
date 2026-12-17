@@ -13,14 +13,28 @@ const COPY = ADMIN_COPY.dashboard;
 /** Rows in each table; the pages behind "Open queue" and "Open orders" hold the rest. */
 const ROWS = 5;
 
-const QUEUE_KEYS = [
+/**
+ * Every queue count, in the order "Needs attention" lists them. Each is also the id of its section
+ * on the queues page (`/admin/queues#checkBlocked`), which renders them in this order.
+ */
+export const QUEUE_KEYS = [
   "mismatches",
   "checkBlocked",
   "refundsBlocked",
   "codToCollect",
   "returnsOpen",
+  "returnsCashDue",
+  "rxLapsed",
   "deadNotifications",
 ] as const satisfies readonly (keyof DashboardCounts["queues"])[];
+// A queue count with no key here would never be linked: this fails to compile until it is added.
+const allQueuesListed: Exclude<
+  keyof DashboardCounts["queues"],
+  (typeof QUEUE_KEYS)[number]
+> extends never
+  ? true
+  : never = true;
+void allQueuesListed;
 
 /** The prototype's ages: "12m", "2h 05m", "1d 3h". */
 export function formatAge(from: string, now: number): string {
@@ -340,7 +354,7 @@ export function Dashboard() {
               ) : (
                 <ul className="attn">
                   {attention.map((k) => (
-                    // The queues page (D19) is not built yet: staff reach the admin 404 until it lands.
+                    // The queues page (D19 part C) is not live yet: staff reach the admin 404 until it lands.
                     <li key={k}>
                       <Link href={`/admin/queues#${k}`} prefetch={false}>
                         <span>{COPY.queues[k]}</span>

@@ -200,6 +200,8 @@ export const STAFF_QUEUES = [
   "cod_to_collect",
   "return_open",
   "needs_confirm",
+  "returns_cash_due",
+  "rx_lapsed",
 ] as const;
 export type StaffQueue = (typeof STAFF_QUEUES)[number];
 
@@ -207,12 +209,13 @@ export type StaffQueue = (typeof STAFF_QUEUES)[number];
  * The predicate of each queue. `check_blocked` needs `pending_payment` (ruling R17: a placed order
  * must not sit in it). `return_open` is a delivered order whose return staff have not decided.
  */
-const QUEUE_FILTER: Record<Exclude<StaffQueue, "needs_confirm">, Filter<OrderDoc>> = {
+const QUEUE_FILTER: Record<Exclude<StaffQueue, "needs_confirm" | "rx_lapsed">, Filter<OrderDoc>> = {
   check_blocked: { status: "pending_payment", "payment.checkBlocked": true },
   refund_blocked: { "payment.refund.blocked": { $type: "string" } },
   refund_pending: { "payment.status": "refund_pending" },
   cod_to_collect: { status: "delivered", "payment.method": "cod", "payment.codCollectedAt": null },
   return_open: { status: "delivered", "return.status": "open" },
+  returns_cash_due: { status: "delivered", ...COD_CASH_DUE },
 };
 
 /**
@@ -234,8 +237,33 @@ async function needsConfirmFilter(now: Date): Promise<Filter<OrderDoc>> {
   return { status: "placed", $or: [{ rxId: null }, { rxId: { $in: usable } }] };
 }
 
+/** The statuses an order may still move on from only with a valid Rx (confirm, pack, ship). */
+const RX_GATED: OrderStatus[] = ["placed", "confirmed", "packed"];
+
+/**
+ * `rx_lapsed`: orders placed, confirmed or packed on an Rx that was approved but is no longer
+ * valid at `now` (its date plus six months, or the pharmacist's end date, has passed). Every
+ * next step is refused (`rx_not_valid`), so staff put them on hold with `rx_query` and ask the
+ * customer for a new prescription. Read like `needs_confirm`: the Rx of those orders, then one filter.
+ */
+async function rxLapsedFilter(now: Date): Promise<Filter<OrderDoc>> {
+  const rxIds = await (
+    await orders()
+  ).distinct("rxId", { status: { $in: RX_GATED }, rxId: { $ne: null } });
+  const snaps = await getRxSnapshots(rxIds.flatMap((id) => (id ? [id] : [])));
+  const lapsed = rxIds.flatMap((id) => {
+    const snap = id ? snaps.get(id.toHexString()) : undefined;
+    return id && snap && snap.status === "approved" && !isRxValidOn(snap, now) ? [id] : [];
+  });
+  return { status: { $in: RX_GATED }, rxId: { $in: lapsed } };
+}
+
 const queueFilter = async (queue: StaffQueue, now: Date): Promise<Filter<OrderDoc>> =>
-  queue === "needs_confirm" ? needsConfirmFilter(now) : QUEUE_FILTER[queue];
+  queue === "needs_confirm"
+    ? needsConfirmFilter(now)
+    : queue === "rx_lapsed"
+      ? rxLapsedFilter(now)
+      : QUEUE_FILTER[queue];
 
 /** The order numbers of the orders `ids`, by hex id; an unknown id is absent. */
 export async function getOrderNumbers(ids: readonly ObjectId[]): Promise<Map<string, string>> {

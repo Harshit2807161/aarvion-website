@@ -147,8 +147,69 @@ describe("dashboardCounts", () => {
       codToCollect: 1,
       returnsOpen: 0,
       returnsCashDue: 0,
+      rxLapsed: 0,
       deadNotifications: 0,
     });
+  });
+
+  it("lists orders on an approved Rx that has lapsed at now (rx_lapsed): placed, confirmed or packed", async () => {
+    const uid = new ObjectId();
+    const lapsedRx = (
+      await seedRx(uid, {
+        status: "approved",
+        rxDate: new Date(clock.now().getTime() - 240 * 24 * HOUR), // 8 months ago
+      })
+    )._id;
+    const ended = (
+      await seedRx(uid, { status: "approved", validUntil: new Date(clock.now().getTime() - HOUR) })
+    )._id;
+    const placed = await mk("placed", { rxId: lapsedRx });
+    const confirmed = await mk("confirmed", { rxId: ended });
+    const packed = await mk("packed", { rxId: lapsedRx });
+    // Not in it: shipped or on hold already, a valid Rx, a pending or rejected Rx, no Rx.
+    await mk("shipped", { rxId: lapsedRx });
+    await mk("on_hold", { rxId: lapsedRx });
+    await mk("confirmed", { rxId: (await seedRx(uid, { status: "approved" }))._id });
+    await mk("placed", { rxId: (await seedRx(uid, { status: "pending" }))._id });
+    await mk("placed", { rxId: (await seedRx(uid, { status: "rejected" }))._id });
+    await mk("placed", { rxId: null, rxRequired: false });
+    expect((await dashboardCounts(clock.now())).queues.rxLapsed).toBe(3);
+    const { cookie } = await seedStaff("operations");
+    const rows = (await (await list(cookie, "?queue=rx_lapsed")).json()).rows as {
+      number: string;
+    }[];
+    expect(rows.map((r) => r.number).sort()).toEqual(
+      [placed.number, confirmed.number, packed.number].sort(),
+    );
+  });
+
+  it("lists approved COD returns whose cash-back is not recorded (returns_cash_due)", async () => {
+    const ret = (over: Record<string, unknown>) => ({
+      status: "approved",
+      reason: "damaged",
+      reportedAt: clock.now(),
+      note: null,
+      openedAt: clock.now(),
+      openedBy: new ObjectId(),
+      decidedAt: clock.now(),
+      decidedBy: new ObjectId(),
+      settlement: "offline",
+      settledAt: null,
+      settledBy: null,
+      ...over,
+    });
+    const due = await mk("delivered");
+    await setOrder(due, { return: ret({}) });
+    const settled = await mk("delivered");
+    await setOrder(settled, { return: ret({ settledAt: clock.now() }) });
+    const open = await mk("delivered");
+    await setOrder(open, { return: ret({ status: "open", settlement: null }) });
+    const { cookie } = await seedStaff("operations");
+    const rows = (await (await list(cookie, "?queue=returns_cash_due")).json()).rows as {
+      number: string;
+    }[];
+    expect(rows.map((r) => r.number)).toEqual([due.number]);
+    expect((await dashboardCounts(clock.now())).queues.returnsCashDue).toBe(1);
   });
 });
 

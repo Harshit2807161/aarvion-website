@@ -250,6 +250,8 @@ export const ADMIN_COPY = {
       refundsBlocked: "Refunds blocked",
       codToCollect: "COD cash to collect",
       returnsOpen: "Open returns",
+      returnsCashDue: "COD return cash to hand back",
+      rxLapsed: "Orders on a lapsed prescription",
       deadNotifications: "Failed messages",
     }, // awaiting owner approval
     cols: {
@@ -308,6 +310,8 @@ export const ADMIN_COPY = {
       cod_to_collect: "COD cash to collect",
       return_open: "Open returns",
       needs_confirm: "Orders to confirm",
+      returns_cash_due: "COD return cash to hand back",
+      rx_lapsed: "Orders on a lapsed prescription",
     }, // awaiting owner approval
     tableLabel: "Orders, scrollable", // prototype
     cols: {
