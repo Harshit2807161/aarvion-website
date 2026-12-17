@@ -150,6 +150,13 @@ describe("applyCatalogueMigration", () => {
     expect(await audits()).toEqual([]);
   });
 
+  it("with check, counts an active product the seed step will insert as making a category live", async () => {
+    const withNew = new Map(next);
+    withNew.set("x-pain", { ...next.get("caftop")!, slug: "x-pain", category: "pain-management" });
+    const report = await applyCatalogueMigration(M, withNew, { now: NOW, check: true });
+    expect(report.at(-1)).toMatchObject({ slug: "pain-management", outcome: "pending" });
+  });
+
   it("takes a category live once it has an active product, and reports it done after", async () => {
     await (
       await products()

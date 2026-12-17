@@ -122,6 +122,7 @@ async function applyProductChange(
 async function applyCategoryChange(
   change: CategoryChange,
   m: CatalogueMigration,
+  targets: ReadonlyMap<string, Product>,
   o: { now: Date; check: boolean },
 ): Promise<ChangeOutcome> {
   const db = await getDb();
@@ -133,8 +134,11 @@ async function applyCategoryChange(
   const products = db.collection<Product>(PRODUCTS_COLLECTION);
   const needsProduct = change.to === "live";
   if (o.check) {
+    // A check runs before the seed step inserts anything, so an active product the seed will
+    // insert counts too; the run itself checks the database again.
     const n = await products.countDocuments({ category: change.slug, active: true }, { limit: 1 });
-    return needsProduct && n === 0 ? "conflict" : "pending";
+    const seeded = [...targets.values()].some((p) => p.category === change.slug && p.active);
+    return needsProduct && n === 0 && !seeded ? "conflict" : "pending";
   }
   const written = await withTransaction(async (session) => {
     if (needsProduct) {
@@ -184,7 +188,7 @@ export async function applyCatalogueMigration(
     out.push({ kind: "product", slug: c.slug, group: c.group, outcome });
   }
   for (const c of m.categories) {
-    const outcome = await applyCategoryChange(c, m, opts);
+    const outcome = await applyCategoryChange(c, m, targets, opts);
     out.push({ kind: "category", slug: c.slug, group: "status", outcome });
   }
   return out;
