@@ -166,13 +166,7 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
       expect(hasInvisibleChars(bad), JSON.stringify(bad)).toBe(true);
     }
     // Visible text, including a letter with its accent and a non-Latin name, is stored as typed.
-    for (const ok of [
-      "Tablet 10 mg",
-      "Café",
-      "e\u0301",
-      "\u0939\u093f\u0902\u0926\u0940",
-      "A\u00a0B",
-    ]) {
+    for (const ok of ["Tablet 10 mg", "Café", "e\u0301", "\u0939\u093f\u0902\u0926\u0940"]) {
       expect(hasInvisibleChars(ok), JSON.stringify(ok)).toBe(false);
     }
   });
@@ -216,6 +210,41 @@ describe("findStaffCopyClaims: therapeutic claims in staff-edited copy", () => {
     for (const [input, screened, refused] of cases) {
       expect(normalizeCopy(input), JSON.stringify(input)).toBe(screened);
       expect(hasInvisibleChars(input), JSON.stringify(input)).toBe(refused);
+    }
+  });
+
+  it("screens and refuses controls, unassigned and default-ignorable characters, blank letters and odd spaces", () => {
+    for (const bad of ["cu\u2065re", "cu\ufff0re", "cu\u{E0080}re", "cu\u0081re", "cu\u2800re"]) {
+      expect(normalizeCopy(bad), JSON.stringify(bad)).toBe("cure");
+      expect(hasInvisibleChars(bad), JSON.stringify(bad)).toBe(true);
+    }
+    for (const bad of [
+      "cu\u2009re",
+      "cu\u00a0re",
+      "cu\u200ahre",
+      "cu\u2028re",
+      "cu\u2029re",
+      "cu\nre",
+      "cu\tre",
+    ]) {
+      expect(hasInvisibleChars(bad), JSON.stringify(bad)).toBe(true);
+    }
+    for (const ok of ["Sacuwin 100 mg", "Caf\u00e9", "\u0907\u0932\u093e\u091c"]) {
+      expect(hasInvisibleChars(ok), ok).toBe(false);
+    }
+  });
+
+  it("a joiner is allowed only between two Indic characters", () => {
+    expect(hasInvisibleChars("\u0915\u094d\u200d\u0937")).toBe(false);
+    expect(hasInvisibleChars("\u0915\u093f\u200dcure")).toBe(true);
+    expect(hasInvisibleChars("cure\u200d\u0915")).toBe(true);
+  });
+
+  it("a banned pattern with a non-ASCII letter does not use \\b (it does not bound such letters)", () => {
+    for (const re of [...BANNED_CLAIMS, ...THERAPEUTIC_CLAIMS]) {
+      if (/\p{L}/u.test(re.source.replace(/[\x00-\x7f]/g, ""))) {
+        expect(re.source, String(re)).not.toContain("\\b");
+      }
     }
   });
 

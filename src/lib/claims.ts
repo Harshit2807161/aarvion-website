@@ -99,11 +99,15 @@ const NM = `[\\p{M}--[${INDIC}]]`;
 const JOINER = "\\u200c\\u200d";
 
 /**
- * Characters that draw nothing: format characters (`\p{Cf}`: zero-width space, soft hyphen, word
- * joiner, byte-order mark, bidi marks, tag characters, and the joiners), the combining grapheme
- * joiner, variation selectors, and the Hangul fillers (letters that render blank).
+ * Characters that draw nothing: format characters (`\p{Cf}`), control characters (`\p{Cc}`, so a
+ * tab or line break too), unassigned code points (`\p{Cn}`), default-ignorable ones (joiners,
+ * soft hyphen, variation selectors, the grapheme joiner, tag characters), the Hangul fillers and
+ * the braille blank (letters that render blank).
  */
-const INVISIBLE = /[\p{Cf}\u034f\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u115f\u1160\u3164\uffa0]/u;
+const INVISIBLE =
+  /[\p{Cf}\p{Cc}\p{Cn}\p{Default_Ignorable_Code_Point}\u034f\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u115f\u1160\u3164\uffa0\u2800]/u;
+/** Spaces other than U+0020 (thin, hair, no-break, line and paragraph separators). */
+const ODD_SPACE = /(?!\u0020)[\p{Zs}\p{Zl}\p{Zp}]/u;
 
 /**
  * True when `text` holds an invisible character (see `INVISIBLE`). Staff text may not store one:
@@ -113,15 +117,14 @@ const INVISIBLE = /[\p{Cf}\u034f\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u115f\u1160\u31
  * Indic letter, any other mark on a non-Indic letter): one at the start, after a space, digit or
  * punctuation, or on a letter of the other family ("cu" + Devanagari candra + acute) is refused
  * too, as a disguise. Allowed: the accent in "Caf\u00e9", Devanagari vowel signs and virama, and a
- * ZWJ or ZWNJ next to an Indic-script letter (needed to spell Indic words).
+ * ZWJ or ZWNJ between two Indic-script characters (needed to spell Indic words). Spaces other
+ * than U+0020 (thin, no-break, line separator), line breaks and tabs are refused: no staff field is
+ * multi-line.
  */
 export function hasInvisibleChars(text: string): boolean {
-  const rest = text.replace(new RegExp(`[${JOINER}]`, "gu"), (j, at: number) => {
-    const before = [...text.slice(0, at)].pop() ?? "";
-    const after = [...text.slice(at + 1)][0] ?? "";
-    const indic = new RegExp(`[${INDIC}]`, "u");
-    return indic.test(before) || indic.test(after) ? "" : j;
-  });
+  if (ODD_SPACE.test(text)) return true;
+  // A joiner stays only when both neighbours are Indic-script characters.
+  const rest = text.replace(new RegExp(`(?<=[${INDIC}])[${JOINER}](?=[${INDIC}])`, "gu"), "");
   return (
     INVISIBLE.test(rest) ||
     new RegExp(`(?<!${NL}${NM}*)${NM}|(?<!${IL}${IM}*)${IM}`, "v").test(rest)
