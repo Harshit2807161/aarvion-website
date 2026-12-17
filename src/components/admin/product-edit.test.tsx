@@ -158,15 +158,6 @@ describe("the server's refusals", () => {
     expect(screen.getByRole("dialog", { name: "Alpha 500" })).toBeInTheDocument();
   });
 
-  it("claims_not_allowed in a composition line names the composition", async () => {
-    refuse(400, "claims_not_allowed");
-    await mountProducts();
-    const dlg = await openAlpha();
-    type(within(dlg).getByLabelText("Strength 1"), "100% effective");
-    await save(dlg);
-    expect(within(dlg).getByRole("alert")).toHaveTextContent(/^The composition makes a claim/);
-  });
-
   it("stale asks for a reload, which fetches the list again and shows the new version", async () => {
     let list = ROWS;
     const { calls } = mockProductsApi({

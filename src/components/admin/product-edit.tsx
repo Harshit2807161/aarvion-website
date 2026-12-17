@@ -378,5 +378,3 @@ export function ProductEdit({
     </>
   );
 }
-
-export type { ClaimField };
