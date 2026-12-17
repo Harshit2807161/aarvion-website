@@ -72,6 +72,9 @@ export function OrderDetail({ number }: { number: string }) {
   const [order, setOrder] = useState<StaffOrderView | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "failed">("loading");
   const [notice, setNotice] = useState<ActionResult | null>(null);
+  // After an action the order on screen is out of date until it is read again: its rev would be
+  // refused, so the action forms wait for the reload (and for a retry when it fails).
+  const [sync, setSync] = useState<"idle" | "reloading" | "failed">("idle");
   const latest = useRef(0);
 
   const load = useCallback(
@@ -84,11 +87,12 @@ export function OrderDetail({ number }: { number: string }) {
         if (res.ok) {
           setOrder(res.data.order);
           setState("ready");
+          setSync("idle");
         } else if (res.status === 404) {
           setOrder(null);
           setState("missing");
         } else if (quiet) {
-          setNotice({ kind: "error", text: COPY.detailLoadFailed, reload: false });
+          setSync("failed");
         } else {
           setState("failed");
         }
@@ -103,7 +107,10 @@ export function OrderDetail({ number }: { number: string }) {
 
   const done = (r: ActionResult) => {
     setNotice(r);
-    if (r.reload) load(true);
+    if (r.reload) {
+      setSync("reloading");
+      load(true);
+    }
   };
 
   if (state === "missing" || state === "failed" || !order) {
@@ -156,6 +163,21 @@ export function OrderDetail({ number }: { number: string }) {
           {COPY.back}
         </Link>
       </div>
+      {sync === "failed" && (
+        <div className="signout-error" role="alert">
+          <span>{COPY.detailLoadFailed}</span>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              setSync("reloading");
+              load(true);
+            }}
+          >
+            {ADMIN_COPY.retry}
+          </button>
+        </div>
+      )}
       {notice && (
         <div
           className={notice.kind === "error" ? "signout-error" : "notice-ok"}
@@ -169,7 +191,9 @@ export function OrderDetail({ number }: { number: string }) {
           {canAct ? (
             <section className="actions-box" aria-labelledby="nx-h">
               <h2 id="nx-h">{COPY.nextSteps}</h2>
-              {order.actions.length === 0 ? (
+              {sync !== "idle" ? (
+                <p className="why">{sync === "reloading" ? COPY.reloading : COPY.reloadFailed}</p>
+              ) : order.actions.length === 0 ? (
                 <p className="why">{COPY.noActions}</p>
               ) : (
                 <OrderActionForm key={order.rev} order={order} onResult={done} />

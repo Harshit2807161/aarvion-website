@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent } from "react";
+import { plainText } from "@/lib/plain-text";
 import type { StaffOrderView } from "@/server/admin/orders";
 import { ShipInput, STAFF_CANCEL_REASONS, type StaffAction } from "@/server/admin/rules";
 import { adminFetch } from "./admin-api";
@@ -100,6 +101,11 @@ export function OrderActionForm({
     inflight.current = false;
     setBusy(false);
     if (!res.ok) {
+      // A refused note is the note field's problem, not a reason to reload the order.
+      if (action === "cancel" && res.status === 400 && res.error === "invalid_request") {
+        setCancelErrors({ note: COPY.cancelForm.noteRefused });
+        return;
+      }
       onResult(failure(res.status, res.error));
       return;
     }
@@ -146,8 +152,8 @@ export function OrderActionForm({
     e.preventDefault();
     const errors: { reason?: string; note?: string } = {};
     if (reason === "") errors.reason = COPY.cancelForm.reasonMissing;
-    // The server's `plainText` refuses control characters (a line break included).
-    if (/\p{Cc}/u.test(note)) errors.note = COPY.cancelForm.noteBad;
+    // The very validator the route parses the note with, so the two cannot disagree.
+    if (!plainText(0, 500).safeParse(note).success) errors.note = COPY.cancelForm.noteBad;
     setCancelErrors(errors);
     if (reason === "" || errors.note) return;
     void send("cancel", { reason, ...(note.trim() && { note: note.trim() }) });

@@ -349,6 +349,8 @@ export const ADMIN_COPY = {
     detailLoadFailed: "This order could not be loaded. Check your connection and try again.", // awaiting owner approval
     notFound: "There is no order with this number.", // awaiting owner approval
     working: "Working…", // awaiting owner approval
+    reloading: "Reloading the order…", // awaiting owner approval
+    reloadFailed: "Reload the order to make another change.", // awaiting owner approval
     nextSteps: "Next steps", // prototype ("Next step")
     noActions: "Nothing more to do on this order.", // awaiting owner approval
     needRole: "Operations or Admin role needed to change orders.", // prototype
@@ -462,6 +464,7 @@ export const ADMIN_COPY = {
       reason: "Reason",
       note: "Note (optional)", // plan
       noteBad: "The note cannot contain line breaks or other control characters.",
+      noteRefused: "The note was not accepted. Remove any special characters and try again.",
       reasonPlaceholder: "Choose a reason",
       reasonMissing: "Choose a reason for the cancellation.",
       submit: "Cancel this order",

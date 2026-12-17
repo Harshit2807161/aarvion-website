@@ -470,6 +470,39 @@ describe("cancelling", () => {
     expect(await screen.findByText(new RegExp(`Order cancelled\\. ${words}`))).toBeInTheDocument();
   });
 
+  it.each([
+    ["U+2028 line separator", "one\u2028two"],
+    ["a soft hyphen", "one\u00adtwo"],
+    ["a zero-width joiner", "one\u200dtwo"],
+  ])("refuses a note with %s before sending, by the server's own rule", async (_name, note) => {
+    const fn = mockApi([open], () => json(200, { order: brief(open), refund: null }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "out_of_stock" } });
+    type("Note (optional)", note);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    expect(
+      await screen.findByText("The note cannot contain line breaks or other control characters."),
+    ).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+  });
+
+  it("shows a 400 on the note as a field message, not a reload prompt", async () => {
+    mockApi([open], () => json(400, { error: "invalid_request" }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "out_of_stock" } });
+    type("Note (optional)", "fine looking note");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    expect(
+      await screen.findByText(
+        "The note was not accepted. Remove any special characters and try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Reload the order/)).toBeNull();
+    expect(screen.getByLabelText("Note (optional)")).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("starts with no reason chosen and refuses to cancel until one is", async () => {
     const fn = mockApi([open], () => json(200, { order: brief(open), refund: null }));
     await mount();
@@ -554,25 +587,55 @@ describe("a failed action", () => {
     expect(screen.queryByText(/Check your connection/)).toBeNull();
   });
 
-  it("says so and keeps the order on screen when the reload after an action fails", async () => {
+  it("keeps the result when the reload after an action fails, adds its own alert, and holds the action forms until the reload works", async () => {
     let gets = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_url: string, init?: RequestInit) => {
-        if (init?.method === "POST") {
-          return json(200, { order: brief(view()), refund: null });
-        }
-        return gets++ === 0 ? json(200, { order: view() }) : json(500, { error: "server_error" });
-      }),
-    );
+    const fn = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return json(200, { order: brief(view()), refund: null });
+      const n = gets++;
+      if (n === 0) return json(200, { order: view() });
+      return n === 2
+        ? json(200, { order: view({ status: "on_hold", actions: ["confirm"], rev: 5 }) })
+        : json(500, { error: "server_error" });
+    });
+    vi.stubGlobal("fetch", fn);
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    // The result stays, and the failed reload says so next to it.
+    expect(await screen.findByText("Order put on hold.")).toBeInTheDocument();
     expect(
       await screen.findByText(
         "This order could not be loaded. Check your connection and try again.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: new RegExp(NUMBER) })).toBeInTheDocument();
+    expect(screen.getByText("Order put on hold.")).toBeInTheDocument();
+    // The order stays on screen, but no action can be sent from a stale rev.
     expect(screen.getByRole("list", { name: "Order history" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Put on hold" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ship order" })).toBeNull();
+    // Try again reloads; the new order's actions return and the result is still there.
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Confirm order" })).toBeInTheDocument();
+    expect(screen.getByText("Order put on hold.")).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(1);
+  });
+
+  it("holds the action forms while the reload after an action is under way", async () => {
+    let release: () => void = () => {};
+    let gets = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") return json(200, { order: brief(view()), refund: null });
+        if (gets++ === 0) return json(200, { order: view() });
+        await new Promise<void>((r) => (release = r));
+        return json(200, { order: view({ status: "on_hold", actions: ["confirm"], rev: 5 }) });
+      }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    expect(await screen.findByText("Order put on hold.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Put on hold" })).toBeNull();
+    await act(async () => release());
+    expect(await screen.findByRole("button", { name: "Confirm order" })).toBeInTheDocument();
   });
 });
