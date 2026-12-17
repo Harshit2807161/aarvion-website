@@ -32,15 +32,29 @@ function refundWords(outcome: Outcome | null): string | null {
   }
 }
 
-/** The answer to a refused action: 409s are the server's own codes, the rest by status. */
+/**
+ * The answer to a refused action, in the server's own words for its code: every code with a
+ * message gets it (a refusal is never "check your connection"); a 409 also reloads the order. An
+ * unknown code falls back by status, and only a transport failure (status 0) blames the network.
+ */
 function failure(status: number, error: string): ActionResult {
   const known = COPY.errors as Record<string, string>;
-  if (status === 409) {
-    return { kind: "error", text: known[error] ?? known.stale!, reload: true };
-  }
-  if (status === 403) return { kind: "error", text: COPY.errors.forbidden, reload: false };
-  if (status === 429) return { kind: "error", text: COPY.errors.rate_limited, reload: false };
-  return { kind: "error", text: COPY.errors.network, reload: false };
+  const byStatus =
+    status === 409
+      ? known.stale
+      : status === 403
+        ? known.forbidden
+        : status === 429
+          ? known.rate_limited
+          : status === 404
+            ? known.not_found
+            : status === 400 || status === 413
+              ? known.invalid_request
+              : status >= 500
+                ? known.server
+                : known.network;
+  const text = status === 0 ? known.network : (known[error] ?? byStatus);
+  return { kind: "error", text: text!, reload: status === 409 };
 }
 
 type Open = "ship" | "deliver" | "cancel" | null;
@@ -71,7 +85,8 @@ export function OrderActionForm({
   const [shipErrors, setShipErrors] = useState<ShipErrors>({});
   const [cash, setCash] = useState<"yes" | "no" | null>(null);
   const [cashError, setCashError] = useState(false);
-  const [reason, setReason] = useState<(typeof STAFF_CANCEL_REASONS)[number]>("customer_request");
+  const [reason, setReason] = useState<(typeof STAFF_CANCEL_REASONS)[number] | "">("");
+  const [cancelErrors, setCancelErrors] = useState<{ reason?: string; note?: string }>({});
   const [note, setNote] = useState("");
 
   async function send(action: StaffAction, fields: Record<string, unknown> = {}) {
@@ -129,6 +144,12 @@ export function OrderActionForm({
 
   function submitCancel(e: FormEvent) {
     e.preventDefault();
+    const errors: { reason?: string; note?: string } = {};
+    if (reason === "") errors.reason = COPY.cancelForm.reasonMissing;
+    // The server's `plainText` refuses control characters (a line break included).
+    if (/\p{Cc}/u.test(note)) errors.note = COPY.cancelForm.noteBad;
+    setCancelErrors(errors);
+    if (reason === "" || errors.note) return;
     void send("cancel", { reason, ...(note.trim() && { note: note.trim() }) });
   }
 
@@ -302,30 +323,51 @@ export function OrderActionForm({
         <form className="inline-form" onSubmit={submitCancel} noValidate>
           <fieldset className="bare" disabled={busy}>
             <div className="form-grid">
-              <div className="field full">
+              <div className={`field full${cancelErrors.reason ? " invalid" : ""}`}>
                 <label htmlFor={`${id}-reason`}>{COPY.cancelForm.reason}</label>
                 <select
                   id={`${id}-reason`}
                   className="select"
                   value={reason}
+                  aria-invalid={!!cancelErrors.reason || undefined}
+                  aria-describedby={`${id}-reason-e`}
                   onChange={(e) => setReason(e.target.value as typeof reason)}
                 >
+                  <option value="">{COPY.cancelForm.reasonPlaceholder}</option>
                   {STAFF_CANCEL_REASONS.map((r) => (
                     <option key={r} value={r}>
                       {COPY.cancelForm.reasons[r]}
                     </option>
                   ))}
                 </select>
+                <span
+                  className="err"
+                  id={`${id}-reason-e`}
+                  role={cancelErrors.reason ? "alert" : undefined}
+                >
+                  {cancelErrors.reason}
+                </span>
               </div>
-              <div className="field full">
+              <div className={`field full${cancelErrors.note ? " invalid" : ""}`}>
                 <label htmlFor={`${id}-note`}>{COPY.cancelForm.note}</label>
-                <textarea
+                <input
                   id={`${id}-note`}
                   className="input"
+                  type="text"
                   maxLength={500}
+                  autoComplete="off"
                   value={note}
+                  aria-invalid={!!cancelErrors.note || undefined}
+                  aria-describedby={`${id}-note-e`}
                   onChange={(e) => setNote(e.target.value)}
                 />
+                <span
+                  className="err"
+                  id={`${id}-note-e`}
+                  role={cancelErrors.note ? "alert" : undefined}
+                >
+                  {cancelErrors.note}
+                </span>
               </div>
             </div>
             <div className="action-row">

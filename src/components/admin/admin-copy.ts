@@ -373,7 +373,8 @@ export const ADMIN_COPY = {
       courierHint: "Choose one or type another.",
       awb: "AWB",
       tracking: "Tracking link (https)",
-      trackingHint: "The customer gets this link by SMS and email.", // prototype
+      trackingHint:
+        "The customer gets the courier and AWB by SMS and email, and this link by email only.", // prototype, reworded to match the messages
       submit: "Mark shipped",
       back: "Not yet", // prototype
       couriers: ["Delhivery", "Blue Dart", "DTDC", "India Post", "Ekart"],
@@ -393,6 +394,9 @@ export const ADMIN_COPY = {
     cancelForm: {
       reason: "Reason",
       note: "Note (optional)", // plan
+      noteBad: "The note cannot contain line breaks or other control characters.",
+      reasonPlaceholder: "Choose a reason",
+      reasonMissing: "Choose a reason for the cancellation.",
       submit: "Cancel this order",
       back: "Keep this order",
       reasons: {
@@ -423,6 +427,13 @@ export const ADMIN_COPY = {
       rx_not_required: "This order has no prescription to query.",
       forbidden: "You do not have access to change orders.",
       rate_limited: "Too many changes in a short time. Wait a minute and try again.",
+      invalid_request: "The server did not accept this action. Reload the order and try again.",
+      invalid_json: "The server did not accept this action. Reload the order and try again.",
+      bad_origin:
+        "This page could not be verified. Reload it and sign in again if it keeps happening.",
+      not_found: "This order no longer exists. Go back to the orders list.",
+      payload_too_large: "The note is too long. Shorten it and try again.",
+      server: "Something went wrong on our side. Try again in a moment.",
       network: "That did not work. Check your connection and try again.",
     }, // awaiting owner approval
   },

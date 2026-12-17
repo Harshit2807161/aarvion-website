@@ -2,9 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
-import { ObjectId } from "mongodb";
-import type { OrderReturn } from "@/server/orders/orders";
-import type { StaffOrderView } from "@/server/admin/orders";
+import type { StaffOrderReturn, StaffOrderView } from "@/server/admin/orders";
 import type { StaffCap } from "@/server/admin/permissions";
 import { ADMIN_LIVE_PAGES, AdminShell, type StaffMe } from "./admin-shell";
 import { OrderDetail } from "./order-detail";
@@ -24,16 +22,11 @@ const PHARMACIST: StaffMe = {
   caps: ["dashboard.read", "rx.read", "orders.read"] satisfies StaffCap[],
 };
 
-const RETURN: OrderReturn = {
-  reason: "damaged",
-  reportedAt: new Date("2026-12-13T05:00:00Z"),
-  openedAt: new Date("2026-12-13T06:00:00Z"),
-  openedBy: new ObjectId("b".repeat(24)),
+const RETURN: StaffOrderReturn = {
   status: "approved",
-  decidedAt: new Date("2026-12-13T07:00:00Z"),
-  decidedBy: new ObjectId("c".repeat(24)),
+  reason: "damaged",
   settlement: "gateway",
-  note: null,
+  settled: false,
 };
 
 const at = (h: number) => `2026-12-12T0${h}:00:00.000Z`;
@@ -261,7 +254,7 @@ describe("the order detail", () => {
     expect(screen.getByText(/cancelled and refunded on/)).toBeInTheDocument();
   });
 
-  it("says so when the order does not exist, and when it cannot be loaded", async () => {
+  it("says so when the order does not exist", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => json(404, { error: "not_found" })),
@@ -272,6 +265,20 @@ describe("the order detail", () => {
       </AdminShell>,
     );
     expect(await screen.findByText("There is no order with this number.")).toBeInTheDocument();
+  });
+
+  it("offers Try again when the order cannot be loaded", async () => {
+    const fn = vi.fn(async () => json(500, { error: "server_error" }));
+    vi.stubGlobal("fetch", fn);
+    render(
+      <AdminShell me={OPERATIONS} warning={null} onSignOut={() => {}} onStay={() => {}}>
+        <OrderDetail number={NUMBER} />
+      </AdminShell>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("This order could not be loaded.");
+    fn.mockImplementation(async () => json(200, { order: view() }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("list", { name: "Order history" })).toBeInTheDocument();
   });
 
   it("uses no medical claims in any copy it shows", async () => {
@@ -436,7 +443,7 @@ describe("cancelling", () => {
       .getAllByRole("option")
       .map((o) => o.textContent);
     expect(reasons).toContain("Out of stock");
-    expect(reasons).toHaveLength(6);
+    expect(reasons).toHaveLength(7);
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "out_of_stock" } });
     type("Note (optional)", "Sold out at the warehouse");
     fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
@@ -458,31 +465,114 @@ describe("cancelling", () => {
     mockApi([open], () => json(200, { order: brief(open), refund: outcome }));
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "other" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
     expect(await screen.findByText(new RegExp(`Order cancelled\\. ${words}`))).toBeInTheDocument();
   });
 
-  it("does not offer a reason before the form is opened, and sends no note when it is empty", async () => {
+  it("starts with no reason chosen and refuses to cancel until one is", async () => {
     const fn = mockApi([open], () => json(200, { order: brief(open), refund: null }));
     await mount();
     expect(screen.queryByLabelText("Reason")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    expect(screen.getByLabelText("Reason")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    expect(await screen.findByText("Choose a reason for the cancellation.")).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+  });
+
+  it("takes the note on one line, sends none when empty, and refuses a control character", async () => {
+    const fn = mockApi([open], () => json(200, { order: brief(open), refund: null }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    expect(field("Note (optional)").tagName).toBe("INPUT");
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "out_of_stock" } });
+    type("Note (optional)", "line one\tline two");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    expect(
+      await screen.findByText("The note cannot contain line breaks or other control characters."),
+    ).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+    type("Note (optional)", "");
     fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
     await waitFor(() => expect(posts(fn)).toHaveLength(1));
-    expect(sent(fn)).toEqual({ action: "cancel", reason: "customer_request", expectedRev: 4 });
+    expect(sent(fn)).toEqual({ action: "cancel", reason: "out_of_stock", expectedRev: 4 });
   });
 });
 
 describe("a failed action", () => {
-  it("keeps the order and says what went wrong, then lets staff try again", async () => {
-    const fn = mockApi([view()], () => json(500, { error: "server_error" }));
+  async function holdWith(response: Response) {
+    const fn = mockApi([view()], () => response);
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    return fn;
+  }
+
+  it("keeps the order and shows the server error as a server error, then lets staff try again", async () => {
+    const fn = await holdWith(json(500, { error: "server_error" }));
+    expect(
+      await screen.findByText("Something went wrong on our side. Try again in a moment."),
+    ).toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "Put on hold" })).toBeEnabled();
+    expect(posts(fn)).toHaveLength(1);
+  });
+
+  it("blames the connection only when the request never got an answer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") throw new TypeError("offline");
+        return json(200, { order: view() });
+      }),
+    );
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
     expect(
       await screen.findByText("That did not work. Check your connection and try again."),
     ).toBeInTheDocument();
-    await act(async () => {});
-    expect(screen.getByRole("button", { name: "Put on hold" })).toBeEnabled();
-    expect(posts(fn)).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      409,
+      "rx_not_valid",
+      "The prescription on this order is not valid now. Check it before going on.",
+    ],
+    [409, "payment_required", "This order is not paid yet."],
+    [
+      400,
+      "invalid_request",
+      "The server did not accept this action. Reload the order and try again.",
+    ],
+    [404, "not_found", "This order no longer exists. Go back to the orders list."],
+    [403, "forbidden", "You do not have access to change orders."],
+    [429, "rate_limited", "Too many changes in a short time. Wait a minute and try again."],
+  ])("answers %s %s with its own message", async (status, error, text) => {
+    await holdWith(json(status, { error, order: brief(view()) }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+  });
+
+  it("says so and keeps the order on screen when the reload after an action fails", async () => {
+    let gets = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          return json(200, { order: brief(view()), refund: null });
+        }
+        return gets++ === 0 ? json(200, { order: view() }) : json(500, { error: "server_error" });
+      }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    expect(
+      await screen.findByText(
+        "This order could not be loaded. Check your connection and try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: new RegExp(NUMBER) })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Order history" })).toBeInTheDocument();
   });
 });
