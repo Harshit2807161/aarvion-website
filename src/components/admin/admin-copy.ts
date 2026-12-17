@@ -492,4 +492,31 @@ export const ADMIN_COPY = {
       network: "That did not work. Check your connection and try again.",
     }, // awaiting owner approval
   },
+  // Staff list (D21)
+  staff: {
+    title: "Staff", // prototype
+    sub: "Everyone signs in with an OTP. Sessions end after 30 minutes idle.", // prototype
+    lockNote:
+      "Read only here. Roles are granted from the command line by an admin, and every change is written to the audit trail.", // prototype
+    noAccess: "Only an administrator can open the staff list.", // awaiting owner approval
+    tableLabel: "Staff, scrollable", // prototype
+    cols: {
+      name: "Name",
+      role: "Role",
+      reg: "Registration no.",
+      status: "Status",
+      last: "Last sign-in",
+    }, // prototype (no Mobile column: DPDP minimisation)
+    status: { active: "Active", suspended: "Suspended" }, // prototype
+    never: "Not yet", // awaiting owner approval
+    none: "none", // awaiting owner approval (read by a screen reader for an empty cell)
+    forbidden: "Your account can no longer open the staff list.", // awaiting owner approval (an account that lost staff access; a signed-out one meets the sign-in panel)
+    refused: (code: string) => `The staff list was refused (${code}).`, // awaiting owner approval (any other 4xx)
+    ago: (age: string) => `${age} ago`, // prototype
+    count: (n: number, pharmacists: number, operations: number, admins: number) =>
+      `${n} staff: ${pharmacists} ${pharmacists === 1 ? "pharmacist" : "pharmacists"}, ${operations} operations, ${admins} admin`, // awaiting owner approval (the prototype always says "pharmacists")
+    loading: "Loading the staff…", // awaiting owner approval
+    loadFailed: "The staff list could not be loaded. Check your connection and try again.", // awaiting owner approval
+    retry: "Try again", // awaiting owner approval
+  },
 } as const;

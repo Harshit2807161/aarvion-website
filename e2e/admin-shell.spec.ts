@@ -236,3 +236,33 @@ test("the order detail API answers a signed-out request 401 and no order data", 
   expect(res.status()).toBe(401);
   expect(await res.text()).not.toMatch(/AAR-\d{4}|customerName|address/);
 });
+
+test("/admin/staff: hydrates under the admin CSP and shows only the sign-in panel signed out", async ({
+  page,
+}) => {
+  const errors = collectConsoleErrors(page);
+  const violations = await watchViolations(page);
+  const res = await page.goto("/admin/staff");
+  expect(res!.headers()["content-security-policy"]).toMatch(/script-src 'self' 'nonce-[^']+'/);
+  await expect(page.getByRole("heading", { name: "Sign in to the staff admin" })).toBeVisible();
+  // No staff list and no audit trail reach a visitor who is not staff.
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Audit trail" })).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  expect(await violations()).toEqual([]);
+  expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+});
+
+test("the staff and audit APIs answer a signed-out request 401 and no data", async ({
+  request,
+}) => {
+  for (const url of [
+    "/api/admin/staff",
+    "/api/admin/audit",
+    "/api/admin/audit?action=auth.login",
+  ]) {
+    const res = await request.get(url);
+    expect(res.status()).toBe(401);
+    expect(await res.text()).not.toMatch(/displayName|pharmacistRegNo|"rows"/);
+  }
+});
