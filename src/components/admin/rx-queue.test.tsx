@@ -102,6 +102,11 @@ describe("the queue", () => {
     expect(first.getByText("2h 05m")).toBeInTheDocument();
     expect(first.getByText("Awaiting review")).toBeInTheDocument();
     expect(within(bodyRows()[1]!).getByText("PDF, 3 pages")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Use the up and down arrow keys to move between rows, Enter to open details.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Awaiting review/ })).toHaveAttribute(
       "aria-pressed",
       "true",
