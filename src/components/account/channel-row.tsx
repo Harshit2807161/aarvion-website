@@ -31,6 +31,7 @@ import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { FALLBACK_LOCK_MS, LOGIN_COPY, mmss, waitText } from "@/components/auth/login-copy";
 import { EMAIL_RE, MOBILE_RE, formatMobile, normMobile } from "@/components/auth/phone";
 import { fetchSessionState } from "@/components/auth/session-state";
+import { StatusTag } from "@/components/base/badge";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
 import { announce } from "@/components/feedback/live-region";
@@ -481,7 +482,7 @@ export function ChannelRow({
           <span className={mobile && value ? "mono" : undefined}>
             {value ? (mobile ? showMobile(value) : value) : C.notAdded}
           </span>
-          {value ? <span className="tag tag--ok">{C.verified}</span> : null}
+          {value ? <StatusTag tone="ok">{C.verified}</StatusTag> : null}
         </p>
       </div>
       <button

@@ -799,3 +799,11 @@ describe("ChannelRow: waits per address and the newer wait (P12 carries: P7 N9, 
   });
 });
 
+describe("ChannelRow: the Verified tag (P12 visual check)", () => {
+  it("draws the prototype's dot, hidden from screen readers", () => {
+    render(<Harness kind="mobile" />);
+    const tag = screen.getByText(C.verified);
+    expect(tag).toHaveClass("tag", "tag--ok");
+    expect(tag.querySelector('.tag-dot[aria-hidden="true"]')).not.toBeNull();
+  });
+});
