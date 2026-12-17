@@ -563,7 +563,7 @@ export const ADMIN_COPY = {
     statusLabel: "Status", // prototype
     statuses: { all: "All", on: "Active", off: "Inactive" }, // prototype
     needsSwap: "Needs photo swap", // prototype
-    gridHint: "Use the up and down arrow keys to move between rows.", // prototype ("..., Enter to open details." once rows open an edit panel)
+    gridHint: "Use the up and down arrow keys to move between rows, Enter to open details.", // prototype
     tableLabel: "Products, scrollable", // prototype
     cols: {
       photo: "Photo",
@@ -577,7 +577,7 @@ export const ADMIN_COPY = {
       active: "Active",
     }, // prototype
     count: (n: number, total: number) => `${n} of ${total} products`, // prototype
-    foot: "Up and down move between rows", // prototype ("Up and down move · Enter edits · Esc closes" once rows open an edit panel)
+    foot: "Up and down move · Enter edits · Esc closes", // prototype (without the search key)
     emptyTitle: "No products match.", // prototype
     emptyHint: (total: number) => `Clear a filter to see all ${total}.`, // prototype
     swapChip: "Needs swap", // prototype
@@ -599,6 +599,46 @@ export const ADMIN_COPY = {
     nowActive: (name: string) => `${name} is now active in the store.`, // awaiting owner approval
     nowHidden: (name: string) => `${name} is now hidden from the store.`, // awaiting owner approval
     reload: "Reload", // awaiting owner approval
+    edit: (name: string) => `Edit ${name}`, // prototype
+    close: "Close panel (Esc)", // prototype
+    cancel: "Cancel", // prototype
+    save: "Save changes", // prototype
+    saving: "Saving…", // awaiting owner approval
+    editSub: (area: string, form: string) => `${area} · ${form}`, // prototype
+    name: "Name", // prototype
+    pack: "Pack", // prototype
+    packHint: "e.g. Strip of 10 tablets", // prototype
+    form: "Dosage form", // awaiting owner approval
+    area: "Therapy area", // prototype
+    composition: "Composition", // prototype
+    ingredient: (n: number) => `Ingredient ${n}`, // prototype
+    strength: (n: number) => `Strength ${n}`, // prototype
+    ingredientHint: "Ingredient", // prototype
+    strengthHint: "Strength", // prototype
+    addIngredient: "Add ingredient", // prototype
+    removeIngredient: (n: number) => `Remove ingredient ${n}`, // prototype
+    activeLabel: "Active in the store", // awaiting owner approval
+    auditNote:
+      "MRP, price-affecting and status changes are written to the audit trail with your name and the time.", // prototype
+    errName: "Enter the product name.", // prototype
+    errPack: "Enter the pack, for example Strip of 10 tablets.", // awaiting owner approval
+    errForm: "Enter the dosage form.", // awaiting owner approval
+    errIngredient: "Ingredient needed.", // prototype
+    errStrength: "Strength needed.", // prototype
+    discardTitle: "Discard your changes?", // prototype
+    discardBody: "You have unsaved edits to this product.", // prototype
+    discardOk: "Discard changes", // prototype
+    keepEditing: "Keep editing", // awaiting owner approval
+    saved: (name: string) => `${name} saved.`, // awaiting owner approval
+    fieldNames: {
+      name: "The name",
+      packLabel: "The pack",
+      dosageForm: "The dosage form",
+      composition: "The composition",
+    }, // awaiting owner approval
+    claims: (field: string, word: string) =>
+      `${field} makes a claim the store cannot make ("${word}"). Reword it and try again.`, // awaiting owner approval
+    claimsUnknown: "The text makes a claim the store cannot make. Reword it and try again.", // awaiting owner approval
     errors: {
       invalid_request:
         "Some values are not allowed. Remove any hidden characters and check that the MRP is between ₹21 and ₹1,00,000.", // awaiting owner approval

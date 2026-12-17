@@ -1,9 +1,70 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { findStaffCopyClaims } from "@/lib/claims";
 import { ADMIN_COPY } from "./admin-copy";
 
 const COPY = ADMIN_COPY.products;
+
+/**
+ * A modal side panel on the native `<dialog>`: the browser traps focus, makes the page behind it
+ * inert and answers Escape with a `cancel` event, which asks the parent to close (never closes by
+ * itself, so a panel with unsaved edits can ask first). The parent mounts and unmounts it.
+ */
+export function Panel({
+  title,
+  sub,
+  onClose,
+  foot,
+  children,
+}: {
+  title: string;
+  sub?: string;
+  onClose: () => void;
+  foot?: ReactNode;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) {
+      d.showModal();
+      d.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    }
+    return () => d?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="pd-panel"
+      aria-labelledby={id}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="pd-head">
+        <div>
+          <h2 id={id}>{title}</h2>
+          {sub && <p>{sub}</p>}
+        </div>
+        <button
+          type="button"
+          className="btn ghost icon-only"
+          aria-label={COPY.close}
+          onClick={onClose}
+        >
+          <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+      <div className="pd-body">{children}</div>
+      {foot && <div className="pd-foot">{foot}</div>}
+    </dialog>
+  );
+}
 
 /** A yes/no question over the page (and over a panel). "Go back" and Escape both answer no. */
 export function Confirm({
@@ -11,6 +72,7 @@ export function Confirm({
   body,
   ok,
   danger = false,
+  back = COPY.goBack,
   onYes,
   onNo,
 }: {
@@ -18,6 +80,7 @@ export function Confirm({
   body?: string;
   ok: string;
   danger?: boolean;
+  back?: string;
   onYes: () => void;
   onNo: () => void;
 }) {
@@ -44,7 +107,7 @@ export function Confirm({
       </div>
       <div className="pd-dlg-foot">
         <button type="button" className="btn" onClick={onNo}>
-          {COPY.goBack}
+          {back}
         </button>
         <button
           type="button"
@@ -65,9 +128,27 @@ export function Confirm({
 export function failureText(res: { status: number; error: string }): string {
   const errors: Record<string, string> = COPY.errors;
   return (
-    errors[res.error] ??
+    (Object.hasOwn(errors, res.error) ? errors[res.error] : undefined) ??
     (res.status === 429 ? COPY.errors.rate_limited : undefined) ??
     (res.status === 403 ? COPY.errors.forbidden : undefined) ??
     (res.status === 0 ? COPY.errors.network : COPY.errors.other)
   );
+}
+
+export type ClaimField = keyof typeof COPY.fieldNames;
+
+/**
+ * Which text field made the server answer `claims_not_allowed`: the server screens with the same
+ * list (`findStaffCopyClaims`), but names no field, so the screen asks the list again for each
+ * field it sent. `field` is null when none matches (a list that changed since the page loaded).
+ */
+export function claimsFailure(sent: Partial<Record<ClaimField, readonly string[]>>): {
+  field: ClaimField | null;
+  text: string;
+} {
+  for (const [field, texts] of Object.entries(sent) as [ClaimField, readonly string[]][]) {
+    const hit = findStaffCopyClaims(texts)[0];
+    if (hit !== undefined) return { field, text: COPY.claims(COPY.fieldNames[field], hit) };
+  }
+  return { field: null, text: COPY.claimsUnknown };
 }
