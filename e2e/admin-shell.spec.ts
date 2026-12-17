@@ -266,3 +266,36 @@ test("the staff and audit APIs answer a signed-out request 401 and no data", asy
     expect(await res.text()).not.toMatch(/displayName|pharmacistRegNo|"rows"/);
   }
 });
+
+test("/admin/notifications: hydrates under the admin CSP and shows only the sign-in panel signed out", async ({
+  page,
+}) => {
+  const errors = collectConsoleErrors(page);
+  const violations = await watchViolations(page);
+  const res = await page.goto("/admin/notifications");
+  expect(res!.headers()["content-security-policy"]).toMatch(/script-src 'self' 'nonce-[^']+'/);
+  await expect(page.getByRole("heading", { name: "Sign in to the staff admin" })).toBeVisible();
+  // No message list reaches a visitor who is not staff.
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Dead notifications" })).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  expect(await violations()).toEqual([]);
+  expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+});
+
+test("the notification APIs answer a signed-out request 401 and no message data", async ({
+  request,
+}) => {
+  for (const url of [
+    "/api/admin/notifications?status=dead",
+    "/api/admin/orders/AAR-2026-00041/notifications",
+  ]) {
+    const res = await request.get(url);
+    expect(res.status()).toBe(401);
+    expect(await res.text()).not.toMatch(/toMasked|orderNumber|"rows"/);
+  }
+  const post = await request.post(`/api/admin/notifications/${"a".repeat(24)}/resend`, {
+    data: { confirmUnknownSms: false },
+  });
+  expect([401, 403]).toContain(post.status());
+});

@@ -432,12 +432,39 @@ describe("the audit trail", () => {
     mockApi((u) =>
       u.pathname === "/api/admin/staff"
         ? json(200, { rows: [] })
-        : new Response("<html>x</html>", { status: 429 }),
+        : new Response("<html>x</html>", { status: 409 }),
     );
     await mount(<StaffPage />);
-    expect(screen.getByText("The audit trail was refused (429).")).toBeInTheDocument();
+    expect(screen.getByText("The audit trail was refused (409).")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Audit trail, scrollable" })).toBeNull();
+  });
+
+  it("says to wait on a 429, with Try again, and names the category's slug for a bad category id", async () => {
+    let limited = true;
+    const fn = mockApi((u) =>
+      u.pathname === "/api/admin/staff"
+        ? json(200, { rows: [] })
+        : limited
+          ? json(429, { error: "rate_limited" })
+          : json(200, { rows: [audit(1)], next: null }),
+    );
+    await mount(<StaffPage />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Too many requests/);
+    expect(screen.queryByText(/was refused/)).toBeNull();
+    limited = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    // The alert goes at once (feedback), then the rows arrive.
+    expect(screen.queryByText(/Too many requests/)).toBeNull();
+    await flush();
+    expect(screen.getByText("AAR-2611-00001")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Record type"), { target: { value: "category" } });
+    await flush();
+    fireEvent.change(screen.getByLabelText("Record id"), { target: { value: "Hair Care" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Filter$/ }));
+    await flush();
+    expect(screen.getByText(/category's slug/)).toBeInTheDocument();
+    expect(fn.mock.calls.some((c) => c[0].includes("targetId"))).toBe(false);
   });
 
   it("is not asked for without audit.read", async () => {
