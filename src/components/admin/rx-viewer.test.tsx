@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ADMIN_COPY } from "./admin-copy";
 import { RENDER_TIMEOUT_MS, RxViewer } from "./rx-viewer";
 
+/** A generous wait: a loaded CI runner took over 1 s for these. */
+const LONG = { timeout: 10_000 };
 const bytes = () => new Uint8Array([37, 80, 68, 70]).buffer;
 const fetchBytes = vi.hoisted(() => vi.fn());
 vi.mock("./admin-api", () => ({ adminFetchBytes: fetchBytes }));
@@ -110,7 +112,7 @@ describe("RxViewer (pdf)", () => {
       const onStatus = vi.fn();
       fetchBytes.mockResolvedValue(ok("application/pdf"));
       render(<RxViewer rxId="a1" kind="pdf" pages={31} onStatus={onStatus} />);
-      const frame = (await screen.findByTitle("Prescription file")) as HTMLIFrameElement;
+      const frame = (await screen.findByTitle("Prescription file", {}, LONG)) as HTMLIFrameElement;
       expect(last(onStatus)).toBe("loading");
       const win = { postMessage: vi.fn() };
       Object.defineProperty(frame, "contentWindow", { value: win });
@@ -121,7 +123,7 @@ describe("RxViewer (pdf)", () => {
           origin: "null",
         }),
       );
-      await waitFor(() => expect(last(onStatus)).toBe("ready"));
+      await waitFor(() => expect(last(onStatus)).toBe("ready"), LONG);
       expect(screen.getByText(ADMIN_COPY.viewer.truncated(20, 31))).toBeTruthy();
     });
 
@@ -129,7 +131,7 @@ describe("RxViewer (pdf)", () => {
       const onStatus = vi.fn();
       fetchBytes.mockResolvedValue({ ok: false, status: 404, error: "not_found" });
       render(<RxViewer rxId="a1" kind="pdf" pages={1} onStatus={onStatus} />);
-      await screen.findByRole("alert");
+      await screen.findByRole("alert", {}, LONG);
       expect(last(onStatus)).toBe("failed");
     });
 
@@ -137,15 +139,17 @@ describe("RxViewer (pdf)", () => {
       const onStatus = vi.fn();
       fetchBytes.mockResolvedValue(ok("image/jpeg"));
       const { unmount } = render(<RxViewer rxId="a1" kind="image" pages={1} onStatus={onStatus} />);
-      const img = await screen.findByAltText("Prescription file");
+      const img = await screen.findByAltText("Prescription file", {}, LONG);
       expect(last(onStatus)).toBe("loading");
       fireEvent.load(img);
-      await waitFor(() => expect(last(onStatus)).toBe("ready"));
+      await waitFor(() => expect(last(onStatus)).toBe("ready"), LONG);
       unmount();
       const bad = vi.fn();
       render(<RxViewer rxId="a2" kind="image" pages={1} onStatus={bad} />);
-      fireEvent.error(await screen.findByAltText("Prescription file"));
-      expect((await screen.findByRole("alert")).textContent).toBe(ADMIN_COPY.viewer.unshown);
+      fireEvent.error(await screen.findByAltText("Prescription file", {}, LONG));
+      expect((await screen.findByRole("alert", {}, LONG)).textContent).toBe(
+        ADMIN_COPY.viewer.unshown,
+      );
       expect(last(bad)).toBe("failed");
     });
   });
