@@ -329,3 +329,8 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] `approveReady`: "The file has been drawn. Approve is available." (read out politely, not shown, when Approve unlocks)
 - [ ] `approveBlocked`: "The file could not be shown, so this cannot be approved. Ask the customer for a new upload." (the file failed; Reject stays available)
 - [ ] `rateLimited`: "Too many decisions were sent in a short time. Wait a minute, then try again."
+- [ ] Audit trail, the rest of the new lines: the filter's accessible name "Filter the audit trail"; the record cell's hint "Show only this record's entries"; "Try another action or a record id." under "No entries match."; "Loading the audit trail…" and "The audit trail could not be loaded. Check your connection and try again."; the record types Order, Prescription, Product, Category, Account (a user) and Message (a notification); the combined line under a payment's order status row, "<role>, recorded with the payment"; a year after the date when an entry is not from this year ("2 Mar 2025, 10:00 am").
+- [ ] Record id errors (nothing is sent): "Enter an order number such as AAR-2026-00041.", "Enter the product's slug, such as sacuwin-100, in lower case." (also for a category), "Enter the record's 24-character id.", "Choose a record type first."; and from the server, "That record id is not valid for this record type.".
+- [ ] When the account loses access or the page is stale: "Your account can no longer open the audit trail.", "Your account can no longer open the staff list." and "The audit trail was not found. Reload the page."
+- [ ] Read aloud for an empty cell: "none".
+
