@@ -88,7 +88,7 @@ export function ProductEdit({
     };
   };
   const changes = diff();
-  const dirty = JSON.stringify(f) !== JSON.stringify(start);
+  const dirty = Object.keys(changes).length > 0; // after tidying: spaces alone are not an edit
 
   const requestClose = () => (dirty ? setAsk("discard") : onClose());
 
@@ -173,8 +173,11 @@ export function ProductEdit({
   };
 
   const area = categories.find((c) => c.slug === row.category)?.name ?? row.category;
-  const invalid = (k: string) =>
-    errs[k] ? { "aria-invalid": true, "aria-describedby": `pe-${k}-e` } : {};
+  /** aria for a control whose own error `k` (or its group's error `group`) is showing. */
+  const invalid = (k: string, group?: string) =>
+    errs[k] || (group && errs[group])
+      ? { "aria-invalid": true, "aria-describedby": `pe-${errs[k] ? k : group}-e` }
+      : {};
   const err = (k: string) => (
     <span className="err" id={`pe-${k}-e`}>
       {errs[k]}
@@ -291,7 +294,7 @@ export function ProductEdit({
                       placeholder={COPY.ingredientHint}
                       autoComplete="off"
                       onChange={(e) => setLine(i, "ingredient", e.target.value)}
-                      {...invalid(`ingredient${i}`)}
+                      {...invalid(`ingredient${i}`, "composition")}
                     />
                     {err(`ingredient${i}`)}
                   </div>
@@ -306,7 +309,7 @@ export function ProductEdit({
                       placeholder={COPY.strengthHint}
                       autoComplete="off"
                       onChange={(e) => setLine(i, "strength", e.target.value)}
-                      {...invalid(`strength${i}`)}
+                      {...invalid(`strength${i}`, "composition")}
                     />
                     {err(`strength${i}`)}
                   </div>

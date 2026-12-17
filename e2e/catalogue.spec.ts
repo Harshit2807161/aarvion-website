@@ -69,6 +69,7 @@ test("robots.txt disallows everything outside production, and the sitemap lists 
   expect(sitemap).not.toMatch(/\/(login|dev|api)\b/);
 });
 
+
 test("a pocket name on the home page leads to its product page", async ({ page }) => {
   await page.goto("/");
   await page.locator("#p-sacuwin-100 a.pocket-link").click();
