@@ -242,6 +242,7 @@
 .admin-root .q-detail { display: grid; gap: 0.75rem; margin-top: 0.75rem }
 .admin-root .q-return { display: grid; gap: 0.75rem }
 .admin-root .q-detail .q-said, .admin-root .q-return .q-said, .admin-root .panel-body > .q-said { padding: 0 }
+.admin-root .q-page-said .q-said { padding: 0 0 1rem }
 .admin-root .q-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem 1rem }
 .admin-root .q-grid .q-full { grid-column: 1 / -1 }
 @media (max-width: 760px) { .admin-root .q-grid { grid-template-columns: minmax(0, 1fr) } }

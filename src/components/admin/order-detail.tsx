@@ -201,6 +201,11 @@ export function OrderDetail({ number }: { number: string }) {
           <span>{notice.text}</span>
         </div>
       )}
+      {/* The answer of a payment action, outside the blocked box: the reload that follows a
+          success unblocks the order and removes the box, and the answer must outlive it. */}
+      <div className="q-page-said">
+        <SaidLine said={act.said} />
+      </div>
       <div className="dash-grid">
         <div className="stack">
           {canAct ? (
@@ -359,7 +364,6 @@ export function OrderDetail({ number }: { number: string }) {
               </dl>
               {blocked && hasCap(me, "queues.act") && (
                 <div className="q-detail">
-                  <SaidLine said={act.said} />
                   {order.payment.checkBlocked && <CheckBlockedActions row={order} act={act} />}
                   {order.flags.refundBlocked && <RefundBlockedActions row={order} act={act} />}
                 </div>

@@ -311,6 +311,7 @@ export const ADMIN_COPY = {
       invalid_request: "That request was not accepted. Reload the page and try again.",
       server: "Something went wrong on the server. Reload before you try again.",
       network: "That did not work. Check your connection and try again.",
+      unauthenticated: "You have been signed out. Sign in again to go on.",
     },
     act: {
       refundedInRazorpay: "I refunded it in Razorpay", // brief
@@ -334,13 +335,16 @@ export const ADMIN_COPY = {
       noRefund: "Close this mismatch without a refund? Only when no money is owed.",
       cancelUnpaid:
         "Cancel this unpaid order? The server checks Razorpay for a captured payment first. This cannot be undone.",
-      retry: "Send this refund to Razorpay again?",
+      retry: (amount: string) => `Send this ${amount} refund to Razorpay again?`,
+      markRefunded: (id: string, amount: string) =>
+        `Record this order as refunded in full (${amount}) with Razorpay refund ${id}? The server checks it with Razorpay first, and the customer gets a message that the order is refunded.`,
       codCollected: "Record the cash for this order as collected?",
-      approveRefund: "Approve this return and refund the full amount through Razorpay?",
+      approveRefund: (amount: string) =>
+        `Approve this return and refund ${amount} through Razorpay?`,
       approveCod: "Approve this return? You hand the cash back yourself, then mark it here.",
       reject: "Reject this return? The customer is not refunded.",
       settle: "Record that the customer has the cash back?",
-      hold: "Put this order on hold and ask the customer for a new prescription?",
+      hold: "Put this order on hold and ask the customer for a new prescription? If it was paid, its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded.",
     },
     why: {
       label: "Why is no refund needed?",
@@ -375,6 +379,7 @@ export const ADMIN_COPY = {
       processed: "Refunded.",
       blocked: "Razorpay refused the refund again. It stays in Refunds blocked.",
       later: "The refund will be retried automatically.",
+      notDue: "The refund was not sent now. Open the order to see why.",
     },
     returnForm: {
       title: "Open a return",

@@ -279,6 +279,54 @@ describe("the order detail", () => {
     ]);
   });
 
+  it("keeps the answer of a payment action on screen after the reload unblocks the order", async () => {
+    const blocked = view({
+      status: "pending_payment",
+      actions: [],
+      paymentStatus: "pending",
+      flags: { ...view().flags, checkBlocked: true },
+      payment: { ...view().payment, status: "pending", paidAt: null, checkBlocked: true },
+    });
+    const placed = view({ status: "placed", actions: [], rev: 6 });
+    let gets = 0;
+    const fn = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? json(200, { outcome: "placed", order: {} })
+        : json(200, { order: gets++ === 0 ? blocked : placed }),
+    );
+    vi.stubGlobal("fetch", fn);
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(fn).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Check again" })).toBeNull());
+    expect(screen.getByText("Payment found: the order is placed.")).toBeInTheDocument();
+  });
+
+  it("says so when the reload after a payment action fails, and keeps the answer", async () => {
+    const blocked = view({
+      status: "pending_payment",
+      actions: [],
+      paymentStatus: "pending",
+      flags: { ...view().flags, checkBlocked: true },
+      payment: { ...view().payment, status: "pending", paidAt: null, checkBlocked: true },
+    });
+    let gets = 0;
+    const fn = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? json(200, { outcome: "released", order: {} })
+        : gets++ === 0
+          ? json(200, { order: blocked })
+          : json(500, { error: "server" }),
+    );
+    vi.stubGlobal("fetch", fn);
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(fn).toHaveBeenCalledTimes(3));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be loaded/);
+    expect(screen.getByText(/No payment found/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(NUMBER);
+  });
+
   it("offers the return form on a delivered order with no return, to roles that act on returns", async () => {
     const delivered = view({
       status: "delivered",

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import {
   CheckBlockedActions,
+  failureText,
   RefundBlockedActions,
   ReturnDecision,
   SaidLine,
@@ -19,7 +20,13 @@ const NO_FLAGS = {
   codToCollect: false,
   returnOpen: false,
 };
-const ROW: QueueRow = { number: "AAR-2026-00041", rev: 7, method: "prepaid", flags: NO_FLAGS };
+const ROW: QueueRow = {
+  number: "AAR-2026-00041",
+  rev: 7,
+  method: "prepaid",
+  payablePaise: 129900,
+  flags: NO_FLAGS,
+};
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -143,7 +150,7 @@ describe("blocked refunds", () => {
     }
   });
 
-  it("Mark refunded refuses a malformed id in the browser, then sends the trimmed id", async () => {
+  it("Mark refunded refuses a malformed id, then asks first, naming the id, the amount and the message", async () => {
     const fn = mockApi();
     const row = { ...ROW, flags: { ...NO_FLAGS, refundBlocked: "already_refunded" as const } };
     render(<Group>{(a) => <RefundBlockedActions row={row} act={a} />}</Group>);
@@ -154,6 +161,12 @@ describe("blocked refunds", () => {
     expect(input).toHaveAttribute("aria-invalid", "true");
     fireEvent.change(input, { target: { value: " rfnd_Abc123 " } });
     await click("Mark refunded");
+    expect(fn).not.toHaveBeenCalled();
+    const ask = screen.getByRole("group");
+    expect(ask).toHaveTextContent("rfnd_Abc123");
+    expect(ask).toHaveTextContent("₹1,299");
+    expect(ask).toHaveTextContent("the customer gets a message");
+    await click("Confirm");
     expect(posts(fn)).toEqual([
       {
         url: "/api/admin/orders/AAR-2026-00041/refund",
@@ -168,6 +181,7 @@ describe("blocked refunds", () => {
     ["requested", "Refund sent to Razorpay."],
     ["blocked", "Razorpay refused the refund again."],
     ["failed", "The refund will be retried automatically."],
+    ["not_due", "The refund was not sent now. Open the order to see why."],
   ])("Retry refund answered %s says so", async (refund, text) => {
     mockApi(200, { order: {}, refund });
     const row = { ...ROW, flags: { ...NO_FLAGS, refundBlocked: "rejected" as const } };
@@ -219,7 +233,7 @@ describe("server refusals, each in its own words", () => {
       fireEvent.change(screen.getByLabelText("Razorpay refund id"), {
         target: { value: "rfnd_1" },
       });
-      await click("Mark refunded");
+      await confirm("Mark refunded");
     } else {
       await confirm(
         {
@@ -233,6 +247,32 @@ describe("server refusals, each in its own words", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(text);
     // A refusal that may mean the order moved reloads; one where nothing changed does not.
     expect(reload).toHaveBeenCalledTimes(status === 409 ? 1 : 0);
+  });
+});
+
+describe("the questions name what is at stake", () => {
+  it("Retry refund and Approve and refund state the amount", async () => {
+    mockApi();
+    const row = { ...ROW, flags: { ...NO_FLAGS, refundBlocked: "rejected" as const } };
+    const { unmount } = render(<Group>{(a) => <RefundBlockedActions row={row} act={a} />}</Group>);
+    await click("Retry refund");
+    expect(screen.getByRole("group")).toHaveTextContent("₹1,299");
+    unmount();
+    render(<Group>{(a) => <ReturnDecision row={ROW} act={a} />}</Group>);
+    await click("Approve and refund");
+    expect(screen.getByRole("group")).toHaveTextContent("₹1,299");
+  });
+
+  it("the hold says a paid order's refund waits and the order is cancelled after 7 days", async () => {
+    mockApi();
+    render(<Group>{(a) => <SimpleAction row={ROW} act={a} kind="hold" />}</Group>);
+    await click("Put on hold: Prescription query");
+    expect(screen.getByRole("group")).toHaveTextContent(/refund waits/);
+    expect(screen.getByRole("group")).toHaveTextContent(/7 days/);
+  });
+
+  it("a 401 says the session ended, not the connection", () => {
+    expect(failureText(401, "unauthenticated")).toMatch(/signed out/);
   });
 });
 

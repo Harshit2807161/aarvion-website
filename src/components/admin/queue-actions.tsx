@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { formatRupees } from "@/lib/format/rupees";
 import type { StaffOrderRow } from "@/server/admin/orders";
 import type { RefundOutcome } from "@/server/orders/refunds";
 import { adminFetch } from "./admin-api";
@@ -18,6 +19,7 @@ export type Said = { kind: "ok" | "error"; text: string };
 export function failureText(status: number, error: string): string {
   const known = COPY.errors as Record<string, string>;
   if (status !== 0 && Object.hasOwn(known, error)) return known[error]!;
+  if (status === 401) return known.unauthenticated!;
   if (status === 409) return known.stale!;
   if (status === 429) return known.rate_limited!;
   if (status === 403) return known.forbidden!;
@@ -31,6 +33,7 @@ export function refundText(outcome: RefundOutcome | null): string {
   if (outcome === "requested") return COPY.refund.requested;
   if (outcome === "processed") return COPY.refund.processed;
   if (outcome === "blocked") return COPY.refund.blocked;
+  if (outcome === "not_due") return COPY.refund.notDue;
   return COPY.refund.later;
 }
 
@@ -103,12 +106,15 @@ export function Confirm({
   busy,
   danger,
   onYes,
+  beforeOpen,
   children,
 }: {
   label: string;
-  question: string;
+  question: ReactNode;
   busy: boolean;
   danger?: boolean;
+  /** Runs on the first press; false keeps the question closed (a field it needs is not right). */
+  beforeOpen?: () => boolean;
   /** Returns false to keep the question open (a field it needs is missing). */
   onYes: () => boolean | void;
   children?: ReactNode;
@@ -130,7 +136,9 @@ export function Confirm({
         type="button"
         className={danger ? "btn sm danger" : "btn sm"}
         disabled={busy}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          if (!beforeOpen || beforeOpen()) setOpen(true);
+        }}
       >
         {label}
       </button>
@@ -164,7 +172,7 @@ export function Confirm({
   );
 }
 
-export type QueueRow = Pick<StaffOrderRow, "number" | "rev" | "method" | "flags">;
+export type QueueRow = Pick<StaffOrderRow, "number" | "rev" | "method" | "payablePaise" | "flags">;
 
 const orderPath = (number: string, tail: "payment-check" | "refund" | "return" | "actions") =>
   `/api/admin/orders/${encodeURIComponent(number)}/${tail}`;
@@ -225,7 +233,7 @@ export function RefundBlockedActions({ row, act }: { row: QueueRow; act: Act }) 
     return (
       <Confirm
         label={COPY.act.retry}
-        question={COPY.ask.retry}
+        question={COPY.ask.retry(formatRupees(row.payablePaise))}
         busy={act.busy}
         onYes={() =>
           void act.run<{ refund: RefundOutcome | null }>(
@@ -237,18 +245,11 @@ export function RefundBlockedActions({ row, act }: { row: QueueRow; act: Act }) 
       />
     );
   }
-  const mark = () => {
-    const value = refundId.trim();
-    if (!REFUND_ID.test(value)) {
-      setBad(true);
-      return;
-    }
-    setBad(false);
-    void act.run(
-      path,
-      { action: "mark_refunded", refundId: value, expectedRev: row.rev },
-      () => COPY.done.markedRefunded,
-    );
+  /** The id as it will be sent, or null (and the field marked) when it is not a refund id. */
+  const checked = () => {
+    const ok = REFUND_ID.test(refundId.trim());
+    setBad(!ok);
+    return ok;
   };
   return (
     <span className="q-acts">
@@ -266,9 +267,19 @@ export function RefundBlockedActions({ row, act }: { row: QueueRow; act: Act }) 
         aria-describedby={bad ? `${id}-e` : undefined}
         onChange={(e) => setRefundId(e.target.value)}
       />
-      <button type="button" className="btn sm" disabled={act.busy} onClick={mark}>
-        {COPY.act.markRefunded}
-      </button>
+      <Confirm
+        label={COPY.act.markRefunded}
+        question={COPY.ask.markRefunded(refundId.trim(), formatRupees(row.payablePaise))}
+        busy={act.busy}
+        beforeOpen={checked}
+        onYes={() =>
+          void act.run(
+            path,
+            { action: "mark_refunded", refundId: refundId.trim(), expectedRev: row.rev },
+            () => COPY.done.markedRefunded,
+          )
+        }
+      />
       {bad && (
         <span id={`${id}-e`} className="q-err">
           {COPY.refundId.bad}
@@ -286,7 +297,9 @@ export function ReturnDecision({ row, act }: { row: QueueRow; act: Act }) {
     <span className="q-acts">
       <Confirm
         label={cod ? COPY.act.approveCod : COPY.act.approveRefund}
-        question={cod ? COPY.ask.approveCod : COPY.ask.approveRefund}
+        question={
+          cod ? COPY.ask.approveCod : COPY.ask.approveRefund(formatRupees(row.payablePaise))
+        }
         busy={act.busy}
         onYes={() =>
           void act.run<{ refund: RefundOutcome | null }>(
