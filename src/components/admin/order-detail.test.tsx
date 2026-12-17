@@ -2,9 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
-import { ObjectId } from "mongodb";
-import type { StaffOrderView } from "@/server/admin/orders";
-import type { OrderReturn } from "@/server/orders/orders";
+import type { StaffOrderReturn, StaffOrderView } from "@/server/admin/orders";
 import type { StaffCap } from "@/server/admin/permissions";
 import { ADMIN_LIVE_PAGES, AdminShell, type StaffMe } from "./admin-shell";
 import { OrderDetail } from "./order-detail";
@@ -24,16 +22,11 @@ const PHARMACIST: StaffMe = {
   caps: ["dashboard.read", "rx.read", "orders.read"] satisfies StaffCap[],
 };
 
-const RETURN: OrderReturn = {
-  reason: "damaged",
-  reportedAt: new Date("2026-12-13T05:00:00Z"),
-  openedAt: new Date("2026-12-13T06:00:00Z"),
-  openedBy: new ObjectId("b".repeat(24)),
+const RETURN: StaffOrderReturn = {
   status: "approved",
-  decidedAt: new Date("2026-12-13T07:00:00Z"),
-  decidedBy: new ObjectId("c".repeat(24)),
+  reason: "damaged",
   settlement: "gateway",
-  note: null,
+  settled: false,
 };
 
 const at = (h: number) => `2026-12-12T0${h}:00:00.000Z`;
@@ -294,6 +287,7 @@ describe("the order detail", () => {
       view({ status: "on_hold", actions: ["confirm", "hold", "cancel"], holdAutoCancelAt: at(9) }),
     ]);
     await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
     expect(findClaims(document.body.textContent ?? "")).toEqual([]);
   });
 });
@@ -380,7 +374,9 @@ describe("a stale order", () => {
       ),
     ).toBeInTheDocument();
     expect(sent(fn)).toEqual({ action: "hold", reason: "rx_query", expectedRev: 4 });
-    await waitFor(() => expect(buttonNames(actionsPanel())).toEqual(["Confirm order"]));
+    await waitFor(() =>
+      expect(buttonNames(actionsPanel())).toEqual(["Confirm order", "Cancel order"]),
+    );
     expect(screen.getAllByText("On hold").length).toBeGreaterThan(0);
   });
 });
@@ -429,6 +425,112 @@ describe("delivering and collecting cash", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark cash collected" }));
     await waitFor(() => expect(posts(fn)).toHaveLength(1));
     expect(sent(fn)).toEqual({ action: "cod_collected", expectedRev: 4 });
+  });
+});
+
+describe("cancelling", () => {
+  const open = view({ status: "confirmed", actions: ["pack", "hold", "cancel"] });
+
+  it("sends the reason and the optional note, then says what happens to the refund", async () => {
+    const fn = mockApi([open, view({ status: "cancelled", actions: [], rev: 5 })], () =>
+      json(200, {
+        order: brief(view({ status: "cancelled", rev: 5, actions: [] })),
+        refund: "requested",
+      }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    const reasons = within(screen.getByLabelText("Reason"))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    expect(reasons).toContain("Out of stock");
+    expect(reasons).toHaveLength(7);
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "out_of_stock" } });
+    type("Note (optional)", "Sold out at the warehouse");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(sent(fn)).toEqual({
+      action: "cancel",
+      reason: "out_of_stock",
+      note: "Sold out at the warehouse",
+      expectedRev: 4,
+    });
+    expect(await screen.findByText("Order cancelled. Refund requested.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["processed", "Refunded"],
+    ["failed", "Refund will be retried automatically"],
+    ["blocked", "Refund blocked: needs staff"],
+  ])("says %s as %s", async (outcome, words) => {
+    mockApi([open], () => json(200, { order: brief(open), refund: outcome }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "other" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    expect(await screen.findByText(new RegExp(`Order cancelled\\. ${words}`))).toBeInTheDocument();
+  });
+
+  it.each([
+    ["U+2028 line separator", "one\u2028two"],
+    ["a soft hyphen", "one\u00adtwo"],
+    ["a zero-width joiner", "one\u200dtwo"],
+  ])("refuses a note with %s before sending, by the server's own rule", async (_name, note) => {
+    const fn = mockApi([open], () => json(200, { order: brief(open), refund: null }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "out_of_stock" } });
+    type("Note (optional)", note);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    expect(
+      await screen.findByText("The note cannot contain line breaks or other control characters."),
+    ).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+  });
+
+  it("shows a 400 on the note as a field message, not a reload prompt", async () => {
+    mockApi([open], () => json(400, { error: "invalid_request" }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "out_of_stock" } });
+    type("Note (optional)", "fine looking note");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    expect(
+      await screen.findByText(
+        "The note was not accepted. Remove any special characters and try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Reload the order/)).toBeNull();
+    expect(screen.getByLabelText("Note (optional)")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("starts with no reason chosen and refuses to cancel until one is", async () => {
+    const fn = mockApi([open], () => json(200, { order: brief(open), refund: null }));
+    await mount();
+    expect(screen.queryByLabelText("Reason")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    expect(screen.getByLabelText("Reason")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    expect(await screen.findByText("Choose a reason for the cancellation.")).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+  });
+
+  it("takes the note on one line, sends none when empty, and refuses a control character", async () => {
+    const fn = mockApi([open], () => json(200, { order: brief(open), refund: null }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    expect(field("Note (optional)").tagName).toBe("INPUT");
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "out_of_stock" } });
+    type("Note (optional)", "line one\tline two");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    expect(
+      await screen.findByText("The note cannot contain line breaks or other control characters."),
+    ).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+    type("Note (optional)", "");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(sent(fn)).toEqual({ action: "cancel", reason: "out_of_stock", expectedRev: 4 });
   });
 });
 

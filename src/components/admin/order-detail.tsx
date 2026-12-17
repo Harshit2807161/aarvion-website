@@ -193,7 +193,7 @@ export function OrderDetail({ number }: { number: string }) {
               <h2 id="nx-h">{COPY.nextSteps}</h2>
               {sync !== "idle" ? (
                 <p className="why">{sync === "reloading" ? COPY.reloading : COPY.reloadFailed}</p>
-              ) : order.actions.every((a) => a === "cancel") ? (
+              ) : order.actions.length === 0 ? (
                 <p className="why">{COPY.noActions}</p>
               ) : (
                 <OrderActionForm key={order.rev} order={order} onResult={done} />
