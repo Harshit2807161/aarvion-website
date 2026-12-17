@@ -25,9 +25,6 @@ export default defineConfig({
           include: ["src/**/*.test.tsx"],
           exclude: ["**/node_modules/**"],
           setupFiles: ["tests/helpers/ui-setup.ts"],
-          // Vitest's 5 s default is below what a userEvent-heavy test takes when the whole suite runs
-          // on a loaded machine (channel-row.test.tsx timed out at 5,0xx ms in 2 of 4 combined runs).
-          testTimeout: 20_000,
         },
       },
       {

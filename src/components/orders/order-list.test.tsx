@@ -54,7 +54,12 @@ beforeEach(() => {
 });
 
 describe("the order list when the session changes elsewhere", () => {
-  const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  // The rows are in the DOM one commit before the watch's passive effect has attached its
+  // listener; a wake dispatched in that gap is lost. Flushing effects first makes it deterministic.
+  const wake = async () => {
+    await act(async () => {});
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  };
 
   it("drops its rows for the sign-in panel when the session ends in another tab", async () => {
     session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
@@ -85,7 +90,12 @@ describe("the order list when the session changes elsewhere", () => {
 });
 
 describe("the order list reads the session before it shows anyone's orders", () => {
-  const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  // The rows are in the DOM one commit before the watch's passive effect has attached its
+  // listener; a wake dispatched in that gap is lost. Flushing effects first makes it deterministic.
+  const wake = async () => {
+    await act(async () => {});
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  };
 
   it("shows no rows, and asks for none, while the session read is slow", async () => {
     let answer!: (s: Awaited<ReturnType<typeof fetchSessionState>>) => void;
