@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { LiveRegion } from "@/components/feedback/live-region";
+import { Toaster } from "@/components/feedback/toast";
 import type { ProfileView } from "@/server/account/profile";
 import { fetchProfile, setMarketing } from "./account-api";
 import { ACCOUNT_COPY as C } from "./account-copy";
@@ -44,6 +45,7 @@ async function renderLoaded(profile?: ProfileView) {
     <>
       <PrivacyPage />
       <LiveRegion />
+      <Toaster />
     </>,
   );
   await screen.findByRole("heading", { name: "Privacy" });
@@ -217,6 +219,42 @@ describe("PrivacyPage: signed out elsewhere", () => {
     await act(async () => done({ ok: true, profile: PROFILE }));
     expect(screen.queryByRole("switch")).toBeNull();
     expect(live()).not.toHaveTextContent("You’ll hear");
+  });
+});
+
+describe("PrivacyPage: toast after the person leaves", () => {
+  const ON: ProfileView = {
+    ...PROFILE,
+    consents: {
+      ...PROFILE.consents!,
+      marketing: { optedIn: true, at: "2026-12-02T00:00:00.000Z" },
+    },
+  };
+  async function withToast() {
+    await renderLoaded();
+    mark.mockResolvedValue({ ok: true, profile: ON });
+    await userEvent.click(switchEl());
+    expect(
+      await screen.findByText("You’ll hear about new Aarvion medicines", {
+        selector: ".toast *, .toast",
+      }),
+    ).toBeInTheDocument();
+  }
+
+  it("is gone after the session ends elsewhere", async () => {
+    await withToast();
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    await screen.findByRole("heading", { name: C.signedOutTitle });
+    await waitFor(() => expect(document.querySelector(".toast")).toBeNull());
+  });
+
+  it("is gone after another user signs in", async () => {
+    await withToast();
+    session.mockResolvedValue({ state: "in", name: "Ravi", id: "bbb" });
+    await wake();
+    await screen.findByRole("heading", { name: C.signedOutTitle });
+    await waitFor(() => expect(document.querySelector(".toast")).toBeNull());
   });
 });
 

@@ -21,7 +21,7 @@ import { fetchSessionState } from "@/components/auth/session-state";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
 import { clearAnnouncement } from "@/components/feedback/live-region";
-import { toast } from "@/components/feedback/toast";
+import { dismissToast, toast } from "@/components/feedback/toast";
 import { ROUTES } from "@/config/routes";
 import { formatIstDay, istDayOf } from "@/components/rx/rx-page-copy";
 import { type ProfileView, fetchProfile, setMarketing } from "./account-api";
@@ -190,6 +190,7 @@ export function PrivacyPage() {
     reading.current?.abort();
     // A toast may still be in the live region: no account text may stay after sign-out.
     clearAnnouncement();
+    dismissToast();
     setView({ kind: "out" });
   }, []);
   useSignedOutWatch(onSignedOut, view.kind === "in", view.kind === "in" ? view.userId : null);
