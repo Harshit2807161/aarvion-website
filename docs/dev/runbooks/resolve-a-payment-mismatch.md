@@ -52,8 +52,9 @@ dashboard steps below are **not verified here**.
 
 After six failed gateway checks in a row the cron stops asking about a prepaid order that is still
 `pending_payment` and flags it `checkBlocked` (one `payment.check_blocked` audit row). It shows in
-the dashboard's "Check blocked" count and `GET /api/admin/orders?queue=check_blocked`. Staff act
-with `POST /api/admin/orders/<number>/payment-check` `{ action, expectedRev }` (`expectedRev` is the
+the dashboard's "Check blocked" count and `GET /api/admin/orders?queue=check_blocked`. On the
+order's admin page, operations and admin get the buttons "Check again" and "Cancel unpaid" (it asks
+first); underneath, staff act with `POST /api/admin/orders/<number>/payment-check` `{ action, expectedRev }` (`expectedRev` is the
 order's `rev` as the screen showed it; a different one is `stale`):
 
 - **recheck** ("Check again"): the server lists the gateway order's payments and applies every
@@ -82,7 +83,8 @@ order's `rev` as the screen showed it; a different one is `stale`):
 When a refund of a cancelled order fails for good, the order keeps `payment.status: refund_pending`
 and `payment.refund.blocked` says why (a `refund.blocked` audit row too; nothing retries it). It
 shows in the dashboard's "Refunds blocked" count and `GET /api/admin/orders?queue=refund_blocked`.
-Staff act with `POST /api/admin/orders/<number>/refund` `{ action, refundId?, expectedRev }`:
+On the order's admin page the buttons are "Retry refund" (only for `rejected` and
+`payments_disabled`) and "Mark refunded" with the refund id. Underneath, staff act with `POST /api/admin/orders/<number>/refund` `{ action, refundId?, expectedRev }`:
 
 - `rejected` or `payments_disabled`: look at why in the gateway dashboard (a switched-off account,
   a refused request), fix it, then **retry**. The block is lifted and the refund goes through the
