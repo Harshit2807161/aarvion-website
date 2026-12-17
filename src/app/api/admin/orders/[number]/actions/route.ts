@@ -7,7 +7,7 @@ import { assertSameOrigin } from "@/server/security/origin";
 
 /**
  * `POST /api/admin/orders/[number]/actions` (a `StaffOrderAction`, cap `orders.act`): 200
- * `{ order, refund }`; 409 `{ error, order? }` (`stale`, `conflict`, `invalid_transition`, X `not_found`; 400 for a body that fails the schema (before any
+ * `{ order, refund }`; 409 `{ error, order? }` (`stale`, `conflict`, `invalid_transition`, `use_cancel_unpaid` (a cancel of an unpaid order whose checks are blocked: use the queue's Cancel unpaid), X `not_found`; 400 for a body that fails the schema (before any
  * order is read); 401; 403 (also a wrong Origin); 429 (`admin:user:<id>`). `order` is only
  * `{ number, status, rev, actions }` (`staffOrderBrief`): the address and the rest are served by
  * the audited detail read, so no answer here discloses them without an `order.view` row.
