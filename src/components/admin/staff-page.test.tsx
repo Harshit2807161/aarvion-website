@@ -144,6 +144,12 @@ describe("the staff table", () => {
     expect(screen.queryByText(/check your connection/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     cleanup();
+    // A 404 with an HTML body has no code of its own: the status is named instead.
+    answer = () => new Response("<html>nope</html>", { status: 404 });
+    await mount(<StaffPage />);
+    expect(screen.getByRole("alert")).toHaveTextContent("The staff list was refused (404).");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    cleanup();
     answer = () => {
       throw new Error("offline");
     };

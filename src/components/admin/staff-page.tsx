@@ -69,7 +69,7 @@ function StaffTable() {
             ? "forbidden"
             : res.status === 0 || res.status >= 500
               ? "retry"
-              : { refused: res.error },
+              : { refused: res.error === "network" ? String(res.status) : res.error },
         );
         return;
       }
