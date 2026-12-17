@@ -5,7 +5,7 @@ import type { ProductEditBody, StaffProductRow } from "@/server/catalogue/admin"
 import type { Category } from "@/server/catalogue/schema";
 import { adminFetch, type AdminResult } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
-import { Confirm, Panel, claimsFailure, failureText, type ClaimField } from "./product-parts";
+import { Confirm, Panel, claimsFailure, failureText } from "./product-parts";
 
 const COPY = ADMIN_COPY.products;
 const MAX_INGREDIENTS = 6; // ProductEditBody.composition

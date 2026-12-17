@@ -64,19 +64,6 @@ test("the products page: filters, hiding, the MRP preview and confirm, Escape an
   await swap.click();
   await expect(rows).toHaveCount(total + 1);
 
-  // Hiding asks first, on the native dialog, and Escape answers no; nothing is saved.
-  const first = rows.nth(1);
-  const name = (await first.getByRole("switch").getAttribute("aria-label"))!.replace(
-    / active$/,
-    "",
-  );
-  await first.getByRole("switch").click();
-  const ask = page.getByRole("dialog", { name: `Hide ${name} from the store?` });
-  await expect(ask).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(ask).toBeHidden();
-  await expect(first.getByRole("switch")).toHaveAttribute("aria-checked", "true");
-
   // The hide question is a native dialog: Escape answers no and focus returns to the switch.
   const sw = rows.nth(1).getByRole("switch");
   const name = (await sw.getAttribute("aria-label"))!.replace(/ active$/, "");
