@@ -200,6 +200,33 @@ describe("the order detail", () => {
     expect(screen.queryByRole("button", { name: /refund/i })).toBeNull();
   });
 
+  it("offers the return form on a delivered order with no return, to roles that act on returns", async () => {
+    const delivered = view({
+      status: "delivered",
+      actions: [],
+      history: [
+        ...view().history,
+        { from: "shipped", to: "delivered", at: "2026-12-13T04:30:00.000Z", by: "staff" },
+      ],
+    });
+    mockApi([delivered]);
+    await mount({ ...OPERATIONS, caps: [...OPERATIONS.caps, "returns.act"] });
+    const panel = screen.getByRole("region", { name: "Open a return" });
+    expect(panel).toHaveTextContent("15 Dec 2026, 10:00 am IST");
+    expect(within(panel).getByLabelText("When did the customer report it?")).toBeInTheDocument();
+  });
+
+  it("shows no return form without returns.act, or once the order has a return", async () => {
+    const delivered = view({
+      status: "delivered",
+      actions: [],
+      history: [...view().history, { from: "shipped", to: "delivered", at: at(5), by: "staff" }],
+    });
+    mockApi([delivered]);
+    await mount();
+    expect(screen.queryByRole("region", { name: "Open a return" })).toBeNull();
+  });
+
   it("shows the status of a return, typed, with no raw code", async () => {
     mockApi([view({ status: "delivered", actions: [], return: RETURN })]);
     await mount();

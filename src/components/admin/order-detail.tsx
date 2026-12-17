@@ -9,6 +9,8 @@ import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { PayChip, RxChip, StatusChip } from "./order-parts";
+import { SaidLine, type Said } from "./queue-actions";
+import { ReturnForm } from "./return-form";
 
 const COPY = ADMIN_COPY.orders;
 
@@ -61,8 +63,9 @@ function refundState(o: StaffOrderView): string | null {
  * One order for staff (`/admin/orders/[number]`): the history in words, the items and totals, the
  * payment (with the refund state and what is blocked), the address, the shipment, the
  * cancellation, the customer's other orders and the hold's auto-cancel date. The detail read is
- * audited by the server, so this reads it once on load, never on a timer. (The staff actions
- * come with the next part, D18 part C.)
+ * audited by the server, so this reads it once on load and again after a return is opened,
+ * never on a timer. A delivered order with no return offers "Open a return" (`returns.act`, D19).
+ * (The staff actions come with D18 part C.)
  */
 export function OrderDetail({ number }: { number: string }) {
   const me = useStaff();
@@ -91,6 +94,7 @@ export function OrderDetail({ number }: { number: string }) {
   useEffect(() => {
     load();
   }, [load]);
+  const [returnSaid, setReturnSaid] = useState<Said | null>(null);
 
   if (state === "missing" || state === "failed" || !order) {
     return (
@@ -125,6 +129,10 @@ export function OrderDetail({ number }: { number: string }) {
   const refund = refundState(order);
   const blocked = !!order.payment.refund?.blocked || order.payment.checkBlocked;
   const url = order.shipment?.trackingUrl;
+  const deliveredAt =
+    order.status === "delivered"
+      ? (order.history.findLast((h) => h.to === "delivered")?.at ?? null)
+      : null;
   const addr = order.address;
 
   return (
@@ -359,7 +367,27 @@ export function OrderDetail({ number }: { number: string }) {
                 <h2 id="h-return">{COPY.returnTitle}</h2>
               </div>
               <div className="panel-body">
+                <SaidLine said={returnSaid} />
                 <p>{COPY.returnStates[order.return.status]}</p>
+              </div>
+            </section>
+          )}
+          {deliveredAt && !order.return && hasCap(me, "returns.act") && (
+            <section className="panel" aria-labelledby="h-open-return">
+              <div className="panel-head">
+                <h2 id="h-open-return">{ADMIN_COPY.queues.returnForm.title}</h2>
+              </div>
+              <div className="panel-body">
+                <ReturnForm
+                  key={order.rev}
+                  number={order.number}
+                  rev={order.rev}
+                  deliveredAt={deliveredAt}
+                  onDone={(said, reload) => {
+                    setReturnSaid(said);
+                    if (reload) load();
+                  }}
+                />
               </div>
             </section>
           )}
