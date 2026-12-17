@@ -272,6 +272,21 @@ describe("the order detail", () => {
     ]);
   });
 
+  it("never offers the plain Cancel on an order whose payment checks are blocked: only Cancel unpaid", async () => {
+    mockApi([
+      view({
+        status: "pending_payment",
+        actions: ["cancel"],
+        paymentStatus: "pending",
+        flags: { ...view().flags, checkBlocked: true },
+        payment: { ...view().payment, status: "pending", paidAt: null, checkBlocked: true },
+      }),
+    ]);
+    await mount();
+    expect(screen.getByRole("button", { name: "Cancel unpaid" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel order" })).toBeNull();
+  });
+
   it("keeps the answer of a payment action on screen after the reload unblocks the order", async () => {
     const blocked = view({
       status: "pending_payment",

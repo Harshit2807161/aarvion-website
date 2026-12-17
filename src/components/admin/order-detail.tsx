@@ -204,6 +204,11 @@ export function OrderDetail({ number }: { number: string }) {
   const refund = refundState(order);
   const blocked = !!order.payment.refund?.blocked || order.payment.checkBlocked;
   const url = order.shipment?.trackingUrl;
+  // A blocked unpaid order is cancelled only by Cancel unpaid, which asks Razorpay first (the
+  // server refuses the plain cancel too, `use_cancel_unpaid`).
+  const plainActions = order.payment.checkBlocked
+    ? { ...order, actions: order.actions.filter((a) => a !== "cancel") }
+    : order;
   const deliveredAt =
     order.status === "delivered"
       ? (order.history.findLast((h) => h.to === "delivered")?.at ?? null)
@@ -259,10 +264,10 @@ export function OrderDetail({ number }: { number: string }) {
               <h2 id="nx-h">{COPY.nextSteps}</h2>
               {sync !== "idle" ? (
                 <p className="why">{sync === "reloading" ? COPY.reloading : COPY.reloadFailed}</p>
-              ) : order.actions.length === 0 ? (
+              ) : plainActions.actions.length === 0 ? (
                 <p className="why">{COPY.noActions}</p>
               ) : (
-                <OrderActionForm key={order.rev} order={order} onResult={done} />
+                <OrderActionForm key={order.rev} order={plainActions} onResult={done} />
               )}
             </section>
           ) : (
