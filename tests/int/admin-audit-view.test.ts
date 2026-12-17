@@ -176,6 +176,68 @@ describe("listAudit", () => {
     expect(new Set([...first.rows, ...second.rows].map((r) => r.id)).size).toBe(60);
   });
 
+  it("keeps tied rows whole across the boundary of a filtered read too", async () => {
+    // Other actions interleave, so the filtered read (action_at, sorted on `at` alone) is the one under test.
+    for (let i = 0; i < 49; i++) {
+      await add({ at: at(100 - i), action: "auth.login", actor: SYSTEM });
+      await add({ at: at(100 - i), action: "auth.logout", actor: SYSTEM });
+    }
+    for (let i = 0; i < 3; i++) await add({ at: at(10), action: "auth.login", actor: SYSTEM });
+    for (let i = 0; i < 8; i++) await add({ at: at(i), action: "auth.login", actor: SYSTEM });
+    const first = await listAudit({ action: "auth.login" });
+    expect(first.rows).toHaveLength(52);
+    expect(first.rows.every((r) => r.action === "auth.login")).toBe(true);
+    // The three rows of the tied instant sit at the end of the page, newest `_id` first.
+    const tied = first.rows.slice(-3).map((r) => r.id);
+    expect(tied).toEqual([...tied].sort().reverse());
+    expect(first.rows.slice(-3).every((r) => r.at === at(10).toISOString())).toBe(true);
+    const second = await listAudit({ action: "auth.login", before: first.next! });
+    expect(second.rows).toHaveLength(8);
+    expect(second.next).toBeNull();
+    expect(new Set([...first.rows, ...second.rows].map((r) => r.id)).size).toBe(60);
+  });
+
+  it("pairs each order's capture with its own staff member when two are captured at one instant", async () => {
+    const [a, b] = [await seedStaff("operations"), await seedStaff("admin")];
+    const [o1, o2] = [await seedOrder(), await seedOrder()];
+    for (const [o, st] of [
+      [o1, a],
+      [o2, b],
+    ] as const) {
+      const target = { type: "order", id: o._id.toHexString() };
+      await add({
+        at: at(1),
+        action: "order.status",
+        actor: SYSTEM,
+        target,
+        meta: { from: "pending_payment", to: "placed", by: "system" },
+      });
+      await add({
+        at: at(1),
+        action: "payment.paid",
+        actor: userActor(st.user),
+        target,
+        meta: { source: "staff", amountPaise: 1 },
+      });
+    }
+    const rows = (await listAudit({ action: "order.status" })).rows;
+    const nameFor = (o: typeof o1) =>
+      (rows.find((r) => r.target.id === o._id.toHexString())!.actor as { name: string }).name;
+    expect(nameFor(o1)).toBe(a.user.staff!.displayName);
+    expect(nameFor(o2)).toBe(b.user.staff!.displayName);
+  });
+
+  it("drops a meta value that is not a string, number, boolean or null", async () => {
+    await (await getDb()).collection(AUDIT).insertOne({
+      at: at(1),
+      action: "auth.login",
+      actor: SYSTEM,
+      meta: { ok: "x", n: 1, flag: true, nothing: null, nested: { a: 1 }, list: [1] },
+    });
+    const [row] = (await listAudit({})).rows;
+    expect(row!.meta).toEqual({ ok: "x", n: 1, flag: true, nothing: null });
+  });
+
   it("pages 50 at a time when no instant straddles the boundary", async () => {
     for (let i = 0; i < 60; i++) await add({ at: at(i), action: "auth.login", actor: SYSTEM });
     const first = await listAudit({});
