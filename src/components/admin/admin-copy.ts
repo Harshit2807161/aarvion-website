@@ -314,9 +314,77 @@ export const ADMIN_COPY = {
       invalid_request: "That request was not accepted. Reload the page and try again.",
       server: "Something went wrong on the server. Reload before you try again.",
       network: "That did not work. Check your connection and try again.",
+      unauthenticated: "You have been signed out. Sign in again to go on.",
+    },
+    act: {
+      refundedInRazorpay: "I refunded it in Razorpay", // brief
+      noRefund: "No refund needed", // brief
+      recheck: "Check again", // brief
+      cancelUnpaid: "Cancel unpaid", // brief
+      retry: "Retry refund", // brief
+      markRefunded: "Mark refunded", // brief
+      codCollected: "Mark COD collected", // brief
+      approveRefund: "Approve and refund", // brief
+      approveCod: "Approve (COD, refund outside the app)", // brief
+      reject: "Reject", // brief
+      settle: "Mark cash handed back",
+      hold: "Put on hold: Prescription query",
+      confirm: "Confirm",
+      keep: "Not now",
+    },
+    ask: {
+      refundedInRazorpay:
+        "Close this mismatch? The server first checks with Razorpay that the payment is refunded in full.",
+      noRefund: "Close this mismatch without a refund? Only when no money is owed.",
+      cancelUnpaid:
+        "Cancel this unpaid order? The server checks Razorpay for a captured payment first. This cannot be undone.",
+      retry: (amount: string) => `Send this ${amount} refund to Razorpay again?`,
+      markRefundedCaptured: (id: string) =>
+        `Record this order as refunded with Razorpay refund ${id}, for the whole payment Razorpay captured (it differs from the order total)? The server checks it with Razorpay first, and the customer gets a message that the order is refunded.`,
+      markRefunded: (id: string, amount: string) =>
+        `Record this order as refunded in full (${amount}) with Razorpay refund ${id}? The server checks it with Razorpay first, and the customer gets a message that the order is refunded.`,
+      codCollected: "Record the cash for this order as collected?",
+      approveRefund: (amount: string) =>
+        `Approve this return and refund ${amount} through Razorpay?`,
+      approveCod: "Approve this return? You hand the cash back yourself, then mark it here.",
+      reject: "Reject this return? The customer is not refunded.",
+      settle: "Record that the customer has the cash back?",
+      hold: "Put this order on hold and ask the customer for a new prescription? If it was paid, its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded.",
+    },
+    why: {
+      label: "Why is no refund needed?",
+      choose: "Choose…",
+      duplicate_report: "The same payment reported twice",
+      test_payment: "A test payment",
+      other: "Other",
+    },
+    refundId: {
+      label: "Razorpay refund id",
+      bad: "Enter the refund id as Razorpay shows it, starting with rfnd_.",
     },
     done: {
+      resolved: "Mismatch closed.",
+      placed: "Payment found: the order is placed.",
+      already: "This payment was already applied.",
+      refunding: "The order was cancelled, so this payment is being refunded.",
+      mismatch:
+        "A payment was found that does not match the order. It is listed under Payment mismatches.",
+      released: "No payment found. The system will check this order again.",
+      cancelled: "Order cancelled as unpaid.",
+      markedRefunded: "Recorded as refunded.",
+      codCollected: "Cash recorded as collected.",
+      approvedCod: "Return approved. Hand the cash back, then mark it under COD return cash.",
+      rejected: "Return rejected.",
+      settled: "Cash handed back is recorded.",
+      held: "Order put on hold. The customer is asked for a new prescription.",
       opened: "Return opened.",
+    },
+    refund: {
+      requested: "Refund sent to Razorpay.",
+      processed: "Refunded.",
+      blocked: "Razorpay refused the refund again. It stays in Refunds blocked.",
+      later: "The refund will be retried automatically.",
+      notDue: "The refund was not sent now. Open the order to see why.",
     },
     returnForm: {
       title: "Open a return",
@@ -583,6 +651,9 @@ export const ADMIN_COPY = {
       not_cod: "Cash can only be collected on a cash on delivery order.",
       already_collected: "The cash for this order is already recorded.",
       rx_not_required: "This order has no prescription to query.",
+      // Staged: answered once the server refuses this cancel (D19's next part); the page hides it now.
+      use_cancel_unpaid:
+        "This order's payment is being checked. Use Cancel unpaid, which checks the payment first.",
       forbidden: "You do not have access to change orders.",
       rate_limited: "Too many changes in a short time. Wait a minute and try again.",
       invalid_request: "The server did not accept this action. Reload the order and try again.",

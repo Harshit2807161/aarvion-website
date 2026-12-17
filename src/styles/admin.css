@@ -231,12 +231,18 @@
 .admin-root .attn a:hover { background: var(--color-forest-50) }
 .admin-root .attn-n { font: 600 0.8125rem var(--font-mono); font-variant-numeric: tabular-nums; background: var(--adm-warn-bg); color: var(--adm-warn-fg); padding: 0.1875rem 0.5rem; border-radius: var(--radius-pill) }
 
-/* ── Return form (D19): the answer line and the form grid ── */
+/* ── Queue actions and the return form (D19): answers, questions, fields ── */
 .admin-root .q-said { margin: 0; padding: 0.5rem 1rem 0; font-weight: 500; color: var(--color-forest-800) }
 .admin-root .q-said:empty { display: none }
 .admin-root .q-said.bad { color: var(--adm-danger-fg) }
+.admin-root .q-acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.375rem }
+.admin-root .q-ask { display: grid; gap: 0.5rem; max-width: 24rem; padding: 0.5rem 0.625rem; border: 1px solid var(--adm-line-strong); border-radius: var(--radius-xs); background: var(--color-neutral-50); white-space: normal; min-width: min(15rem, 100%) }
+.admin-root .q-field { display: grid; gap: 0.25rem; font-weight: 600; font-size: 0.8125rem }
+.admin-root .q-refund { width: 11rem; min-height: 1.875rem; font-family: var(--font-mono) }
+.admin-root .q-err { flex-basis: 100%; font-size: 0.75rem; color: var(--adm-danger); font-weight: 500 }
+.admin-root .q-detail { display: grid; gap: 0.75rem; margin-top: 0.75rem }
 .admin-root .q-return { display: grid; gap: 0.75rem }
-.admin-root .q-return .q-said, .admin-root .panel-body > .q-said { padding: 0 }
+.admin-root .q-detail .q-said, .admin-root .q-return .q-said, .admin-root .panel-body > .q-said { padding: 0 }
 .admin-root .q-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem 1rem }
 .admin-root .q-grid .q-full { grid-column: 1 / -1 }
 @media (max-width: 760px) { .admin-root .q-grid { grid-template-columns: minmax(0, 1fr) } }
