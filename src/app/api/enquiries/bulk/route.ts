@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { getDeps } from "@/server/deps";
 import { createBulkEnquiry } from "@/server/enquiries/enquiries";
 import { BulkEnquiryInput, ENQUIRY_INBOX_CAP, ENQUIRY_IP_LIMIT } from "@/server/enquiries/rules";
@@ -7,9 +8,19 @@ import { clientIp, ipBucket } from "@/server/security/client-ip";
 import { assertSameOrigin } from "@/server/security/origin";
 import { hitRateLimit } from "@/server/security/rate-limit";
 
+/** The 400 code for a refused field, so the page can name it; anything else is `invalid_request`. */
+const FIELD_CODES: Record<string, string> = {
+  name: "invalid_name",
+  phone: "invalid_phone",
+  email: "invalid_email",
+  request: "invalid_request_text",
+};
+
 /**
  * `POST /api/enquiries/bulk` (B1): a bulk-order enquiry from the store's form. No session needed.
- * Order: Origin (403 `bad_origin`) → the shared schema (415, 400 `invalid_request`) → 5 per hour
+ * Order: Origin (403 `bad_origin`) → the shared schema (415; 400 `invalid_name`,
+ * `invalid_phone`, `invalid_email` or `invalid_request_text` for the first refused field, else
+ * `invalid_request`) → 5 per hour
  * per IP (`enquiry:ip:<bucket>`, every post counts) → the honeypot (`website` filled: the same 201,
  * nothing stored or sent) → the inbox cap (`enquiry:inbox`, 20 emails an hour across all
  * enquiries) → store, and queue the inbox email in the same transaction while under the cap (past
@@ -18,7 +29,15 @@ import { hitRateLimit } from "@/server/security/rate-limit";
  */
 export const POST = withErrors(async (req) => {
   assertSameOrigin(req);
-  const { website, ...input } = await readJson(req, BulkEnquiryInput);
+  const parsed = BulkEnquiryInput.safeParse(await readJson(req, z.unknown()));
+  if (!parsed.success) {
+    const field = parsed.error.issues[0]?.path[0];
+    throw new HttpError(
+      400,
+      (typeof field === "string" && FIELD_CODES[field]) || "invalid_request",
+    );
+  }
+  const { website, ...input } = parsed.data;
   const now = getDeps().now();
   const ip = await hitRateLimit({
     key: `enquiry:ip:${ipBucket(clientIp(req))}`,

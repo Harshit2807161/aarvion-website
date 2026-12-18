@@ -444,8 +444,19 @@ too, and 19 products have no pack photo. Same sentence in all four places; see h
 ## B1: bulk-order enquiry email (to the owner's inbox)
 
 Pinned in `src/server/notifications/templates.ts` (`renderEnquiryEmail`); read by staff, not by
-shoppers. The page's own copy follows with the form (B1 page PR).
+shoppers.
 - [ ] Subject: "New bulk-order enquiry" (with ": <product slug>" when the buyer came from a product page)
 - [ ] Lines: "Name: …", "Phone: +91 ….. …..", "Email: …", "Product: …" (when there is one), "Sent: <date, time> IST", "Ref: <enquiry id>" (the privacy erase finds the email by it), "Request:" then the buyer's text
 - [ ] A contact a privacy erase removed reads "removed at that person’s request"
 - [ ] Footer: "Sent by the bulk-order form on the Aarvion store." then "Aarvion Pharmaceuticals"
+
+## B1: bulk-order page (`src/components/enquiry/enquiry-copy.ts`)
+
+- [ ] Title and line: "Bulk orders"; "For clinics, hospitals, pharmacies and other buyers who need larger quantities."
+- [ ] Intro: "Tell us what you need and how to reach you, and we will get back to you."
+- [ ] Labels: "Your name", "Mobile number" (hint "10 digits. +91 is optional."), "Email address", "What do you need?" (hint "The medicines, how many packs and how often. 10 to 2,000 characters.")
+- [ ] Errors: "Enter your name.", "Enter your full name, at least 2 letters.", "Enter your mobile number.", "Enter a 10-digit mobile number that starts with 6, 7, 8 or 9.", "Enter your email address.", "Enter an email address like name@example.com.", "Tell us what you need.", "Write at least 10 characters.", "Use <n> characters or fewer.", "Remove any characters that can’t be printed, such as invisible ones."
+- [ ] Button: "Send enquiry"; privacy notice: "We use your name, mobile number and email only to reply to this enquiry. See our privacy policy."
+- [ ] Sent: "Thank you. We have your enquiry."; "We will contact you on the mobile number or email address you gave."; link "Back to the shop"
+- [ ] Refusals: "You have sent several enquiries in a short time. Try again in about <n> minutes." (or "in a minute"), "We couldn’t accept these details. Check them and try again.", "We couldn’t send your enquiry. Check your connection and try again."
+- [ ] Links: footer "Bulk orders"; product page "Buying in bulk?" (after the pack limit); the request starts "Product: <name>" from a product page
