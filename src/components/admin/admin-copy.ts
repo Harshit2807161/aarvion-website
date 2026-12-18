@@ -932,6 +932,8 @@ export const ADMIN_COPY = {
     slugFirst: "Set a valid slug first: the photos are stored under it.", // awaiting owner approval
     added: (name: string) =>
       `${name} added. It is inactive: switch it on from the table when it is ready.`, // awaiting owner approval
+    slugTakenCleared:
+      "That slug is already used by another product. The photos you added were removed (they were stored under it): choose a different slug and add them again.", // awaiting owner approval
     createErrors: {
       slug_taken: "That slug is already used by another product. Choose a different one.",
       rx_rule: "Schedule H and H1 medicines always need a prescription.",

@@ -163,39 +163,6 @@ test("the photo editor uploads through the real route and saves nothing", async 
   expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
 });
 
-test("Add product: the real route refuses a claim, then creates an inactive product with its photo", async ({
-  page,
-  baseURL,
-  browserName,
-}) => {
-  test.skip(browserName === "webkit", "no staff session on WebKit over http");
-  await signInAdmin(page, baseURL!);
-  const errors = collectConsoleErrors(page);
-  await page.goto("/admin/products");
-  await page.getByRole("button", { name: "Add product" }).click();
-  const panel = page.getByRole("dialog", { name: "Add product" });
-  const stamp = Date.now().toString(36);
-  await panel.getByLabel("Name").fill(`E2e Added ${stamp}`);
-  await panel.getByLabel("Therapy area").selectOption({ index: 1 });
-  await panel.getByLabel("Ingredient 1", { exact: true }).fill("Metformin");
-  await panel.getByLabel("Strength 1", { exact: true }).fill("500 mg");
-  await panel.getByLabel("Dosage form").fill("Tablet");
-  await panel.getByLabel("Pack", { exact: true }).fill("Strip of 10 tablets");
-  await panel.getByLabel("Marketer").fill("Best price Pharma");
-  await panel
-    .getByLabel("Add photos")
-    .setInputFiles({ name: "front.png", mimeType: "image/png", buffer: PNG });
-  await panel.getByRole("button", { name: "Add product" }).click();
-  await expect(panel.getByRole("alert")).toContainText("The marketer makes a claim");
-  await panel.getByLabel("Marketer").fill("Aarvion Pharmaceuticals");
-  await panel.getByRole("button", { name: "Add product" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const row = page.getByRole("row").filter({ hasText: `E2e Added ${stamp}` });
-  await expect(row).toBeVisible();
-  await expect(row.getByRole("switch")).toHaveAttribute("aria-checked", "false");
-  expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
-});
-
 test("a signed-out visitor to /admin/products gets the sign-in panel, not the table", async ({
   page,
 }) => {

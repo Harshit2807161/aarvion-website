@@ -25,6 +25,8 @@ function api(extra: (c: Call) => Response | undefined = () => undefined) {
     by: (c) => {
       const custom = extra(c);
       if (custom) return custom;
+      if (c.method === "GET" && /^\/api\/admin\/products\/[^/?]+$/.test(c.path))
+        return json(404, { error: "not_found" }); // the slug is free
       if (c.method === "POST" && c.path.includes("/photos")) {
         n += 1;
         const cut = c.path.includes("kind=cutout");
@@ -205,6 +207,41 @@ describe("saving", () => {
     await act(async () =>
       release(json(201, { product: product("vildage-m-50-1000", { active: false }) })),
     );
+  });
+});
+
+describe("a slug that is taken", () => {
+  it("is found before any photo goes up", async () => {
+    const { calls } = api((c) =>
+      c.method === "GET" && c.path === "/api/admin/products/vildage-m-50-1000"
+        ? json(200, { product: product("vildage-m-50-1000") })
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    type(within(dlg).getByLabelText("Name"), "Vildage-M 50/1000");
+    await addPhoto(dlg);
+    expect(posts(calls, "/api/admin/products/vildage-m-50-1000/photos?kind=photo")).toEqual([]);
+    expect(within(dlg).getByLabelText("Slug")).toBeInvalid();
+    expect(within(dlg).getByLabelText("Slug")).toBeEnabled();
+    expect(within(dlg).getByText(/already used by another product/)).toBeInTheDocument();
+  });
+
+  it("a 409 slug_taken at Add clears the photos and unlocks the slug, saying why", async () => {
+    api((c) =>
+      c.method === "POST" && c.path === "/api/admin/products"
+        ? json(409, { error: "slug_taken" })
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    await fill(dlg);
+    expect(within(dlg).getByLabelText("Slug")).toBeDisabled();
+    await submit(dlg);
+    expect(within(dlg).getByLabelText("Slug")).toBeEnabled();
+    expect(within(dlg).getByLabelText("Slug")).toBeInvalid();
+    expect(within(dlg).queryAllByRole("listitem")).toHaveLength(0);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/photos you added were removed/);
   });
 });
 

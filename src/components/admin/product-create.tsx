@@ -71,6 +71,7 @@ export function ProductCreate({
   const [composition, setComposition] = useState([{ ingredient: "", strength: "" }]);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const slugTouched = useRef(false);
+  const checkedSlug = useRef(""); // the slug last found free
   const familyTouched = useRef(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -220,7 +221,14 @@ export function ProductCreate({
       return setFailure(c.text);
     }
     const errors: Record<string, string> = COPY.createErrors;
-    if (res.error === "slug_taken") setErrs({ slug: errors.slug_taken! });
+    if (res.error === "slug_taken") {
+      // Another product took it meanwhile: the photos were stored under it, so they go, and the
+      // slug unlocks for a different one.
+      setPhotos([]);
+      checkedSlug.current = "";
+      setErrs({ slug: errors.slug_taken! });
+      return setFailure(COPY.slugTakenCleared);
+    }
     setFailure(Object.hasOwn(errors, res.error) ? errors[res.error]! : failureText(res));
   };
   const onSubmit = (e: FormEvent) => {
@@ -524,6 +532,13 @@ export function ProductCreate({
                 const files = [...(e.target.files ?? [])].slice(0, 6 - photos.length);
                 e.target.value = "";
                 void (async () => {
+                  // Photos are stored under the slug even when a product already has it, so a
+                  // taken slug is found first (200 = taken, 404 = free).
+                  if (checkedSlug.current !== f.slug) {
+                    const taken = await adminFetch(`/api/admin/products/${f.slug}`);
+                    if (taken.ok) return setErrs({ slug: COPY.createErrors.slug_taken });
+                    checkedSlug.current = f.slug;
+                  }
                   for (const file of files) await upload(file);
                 })();
               }}
