@@ -5,6 +5,7 @@ import { resolveBlockedRefund } from "@/server/admin/queues";
 import { actOnReturn, ReturnBody } from "@/server/admin/returns";
 import { requireStaff, type StaffContext } from "@/server/admin/guard";
 import type { AuditEntry } from "@/server/audit";
+import { USERS_COLLECTION } from "@/server/auth/users";
 import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
@@ -68,6 +69,7 @@ beforeEach(async () => {
   clock = installClock("2026-11-29T05:00:00Z");
   delivered = clock.now();
   await clearCollections(
+    USERS_COLLECTION,
     ORDERS_COLLECTION,
     PRESCRIPTIONS_COLLECTION,
     AUDIT,
@@ -140,6 +142,12 @@ async function seedDelivered(
   }
   const order: OrderDoc = { ...base, status, payment, statusHistory };
   await (await db()).collection<OrderDoc>(ORDERS_COLLECTION).replaceOne({ _id: base._id }, order);
+  // openReturn refuses an order whose customer is gone (erased, H16 m13): the customer exists.
+  await (
+    await db()
+  )
+    .collection(USERS_COLLECTION)
+    .insertOne({ _id: base.userId, role: "customer", createdAt: T() });
   return order;
 }
 
@@ -382,6 +390,23 @@ describe("the return window and the order's state", () => {
       }),
     ).toMatchObject({ ok: false, error: "stale" });
     expect((await reread(o)).return).toBeUndefined();
+  });
+
+  it("refuses customer_erased when the order's customer was erased, writing nothing (H16 m13)", async () => {
+    const staff = await staffCtx();
+    const o = await seedDelivered("cod");
+    await (await db()).collection(USERS_COLLECTION).deleteOne({ _id: o.userId });
+    clock.advance(HOUR);
+    const res = await actOnReturn({
+      number: o.number,
+      body: openBody(o, 1),
+      staff,
+      now: clock.now(),
+    });
+    expect(res).toMatchObject({ ok: false, error: "customer_erased" });
+    const row = await (await db()).collection<OrderDoc>(ORDERS_COLLECTION).findOne({ _id: o._id });
+    expect(row?.return).toBeUndefined();
+    expect(row?.rev).toBe(o.rev);
   });
 
   it("refuses a second open, and a decision with no open return", async () => {

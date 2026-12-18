@@ -248,7 +248,7 @@ Helpers in `tests/helpers/`:
 | Test | Fails when |
 | --- | --- |
 | `src/server/notifications/notification-writers.test.ts` | a file other than `notifications/outbox.ts` in `src/` or `scripts/` names the `notifications` collection and calls a write method |
-| `src/server/privacy/inventory.test.ts` | a collection (registered, or named by a `*_COLLECTION` constant) has no `PERSONAL_DATA` entry, an entry names an unregistered collection (bar the listed exceptions), or a `ttl` entry disagrees with its index's `expireAfterSeconds` |
+| `src/server/privacy/inventory.test.ts` | a collection (registered, or named in `src/server` by a `*_COLLECTION` constant, typed or not, in any quotes, or by a string literal passed to `.collection(...)`) has no `PERSONAL_DATA` entry, an entry names an unregistered collection (bar the listed exceptions), or a `ttl` entry disagrees with its index's `expireAfterSeconds` |
 | `scripts/vercel-json.test.ts` | a `vercel.json` cron entry is added, removed or rescheduled without the pin (extend it for other keys, e.g. `regions`) |
 | `scripts/deps-policy.test.ts` | also: `@axe-core/playwright` and `@lhci/cli` stop being exact pins; `pdfjs-dist` stops being an exact pin at or above 4.2.67 (6.5.438 was published 2026-11-01, 44 days before it was pinned), or any `src/` file imports it (it is copied and served, never bundled) |
 | `scripts/copy-pdfjs.test.ts` (D16) | the copied build is the pinned `pdfjs-dist` (no `version.json`: the folder is public); the two plain-JS decoders and no `.wasm`; no `cmaps/`, no unminified build or source maps; a version below 4.2.67 is refused |

@@ -136,7 +136,8 @@ export type OrderView = {
    */
   notify: OrderNotify;
   /** `by` says who cancelled (the stored actor), so a page never guesses it from the reason code. */
-  cancel: { reason: string; note: string | null; by: Actor } | null;
+  /** Why and by whom; never the note, which is staff-only (returns-flow ruling, H16). */
+  cancel: { reason: string; by: Actor } | null;
 };
 
 /**
@@ -169,9 +170,7 @@ export function toOrderView(
       sms: verifiedDestination(user, "sms") !== null,
       email: verifiedDestination(user, "email") !== null,
     },
-    cancel: order.cancel
-      ? { reason: order.cancel.reason, note: order.cancel.note, by: order.cancel.by }
-      : null,
+    cancel: order.cancel ? { reason: order.cancel.reason, by: order.cancel.by } : null,
   };
 }
 

@@ -151,7 +151,7 @@ describe("the order page", () => {
     cancel.mockResolvedValue({
       ok: true,
       order: orderViewOf("cancelled", {
-        cancel: { reason: "prescription_changed", note: null, by: "customer" },
+        cancel: { reason: "prescription_changed", by: "customer" },
       }),
     });
     await click("Cancel order");
@@ -449,7 +449,7 @@ describe("an online order", () => {
       orderViewOf("cancelled", {
         payment: { method: "prepaid", status },
         canCancel: false,
-        cancel: { reason: "ordered_by_mistake", note: null, by: "customer" },
+        cancel: { reason: "ordered_by_mistake", by: "customer" },
       });
     await show(cancelled("refund_pending"));
     expect(text()).toContain("Refund in progress");
@@ -551,7 +551,7 @@ describe("an online order", () => {
       orderViewOf("cancelled", {
         payment: { method: "prepaid", status: "pending" },
         canCancel: false,
-        cancel: { reason: "payment_not_completed", note: null, by: "system" },
+        cancel: { reason: "payment_not_completed", by: "system" },
       }),
     );
     expect(text()).not.toMatch(/nothing was charged|not charged/i);
@@ -687,7 +687,7 @@ describe("the order page: a cancel answered after the shopper left (P12 PR 4)", 
           finish({
             ok: true,
             order: orderViewOf("cancelled", {
-              cancel: { reason: "mistake", note: null, by: "customer" },
+              cancel: { reason: "mistake", by: "customer" },
             }),
           }),
         );
