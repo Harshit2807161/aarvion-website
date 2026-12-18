@@ -80,7 +80,7 @@ the seed's inserts, then each migration in `src/server/catalogue/migrations.ts`.
 changed since is a **conflict**: left alone, printed, and the run exits 1 for a person to decide
 (fix it in the admin, or leave it and record that with
 `--accept <slug>.<group>`, e.g. `--accept sysnet-ultra.photos`; later runs then report it as
-accepted and exit 0). Like `pnpm staff`, it prints `database: <name>` first and refuses a write to
+accepted and exit 0, until someone changes that field again; the acceptance is in the audit trail). Like `pnpm staff`, it prints `database: <name>` first and refuses a write to
 `aarvion_prod` without `--confirm-production`. Run it before the deploy that ships a catalogue change builds,
 since pages prerender from the catalogue; a direct database write does not expire a running
 deployment's cache.

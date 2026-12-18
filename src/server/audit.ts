@@ -70,6 +70,8 @@ export const AUDIT_ACTIONS = [
   "product.update",
   "product.photos",
   "category.update",
+  // A catalogue migration's conflict accepted by the operator (`pnpm catalogue:migrate --accept`).
+  "catalogue.accept",
   "notify.resend",
   "account.profile",
   "account.marketing",
