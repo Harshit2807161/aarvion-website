@@ -6,7 +6,6 @@ import {
   normalizeIdentifier,
   identifierKey,
   type Channel,
-  type Identifier,
 } from "../auth/identifier.ts";
 import {
   OTP_SEND_LIMITS,

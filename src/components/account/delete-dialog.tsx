@@ -35,13 +35,13 @@ export function DeleteDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // After a 429, Request deletion is held until the server's wait has passed (as the sign-in rows do).
-  const [held, setHeld] = useState(false);
+  const [heldMs, setHeldMs] = useState<number | null>(null);
+  const held = heldMs !== null;
   useEffect(() => {
-    if (!held) return;
-    const t = setTimeout(() => setHeld(false), heldMs.current);
+    if (heldMs === null) return;
+    const t = setTimeout(() => setHeldMs(null), heldMs);
     return () => clearTimeout(t);
-  }, [held]);
-  const heldMs = useRef(0);
+  }, [heldMs]);
   const sending = useRef(false);
   const alive = useRef(true);
   useEffect(() => {
@@ -76,8 +76,7 @@ export function DeleteDialog({
     setBusy(false);
     if (r.error === "unauthenticated") return onSignedOut();
     if (r.error === "rate_limited") {
-      heldMs.current = (r.retryAfterSec ?? 60) * 1000;
-      setHeld(true);
+      setHeldMs((r.retryAfterSec ?? 60) * 1000);
     }
     setError(
       r.error === "rate_limited" ? C.deleteLimited(waitText(r.retryAfterSec)) : C.deleteFailed,
