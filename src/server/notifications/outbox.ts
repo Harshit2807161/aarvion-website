@@ -312,6 +312,23 @@ export async function recoverExpiredLeases(now: Date): Promise<{ resent: number;
   return { resent: email.modifiedCount, lost: lost.modifiedCount };
 }
 
+/**
+ * The enquiries whose email `recoverExpiredLeases(now)` marked `dead` (`outcome_unknown`, stamped
+ * `updatedAt: now`), read after it from the rows as they now are, so a message a slow sender
+ * settled `sent` in between is never among them (B1 part 2).
+ */
+export async function lostEnquiryEmails(now: Date): Promise<ObjectId[]> {
+  const rows = await (
+    await notifications()
+  )
+    .find(
+      { type: ENQUIRY_NOTIFY_TYPE, status: "dead", lastError: "outcome_unknown", updatedAt: now },
+      { projection: { enquiryId: 1 } },
+    )
+    .toArray();
+  return rows.flatMap((r) => ("enquiryId" in r ? [r.enquiryId] : []));
+}
+
 /** An order's messages, oldest first (then SMS before email). For tests and the staff view. */
 export async function listForOrder(orderId: ObjectId): Promise<NotificationDoc[]> {
   return (await orderMessages())

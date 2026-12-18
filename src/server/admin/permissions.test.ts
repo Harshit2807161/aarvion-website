@@ -3,7 +3,7 @@ import { STAFF_ROLES } from "@/server/auth/roles";
 import { can, ROLE_CAPS, STAFF_CAPS } from "./permissions";
 
 describe("STAFF_CAPS and ROLE_CAPS", () => {
-  it("lists the twelve capabilities of the Business values", () => {
+  it("lists the twelve capabilities of the Business values, and B1's two enquiry ones", () => {
     expect(STAFF_CAPS).toEqual([
       "dashboard.read",
       "rx.read",
@@ -17,10 +17,12 @@ describe("STAFF_CAPS and ROLE_CAPS", () => {
       "products.edit",
       "staff.read",
       "audit.read",
+      "enquiries.read",
+      "enquiries.act",
     ]);
   });
 
-  it("gives each staff role its capabilities, and admin all twelve", () => {
+  it("gives each staff role its capabilities, and admin all fourteen", () => {
     expect(Object.keys(ROLE_CAPS).sort()).toEqual([...STAFF_ROLES].sort());
     expect(ROLE_CAPS.pharmacist).toEqual([
       "dashboard.read",
@@ -36,6 +38,8 @@ describe("STAFF_CAPS and ROLE_CAPS", () => {
       "queues.act",
       "returns.act",
       "notify.act",
+      "enquiries.read",
+      "enquiries.act",
     ]);
     expect(ROLE_CAPS.admin).toEqual(STAFF_CAPS);
   });
