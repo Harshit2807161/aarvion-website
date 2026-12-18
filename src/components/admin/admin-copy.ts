@@ -924,7 +924,6 @@ export const ADMIN_COPY = {
     rxOptional: "Optional for other products.", // prototype
     maker: "Manufacturer (optional)", // awaiting owner approval
     marketer: "Marketer", // awaiting owner approval
-    mrpOptionalHint: "Leave empty when the printed MRP cannot be read: ₹404 is used.", // prototype ("Use ₹404 when...")
     chooseArea: "Choose a therapy area", // prototype
     errSlug: "Enter the slug: lowercase letters, digits and hyphens.", // awaiting owner approval
     errArea: "Choose a therapy area.", // prototype
@@ -933,6 +932,11 @@ export const ADMIN_COPY = {
     slugFirst: "Set a valid slug first: the photos are stored under it.", // awaiting owner approval
     added: (name: string) =>
       `${name} added. It is inactive: switch it on from the table when it is ready.`, // awaiting owner approval
+    mrpNa: "Printed MRP not available — use the default (₹404)", // awaiting owner approval
+    defaultMrp: "(default)", // awaiting owner approval (the table marks a product on the default MRP)
+    placeholderNote:
+      "No photo needed: the shared placeholder pack is shown until you add photos in the photo editor.", // awaiting owner approval
+    slugCheckFailed: "The slug could not be checked. Check your connection and try again.", // awaiting owner approval
     slugTakenCleared:
       "That slug is already used by another product. The photos you added were removed (they were stored under it): choose a different slug and add them again.", // awaiting owner approval
     createErrors: {
