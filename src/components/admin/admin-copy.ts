@@ -1162,8 +1162,12 @@ export const ADMIN_COPY = {
       not_found: "This message was not found.",
       resend_unconfirmed:
         "We could not confirm the resend. Wait a minute and refresh before trying again.",
-      rate_limited: "Too many resends in a short time. Wait a few minutes, then try again.",
-      other: "The message could not be resent. Try again.",
+      // The limiter is the staff member's shared 300-an-hour bucket, not a count of resends.
+      rate_limited: "Too many staff actions in a short time. Wait a few minutes, then try again.",
+      forbidden: "Your role cannot resend messages.",
+      server: "Something went wrong on our side. Refresh the list before you try again.",
+      network: "The message could not be resent. Check your connection and try again.",
+      refused: (code: string) => `The message could not be resent (${code}).`,
     }, // awaiting owner approval
     empty: "No failed messages.", // awaiting owner approval
     emptyOrder: "No messages were sent for this order.", // awaiting owner approval
