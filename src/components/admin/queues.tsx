@@ -17,6 +17,7 @@ import type { StaffCap } from "@/server/admin/permissions";
 import type { MismatchRow } from "@/server/admin/queues";
 import type { StaffQueue } from "@/server/orders/orders";
 import { adminFetch } from "./admin-api";
+import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff, type StaffMe } from "./admin-shell";
 import { formatAge, QUEUE_KEYS } from "./dashboard";
@@ -36,7 +37,13 @@ const COPY = ADMIN_COPY.queues;
 type Key = (typeof QUEUE_KEYS)[number];
 
 type Page<T> = { rows: T[]; next?: string | null; truncated?: boolean };
-type Loaded<T> = { rows: T[] | null; failed: boolean; more: boolean; at: number; load: () => void };
+type Loaded<T> = {
+  rows: T[] | null;
+  failed: ReadFailure | null;
+  more: boolean;
+  at: number;
+  load: () => void;
+};
 
 /**
  * What the page shares with its sections: `round` counts the actions so far (every list and the
@@ -49,7 +56,7 @@ type Shared = {
   round: number;
   acted: () => void;
   counts: DashboardCounts["queues"] | null;
-  countsFailed: boolean;
+  countsFailed: ReadFailure | null;
   reloadCounts: () => void;
   settled: (id: Key) => void;
 };
@@ -68,7 +75,7 @@ function useList<T>(id: Key, url: string): Loaded<T> {
   const { round, settled } = useShared();
   const [state, setState] = useState<Omit<Loaded<T>, "load">>({
     rows: null,
-    failed: false,
+    failed: null,
     more: false,
     at: 0,
   });
@@ -81,11 +88,11 @@ function useList<T>(id: Key, url: string): Loaded<T> {
         res.ok
           ? {
               rows: res.data.rows,
-              failed: false,
+              failed: null,
               more: !!res.data.next || !!res.data.truncated,
               at: Date.now(),
             }
-          : { ...prev, failed: true },
+          : { ...prev, failed: res },
       );
       settled(id);
     });
@@ -142,7 +149,7 @@ function Section({
       {act && <SaidLine said={act.said} />}
       {list.failed && (
         <div className="signout-error q-fail" role="alert">
-          <span>{COPY.loadFailed}</span>
+          <span>{readFailureText(ADMIN_COPY.readFailure.subjects.queue, list.failed)}</span>
           <button type="button" className="btn sm" onClick={list.load}>
             {ADMIN_COPY.retry}
           </button>
@@ -342,7 +349,7 @@ function DeadMessages() {
       <p className="q-hint">{s.hint}</p>
       {failed && (
         <div className="signout-error" role="alert">
-          <span>{COPY.loadFailed}</span>
+          <span>{readFailureText(ADMIN_COPY.readFailure.subjects.queue, failed)}</span>
           <button type="button" className="btn sm" onClick={load}>
             {ADMIN_COPY.retry}
           </button>
@@ -406,13 +413,13 @@ export function Queues() {
   }, []);
 
   const [counts, setCounts] = useState<DashboardCounts["queues"] | null>(null);
-  const [countsFailed, setCountsFailed] = useState(false);
+  const [countsFailed, setCountsFailed] = useState<ReadFailure | null>(null);
   const countsLatest = useRef(0);
   const reloadCounts = useCallback(() => {
     const mine = ++countsLatest.current;
     void adminFetch<DashboardCounts>("/api/admin/dashboard").then((res) => {
       if (mine !== countsLatest.current) return;
-      setCountsFailed(!res.ok);
+      setCountsFailed(res.ok ? null : res);
       if (res.ok) setCounts(res.data.queues);
       settled("deadNotifications");
     });
