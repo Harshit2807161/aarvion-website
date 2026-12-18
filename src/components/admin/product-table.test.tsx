@@ -136,7 +136,9 @@ describe("the table", () => {
         c.path.startsWith("/api/admin/products") ? json(500, { error: "server" }) : undefined,
     });
     await mountProducts();
-    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The products could not be loaded: something went wrong on our side. Try again in a moment.",
+    );
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     fn.mockImplementation(async (u: string) =>
       u.includes("categories") ? json(200, { categories: [] }) : json(200, { products: ROWS }),

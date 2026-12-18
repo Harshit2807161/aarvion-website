@@ -440,3 +440,12 @@ too, and 19 products have no pack photo. Same sentence in all four places; see h
 
 **`src/app/(store)/legal/terms/page.tsx` (Prices; contractual: counsel to confirm, then bump `POLICY_VERSION`)**
 - [ ] "Each price is the product’s MRP, less ₹20." (was "The price of each pack is the MRP printed on it, less ₹20.")
+
+## Phase D: failed reads worded by what answered (D24 finish review, Minor 1)
+
+`ADMIN_COPY.readFailure` (`src/components/admin/read-failure.ts`). It replaces the single "… could not be loaded. Check your connection and try again." of the staff admin gate, the dashboard, the Rx queue and review page, the orders list, the queues page and the messages lists, which blamed the connection for every failure. `<What>` is one of "The staff admin", "The prescriptions", "This prescription", "The orders", "The products", "The dashboard", "This queue", "The messages".
+- [ ] Nothing answered: "<What> could not be loaded. Check your connection and try again." (unchanged)
+- [ ] 429: "<What> could not be loaded: too many requests in a short time. Wait a minute and try again."
+- [ ] 5xx: "<What> could not be loaded: something went wrong on our side. Try again in a moment."
+- [ ] 403: "<What> could not be loaded: your account does not have access."
+- [ ] Any other refusal: "<What> could not be loaded (<code>)."

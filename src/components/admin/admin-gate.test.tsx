@@ -159,7 +159,11 @@ describe("AdminGate: signed out", () => {
     let up = false;
     mockApi(() => (up ? json(200, PHARMACIST) : json(502, "bad gateway")));
     await mount();
-    expect(screen.getByRole("heading", { name: /could not be loaded/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "The staff admin could not be loaded: something went wrong on our side. Try again in a moment.",
+      }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("page body")).not.toBeInTheDocument();
     up = true;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

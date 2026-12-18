@@ -69,6 +69,22 @@ const msg = (n: number, over: Partial<StaffNotificationRow> = {}): StaffNotifica
   ...over,
 });
 
+describe("a failed read (D24 Minor 1)", () => {
+  it("is worded by what answered: a 403 is access, a 5xx the server", async () => {
+    mockApi(() => json(403, { error: "forbidden" }));
+    await mount(<NotificationsPanel kind="dead" />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The messages could not be loaded: your account does not have access.",
+    );
+    cleanup();
+    mockApi(() => json(500, { error: "server" }));
+    await mount(<NotificationsPanel kind="order" number="AAR-2611-00001" />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The messages could not be loaded: something went wrong on our side. Try again in a moment.",
+    );
+  });
+});
+
 describe("the messages", () => {
   const dead = (rows: StaffNotificationRow[]) =>
     mockApi((u, init) =>

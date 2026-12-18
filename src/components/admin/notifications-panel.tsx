@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StaffNotificationRow } from "@/server/notifications/staff";
 import { adminFetch } from "./admin-api";
+import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { formatWhen } from "./rx-queue";
@@ -41,7 +42,7 @@ function Panel(props: Props & { canAct: boolean }) {
     : `/api/admin/orders/${encodeURIComponent(props.number)}/notifications`;
   const [rows, setRows] = useState<StaffNotificationRow[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<ReadFailure | null>(null);
   const [busy, setBusy] = useState(false); // a refresh or "Load more"
   const [sending, setSending] = useState<string | null>(null); // the id being resent
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
@@ -55,7 +56,7 @@ function Panel(props: Props & { canAct: boolean }) {
       void adminFetch<{ rows: StaffNotificationRow[]; next?: string | null }>(url).then((res) => {
         if (mine !== turn.current) return;
         setBusy(false);
-        setFailed(!res.ok);
+        setFailed(res.ok ? null : res);
         if (!res.ok) return;
         setRows((prev) => {
           const seen = new Set(after ? (prev ?? []).map((r) => r.id) : []);
@@ -128,7 +129,7 @@ function Panel(props: Props & { canAct: boolean }) {
       )}
       {failed && (
         <div className="signout-error" role="alert">
-          <span>{COPY.loadFailed}</span>
+          <span>{readFailureText(ADMIN_COPY.readFailure.subjects.messages, failed)}</span>
         </div>
       )}
       <div className="tbl-wrap flush" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
