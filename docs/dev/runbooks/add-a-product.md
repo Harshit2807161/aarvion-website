@@ -5,6 +5,8 @@ The 20 catalogue products without photos are listed in
 
 ## Admin path (preferred)
 
+In the staff admin, **Products > Add product** does steps 1 and 2 below in one panel (it uploads the photos under the slug, then creates the product inactive); switch it on from the table (step 4). The steps describe what it does over the API.
+
 Needs a signed-in admin (`products.edit`); no code change, branch or deploy. The product is
 created **inactive**, so nothing is public until you switch it on.
 
