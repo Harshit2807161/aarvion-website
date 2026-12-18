@@ -322,7 +322,7 @@ describe("acting in a section", () => {
     );
     await mount();
     expect(within(section("refundsBlocked")).getByRole("alert")).toHaveTextContent(
-      "could not be loaded",
+      "This queue could not be loaded: something went wrong on our side. Try again in a moment.",
     );
     expect(within(section("checkBlocked")).getByText("Nothing waiting.")).toBeInTheDocument();
   });

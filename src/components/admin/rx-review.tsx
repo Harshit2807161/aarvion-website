@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatIstDay } from "@/components/rx/rx-page-copy";
 import type { RxStaffView } from "@/server/admin/rx-queue";
 import { adminFetch } from "./admin-api";
+import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { formatAge } from "./dashboard";
@@ -33,7 +34,8 @@ export function RxReview() {
 
 type Loaded =
   | { state: "loading" }
-  | { state: "failed" | "notFound" }
+  | { state: "notFound" }
+  | { state: "failed"; failure: ReadFailure }
   | { state: "ready"; rx: RxStaffView; at: number };
 
 function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
@@ -63,7 +65,9 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
         setLoaded(
           res.ok
             ? { state: "ready", rx: res.data, at: Date.now() }
-            : { state: res.status === 404 ? "notFound" : "failed" },
+            : res.status === 404
+              ? { state: "notFound" }
+              : { state: "failed", failure: res },
         );
       },
     );
@@ -95,7 +99,11 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
       <>
         {live}
         <div className="signout-error" role="alert">
-          <span>{loaded.state === "notFound" ? COPY.notFound : COPY.loadFailed}</span>
+          <span>
+            {loaded.state === "notFound"
+              ? COPY.notFound
+              : readFailureText(ADMIN_COPY.readFailure.subjects.rx, loaded.failure)}
+          </span>
           {loaded.state === "failed" && (
             <button type="button" className="btn sm" onClick={() => load()}>
               {ADMIN_COPY.rx.retry}

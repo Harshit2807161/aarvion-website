@@ -98,6 +98,11 @@ const schema = z.object({
   ),
   /** Optional reply-to address for every email. */
   EMAIL_REPLY_TO: z.preprocess(emptyToUndefined, z.email().optional()),
+  /**
+   * The inbox that receives bulk-order enquiries (B1; owner to choose). Required in production
+   * (the production gate); unset elsewhere, a mock email provider sends to the dev sink.
+   */
+  ENQUIRY_INBOX: z.preprocess(emptyToUndefined, z.email().optional()),
   FILE_STORE: z.preprocess(emptyToUndefined, z.enum(["memory", "local", "blob"]).default("memory")),
   /** Folder for FILE_STORE=local (pnpm dev); gitignored. */
   FILE_STORE_LOCAL_DIR: z.preprocess(emptyToUndefined, z.string().min(1).default(".data/files")),

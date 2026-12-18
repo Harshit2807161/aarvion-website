@@ -336,7 +336,9 @@ describe("Dashboard refresh", () => {
     fn.mockImplementation(async () => json(500, { error: "server" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await flush();
-    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The dashboard could not be loaded: something went wrong on our side. Try again in a moment.",
+    );
     expect(screen.getByText("Rx awaiting review").closest("a")).toHaveTextContent("7");
   });
 

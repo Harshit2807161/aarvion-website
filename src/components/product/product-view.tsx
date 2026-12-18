@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { RxBadge } from "@/components/base/badge";
 import { StampPrice } from "@/components/base/stamp-price";
 import { CartControl } from "@/components/cart/cart-control";
@@ -51,7 +52,12 @@ export function ProductView({
           </div>
           <VariantSwitcher family={family} current={product} />
           <CartControl slug={product.slug} name={product.name} />
-          <p className="order-limit">Up to {CART_LIMITS.perProduct} packs of each medicine per order.</p>
+          <p className="order-limit">
+            Up to {CART_LIMITS.perProduct} packs of each medicine per order.{" "}
+            <Link href={ROUTES.bulkOrder(product.slug)} prefetch={false}>
+              Buying in bulk?
+            </Link>
+          </p>
           {product.rxRequired && (
             <p className="rx-note">
               Requires a valid prescription. You add it at checkout, and a pharmacist checks it

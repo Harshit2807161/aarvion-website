@@ -421,7 +421,7 @@ From the prototype: "Add product", "Schedule", "Prescription required", "Schedul
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.messages`, staff-facing; nav item "Messages" for operations and admin, page `/admin/notifications`).** Wording the plan gives is used as given ("Dead notifications", "Messages", "Resend", and the R7 box sentence "I checked that the customer did not get this message."). The lines below are new and wait for your approval.
 - [ ] Page: "Customer messages that did not go out. Resend one only if the customer still needs it."; "Your role cannot open the messages."; the column names (Order, Status, Message, Channel, Problem, Sent to, Created, Action); "Refresh", "Load more", "N messages", "Loading the messages…", "The messages could not be loaded. Check your connection and try again.", "No failed messages." and "No messages were sent for this order."
 - [ ] Words for each message type, channel (SMS, Email) and status (Waiting, Sending, Sent, Not needed, Failed), and for each failure: Kept failing, Refused for good, No template, No phone or email to send to, Unknown whether it was sent, Too old to send, Test sender in use.
-- [ ] Resend: "Resending…", "Resent", "Cannot resend" (hint: "A message is not resent after 48 hours or after three resends."), "A copy was queued and will go out shortly."; and one sentence per refusal: no longer failed, too old, already resent, resent three times already, tick the box, not found, "We could not confirm the resend. Wait a minute and refresh before trying again.", "Too many resends in a short time. Wait a few minutes, then try again." (a 429) and "The message could not be resent. Try again."
+- [ ] Resend: "Resending…", "Resent", "Cannot resend" (hint: "A message is not resent after 48 hours or after three resends."), "A copy was queued and will go out shortly."; and one sentence per refusal: no longer failed, too old, already resent, resent three times already, tick the box, not found, "We could not confirm the resend. Wait a minute and refresh before trying again.", "Too many staff actions in a short time. Wait a few minutes, then try again." (a 429; it was "Too many resends…", but the limit is the shared staff one, D24), and by status (D24 Minor 2, replacing "The message could not be resent. Try again."): "Your role cannot resend messages." (403), "Something went wrong on our side. Refresh the list before you try again." (5xx), "The message could not be resent. Check your connection and try again." (no answer), "The message could not be resent (<code>)." (any other refusal)
 - [ ] Audit table (part B2 follow-ups): "Too many requests. Wait a minute, then try again." (a 429) and "Enter the category's slug, such as hair-care, in lower case."
 
 ## Phase D: queues page (D19 part C)
@@ -441,3 +441,32 @@ too, and 19 products have no pack photo. Same sentence in all four places; see h
 
 **`src/app/(store)/legal/terms/page.tsx` (Prices; contractual: counsel to confirm, then bump `POLICY_VERSION`)**
 - [ ] "Each price is the product’s MRP, less ₹20." (was "The price of each pack is the MRP printed on it, less ₹20.")
+
+## B1: bulk-order enquiry email (to the owner's inbox)
+
+Pinned in `src/server/notifications/templates.ts` (`renderEnquiryEmail`); read by staff, not by
+shoppers.
+- [ ] Subject: "New bulk-order enquiry" (with ": <product slug>" when the buyer came from a product page)
+- [ ] Lines: "Name: …", "Phone: +91 ….. …..", "Email: …", "Product: …" (when there is one), "Sent: <date, time> IST", "Ref: <enquiry id>" (the privacy erase finds the email by it), "Request:" then the buyer's text
+- [ ] A contact a privacy erase removed reads "removed at that person’s request"
+- [ ] Footer: "Sent by the bulk-order form on the Aarvion store." then "Aarvion Pharmaceuticals"
+
+## B1: bulk-order page (`src/components/enquiry/enquiry-copy.ts`)
+
+- [ ] Title and line: "Bulk orders"; "For clinics, hospitals, pharmacies and other buyers who need larger quantities."
+- [ ] Intro: "Tell us what you need and how to reach you, and we will get back to you."
+- [ ] Labels: "Your name", "Mobile number" (hint "10 digits. +91 is optional."), "Email address", "What do you need?" (hint "The medicines, how many packs and how often. 10 to 2,000 characters.")
+- [ ] Errors: "Enter your name.", "Enter your full name, at least 2 letters.", "Enter your mobile number.", "Enter a 10-digit mobile number that starts with 6, 7, 8 or 9.", "Enter your email address.", "Enter an email address like name@example.com.", "Tell us what you need.", "Write at least 10 characters.", "Use <n> characters or fewer.", "Remove any characters that can’t be printed, such as invisible ones."
+- [ ] Button: "Send enquiry"; privacy notice: "We use your name, mobile number and email only to reply to this enquiry. See our privacy policy."
+- [ ] Sent: "Thank you. We have your enquiry."; "We will contact you on the mobile number or email address you gave."; link "Back to the shop"
+- [ ] Refusals: "You have sent several enquiries in a short time. Try again in about <n> minutes." (or "in a minute"), "We couldn’t accept these details. Check them and try again.", "We couldn’t send your enquiry. Check your connection and try again."
+- [ ] Links: footer "Bulk orders"; product page "Buying in bulk?" (after the pack limit); the request starts "Product: <name>" from a product page
+
+## Phase D: failed reads worded by what answered (D24 finish review, Minor 1)
+
+`ADMIN_COPY.readFailure` (`src/components/admin/read-failure.ts`). It replaces the single "… could not be loaded. Check your connection and try again." of the staff admin gate, the dashboard, the Rx queue and review page, the orders list, the queues page and the messages lists, which blamed the connection for every failure. `<What>` is one of "The staff admin", "The prescriptions", "This prescription", "The orders", "The products", "The dashboard", "This queue", "The messages".
+- [ ] Nothing answered: "<What> could not be loaded. Check your connection and try again." (unchanged)
+- [ ] 429: "<What> could not be loaded: too many requests in a short time. Wait a minute and try again."
+- [ ] 5xx: "<What> could not be loaded: something went wrong on our side. Try again in a moment."
+- [ ] 403: "<What> could not be loaded: your account does not have access."
+- [ ] Any other refusal: "<What> could not be loaded (<code>)."
