@@ -373,6 +373,60 @@ describe("the new row", () => {
   });
 });
 
+describe("review minors", () => {
+  it("a slug_taken with no photos in the list says the plain line, not 'photos removed'", async () => {
+    api((c) =>
+      c.method === "POST" && c.path === "/api/admin/products"
+        ? json(409, { error: "slug_taken" })
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    await fill(dlg);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Remove photo 1" }));
+    type(within(dlg).getByLabelText("Photos show"), "placeholder");
+    await submit(dlg);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(
+      /^That slug is already used by another product\. Choose/,
+    );
+    expect(within(dlg).getByRole("alert")).not.toHaveTextContent(/removed/);
+  });
+
+  it("a taken slug found by the check keeps the other field errors on screen", async () => {
+    api((c) =>
+      c.method === "GET" && /^\/api\/admin\/products\/[^/?]+$/.test(c.path)
+        ? json(200, { product: product("vildage-m-50-1000") })
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    await submit(dlg);
+    expect(within(dlg).getAllByText("Enter the product name.").length).toBeGreaterThan(0);
+    type(within(dlg).getByLabelText("Name"), "Vildage-M 50/1000");
+    await addPhoto(dlg);
+    expect(within(dlg).getAllByText("Choose a therapy area.").length).toBeGreaterThan(0);
+    expect(within(dlg).getByLabelText("Slug")).toBeInvalid();
+  });
+
+  it("adding a photo on the Placeholder source switches it to Aarvion's pack, unless chosen by hand", async () => {
+    api();
+    await mountProducts();
+    const dlg = await open();
+    type(within(dlg).getByLabelText("Name"), "Vildage-M 50/1000");
+    type(within(dlg).getByLabelText("Photos show"), "placeholder");
+    await addPhoto(dlg);
+    expect(within(dlg).getByLabelText("Photos show")).toHaveValue("aarvion");
+    cleanup();
+    api();
+    await mountProducts();
+    const dlg2 = await open();
+    type(within(dlg2).getByLabelText("Name"), "Vildage-M 50/1000");
+    type(within(dlg2).getByLabelText("Photos show"), "unbranded");
+    await addPhoto(dlg2);
+    expect(within(dlg2).getByLabelText("Photos show")).toHaveValue("unbranded");
+  });
+});
+
 describe("the server's refusals", () => {
   const refuse = (status: number, error: string) =>
     api((c) =>

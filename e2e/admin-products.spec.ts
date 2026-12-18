@@ -224,6 +224,15 @@ test("Add product on the placeholder pack needs no photo and shows the default M
   const row = page.getByRole("row").filter({ hasText: `E2e Bare ${stamp}` });
   await expect(row).toContainText("₹404 (default)");
   await expect(row).toContainText("Needs swap");
+  // The shared pack is a committed static file of its own: the thumbnail really loads.
+  const thumb = row.locator("img.thumb");
+  await expect(thumb).toHaveAttribute(
+    "src",
+    /^\/catalogue\/placeholder\/(cutout-)?[0-9a-f]{8}\.webp$/,
+  );
+  await expect
+    .poll(() => thumb.evaluate((i: HTMLImageElement) => i.naturalWidth))
+    .toBeGreaterThan(0);
 });
 
 test("a signed-out visitor to /admin/products gets the sign-in panel, not the table", async ({

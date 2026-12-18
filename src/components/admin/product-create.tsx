@@ -76,6 +76,7 @@ export function ProductCreate({
   const removed = useRef(new Set<number>()); // photos removed while their upload was in flight
   const [checking, setChecking] = useState(false); // the slug is being checked
   const [mrpNa, setMrpNa] = useState(false);
+  const sourceTouched = useRef(false); // the photo source was chosen by hand
   const familyTouched = useRef(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -118,7 +119,13 @@ export function ProductCreate({
       `/api/admin/products/${f.slug}/photos?kind=photo`,
       { method: "POST", raw: file },
     );
-    if (res.ok) return put({ ...base, status: "done", src: res.data.image.src });
+    if (res.ok) {
+      // A real photo ends the placeholder (as in the photo editor); another source chosen by hand stays.
+      setF((p) =>
+        p.source === "placeholder" || !sourceTouched.current ? { ...p, source: "aarvion" } : p,
+      );
+      return put({ ...base, status: "done", src: res.data.image.src });
+    }
     const errors: Record<string, string> = COPY.uploadErrors;
     fail(
       res.error === "busy"
@@ -135,7 +142,7 @@ export function ProductCreate({
     setChecking(true);
     const res = await adminFetch(`/api/admin/products/${f.slug}`);
     setChecking(false);
-    if (res.ok) setErrs({ slug: COPY.createErrors.slug_taken });
+    if (res.ok) setErrs((e) => ({ ...e, slug: COPY.createErrors.slug_taken }));
     else if (res.status !== 404) setFailure(COPY.slugCheckFailed);
     else {
       checkedSlug.current = f.slug;
@@ -252,10 +259,11 @@ export function ProductCreate({
     if (res.error === "slug_taken") {
       // Another product took it meanwhile: the photos were stored under it, so they go, and the
       // slug unlocks for a different one.
+      const had = photos.length > 0;
       setPhotos([]);
       checkedSlug.current = "";
       setErrs({ slug: errors.slug_taken! });
-      return setFailure(COPY.slugTakenCleared);
+      return setFailure(had ? COPY.slugTakenCleared : errors.slug_taken!);
     }
     setFailure(Object.hasOwn(errors, res.error) ? errors[res.error]! : failureText(res));
   };
@@ -577,7 +585,10 @@ export function ProductCreate({
               id="pc-source"
               className="select"
               value={f.source}
-              onChange={(e) => set("source", e.target.value as ImageSource)}
+              onChange={(e) => {
+                sourceTouched.current = true;
+                set("source", e.target.value as ImageSource);
+              }}
             >
               {SOURCES.map((s) => (
                 <option key={s} value={s}>
