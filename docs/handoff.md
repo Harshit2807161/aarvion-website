@@ -12,19 +12,21 @@ PRs ([project plan](plan/project-plan.md), Context, point 3); every ruling made 
 
 ## Current state
 
-**As of 2026-12-16, `main` is at `9fb96049` (#451).** The UI phase, Phase K+R and Phase O (orders
-and payments) are complete: the O21 finish-review gate landed in #451 (one unpaid order per cart
-revision, the order list and focus fixes, reduced-motion hover nudges, the fake gateway's pay
-buttons, and the checkout and order-line fixes from the visual pass). Phase N (notifications) is
-built and its gate (N12) is applied in `fix/n-finish-review`: a stuck `rx-staging/` error no longer
-stops the `rx/` sweep, a message that cannot be rendered is `dead` `permanent` (not
-`outcome_unknown`), email links may use every loopback host the vars schema accepts, and expected
-skips are logged below error level. The execution ledgers are
-[decisions/phase-o-ledger.md](decisions/phase-o-ledger.md) and
-[decisions/phase-n-ledger.md](decisions/phase-n-ledger.md). The live smokes of both gates are
-blocked on the owner: a Razorpay test-key order, a cancel with refund and the webhook re-sent as
-`duplicate` (owner action 6); one real email and one real SMS per template (owner actions 2 and
-3). Nothing is deployed.
+**As of 2026-12-18, `main` is at `ba4da32b` (#521). Every planned phase is built; nothing is
+deployed.** The UI phase, K+R, O (orders and payments), N (notifications), D (admin), P (customer
+account), B1 (bulk-order enquiries) and H (hardening) are complete, each with its finish-review
+gate; the execution ledgers are in [decisions/](decisions/) (`phase-<x>-ledger.md`). The courier-return
+and out-of-stock flow (D24 I2) landed in #520 and #521 and waits for the owner's confirmation (row 41).
+
+Phase H's finish review (H16: 0 Critical, 3 Important, 21 Minor) passed every check and is being
+fixed in six PRs: the production gate now runs the whole env schema (#522), the launch-operations
+docs (this PR: [back-up-and-restore.md](dev/runbooks/back-up-and-restore.md) and the
+[H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist)), the privacy
+minors, the flake triage, the remaining cleanups and a formatting chore. One more change is held on
+the branch `fix/admin-csp-single-header`: it is merged only if a Preview shows two CSP headers on
+`/admin` (H16 I2). **What is left is the owner's:** the gates G1–G14 and the H17 checklist (Atlas
+with backups, Vercel, Blob, DLT, Resend, Razorpay, the legal facts and the Preview checks), then the
+first deploy by [the runbook](dev/runbooks/deploy-to-production.md).
 
 What a visitor sees on a local build: the store chrome (announcement bar, header with search,
 sign-in dialog, cart pill and cart drawer, category bar, footer); a complete home page (hero
@@ -95,79 +97,34 @@ Collections: [architecture.md](dev/architecture.md#collections-and-indexes).
 | **K+R: cart and prescriptions (complete)** | K #179–#266, R #180–#268 (K1–K7, R1–R7) | K: pure cart rules and totals, the compare-and-set cart store and priced service, the cart and quote routes, guest merge, the cart store backed by the server cart when signed in (`CartSync`), `/cart` and the cart drawer. R: IST dates, review transitions and the list view; image re-encode and the pdf-lib PDF check; local and private Vercel Blob file stores with a build gate; records, staging slots, the leased and idempotent finalise; the five prescription routes; the upload form and `/account/prescriptions`. Execution ledger: [decisions/phase-kr-ledger.md](decisions/phase-kr-ledger.md); rulings: [decisions/rulings.md](decisions/rulings.md) ("Phase K+R plan" and "Phase K+R execution rulings") |
 | O wave 1 (orders and payments) | O1 #264, #269; O2 parts 1–2 #272, #278; O3 #267, #270; O4 #265, #271; O5 #273, #276, #277, #279 | the order rules and actor-checked state machine with the refund deferral; the address book service and routes; the `PaymentGateway` contract, the Mongo-backed fake and the shared contract suite; `withTransaction`, the `orders` collection, its indexes and reads; the `none` gateway and the Razorpay adapter over `fetch`, wired into `getDeps()` |
 
-### In flight
+### Phases and ledgers
 
-Phase K+R ([plan](superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md)): every task is
-merged. The KR8 finish review (approved with fixes: 0 Critical, 3 Important, 12 Minor) is being
-fixed in three PRs: A #274 (the PDF scan's start-up timeout, I1), B #275 (this handoff, the rulings,
-the persisted ledger and the owner copy list: I2, I3) and C (the cheap Minors). Minors not fixed
-are carried with reasons in `decisions/rulings.md`, "KR8 finish-review carries". The phase closes
-when all three merge.
+Each phase's plan is under [superpowers/plans/](superpowers/plans/), its provisional rulings in
+`decisions/rulings.md` ("Phase <x> plan"), and its execution ledger and execution rulings in
+`decisions/phase-<x>-ledger.md` and `rulings.md` ("Phase <x> execution rulings"):
 
-Open PRs on 2026-11-29:
-- KR8: #274 (A) and #275 (B); C follows.
-- Phase O: #280 (O2 part 3, `applyTransition`). #261 is the original unsplit O1 PR, superseded
-  by #264 and #269; it can be closed.
-
-Phase O (orders and payments) is in progress:
-[superpowers/plans/2026-11-28-phase-o-orders-payments.md](superpowers/plans/2026-11-28-phase-o-orders-payments.md)
-(21 tasks O1–O21; its provisional rulings are in `decisions/rulings.md`, "Phase O plan"). O1 (order
-rules), O3 (address book), O4 (gateway contract and fake) and O5 (the `none` gateway and the
-Razorpay adapter) are merged; O2 (order store and transactions) is in progress, with parts 1 and
-2 merged and `applyTransition` open in #280. O6 (placement)
-reads the K+R cart and prescriptions: `readCart`, priced with `getPurchasableBySlugs` and
-`cartTotals`, and `listRxForUser` with `rxView` (see the K+R plan, "After this plan").
-
-Phase D (admin) is built:
-[superpowers/plans/2026-11-30-phase-d-admin.md](superpowers/plans/2026-11-30-phase-d-admin.md)
-(D1–D22, #364 to #507; ledger [decisions/phase-d-ledger.md](decisions/phase-d-ledger.md), rulings in
-`decisions/rulings.md`, "Phase D plan", "Phase D preflight rulings" and "Phase D execution
-rulings"). Staff sign in through `/login?next=/admin` with a role granted by `pnpm -s staff`
-(admin, pharmacist, operations; [runbook](dev/runbooks/manage-staff.md)); the admin has a
-dashboard, the Rx queue and review with the sandboxed pdf.js viewer, the orders list and detail
-with every staff action, the payment, refund, return, COD and Rx-lapsed queues, products and
-therapy areas (MRP, photos, Add product, the server's therapeutic-claims screen), failed
-notifications with Resend, the audit trail and the read-only staff list. The D24 finish review
-(0 Critical, 4 Important, 14 Minor) passed all six of its checks and is being fixed in five PRs
-`fix/d-finish-review-1` to `-5` (this docs PR first; then the session keep-alive, the Rx tabs'
-cursor, UI wording and the server minors). The D20 follow-up (#507: create a product with no
-photo, a stated MRP) has landed. Still open: D23 invoices (owner action 8), the courier-return and
-out-of-stock flow (owner action 41, its own PR after the fix wave), and owner actions 37–42.
-
-Phase H (hardening and production readiness) has a plan, not started:
-[superpowers/plans/2026-11-30-phase-h-hardening.md](superpowers/plans/2026-11-30-phase-h-hardening.md)
-(17 tasks H1–H17; its provisional rulings are in `decisions/rulings.md`, "Phase H plan"). H4 is still the
-production gate and H5 the runbook and smoke script; H17 is the first deploy. Wave 1 (security headers,
-the redacting logger, the gates, Sign out, data export, deletion requests, retention, index drift,
-the image queue, axe and 360 px) can run beside O, N and D. Lighthouse CI waits for a Vercel Preview
-(owner gates G3, G4), budget recovery waits for O, N and D's store changes, and H17 waits for P1 and
-the owner gates G1–G13 listed in the plan. H6 is struck (preflight R2): P5 builds the Sign out action under the account rail.
-
-Phase P (customer account) is built:
-[superpowers/plans/2026-11-30-phase-p-account.md](superpowers/plans/2026-11-30-phase-p-account.md)
-(P1–P11, #366 to #477; ledger [decisions/phase-p-ledger.md](decisions/phase-p-ledger.md), rulings in
-`decisions/rulings.md`, "Phase P plan" and "Phase P execution rulings"). The account shell and rail
-with Sign out (P5), the profile with its sign-in channels (P6, P7), the address book (P8) and the
-privacy section (P9) are live; the P12 finish review's fix wave (#485, #486, #489, #492, #494, #497,
-#499 and this docs PR) added the back/forward-cache handling on every private page, the first-load
-guard and the shared `useAccountView`. Open for the owner: PG1 (the NEW copy in
-`owner/copy-approvals.md`, including the export-timeout wording) and PG2 (the plan's rulings,
-including the step-up). Carried: CI `retries: 1` to H16; telling the old identifier about a change
-(DLT template) to the owner list.
-
-Phase N (notifications) has a plan, not started yet:
-[superpowers/plans/2026-11-28-phase-n-notifications.md](superpowers/plans/2026-11-28-phase-n-notifications.md)
-(12 tasks N1–N12; its provisional rulings are in `decisions/rulings.md`, "Phase N plan"). Its wave 1
-(N1–N8: rules, templates, MSG91 and Resend adapters, the outbox, the sender and notify cron,
-`FileStore.list` and the prescription file sweep) is pure or server-only and can run beside O;
-N9–N11 wait for O2, O6, O9, O10, O18 and O20. Real SMS needs DLT (owner action 3: 8 templates, not
-6, plus the site URL whitelisted) and real email a verified domain (owner action 2).
+- **K+R** (cart and prescriptions), **O** (orders and payments), **N** (notifications): complete.
+  The live smokes of O and N wait for the owner (a Razorpay test-key order, a cancel with refund
+  and the webhook re-sent as `duplicate`; one real email and one real SMS per template).
+- **D** (admin, D1–D24, #364 to #520): staff sign in through `/login?next=/admin` with a role
+  granted by `pnpm -s staff`; dashboard, Rx queue and the sandboxed pdf.js viewer, orders with
+  every staff action (including out of stock and returned to sender), the payment, refund, return,
+  COD and Rx-lapsed queues, products and therapy areas, failed notifications, enquiries, the audit
+  trail and the read-only staff list. D23 invoices wait for owner action 8.
+- **P** (customer account, P1–P12): the account rail with Sign out, profile and sign-in channels,
+  addresses, orders and the privacy section. Open for the owner: PG1 (copy) and PG2 (rulings).
+- **B1** (bulk-order enquiries): the `/bulk-orders` page, the inbox email and the staff page.
+- **H** (hardening, H1–H16; H6 struck, H17 is the owner's first deploy): security headers and the
+  admin nonce CSP, the redacting logger, the production gate, the data export, deletion requests
+  and the erase, retention, index drift detection, the image queue, axe and 360 px checks,
+  Lighthouse CI on Previews, the first-load budgets and the deploy runbook and smoke script.
+  Ledger: [decisions/phase-h-ledger.md](decisions/phase-h-ledger.md); rulings in `rulings.md`,
+  "Phase H plan" and "Phase H execution rulings".
 
 The controller keeps a per-phase execution ledger in the gitignored `.superpowers/sdd/<plan>/`
-of its build checkout. **At the end of each phase it is persisted to `docs/decisions/`**
-(`phase-f-ledger.md`, `phase-ca-ledger.md`, `phase-ui-ledger.md`, `phase-kr-ledger.md`), with local
-paths and agent ids redacted (the repo is public), and its rulings are copied
-into `docs/decisions/rulings.md`.
+of its build checkout. **At the end of each phase it is persisted to `docs/decisions/`** with local
+paths, worktree names and agent ids redacted (the repo is public), and its rulings are copied into
+`docs/decisions/rulings.md`.
 
 ### Deploy blockers
 
@@ -190,8 +147,11 @@ Everything here must be true before the first production deploy (the step-by-ste
 3. **Startup assertions (enforced by the H4 gate):** with `VERCEL_ENV=production` the gate refuses
    a `MONGODB_DB` other than `aarvion_prod` (or a URI path naming another database), and an
    `APP_URL` that is unset, not `https` or a loopback or `.localhost` host, at build and at boot.
-4. **No security headers** (`next.config.ts`): no CSP, `frame-ancestors 'none'` (so `/login`
-   cannot be framed), `nosniff` or HSTS. Phase H.
+   It also refuses any key the env schema refuses (for example an `EMAIL_REPLY_TO` that is not an
+   email), naming the key only (H16 I1).
+4. **Security headers are in** (H1, `src/config/security-headers.ts`): CSP per route class,
+   `frame-ancestors 'none'`, `nosniff`, HSTS without `preload`. Still to prove on a Preview: exactly
+   one CSP on `/admin` (owner action 39; if two, merge `fix/admin-csp-single-header`).
 5. **The database must be seeded** (`pnpm db:indexes && pnpm seed`) in every Vercel scope before
    a build: every build reads the catalogue (owner action 5).
 6. **The account is built.** Sign out is done (P5: the account rail's button, `POST /api/auth/logout`). `/account` (the profile, P6),
@@ -215,6 +175,11 @@ Everything here must be true before the first production deploy (the step-by-ste
     approval. Finalise also needs a replica set (Atlas has one; a standalone `mongod` fails every
     upload), and Functions memory stays at Standard (2 GB) or above.
 
+11. **Backups and alerts** (H16 I3, owner action 43): an Atlas tier with continuous backup and
+    point-in-time restore, one restore drill, and named alert recipients
+    ([runbook](dev/runbooks/back-up-and-restore.md)). Orders and referenced prescriptions are kept
+    by law and exist nowhere else.
+
 UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have the per-task record.
 
 ### Open owner actions and blockers
@@ -223,7 +188,7 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | --- | --- | --- | --- |
 | 1 | **Reseed existing databases after #51:** follow README "Reseeding after the category rename" in each database seeded before #51 (local dev, and any preview): `db.categories.deleteMany({})` then `pnpm seed`, then the per-slug `updateOne` of product `sortOrder`. Never `db.products.deleteMany({})` outside a fresh or local database with no admin edits, orders or carts | the seed is insert-only, so old names and Bemptor-first order stay | correct category names and shelf order |
 | 2 | A domain, verified in Resend (SPF, DKIM and DMARC), with open and click tracking switched off; then `RESEND_API_KEY` and `EMAIL_FROM` on that domain (not `resend.dev`) | email OTP and the order emails need a verified sender; the emails carry no images and no tracking | email in production (N) |
-| 3 | DLT registration with MSG91: the entity, the six-letter header, the **8 templates** (`otp`, `order_placed`, `rx_approved`, `rx_rejected`, `shipped`, `delivered`, `cancelled`, `refunded`) copied word for word from [dev/runbooks/register-sms-templates.md](dev/runbooks/register-sms-templates.md), and the **site URL whitelisted** (the `APP_URL` origin plus `/order/`: every SMS links only to `<APP_URL>/order/<number>`); name each MSG91 template variable exactly as the runbook says; then `MSG91_AUTH_KEY`, `MSG91_SENDER_ID` and the template ids in `MSG91_TEMPLATES` | required by Indian law for any SMS; takes days; a template whose text differs from what is registered is rejected | SMS OTP and order SMS (N) |
+| 3 | DLT registration with MSG91: the entity, the six-letter header, the **10 templates** (`otp`, `order_placed`, `rx_approved`, `rx_rejected`, `shipped`, `delivered`, `cancelled`, `refunded`, `out_of_stock`, `returned_to_sender`) copied word for word from [dev/runbooks/register-sms-templates.md](dev/runbooks/register-sms-templates.md), and the **site URL whitelisted** (the `APP_URL` origin plus `/order/`: every SMS links only to `<APP_URL>/order/<number>`); name each MSG91 template variable exactly as the runbook says; then `MSG91_AUTH_KEY`, `MSG91_SENDER_ID` and the template ids in `MSG91_TEMPLATES` | required by Indian law for any SMS; takes days; a template whose text differs from what is registered is rejected | SMS OTP and order SMS (N) |
 | 4 | Vercel Pro team, linked to GitHub | Hobby is non-commercial. Also (Lighthouse CI, `docs/dev/ci.md`): keep Git Fork Protection on and never authorize a fork deployment without reading its `.github/` diff; create a separate bypass secret for Lighthouse (not the one exposed to deployments) as `LHCI_BYPASS_SECRET` in a GitHub Environment named `lighthouse` whose deployment branches are the default branch only (not a repository secret); set the variable `LIGHTHOUSE_PREVIEW_HOST_SUFFIX` (`-<team-slug>.vercel.app`) | previews and deploy |
 | 5 | MongoDB Atlas, Mumbai; then seed each Vercel database with `pnpm db:indexes && pnpm seed` (**Preview first**, since the `(store)` layout reads the catalogue for the footer; `aarvion_prod` before the first deploy) | every build reads the catalogue (the footer's categories), so an unseeded scope fails closed | previews and deploy |
 | 6 | Razorpay test keys (by the O phase), then KYC and live keys. In the dashboard, turn on **automatic capture**, and add a webhook to `/api/payments/webhook` (events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`, `refund.failed`) with its secret in `RAZORPAY_WEBHOOK_SECRET` ([setup](dev/setup.md)) | online payments | prepaid checkout |
@@ -247,7 +212,7 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 23 | Where personal data is stored and how long each kind is kept; then a legal review of the privacy policy | `/legal/privacy` shows "To be added" for both (DPDP Act retention limits); the H4 gate does not check page copy | launch |
 | 24 | Limits on liability, and the governing law and jurisdiction, for the terms of use; then a legal review of the terms | `/legal/terms` shows "To be added" for both; the H4 gate does not check page copy | launch |
 | 25 | **Blob stores:** create two private Vercel Blob stores, one connected to Production and one to Preview, never shared (Production in `bom1` if offered; data residency is the owner's legal call). Set `FILE_STORE=blob` in both scopes, at build time and run time; connecting a store sets `BLOB_READ_WRITE_TOKEN`. Never set `DEBUG` containing `blob` | prescription files need private, persistent storage; `pnpm vercel-build` refuses a Vercel build without it | every upload; previews and deploy |
-| 26 | **`pnpm db:indexes` on each deploy target** (Preview first, then `aarvion_prod`), from a checkout with dev dependencies (`tsx`), after K+R and before its first deploy: it creates the `prescriptions` (`userId_createdAt_desc`, `status_createdAt`, `stagingId_unique`) and `rx_staging` (`expiresAt_ttl`) indexes. Re-run it on every deploy that adds an index (`ensureIndexes` is idempotent and matches by name). After H9's PRs, also drop the two superseded indexes by hand, once per database (`pnpm db:indexes --check` lists them as unregistered until then): `mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); d.orders.dropIndex("status_updatedAt"); d.privacy_requests.dropIndex("userId_createdAt")'` (the replacements are `status_updatedAt_id` and `userId_createdAt_id`; [runbook](dev/runbooks/handle-a-privacy-request.md)) | idempotent finalise depends on `stagingId_unique`; the staging TTL cleans up abandoned slots | uploads |
+| 26 | **`pnpm db:indexes` on each deploy target** (Preview first, then `aarvion_prod`), from a checkout with dev dependencies (`tsx`), after K+R and before its first deploy: it creates the `prescriptions` (`userId_createdAt_desc`, `status_createdAt`, `stagingId_unique`) and `rx_staging` (`expiresAt_ttl`) indexes. Re-run it on every deploy that adds an index (`ensureIndexes` is idempotent and matches by name). After H9's and D24's PRs, also drop the three superseded indexes by hand, once per database and **one `mongosh` command per index** (one `--eval` stops at its first error): the commands are in [deploy-to-production.md](dev/runbooks/deploy-to-production.md#3-database), step 3 (`orders.status_updatedAt`, `privacy_requests.userId_createdAt`, `audit_logs.at_desc`; `pnpm db:indexes --check` lists them as unregistered until they are gone) | idempotent finalise depends on `stagingId_unique`; the staging TTL cleans up abandoned slots | uploads |
 | 27 | **Build command:** confirm the Vercel project runs `pnpm vercel-build` (the gate, then `next build`) with no dashboard override, and keep `check:rx-trace` (CI `build` job) a required check | a bypassed gate builds with `FILE_STORE=memory`; a lost trace ships uploads without pdf-lib | deploy |
 | 28 | **Preview smoke (manual), after the first Preview deploy** (script in #268's PR body): upload a photo and a one-page PDF with `FILE_STORE=blob`, and an 8 MiB multi-page scan (times the PDF check, KR8 I1); View both; see only private `rx-staging/…` and `rx/…` keys in the Blob dashboard; confirm a public-access client upload into the private store is refused; confirm a second account's fetch of the file is 404 | e2e runs with memory files and direct uploads, so the Blob path and the store's privacy are only checked by hand | production deploy |
 | 29 | **Safari / iOS and Android Chrome check** of the prescription file view (`/api/prescriptions/[id]/file`) for a photo and a PDF under the `sandbox` CSP | only Chromium and Firefox were checked | production deploy |
@@ -265,13 +230,15 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 41 | **Courier returns and out-of-stock after packing (D24 I2): built on the controller's defaults, awaiting your confirmation** (`feat/orders-rto`). Staff may now cancel a packed order only as out of stock (a paid one is refunded in full), and a shipped order the courier brought back is "Returned to sender": cancelled with reason `rto`, a prepaid one refunded in full, a COD one with no cash to collect (no COD queue expects it). The customer gets a NEW message for each (SMS and email) and the order page says why. Confirm or change: (a) the two rules, including that a packed order takes no other cancel reason and that RTO always refunds in full (no deduction for the courier's return charge); (b) the NEW copy in [owner/copy-approvals.md](owner/copy-approvals.md) ("D24 I2"); (c) then register the two new DLT templates `out_of_stock` and `returned_to_sender` and add their ids to `MSG91_TEMPLATES` ([runbook](dev/runbooks/register-sms-templates.md)); until then those SMS are skipped and the email still goes | a refused parcel would be marked "delivered" (a false message) and could not be refunded; a wrong default refunds money the owner meant to keep | launch |
 | 42 | **Phase D copy and data rulings:** approve the NEW staff and customer strings in [owner/copy-approvals.md](owner/copy-approvals.md) (the "Phase D" sections, including the therapeutic-claims list and its Hindi terms, "Therapy area", the Rx viewer's "Ask the customer for a new upload", the swap banners and the ₹404 default MRP tick); say whether a rejected prescription should cancel an order already on hold at once (today it waits for the 7-day auto-cancel); and, after the D24 server fixes land, drop the old `audit_logs` index `at_desc` by hand once `pnpm db:indexes --check` lists it as unregistered (the `orders.status_updatedAt` drop is already in row 26) | owner approves all copy; the hold question changes when a refund starts | launch |
 
+| 43 | **Backups, restore drill and alerts (H16 I3):** choose the Atlas production tier (dedicated M10 or above with Continuous Cloud Backup and point-in-time restore is recommended; Flex keeps one snapshot a day), set the snapshot retention with the lawyer (G9), run one restore drill into a scratch cluster, and name who receives Atlas alerts and who reads error logs (a Vercel log drain on `"level":"error"`, or a daily reader of `/admin/queues`). Then work through the [H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist) | the orders and prescriptions the law makes you keep exist only in this database; Vercel keeps runtime logs only briefly | launch |
+
 ## What is next
 
-Phases K (cart) and R (prescriptions) are complete apart from the KR8 fix wave:
-[superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md](superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md).
-O and N have plans; the other phases each get their own plan under `docs/superpowers/plans/`
-before work starts. Scope comes from the [project plan](plan/project-plan.md)
-(Stage 5 phase table) and `docs/requirements.md`; obligations already carried are listed per phase. O is in flight, N, D and H are planned, and P is built (see "In flight").
+Every planned phase is built (see "Phases and ledgers"). Next is H17, the first production deploy,
+which is the owner's: the [H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist)
+and then [the runbook](dev/runbooks/deploy-to-production.md). After launch: the orphaned
+product-photo cleanup job and D23 invoices (owner action 8). The table below is the history of
+what each phase carried.
 
 | Phase | Ships | Carried obligations (where recorded) |
 | --- | --- | --- |
@@ -286,8 +253,8 @@ before work starts. Scope comes from the [project plan](plan/project-plan.md)
 ## Known issues
 
 - **Production cannot serve logins yet:** the real providers (`msg91`, `resend`, `razorpay`)
-  are accepted by the env schema but throw "not implemented yet"; mocks are refused in
-  production. Built in N and O. Prescription uploads need the private Blob stores and
+  are built, but need the owner's DLT templates, verified domain and keys (owner actions 2, 3
+  and 6); mocks are refused in production. Prescription uploads need the private Blob stores and
   `pnpm vercel-build` (owner actions 25–27).
 - **The repository is public** (since 2026-11-19): keep secrets and personal data out of every file and commit.
 - **`MONGODB_DB=aarvion_prod` is asserted by the production gate** (H4) at build and at boot
@@ -297,9 +264,6 @@ before work starts. Scope comes from the [project plan](plan/project-plan.md)
 - **Third-party lockout (F11):** someone who knows a phone or email can still lock that user out
   of login for 24 h, at the cost of two real OTP sends each (accepted risk). A timing difference
   between a mismatch and a missing challenge is also accepted.
-- No user status (disabled or deleted) exists; a hard-deleted user re-registers on the next
-  verify (carried to H2/D).
-- No index drift detection: `ensureIndexes` matches by name only (phase H).
 - A prepaid order put on hold with its refund executed can only be cancelled (F16; O2 decides).
 - Two local `pnpm test:int` runs at once share port blocks and retry (slower, not failing).
   CI's `int` job timed out once on `tests/int/auth-otp-verify.test.ts` (#47, passed on rerun), and
@@ -318,7 +282,7 @@ before work starts. Scope comes from the [project plan](plan/project-plan.md)
 1. Read [AGENTS.md](../AGENTS.md), this page, [dev/README.md](dev/README.md) and the
    [project plan](plan/project-plan.md).
 2. See what changed since "Current state" was written:
-   `git fetch origin && git log --oneline e95f469..origin/main` (the `main` commit this page was last refreshed at), `gh pr list --state open`, and
+   `git fetch origin && git log --oneline ba4da32b..origin/main` (the `main` commit this page was last refreshed at), `gh pr list --state open`, and
    the `[Unreleased]` section of the CHANGELOG. Update "Current state" first if it is stale.
 3. Find each task's status by matching merged and open PR branch names against the task table
    (the plan names every branch), and read new rulings in `docs/decisions/rulings.md`. If you
@@ -345,7 +309,7 @@ before work starts. Scope comes from the [project plan](plan/project-plan.md)
 | Project plan | [plan/project-plan.md](plan/project-plan.md): context, owner decisions, Stages 0–6, the phase table, owner inputs |
 | Phase plans | [superpowers/plans/](superpowers/plans/) |
 | Product and requirements | [PRODUCT.md](../PRODUCT.md), [requirements.md](requirements.md), [catalogue.md](catalogue.md), [missing-products.md](missing-products.md) |
-| Decisions and ledgers | [decisions/](decisions/): `rulings.md`, `stack.md`, `db.md`, `environments.md`, `repo.md`, and one ledger per finished phase (`phase-f-ledger.md`, `phase-ca-ledger.md`, `phase-ui-ledger.md`, `phase-kr-ledger.md`) |
+| Decisions and ledgers | [decisions/](decisions/): `rulings.md`, `stack.md`, `db.md`, `environments.md`, `repo.md`, and one ledger per finished phase (`phase-f-ledger.md`, `phase-ca-ledger.md`, `phase-ui-ledger.md`, `phase-kr-ledger.md`, `phase-o-ledger.md`, `phase-n-ledger.md`, `phase-d-ledger.md`, `phase-p-ledger.md`, `phase-h-ledger.md`) |
 | Owner approvals | [owner/copy-approvals.md](owner/copy-approvals.md): customer copy awaiting approval |
 | Design system | [DESIGN.md](../DESIGN.md), `.impeccable/design.json`, surface briefs in `.impeccable/surfaces/`, [design/direction-round-1.md](design/direction-round-1.md), review pages in [review/](review/) |
 | Prototype | [design/prototype/](../design/prototype/) (generator in `design/prototype/src/`); published copy https://claude.ai/artifact/BCPDh3iJPP6asGvRz3xJkc |

@@ -11,7 +11,7 @@ import "@/server/db/register-all";
 import { getDeps, resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { resetEnvForTests } from "@/server/env";
 import { NOTIFICATIONS_COLLECTION } from "@/server/notifications/outbox";
-import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { ORDERS_COLLECTION, openReturn, type OrderDoc } from "@/server/orders/orders";
 import { placeOrder } from "@/server/orders/place";
 import { eraseUser, refuseRequest } from "@/server/privacy/erase";
 import {
@@ -628,5 +628,89 @@ describe("erase racing a placement (Review Focus 5)", () => {
     console.info(
       `erase vs placement, 20 rounds: erased ${outcomes.erased}, refused ${outcomes.refused}`,
     );
+  }, 120_000);
+});
+
+describe("erase racing a staff openReturn (H16 m13)", () => {
+  /** A customer with nothing unfinished but one delivered COD order, and an open delete request. */
+  async function delivered() {
+    const s = await seedShopper();
+    const order = await seedOrder({ userId: s.user._id, status: "delivered" });
+    const { id } = await openDeleteRequest(s.user._id, clock.now());
+    return { s, order, requestId: new ObjectId(id) };
+  }
+  const open = (order: OrderDoc) =>
+    openReturn({
+      orderId: order._id,
+      rev: order.rev,
+      reason: "damaged",
+      reportedAt: clock.now(),
+      note: null,
+      now: clock.now(),
+      actor: { type: "user", userId: new ObjectId(), role: "operations" },
+    });
+
+  /** Either the erase won and no return exists, or the return won and the erase was refused. */
+  async function expectOneWinner(
+    s: Awaited<ReturnType<typeof seedShopper>>,
+    order: OrderDoc,
+    erased: Awaited<ReturnType<typeof eraseUser>>,
+    opened: Awaited<ReturnType<typeof openReturn>>,
+  ) {
+    const row = await (
+      await db()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .findOne({ _id: order._id });
+    const userExists = (await count(USERS_COLLECTION, { _id: s.user._id })) === 1;
+    if (erased.ok) {
+      expect(userExists).toBe(false);
+      expect(opened, "a return opened on an erased customer's order").toBe("customer_erased");
+      expect(row?.return, "a return opened on an erased customer's order").toBeUndefined();
+    } else {
+      expect(erased).toEqual({ ok: false, error: "open_orders" });
+      expect(userExists).toBe(true);
+      expect(row?.return?.status).toBe("open");
+    }
+  }
+
+  it("an openReturn that starts while the erase is mid-transaction is refused", async () => {
+    const { s, order, requestId } = await delivered();
+    let opening: ReturnType<typeof open> | undefined;
+    hooks.onAudit = async (action) => {
+      if (action !== "privacy.erase") return;
+      hooks.onAudit = null;
+      opening = open(order); // conflicts until the erase commits
+      await settle();
+    };
+    const erased = await erase(requestId);
+    expect(opening).toBeDefined();
+    const opened = await opening!;
+    expect(erased.ok).toBe(true);
+    await expectOneWinner(s, order, erased, opened);
+  });
+
+  it("an erase that starts while an openReturn is mid-transaction ends open_orders", async () => {
+    const { s, order, requestId } = await delivered();
+    let erasing: ReturnType<typeof erase> | undefined;
+    hooks.onAudit = async (action) => {
+      if (action !== "return.open") return;
+      hooks.onAudit = null;
+      erasing = erase(requestId); // conflicts until the return commits
+      await settle();
+    };
+    const opened = await open(order);
+    expect(erasing).toBeDefined();
+    const erased = await erasing!;
+    expect(opened).toMatchObject({ return: { status: "open" } });
+    await expectOneWinner(s, order, erased, opened);
+  });
+
+  it("10 rounds of a parallel erase and openReturn never leave a return on an erased customer", async () => {
+    for (let round = 0; round < 10; round++) {
+      const { s, order, requestId } = await delivered();
+      const [erased, opened] = await Promise.all([erase(requestId), open(order)]);
+      await expectOneWinner(s, order, erased, opened);
+    }
   }, 120_000);
 });

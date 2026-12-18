@@ -63,6 +63,10 @@ handoff row numbers). Tick them off here, in the PR or issue tracking the launch
 
 ## 3. Database
 
+Before the first deploy, the backup tier, a restore drill and the alert recipients are in place
+([back-up-and-restore.md](back-up-and-restore.md)). Before any hand-run command below on a database
+with real orders, note the UTC time or take a snapshot (that page, section 2).
+
 From a checkout of `main` with dev dependencies installed (`tsx` is a devDependency), with the
 shell variables above pointing at `aarvion_prod`:
 
@@ -140,10 +144,13 @@ edit after the build.
      `curl -sI https://<preview>/admin | grep -ci '^content-security-policy'` prints `1`, with a
      different nonce on each call. If Vercel's Deployment Protection answers instead, send the
      bypass header from your own shell, never a shared secret.
-   - once D16 is merged (the viewer is not on `main` yet; skip until then and say so in the
-     checklist), `/admin-viewer/pdfjs/` is served: `curl -sI https://<preview>/admin-viewer/pdfjs/pdf.worker.min.mjs`
-     answers 200 with the viewer CSP and `X-Frame-Options: SAMEORIGIN` (file names are D16's;
-     adjust if they changed).
+     **If it prints `2`**, staff cannot use the admin (the static fallback blocks Next's
+     nonce-stamped bootstrap): merge the held branch `fix/admin-csp-single-header`, which removes
+     the static admin fallback so `/admin` relies on the proxy's nonce policy alone (H16 I2), and
+     check again on its Preview.
+   - `/admin-viewer/pdfjs/` is served (`copy-pdfjs` puts it there during `vercel-build`; it is
+     gitignored): `curl -sI https://<preview>/admin-viewer/pdfjs/pdf.min.mjs` and
+     `.../pdf.worker.min.mjs` answer 200 with the viewer CSP and `X-Frame-Options: SAMEORIGIN`.
    - **Real Safari** (macOS and an iPhone): sign in as staff, open a prescription in the viewer
      for a photo and a PDF; it must render, with no CSP violation in the console. Chromium and
      Firefox are not a substitute. (This is also handoff row 29, owner gate G11.)
@@ -186,13 +193,133 @@ only ever added (a changed index gets a new name), so an older deployment keeps 
 
 ## Launch checklist
 
+The full owner list from the Phase H finish review is the next section; this is the short form to
+tick in the launch issue.
+
 - [ ] Gates G1–G11 and G13 done (step 1); G6 only if online payments launch.
+- [ ] Backup tier with point-in-time restore, one restore drill done, alert recipients named
+      ([back-up-and-restore.md](back-up-and-restore.md)).
 - [ ] Production env set in Vercel; the build log shows no `vercel-build gate:` line (steps 2, 5).
 - [ ] `pnpm db:indexes --check` clean after the index drops, seed done, an active admin (steps 3, 4).
 - [ ] Deployed from `main`; build gate green; `pnpm smoke:prod` all PASS (steps 5, 6).
-- [ ] Preview checks: one CSP on admin, `/admin-viewer/pdfjs/` served (once D16 is merged), real Safari viewer (step 6).
+- [ ] Preview checks: one CSP on admin, `/admin-viewer/pdfjs/` served, real Safari viewer (step 6).
 - [ ] Manual smoke done; week-one watch on OTP volume and 429s scheduled.
 - [ ] `RETENTION_NOTICE_APPROVED` still `false` unless G8 is signed off.
 - [ ] KR8 M4: `CART_UI_STORAGE_KEY` and `forgetLegacy` removed (done in the PR that added this
       runbook: the pre-launch cart-key cleanup is no longer needed once nobody holds the key).
 - [ ] CHANGELOG updated, [handoff.md](../../handoff.md) current, this runbook corrected.
+
+## H17 owner checklist
+
+From the Phase H finish review (H16, 2026-12-18). Everything here is done outside the code.
+Production refuses to build or boot until section B is right and until section E's
+`SITE_CONFIG` facts are in code. Handoff "Open owner actions" has the per-row detail.
+
+**A. Accounts and registrations**
+
+1. **Domain** (G1): DNS at a registrar you control. HSTS stays without `preload` until you decide.
+2. **Resend** (G2): add the domain, verify SPF, DKIM and DMARC, turn **open and click tracking
+   off**, and create a sending-only API key.
+3. **MSG91 and DLT** (G2): register the entity and the six-letter header; register the
+   **10 templates** word for word from [register-sms-templates.md](register-sms-templates.md)
+   (`otp`, `order_placed`, `rx_approved`, `rx_rejected`, `shipped`, `delivered`, `cancelled`,
+   `refunded`, `out_of_stock`, `returned_to_sender`); whitelist `https://<domain>/order/`. Only
+   `otp` is enforced by the gate: a missing order template silently skips that SMS.
+4. **Vercel Pro team** linked to GitHub (G3): Deployment Protection on Previews and Git Fork
+   Protection on (never authorize a fork deployment without reading its `.github/` diff); the build
+   command is `pnpm vercel-build` with no dashboard override; region `bom1`; Functions memory
+   Standard (2 GB) or above. Per-minute crons need Pro.
+5. **MongoDB Atlas, Mumbai** (G4): a production cluster and a separate Preview database or project,
+   each with a least-privilege database user; network access for Vercel builds and functions;
+   **a tier with continuous backup and point-in-time restore, one restore drill, and named alert
+   recipients** ([back-up-and-restore.md](back-up-and-restore.md)).
+6. **Vercel Blob** (G5): two **private** stores, Production (`bom1` if offered) and Preview, never
+   shared. Decide data residency.
+7. **Razorpay** (G6; cash on delivery can launch without it): test keys first, for the Preview run
+   (D5); then KYC, live keys and **automatic capture** on; a webhook to
+   `https://<domain>/api/payments/webhook` with `payment.captured`, `payment.failed`,
+   `order.paid`, `refund.processed` and `refund.failed`, and its secret.
+8. **GitHub** (G3, G12): step 7 above, in that order. Keep `check:rx-trace` a required check;
+   `lighthouse` as a required check is optional (G12).
+9. **Logs and alerts**: a Vercel log drain or alert on error lines, or a named daily reader of
+   `/admin/queues`, `/admin/notifications` and `/admin/enquiries`
+   ([back-up-and-restore.md](back-up-and-restore.md#5-alerts-and-who-reads-them)).
+
+**B. Production environment variables** (Production scope only, never "All Environments";
+Preview gets its own, different values; the full rules are the gate table in
+[deploy.md](../deploy.md#production-gates))
+
+| Variable | Value |
+| --- | --- |
+| `APP_URL` | `https://<your domain>` (not a loopback or `.localhost` host) |
+| `MONGODB_URI` | the Atlas production URI (a path database, if any, must be `aarvion_prod`) |
+| `MONGODB_DB` | `aarvion_prod` |
+| `CRON_SECRET`, `OTP_PEPPER` | each `openssl rand -hex 32` (at least 32 characters), different from Preview |
+| `SMS_PROVIDER` | `msg91`, with `MSG91_AUTH_KEY`, `MSG91_SENDER_ID` (six capitals) and `MSG91_TEMPLATES` (JSON with `otp` and all 10 templates) |
+| `EMAIL_PROVIDER` | `resend`, with `RESEND_API_KEY` (`re_…`) and `EMAIL_FROM` = `Name <address@your-domain>` (not `resend.dev`). `EMAIL_REPLY_TO` is optional but must be a valid email if set: the gate refuses any key the env schema refuses |
+| `PAYMENTS_PROVIDER` | `none` at a cash-on-delivery launch, or `razorpay` with `RAZORPAY_KEY_ID` (`rzp_live_…` once online payments are on), `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` |
+| `ENQUIRY_INBOX` | the inbox for bulk-order enquiries (handoff row 36) |
+| `FILE_STORE` | `blob` (build and run time) |
+| `BLOB_READ_WRITE_TOKEN` | set by connecting the Production Blob store |
+
+Must stay **unset** in Production: `ALLOW_MOCKS_IN_PROD_BUILD`, `ONLINE_PAYMENTS_PREVIEW`,
+`FAKE_PAYMENTS_SECRET`, `NEXT_PUBLIC_VERCEL_BLOB_API_URL`, `VERCEL_BLOB_API_URL`, and any `DEBUG`
+or `NEXT_PUBLIC_DEBUG` containing `blob`. `VERCEL_ENV` and `NODE_ENV` come from the platform.
+
+**C. Each database, Preview first, then `aarvion_prod`** (step 3, from a checkout)
+
+1. `pnpm db:indexes --check`, then `pnpm db:indexes`.
+2. `pnpm seed`, then `pnpm catalogue:migrate --check` and the run (`--confirm-production` on
+   `aarvion_prod`).
+3. The three hand `dropIndex` commands from step 3, one at a time, only on databases that predate
+   them.
+4. `pnpm db:indexes --check` again: it must be clean.
+5. The first admin: `pnpm -s staff grant … --confirm-production` (ideally two admins and the G13
+   person; [manage-staff.md](manage-staff.md)).
+6. Each pharmacist's name and registration number: `pnpm -s staff profile`.
+
+**D. Preview checks, before production** (step 6.2)
+
+1. Exactly one `Content-Security-Policy` on `/admin`, with a new nonce per call:
+   `curl -sI https://<preview>/admin | grep -ci '^content-security-policy'` prints `1`. If `2`,
+   merge `fix/admin-csp-single-header` first.
+2. `/admin-viewer/pdfjs/` answers 200 with the viewer CSP.
+3. Real Safari on a Mac and an iPhone: the admin Rx viewer and the customer file view (G11;
+   handoff rows 29 and 39).
+4. Blob upload smoke: a photo, a one-page PDF and an 8 MiB scan; only private keys in the store; a
+   public upload is refused; a second account gets 404 (handoff row 28).
+5. Razorpay test mode: one paid order and one cancel with refund; the webhook delivered, then
+   re-sent from the dashboard and answered `duplicate`; note every `securitypolicyviolation` in the
+   console (the Checkout.js hosts and the netbanking `form-action` are still unverified).
+6. Lighthouse on the Preview (budgets in [ci.md](../ci.md)).
+
+**E. Legal, content and decisions** (G7–G10, G14)
+
+1. **G7, the gate's last refusal (`SITE_CONFIG`):** drug licence numbers, registered pharmacist,
+   grievance officer, GSTIN, customer care phone and email; and the legal confirmation for selling
+   Schedule H medicines online.
+2. **G8:** the privacy policy's storage locations and retention periods for every store and
+   processor (Mongo, Atlas snapshots, Blob, the enquiry mailbox, MSG91, Resend, Razorpay, Vercel);
+   the terms' liability and governing law; a legal review of both. Then flip
+   `RETENTION_NOTICE_APPROVED` and bump `POLICY_VERSION`.
+3. **G9:** the lawyer's view of what an erase keeps (orders, referenced prescriptions, audit rows
+   for 8 years, closed requests for 3 years) and how long backups may keep erased data; whether a
+   demoted pharmacist may be erased; that the daily retention job already runs on the provisional
+   2-year rule (nothing qualifies before late 2028); and what the data export must include (today
+   it omits cancel reasons and notes, shipment, payment and refund dates, the Rx declaration and
+   the consent history).
+4. **G10 copy approvals** ([copy-approvals.md](../../owner/copy-approvals.md)), including the
+   price-rule wording (handoff row 32), the bulk-enquiry decisions (row 36) and the courier-return
+   and out-of-stock rules (row 41).
+5. **G14** (not needed for launch): the GST invoice issuer and HSN codes.
+6. Repo hygiene: decide on the Figma file key in `public/banners/*.json` (handoff "Deploy
+   blockers" 8).
+
+**F. Production deploy and smoke** (steps 5–8)
+
+1. Merge to `main`. The build log shows no `vercel-build gate:` line and the function logs no
+   `ProductionGateError`.
+2. `pnpm smoke:prod https://<APP_URL host>` passes every check.
+3. The manual smoke with the G13 phone and email (step 6.3).
+4. For a week afterwards, watch OTP volume, 429s and the alerts from A9.
+5. Know the rollback: Promote the previous deployment (step 8).

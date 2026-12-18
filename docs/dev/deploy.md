@@ -69,14 +69,15 @@ stays blocked until both of these are done. There is no "off" value for SMS or e
   domain settings turn **open tracking and click tracking off**: messages are transactional and
   carry no tracking pixel or rewritten links. Create a sending-only API key for `RESEND_API_KEY`.
 - **MSG91 / DLT:** register the entity and the 6-letter sender id (header) on a DLT portal, register
-  the 8 templates word for word, whitelist the site's `https://<domain>/order/` URL, then put the
+  the 10 templates word for word, whitelist the site's `https://<domain>/order/` URL, then put the
   header in `MSG91_SENDER_ID` and each MSG91 template id in `MSG91_TEMPLATES`
   ([runbook](runbooks/register-sms-templates.md)). A non-OTP template not yet registered only
   skips that SMS (`no_template`); `otp` is required.
 
 ## Cron jobs
 
-`vercel.json` schedules two crons, both behind the same `CRON_SECRET`:
+`vercel.json` schedules four crons (notify, reconcile, sweep and retention), all behind the same
+`CRON_SECRET`:
 
 - `GET /api/cron/notify` **every minute** (`* * * * *`) sends due order SMS and emails from the
   `notifications` outbox (at most 50 a run, claiming stops after 45 s, `maxDuration = 60`; see
@@ -278,6 +279,7 @@ when it fails, in this order:
 | `DEBUG`, `NEXT_PUBLIC_DEBUG` | contains `blob` (the Blob SDK then logs its requests) |
 | `SITE_CONFIG` | any `pendingLegalFields()` (drug licence numbers, pharmacist, grievance officer, GSTIN, customer care phone and email) |
 | `NODE_ENV` | `development` (`next.config.ts` would add `'unsafe-eval'` and `ws:` to the CSP) |
+| any other key | refused by the env schema in `src/server/env.ts` (`envProblemKeys()`), for example `EMAIL_REPLY_TO=support` (not an email), a `FAKE_PAYMENTS_SECRET` under 32 characters or an unknown `NODE_ENV`. Without this row such a deploy would pass the gate and then answer 500 on every `getEnv()` caller, and `/api/health` 503 `misconfigured`. The message names the key, never the value (H16 I1) |
 
 Today a production build fails on `SITE_CONFIG` whatever the env, by design (`PENDING_ROUTES` is empty since P9).
 
@@ -294,7 +296,12 @@ The gate does not see:
 - the Sign out action (P5 builds it under the account rail; H16 and H17 check it is present);
 - whether the production database has an active admin (H5's smoke and runbook).
 
-## Other launch steps (phase H)
+## Other launch steps
+
+Phase H (security headers, log redaction, privacy rights and retention, the production gate,
+index drift detection, Lighthouse CI and the deploy runbook) is built. What remains is the owner's:
+the [H17 owner checklist](runbooks/deploy-to-production.md#h17-owner-checklist) and the
+[backup, restore and alerting setup](runbooks/back-up-and-restore.md).
 
 - **Go-live: online payments.** `SITE_CONFIG.onlinePayments` (`src/config/site.ts`) is `false`, so
   the footer's payment line says only "Cash on delivery", and the terms of use offer only cash on
@@ -303,12 +310,6 @@ The gate does not see:
   netbanking through Razorpay, and the terms switch to paying online through Razorpay or by cash
   on delivery, with the pay-first and refund rule. Never flip it earlier; the site must not claim
   methods that do not work.
-- **Index drift detection** (compare live index options with the registry) before the H5
-  deploy ([docs/decisions/db.md](../decisions/db.md)).
-- **H5 production deploy and runbook**, including how to run `db:indexes` in production.
-- Security headers (CSP) and log redaction; privacy rights and retention (DPDP Act); the
-  Lighthouse CI gate (mobile ≥ 90, LCP < 2.5 s, CLS < 0.1).
-- Online payments stay hidden until live Razorpay keys exist.
 
 ## If a deploy fails
 

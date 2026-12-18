@@ -57,7 +57,7 @@ export const POST = withErrors(async (req) => {
   const fromHeader = EVENT_ID.test(header);
   const id = fromHeader ? header : createHash("sha256").update(bytes).digest("hex");
   // The logger redacts the 64-hex body hash, so a line says which kind of id it was.
-  const logIds = { eventId: id, eventIdKind: fromHeader ? "header" : "hash" };
+  const logIds = { eventId: id, eventIdKind: fromHeader ? ("header" as const) : ("hash" as const) };
   const name = (payload as { event?: unknown } | null)?.event;
   const event = typeof name === "string" && EVENT_NAME.test(name) ? name : "unknown";
 
@@ -72,13 +72,13 @@ export const POST = withErrors(async (req) => {
   } catch (e) {
     if (e instanceof MalformedEventError) {
       log.error("webhook event rejected", undefined, logIds);
-      await finishEvent(id, claim.token, "rejected", now);
+      await finishEvent(id, claim.token, "rejected", now, logIds.eventIdKind);
       return jsonResponse({ ok: true, rejected: true });
     }
     log.error("webhook event failed", e, logIds);
-    await finishEvent(id, claim.token, "failed", now);
+    await finishEvent(id, claim.token, "failed", now, logIds.eventIdKind);
     return jsonResponse({ error: "internal_error" }, { status: 500 });
   }
-  await finishEvent(id, claim.token, "done", now);
+  await finishEvent(id, claim.token, "done", now, logIds.eventIdKind);
   return jsonResponse({ ok: true });
 });

@@ -388,6 +388,8 @@ export const ADMIN_COPY = {
       invalid_transition: "This order cannot take that step now.",
       rx_not_required: "This order has no prescription to query.",
       return_exists: "This order already has a return.",
+      // NEW (H16 m13): the customer's account was erased while the return was being opened.
+      customer_erased: "This customer's account has been deleted, so a return cannot be opened.",
       not_delivered: "Only a delivered order can have a return.",
       window_closed:
         "The report is more than 48 hours after delivery, so a return cannot be opened.",

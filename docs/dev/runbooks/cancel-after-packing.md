@@ -9,8 +9,8 @@ for this: a hold tells the customer their prescription is the problem.
 
 1. Open the order. It shows "Cancel order" next to "Ship order" and "Put on hold".
 2. Choose **Cancel order**. A packed order can only be cancelled as out of stock, so there is no
-   reason list; add a note if it helps the next person (staff and the customer see it, it is never
-   logged).
+   reason list; add a note if it helps the next person (only staff see it: the customer's order page and
+   order JSON carry the reason, never the note; it is never logged).
 3. The button says what happens to the money: **Cancel and refund ₹X** for an order paid online,
    **Cancel this order** for cash on delivery (nothing was collected).
 4. The answer says the refund outcome ("Refunded.", "Refund requested.", or that it will be retried

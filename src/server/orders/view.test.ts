@@ -194,9 +194,16 @@ describe("toOrderView", () => {
   it("a cancel says who made it, whatever the reason code: staff and the system can use `other` too", () => {
     for (const by of ["customer", "staff", "system"] as const) {
       const v = view(order({ status: "cancelled", cancel: { reason: "other", note: null, by } }));
-      expect(v.cancel).toEqual({ reason: "other", note: null, by });
+      expect(v.cancel).toEqual({ reason: "other", by });
     }
     expect(view(order()).cancel).toBeNull();
+  });
+
+  it("never sends the cancel note to the customer: it is staff-only (returns-flow ruling)", () => {
+    const note = "Courier says the address was locked";
+    const v = view(order({ status: "cancelled", cancel: { reason: "rto", note, by: "staff" } }));
+    expect(v.cancel).toEqual({ reason: "rto", by: "staff" });
+    expect(JSON.stringify(v)).not.toContain(note);
   });
 
   it("canCancel follows the customer cancel edges", () => {
@@ -223,7 +230,7 @@ describe("toOrderView", () => {
     expect(v.lines).toEqual(o.lines);
     expect(v.totals).toEqual(o.totals);
     expect(v.placedAt).toBe(T0.toISOString());
-    expect(v.cancel).toEqual({ reason: "other", note: "n", by: "customer" });
+    expect(v.cancel).toEqual({ reason: "other", by: "customer" });
     expect(v.payment).toEqual({ method: "cod", status: "pending" });
     const s = JSON.stringify(v);
     for (const leak of ["SECRET1", String(o.userId), String(o.rxId), "idempotency"]) {

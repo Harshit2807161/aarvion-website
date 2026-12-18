@@ -88,13 +88,15 @@ export async function claimEvent(id: string, event: string, now: Date): Promise<
 /**
  * Records the outcome of the claim holding `token`: only a `processing` row with that token
  * changes. False (nothing changed, logged by id only) when this delivery was superseded: its
- * claim was taken over, or the event was already finished.
+ * claim was taken over, or the event was already finished. `idKind` says whether `id` is the
+ * Razorpay header id or the body hash (which the logger redacts), as the route logs it (H16 m5).
  */
 export async function finishEvent(
   id: string,
   token: string,
   status: "done" | "failed" | "rejected",
   now: Date,
+  idKind: "header" | "hash" = "header",
 ): Promise<boolean> {
   const res = await (
     await events()
@@ -103,6 +105,6 @@ export async function finishEvent(
     { $set: { status, processedAt: now } },
   );
   if (res.modifiedCount === 1) return true;
-  log.info("webhook event superseded", { eventId: id });
+  log.info("webhook event superseded", { eventId: id, eventIdKind: idKind });
   return false;
 }

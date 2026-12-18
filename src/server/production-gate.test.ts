@@ -148,6 +148,30 @@ describe("productionGateProblems", () => {
     expectNoValues(problems, env);
   });
 
+  // H16 I1: every key `getEnv()` would refuse at run time is refused here too, so a deploy can
+  // never pass the gate and then answer 500 on every request.
+  it.each<[string, Env]>([
+    ["EMAIL_REPLY_TO", { EMAIL_REPLY_TO: "support" }],
+    ["FAKE_PAYMENTS_SECRET", { FAKE_PAYMENTS_SECRET: "short-fake-secret" }],
+    ["NODE_ENV", { NODE_ENV: "staging" }],
+  ])("refuses %s when the env schema rejects it, naming only the key", (key, patch) => {
+    const env = { ...GOOD, ...patch };
+    const problems = productionGateProblems(env, READY);
+    expect(problems.map((p) => p.key)).toEqual([key]);
+    expect(problems[0]?.message).toBe(`${key} is refused by the env schema (src/server/env.ts).`);
+    expectNoValues(problems, env);
+  });
+
+  it("names a key the env schema and a gate rule both refuse once", () => {
+    const env = { ...GOOD, MSG91_SENDER_ID: "aarvon", RAZORPAY_KEY_ID: "rzp_bad" };
+    expect(keysOf(env)).toEqual(["RAZORPAY_KEY_ID", "MSG91_SENDER_ID"]);
+  });
+
+  it("refuses a schema-invalid key even where no gate rule looks at it (PAYMENTS_PROVIDER=none)", () => {
+    const env = { ...GOOD, PAYMENTS_PROVIDER: "none", RAZORPAY_KEY_ID: "rzp_bad" };
+    expect(keysOf(env)).toEqual(["RAZORPAY_KEY_ID"]);
+  });
+
   it.each([
     "http://x.in",
     "https://localhost:3000",
@@ -290,6 +314,18 @@ describe("assertProductionReady", () => {
     for (const key of ["CRON_SECRET", "OTP_PEPPER", "MONGODB_URI", "APP_URL"]) {
       expect(err.message).not.toContain(env[key] as string);
     }
+  });
+
+  it("refuses to boot with EMAIL_REPLY_TO=support, naming the key and not the value (H16 I1)", () => {
+    let thrown: unknown;
+    try {
+      assertProductionReady({ ...GOOD, EMAIL_REPLY_TO: "support" });
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(ProductionGateError);
+    expect((thrown as ProductionGateError).keys).toContain("EMAIL_REPLY_TO");
+    expect((thrown as Error).message).not.toMatch(/\bsupport\b/);
   });
 
   it("returns outside production", () => {

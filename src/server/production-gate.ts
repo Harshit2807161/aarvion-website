@@ -16,7 +16,7 @@
  */
 import { PENDING_ROUTES } from "../config/routes.ts";
 import { pendingLegalFields, SITE_CONFIG } from "../config/site.ts";
-import { envValueValid, type Env as ParsedEnv } from "./env.ts";
+import { envProblemKeys, envValueValid, type Env as ParsedEnv } from "./env.ts";
 import { isTestSender } from "./notifications/sendable.ts";
 import { PRODUCTION_DB_NAME, uriDatabase } from "./providers/guard.ts";
 
@@ -149,6 +149,13 @@ export function productionGateProblems(env: Env, ctx: GateContext = {}): GatePro
   // NODE_ENV alone. A production deploy must never be built or served with that relaxation.
   if (env.NODE_ENV === "development") {
     refuse("NODE_ENV", "must not be development in production (dev CSP relaxations).");
+  }
+  // H16 I1: every other key `getEnv()` would refuse (EMAIL_REPLY_TO=support, a short
+  // FAKE_PAYMENTS_SECRET, an unknown NODE_ENV). Without this the deploy passes the gate, then every
+  // `getEnv()` caller answers 500 and /api/health answers 503. Keys only, never the value.
+  const named = new Set(problems.map((p) => p.key));
+  for (const key of envProblemKeys(env)) {
+    if (!named.has(key)) refuse(key, "is refused by the env schema (src/server/env.ts).");
   }
   return problems;
 }

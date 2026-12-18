@@ -86,7 +86,7 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     personal: true,
     retention: { kind: "job", job: "prescriptions", ms: RX_RETENTION_MS },
     notice:
-      "A prescription we have reviewed is deleted, with its file, 2 years after you upload it, unless an order of yours uses it: we keep those as our dispensing record. A prescription still waiting for review is not deleted.",
+      "A prescription we have reviewed is deleted, with its file, 2 years after you upload it, unless an order of yours uses it: we keep those as our dispensing record. An approved prescription that is still valid is kept until it expires, even after 2 years. A prescription still waiting for review is not deleted.",
   },
   {
     collection: "rx_staging",

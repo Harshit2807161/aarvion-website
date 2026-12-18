@@ -173,6 +173,12 @@ describe("vercelBuildProblems (review R3, I1b)", () => {
       expect(res.stderr.split(key).length - 1).toBe(1);
     }
   });
+  it("exits 1 when the env schema refuses a key, naming the key and never its value (H16 I1)", () => {
+    const res = runGate({ ...GOOD_PROD, EMAIL_REPLY_TO: "support" });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("vercel-build gate: EMAIL_REPLY_TO is refused by the env schema");
+    expect(res.stderr).not.toMatch(/\bsupport\b/);
+  });
   it("exits 0 when the store is set", () => {
     const res = runGate({ VERCEL: "1", FILE_STORE: "blob", BLOB_READ_WRITE_TOKEN: TOKEN });
     expect(res.status).toBe(0);
