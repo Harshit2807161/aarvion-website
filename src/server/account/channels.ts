@@ -6,7 +6,6 @@ import {
   normalizeIdentifier,
   identifierKey,
   type Channel,
-  type Identifier,
 } from "../auth/identifier.ts";
 import {
   OTP_SEND_LIMITS,
@@ -229,5 +228,3 @@ export async function verifyChannelCode(i: {
   if (!profile) throw new Error("verifyChannelCode: user vanished after the change");
   return { ok: true, change, profile };
 }
-
-export type { Identifier };

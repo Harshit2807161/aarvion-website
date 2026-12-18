@@ -35,7 +35,7 @@ type View =
   | { kind: "loading" }
   | { kind: "out" }
   | { kind: "failed" }
-  | { kind: "in"; items: RxListItem[]; userId: string | null };
+  | { kind: "in"; items: RxListItem[]; userId: string };
 
 const ID = {
   heading: "rx-heading",
@@ -48,9 +48,11 @@ const ID = {
 async function readView(signal: AbortSignal): Promise<View> {
   const session = await fetchSessionState();
   if (session.state !== "in") return { kind: session.state === "out" ? "out" : "failed" };
+  // Without the user's id the page could not tell a user switch from the same user: fail closed.
+  if (!session.id) return { kind: "failed" };
   if (signal.aborted) return { kind: "loading" };
   const r = await listRx(signal);
-  if (r.ok) return { kind: "in", items: r.items, userId: session.id ?? null };
+  if (r.ok) return { kind: "in", items: r.items, userId: session.id };
   return { kind: r.error === "unauthenticated" ? "out" : "failed" };
 }
 
@@ -80,10 +82,10 @@ export function RxPage() {
   const reading = useRef<AbortController | null>(null);
   /** A re-read failed while the list was showing: the list (and an open form) stay, with a note. */
   const [reloadFailed, setReloadFailed] = useState(false);
-  const shown = useRef<View["kind"]>("loading");
+  const shown = useRef<View>(view);
   useEffect(() => {
-    shown.current = view.kind;
-  }, [view.kind]);
+    shown.current = view;
+  }, [view]);
 
   // Focus after the render that shows the target (the form's heading, or the toggle once closed).
   useEffect(() => {
@@ -105,7 +107,7 @@ export function RxPage() {
     reading.current = ctrl;
     void readView(ctrl.signal).then((v) => {
       if (ctrl.signal.aborted) return;
-      const was = shown.current;
+      const was = shown.current.kind;
       if (v.kind === "failed" && was === "in") {
         setReloadFailed(true);
         announce(C.loadFailed);
@@ -116,6 +118,9 @@ export function RxPage() {
       // Try again unmounts its own button: focus lands in the result, and every failure is spoken.
       if (retry) focusNext.current = v.kind === "in" ? ID.heading : ID.failed;
       if (v.kind === "failed") announce(C.loadFailed);
+      // Another user signed in over the list: "Prescription for <name> sent" must not stay spoken.
+      const before = shown.current;
+      if (v.kind === "in" && before.kind === "in" && v.userId !== before.userId) clearAnnouncement();
       setView(v);
     });
   }, []);
@@ -129,7 +134,19 @@ export function RxPage() {
     clearAnnouncement();
     setView({ kind: "out" });
   }, []);
-  useSignedOutWatch(onSignedOut, view.kind === "in", view.kind === "in" ? view.userId : null);
+  // A back/forward-cache restore hides the list until the reload reads it again.
+  const onRestore = useCallback(() => {
+    reading.current?.abort();
+    setOpen(false);
+    clearAnnouncement();
+    setView({ kind: "loading" });
+  }, []);
+  useSignedOutWatch(
+    onSignedOut,
+    view.kind === "in",
+    view.kind === "in" ? view.userId : null,
+    onRestore,
+  );
 
   useEffect(() => {
     load();

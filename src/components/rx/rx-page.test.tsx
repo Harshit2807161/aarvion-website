@@ -62,7 +62,7 @@ const ITEMS: RxListItem[] = [
 ];
 
 const signedIn = (items: RxListItem[]) => {
-  session.mockResolvedValue({ state: "in", name: "Asha" });
+  session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
   list.mockResolvedValue({ ok: true, items });
 };
 const text = () => document.body.textContent!.replace(/\s+/g, " ");
@@ -81,7 +81,7 @@ describe("RxPage", () => {
   });
 
   it("shows the sign-in panel on a 401; Sign in opens the dialog for this page", async () => {
-    session.mockResolvedValue({ state: "in", name: null });
+    session.mockResolvedValue({ state: "in", name: null, id: "aaa" });
     list.mockResolvedValue({ ok: false, error: "unauthenticated" });
     render(<RxPage />);
     const link = await screen.findByRole("link", { name: C.signIn });
@@ -267,5 +267,49 @@ describe("RxPage", () => {
     expect(local).toHaveClass("empty", "empty--compact");
     expect(local.querySelector("h3")).toHaveTextContent(C.emptyTitle);
     expect(shape(local)).toEqual(shape(shared));
+  });
+});
+
+describe("RxPage: who (P12 M1)", () => {
+  it("a session without a user id is a failure: the list is never asked for", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha" });
+    render(<RxPage />);
+    expect(await screen.findByText(C.loadFailed)).toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("another user signing in in place clears what was spoken for the first", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
+    list.mockResolvedValue({ ok: true, items: ITEMS.slice(0, 1) });
+    render(<RxPage />);
+    await screen.findAllByRole("listitem");
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    expect(clearAnnouncement).not.toHaveBeenCalled();
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    list.mockResolvedValue({ ok: true, items: ITEMS.slice(1, 2) });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    expect(clearAnnouncement).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RxPage: a back/forward-cache restore (P12 I1)", () => {
+  it("drops the list for the loading state at once, clears the live region and reloads", async () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    try {
+      signedIn(ITEMS.slice(0, 1));
+      render(<RxPage />);
+      await screen.findAllByRole("listitem");
+      await act(async () => {}); // effects flushed: the watch knows the list shows
+      act(
+        () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })),
+      );
+      expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+      expect(document.querySelector("[aria-busy=true]")).toHaveTextContent(C.loading);
+      expect(screen.queryByRole("heading", { name: C.signInTitle })).toBeNull();
+      expect(clearAnnouncement).toHaveBeenCalled();
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      reload.mockRestore();
+    }
   });
 });

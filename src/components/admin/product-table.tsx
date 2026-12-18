@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { formatRupees } from "@/lib/format/rupees";
 import type { StaffProductRow } from "@/server/catalogue/admin";
@@ -8,7 +9,9 @@ import type { Category } from "@/server/catalogue/schema";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
+import { CategoryEdit } from "./category-edit";
 import { ProductEdit } from "./product-edit";
+import { ProductPhotos } from "./product-photos";
 import { Confirm, failureText } from "./product-parts";
 
 const COPY = ADMIN_COPY.products;
@@ -25,15 +28,38 @@ export function ProductTable() {
 type Notice = { kind: "ok" | "error"; text: string; reload?: boolean };
 type Status = "" | "on" | "off";
 
+/** The filters live in the address (`?area=<slug>&status=on|off&swap=1`), so a view can be shared and Back works. */
+function queryOf(f: { area: string; status: Status; swap: boolean }): string {
+  const q = new URLSearchParams();
+  if (f.area) q.set("area", f.area);
+  if (f.status) q.set("status", f.status);
+  if (f.swap) q.set("swap", "1");
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
 function Products() {
   const [rows, setRows] = useState<StaffProductRow[] | null>(null);
   const [areas, setAreas] = useState<Category[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
-  const [area, setArea] = useState("");
-  const [status, setStatus] = useState<Status>("");
-  const [swapOnly, setSwapOnly] = useState(false);
+  const router = useRouter();
+  const params = useSearchParams();
+  // Only values the page knows are read; anything else in the address is ignored.
+  const areaParam = params.get("area") ?? "";
+  const area = areas.some((c) => c.slug === areaParam) ? areaParam : "";
+  const statusParam = params.get("status");
+  const status: Status = statusParam === "on" || statusParam === "off" ? statusParam : "";
+  const swapOnly = params.get("swap") === "1";
+  const filter = (next: Partial<{ area: string; status: Status; swap: boolean }>) => {
+    router.replace(`/admin/products${queryOf({ area, status, swap: swapOnly, ...next })}`, {
+      scroll: false,
+    });
+    setCursor(0);
+  };
+  const [areasOpen, setAreasOpen] = useState(false);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set()); // switches in flight
   const [editing, setEditing] = useState<string | null>(null);
+  const [photosFor, setPhotosFor] = useState<string | null>(null);
   const [hiding, setHiding] = useState<StaffProductRow | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [cursor, setCursor] = useState(0);
@@ -100,14 +126,14 @@ function Products() {
   // after the dialog has closed (its own restore would run too early). If that element is gone
   // (a hidden product drops out of a Status filter), the row now under the cursor takes it.
   useEffect(() => {
-    if (hiding || editing || pending.size > 0) return; // a switch's answer is still to come
+    if (hiding || editing || photosFor || areasOpen || pending.size > 0) return; // a switch's answer is still to come
     const from = opener.current;
     opener.current = null;
     if (!from) return;
     const rows = body.current?.querySelectorAll<HTMLElement>("tr[tabindex]");
     (from.isConnected ? from : rows?.[Math.min(cursor, (rows?.length ?? 1) - 1)])?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a dialog ends
-  }, [hiding, editing, pending]);
+  }, [hiding, editing, photosFor, areasOpen, pending]);
   const open = (slug: string, from: HTMLElement) => {
     opener.current = from;
     setEditing(slug);
@@ -129,6 +155,7 @@ function Products() {
     e.preventDefault();
   };
 
+  const photosRow = photosFor ? all.find((r) => r.slug === photosFor) : undefined;
   const row = editing ? all.find((r) => r.slug === editing) : undefined;
 
   return (
@@ -138,6 +165,16 @@ function Products() {
           <h1>{COPY.title}</h1>
           <p>{COPY.sub}</p>
         </div>
+        <button
+          type="button"
+          className="btn"
+          onClick={(e) => {
+            opener.current = e.currentTarget;
+            setAreasOpen(true);
+          }}
+        >
+          {COPY.areasButton}
+        </button>
       </div>
       <p className="sr-only" id="pd-grid-hint">
         {COPY.gridHint}
@@ -149,10 +186,7 @@ function Products() {
             id="pd-area"
             className="select"
             value={area}
-            onChange={(e) => {
-              setArea(e.target.value);
-              setCursor(0);
-            }}
+            onChange={(e) => filter({ area: e.target.value })}
           >
             <option value="">{COPY.allAreas}</option>
             {areas.map((c) => (
@@ -168,10 +202,7 @@ function Products() {
             id="pd-status"
             className="select"
             value={status}
-            onChange={(e) => {
-              setStatus(e.target.value as Status);
-              setCursor(0);
-            }}
+            onChange={(e) => filter({ status: e.target.value as Status })}
           >
             <option value="">{COPY.statuses.all}</option>
             <option value="on">{COPY.statuses.on}</option>
@@ -182,10 +213,7 @@ function Products() {
           type="button"
           className={`btn${swapOnly ? " pd-swap-on" : ""}`}
           aria-pressed={swapOnly}
-          onClick={() => {
-            setSwapOnly((v) => !v);
-            setCursor(0);
-          }}
+          onClick={() => filter({ swap: !swapOnly })}
         >
           {COPY.needsSwap} <span className="mono">{swapCount}</span>
         </button>
@@ -289,6 +317,18 @@ function Products() {
                       {r.needsPhotoSwap && (
                         <span className="sub">{COPY.sources[r.imageSource]}</span>
                       )}
+                      <button
+                        type="button"
+                        className="btn sm ghost"
+                        aria-label={COPY.changePhotos(r.name)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          opener.current = e.currentTarget;
+                          setPhotosFor(r.slug);
+                        }}
+                      >
+                        {COPY.changePhotosShort}
+                      </button>
                     </td>
                     <td>
                       <button
@@ -340,6 +380,25 @@ function Products() {
             setNotice({ kind: "ok", text });
           }}
           onReload={reload}
+        />
+      )}
+      {photosRow && (
+        <ProductPhotos
+          key={`${photosRow.slug}:${photosRow.updatedAt}`}
+          row={photosRow}
+          onClose={() => setPhotosFor(null)}
+          onSaved={(p, text) => {
+            replace(p);
+            setPhotosFor(null);
+            setNotice({ kind: "ok", text });
+          }}
+        />
+      )}
+      {areasOpen && (
+        <CategoryEdit
+          categories={areas}
+          onClose={() => setAreasOpen(false)}
+          onSaved={(c) => setAreas((prev) => prev.map((a) => (a.slug === c.slug ? c : a)))}
         />
       )}
       {hiding && (

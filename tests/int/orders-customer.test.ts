@@ -22,6 +22,7 @@ import {
   FAKE_GATEWAY_COLLECTION,
   simulateFakePayment,
 } from "@/server/providers/fake-payments";
+import { GatewayError } from "@/server/providers/types";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { installClock } from "../helpers/clock";
 import { jsonReq } from "../helpers/http";
@@ -341,6 +342,103 @@ describe("POST /api/orders/[number]/cancel", () => {
     expect(res.status).toBe(200);
     expect((await body(res)).order).toMatchObject({ number: base.number, status: "cancelled" });
     expect((await stored(base)).status).toBe("cancelled");
+  });
+});
+
+/** An unpaid prepaid order whose payment checks the cron stopped (`checkBlocked`), with a fake gateway order. */
+async function blockedUnpaid(): Promise<{ order: OrderDoc; gatewayOrderId: string }> {
+  const base = await mine({ status: "pending_payment" });
+  const { gatewayOrderId } = await createFakePayments().createOrder({
+    amountPaise: base.totals.payablePaise,
+    receipt: base.number,
+    notes: {},
+  });
+  await (await getDb()).collection<OrderDoc>(ORDERS_COLLECTION).updateOne(
+    { _id: base._id },
+    {
+      $set: {
+        payment: {
+          method: "prepaid",
+          status: "pending",
+          gatewayOrderId,
+          paymentId: null,
+          paidAt: null,
+          codCollectedAt: null,
+          refund: null,
+          checkBlocked: true,
+        },
+      },
+    },
+  );
+  return { order: await stored(base), gatewayOrderId };
+}
+
+describe("POST /api/orders/[number]/cancel on an unpaid order whose payment checks are blocked", () => {
+  it("asks the gateway first: with no captured payment, it cancels", async () => {
+    const { order } = await blockedUnpaid();
+    const res = await cancelAs(order.number);
+    expect(res.status).toBe(200);
+    expect((await stored(order)).status).toBe("cancelled");
+  });
+
+  it("a captured payment is applied, not cancelled: 409 payment_received and the order is placed and paid", async () => {
+    const { order, gatewayOrderId } = await blockedUnpaid();
+    const { paymentId } = await simulateFakePayment({ gatewayOrderId, outcome: "captured" });
+    const res = await cancelAs(order.number);
+    expect(res.status).toBe(409);
+    expect((await body(res)).error).toBe("payment_received");
+    const after = await stored(order);
+    expect(after.status).toBe("placed");
+    expect(after.payment).toMatchObject({ status: "paid", paymentId, checkBlocked: false });
+    expect(after.cancel).toBeNull();
+  });
+
+  it("a captured payment that does not pay the order (another amount) is a mismatch: 409 payment_check_unavailable, not placed, not cancelled", async () => {
+    const { order, gatewayOrderId } = await blockedUnpaid();
+    await simulateFakePayment({ gatewayOrderId, outcome: "captured", amountPaise: 100 });
+    const res = await cancelAs(order.number);
+    expect(res.status).toBe(409);
+    expect((await body(res)).error).toBe("payment_check_unavailable");
+    const after = await stored(order);
+    expect(after).toMatchObject({ status: "pending_payment", cancel: null });
+    expect(after.payment.status).toBe("pending");
+    const rows = await (
+      await getDb()
+    )
+      .collection<AuditEntry>(AUDIT)
+      .find({ action: "payment.mismatch", "target.id": order._id.toHexString() })
+      .toArray();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.meta).toMatchObject({ reason: "amount", source: "customer_cancel" });
+  });
+
+  it("names the customer's cancel as the source of a payment it applies", async () => {
+    const { order, gatewayOrderId } = await blockedUnpaid();
+    await simulateFakePayment({ gatewayOrderId, outcome: "captured" });
+    await cancelAs(order.number);
+    const paid = await (
+      await getDb()
+    )
+      .collection<AuditEntry>(AUDIT)
+      .findOne({ action: "payment.paid", "target.id": order._id.toHexString() });
+    expect(paid?.meta).toMatchObject({ source: "customer_cancel" });
+  });
+
+  it("does not cancel blind when the gateway cannot answer: 409 payment_check_unavailable, nothing written", async () => {
+    const { order } = await blockedUnpaid();
+    const fake = createFakePayments();
+    setDepsForTests({
+      payments: {
+        ...fake,
+        fetchOrderPayments: async () => {
+          throw new GatewayError("unavailable");
+        },
+      },
+    });
+    const res = await cancelAs(order.number);
+    expect(res.status).toBe(409);
+    expect((await body(res)).error).toBe("payment_check_unavailable");
+    expect(await stored(order)).toEqual(order);
   });
 });
 

@@ -1,5 +1,5 @@
 /* Forms: the form grid, text fields, checkbox and segmented control, plus the form-grid helpers.
-   Ported from design/prototype/css/flows.css lines 207-329 (the switch, option-card and .field-ok rules are left out until a task uses them; the error summary, lines 322-328, is at the end), with the old line-strong
+   Ported from design/prototype/css/flows.css lines 207-329 (the option-card rules are left out until a task uses them; the switch and .field-ok are in account.css, P9; the error summary, lines 322-328, is at the end), with the old line-strong
    custom property renamed to --color-line-strong [C13]. Imported by globals.css
    inside @layer components. */
 .form { display: grid; gap: 20px; }

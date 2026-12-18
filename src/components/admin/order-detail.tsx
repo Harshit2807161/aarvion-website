@@ -214,9 +214,8 @@ export function OrderDetail({ number }: { number: string }) {
   const refund = refundState(order);
   const blocked = !!order.payment.refund?.blocked || order.payment.checkBlocked;
   const url = order.shipment?.trackingUrl;
-  // A blocked unpaid order is cancelled only by Cancel unpaid, which asks Razorpay first. This
-  // page hides the plain cancel; the server's own refusal (`use_cancel_unpaid`) comes with D19's
-  // next part.
+  // A blocked unpaid order is cancelled only by Cancel unpaid, which asks Razorpay first (the
+  // server does not offer the plain cancel and refuses it, `use_cancel_unpaid`).
   const plainActions = order.payment.checkBlocked
     ? { ...order, actions: order.actions.filter((a) => a !== "cancel") }
     : order;
