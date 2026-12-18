@@ -1182,6 +1182,7 @@ export const ADMIN_COPY = {
       not_sent: "No email went to the inbox (too many enquiries that hour, or no inbox set). Reply from this list.",
     },
     markHandled: "Mark handled",
+    markFor: (name: string) => `for ${name}`,
     marking: "Marking…",
     handledBy: (when: string, name: string) => `Handled ${when} by ${name}`,
     handledDone: "Marked handled.",

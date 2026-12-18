@@ -85,7 +85,14 @@ describe("the enquiries list", () => {
     );
     await mount();
     const one = rowOf("Buyer 1");
-    expect(within(one).getByText("buyer1@example.com")).toBeVisible();
+    expect(within(one).getByRole("link", { name: "buyer1@example.com" })).toHaveAttribute(
+      "href",
+      "mailto:buyer1@example.com",
+    );
+    expect(within(one).getByRole("link", { name: "+91 98765 43210" })).toHaveAttribute(
+      "href",
+      "tel:+919876543210",
+    );
     expect(within(one).getByText("Product: sacuwin-100")).toBeVisible();
     expect(one.querySelector(".enq-text")!.textContent).toBe(
       "Forty packs a month.\nFor our clinic.",
@@ -152,7 +159,7 @@ describe("Mark handled", () => {
         : json(200, { rows: [row(1)], next: null }),
     );
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: /^Mark handled\W+Buyer 1$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark handled for Buyer 1" }));
     await flush();
     const post = fn.mock.calls.find((c) => c[1]?.method === "POST")!;
     expect(post[0]).toBe(`/api/admin/enquiries/${row(1).id}/handled`);
@@ -177,7 +184,7 @@ describe("Mark handled", () => {
         : json(200, { rows: [row(1)], next: null }),
     );
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: /^Mark handled\W+Buyer 1$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark handled for Buyer 1" }));
     await flush();
     expect(screen.getByRole("alert")).toHaveFocus();
     expect(screen.getByRole("alert")).toHaveTextContent(/changed this enquiry/);
@@ -197,7 +204,7 @@ describe("Mark handled", () => {
         : json(200, { rows: [row(1)], next: null }),
     );
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: /^Mark handled\W+Buyer 1$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark handled for Buyer 1" }));
     await flush();
     expect(screen.getByRole("alert")).toHaveTextContent(words);
     expect(screen.getByRole("alert")).toHaveFocus();

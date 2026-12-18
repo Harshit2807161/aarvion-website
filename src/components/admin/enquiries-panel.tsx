@@ -168,9 +168,19 @@ function Panel({ canAct }: { canAct: boolean }) {
                   <td>
                     <strong>{r.name}</strong>
                     <br />
-                    <span className="mono">{r.phone ?? COPY.removed}</span>
+                    {r.phone ? (
+                      <a className="mono" href={`tel:${r.phone}`}>
+                        {`+91 ${r.phone.slice(-10, -5)} ${r.phone.slice(-5)}`}
+                      </a>
+                    ) : (
+                      <span className="muted">{COPY.removed}</span>
+                    )}
                     <br />
-                    <span>{r.email ?? COPY.removed}</span>
+                    {r.email ? (
+                      <a href={`mailto:${r.email}`}>{r.email}</a>
+                    ) : (
+                      <span className="muted">{COPY.removed}</span>
+                    )}
                   </td>
                   <td>
                     {r.productSlug && <span className="muted">{COPY.product(r.productSlug)}</span>}
@@ -201,7 +211,7 @@ function Panel({ canAct }: { canAct: boolean }) {
                           disabled={marking !== null}
                         >
                           {marking === r.id ? COPY.marking : COPY.markHandled}
-                          <span className="sr-only">, {r.name}</span>
+                          <span className="sr-only">{COPY.markFor(r.name)}</span>
                         </button>
                       )}
                     </td>
