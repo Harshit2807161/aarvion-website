@@ -13,7 +13,7 @@
  * - The `website` field is the honeypot: hidden from people and assistive tech, sent as typed.
  */
 import Link from "next/link";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
 import { ErrorSummary } from "@/components/form/error-summary";
@@ -39,6 +39,17 @@ const ID: Record<Field, string> = {
   request: "bo-request",
 };
 
+/** Nothing to subscribe to: the snapshot only tells the server render (false) from the client. */
+const NO_SUBSCRIBE = () => () => {};
+
+/** A 400 that names a field: the field and the words it shows. */
+const FIELD_REFUSALS: Record<string, [Field, string]> = {
+  invalid_name: ["name", C.invalidName],
+  invalid_phone: ["phone", C.invalidPhone],
+  invalid_email: ["email", C.invalidEmail],
+  invalid_request_text: ["request", C.badChars],
+};
+
 function refusal(error: string, retryAfterSec?: number): string {
   if (error === "rate_limited") return C.rateLimited(retryAfterSec);
   if (error === "invalid_request") return C.rejected;
@@ -56,6 +67,9 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  // Send stays disabled in the prerendered HTML: a click before hydration would submit the form
+  // natively and drop what was typed.
+  const ready = useSyncExternalStore(NO_SUBSCRIBE, () => true, () => false);
   const failureRef = useRef<HTMLParagraphElement>(null);
   const sentRef = useRef<HTMLHeadingElement>(null);
   const honeypot = useRef<HTMLInputElement>(null);
@@ -90,8 +104,15 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
     setBusy(true);
     const res = await postEnquiry({ ...read.body, website: honeypot.current?.value ?? "" });
     setBusy(false);
-    if (res.ok) setSent(true);
-    else setFailure(refusal(res.error, res.retryAfterSec));
+    if (res.ok) return setSent(true);
+    const named = FIELD_REFUSALS[res.error];
+    if (named) {
+      setErrors({ [named[0]]: named[1] });
+      setFocusKey((k) => k + 1);
+      document.getElementById(ID[named[0]])?.focus();
+      return;
+    }
+    setFailure(refusal(res.error, res.retryAfterSec));
   };
 
   if (sent) {
@@ -185,7 +206,7 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
         </p>
       ) : null}
       <div>
-        <Button type="submit" variant="forest" busy={busy ? C.sending : false}>
+        <Button type="submit" variant="forest" disabled={!ready} busy={busy ? C.sending : false}>
           {C.submit}
         </Button>
       </div>

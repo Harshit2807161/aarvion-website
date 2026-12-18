@@ -122,13 +122,22 @@ describe("POST /api/enquiries/bulk", () => {
     expect(await enquiries()).toEqual([]);
   });
 
-  it("refuses a bad body with 400 invalid_request and stores nothing", async () => {
-    const res = await post({ ...BODY, phone: "12345" });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "invalid_request" });
-    expect(await post({ ...BODY, extra: 1 })).toHaveProperty("status", 400);
-    expect(await enquiries()).toEqual([]);
-  });
+  it.each([
+    [{ phone: "12345" }, "invalid_phone"],
+    [{ email: "asha..verma@example.com" }, "invalid_email"],
+    [{ name: "A" }, "invalid_name"],
+    [{ request: "short" }, "invalid_request_text"],
+    [{ extra: 1 }, "invalid_request"],
+    [{ website: "x".repeat(501) }, "invalid_request"],
+  ] as const)(
+    "refuses %j with 400 %s, naming the field, and stores nothing",
+    async (over, code) => {
+      const res = await post({ ...BODY, ...over });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: code });
+      expect(await enquiries()).toEqual([]);
+    },
+  );
 
   it("answers a filled honeypot like a success but stores and sends nothing", async () => {
     const res = await post({ ...BODY, website: "https://spam.example" });

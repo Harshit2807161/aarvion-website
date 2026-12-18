@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
@@ -123,6 +124,26 @@ describe("BulkEnquiryForm", () => {
       expect(screen.getByLabelText("Your name")).toHaveValue("Asha Verma");
     },
   );
+
+  it("names the field the server refused, with its alert, and focuses it", async () => {
+    post.mockResolvedValue({ ok: false, error: "invalid_email" });
+    render(<BulkEnquiryForm />);
+    await fillAll();
+    await send();
+    const email = screen.getByLabelText("Email address");
+    await vi.waitFor(() => expect(email).toHaveFocus());
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter an email address like name@example.com.",
+    );
+  });
+
+  it("renders Send disabled until it hydrates, so a native submit cannot drop the form", () => {
+    const html = renderToStaticMarkup(<BulkEnquiryForm />);
+    expect(html).toMatch(/<button disabled="" type="submit"/);
+    render(<BulkEnquiryForm />);
+    expect(screen.getByRole("button", { name: "Send enquiry" })).toBeEnabled();
+  });
 
   it("hides the honeypot from people and assistive tech", () => {
     render(<BulkEnquiryForm />);
