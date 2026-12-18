@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createActivityChannel, type ActivityKind } from "./activity-channel";
+import { isPersonActivity } from "./activity-event";
 import { ROUTES } from "@/config/routes";
 import { ADMIN_SIGNED_OUT_EVENT, adminFetch, lastAdminAnswerAt } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
@@ -205,7 +206,8 @@ export function AdminGate({
       } else timer.activity();
     });
     let lastPost = 0;
-    const activity = () => {
+    const activity = (e: Event) => {
+      if (!isPersonActivity(e)) return; // a held key's repeats, or a script's events
       if (warnRef.current !== null) return; // does not count while the warning shows
       timer.activity();
       const now = Date.now();

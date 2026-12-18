@@ -26,6 +26,12 @@ vi.mock("./activity-channel", () => ({
   },
 }));
 
+// jsdom's events are never `isTrusted`, so the gate tests count every fired event as the person's
+// except an auto-repeated key; `activity-event.test.ts` covers the real predicate.
+vi.mock("./activity-event", () => ({
+  isPersonActivity: (e: Event) => !(e as KeyboardEvent).repeat,
+}));
+
 const ALL_PAGES = [
   "/admin",
   "/admin/prescriptions",
@@ -642,6 +648,18 @@ describe("AdminGate: activity keeps the server session alive", () => {
     fireEvent.pointerDown(document.body);
     await flush();
     expect(fn.mock.calls.filter((c) => c[0] === "/api/admin/me")).toHaveLength(2);
+  });
+
+  it("a held or stuck key (OS key repeat) is not activity: no /me, and the warning shows at 28 (re-review N1)", async () => {
+    const fn = mockApi(json(200, PHARMACIST));
+    await mount();
+    for (let m = 1; m < 28; m++) {
+      await tick(MIN);
+      fireEvent.keyDown(document.body, { key: "a", repeat: true });
+    }
+    await tick(MIN);
+    expect(callsTo(fn, "/api/admin/me")).toHaveLength(1);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
 
   it("a keep-alive that finds the session gone shows the sign-in panel", async () => {
