@@ -579,6 +579,7 @@ describe("the order page on a shared device (P12 review I1b)", () => {
     try {
       await show();
       expect(text()).toContain(address());
+      await act(async () => {}); // effects flushed: the watch knows the order shows
       act(
         () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })),
       );
