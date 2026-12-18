@@ -1,4 +1,12 @@
-# Runbook: swap a product photo (Win2Age → Aarvion)
+# Runbook: swap a product photo (placeholder or Win2Age → Aarvion)
+
+A product may be listed on a **placeholder** photo: the one shared, neutral Aarvion carton
+(`imageSource: "placeholder"`, no product text; the page shows the name and strength around it).
+Since the owner's list of 2026-12-17, 19 products are listed that way
+([missing-products.md](../../missing-products.md)), plus Oloage-KT (Win2Age pack) and Caftop
+(unbranded pack). All of them show in the staff products page under "Needs photo swap"
+(`GET /api/admin/products?needsPhotoSwap=1`). Swapping one changes only its photos: it is
+already listed, priced and in its category.
 
 ## Admin path (preferred)
 
@@ -23,16 +31,15 @@ at `/media/products/<slug>/<sha8>.webp`; nothing is committed to git.
 5. Uploaded files are never deleted: replacing photos leaves the old files in the store
    (storage only; they are not served unless a product references them, but the URL still works).
 
-The git path below stays for the committed seed (the first three Sacuwin products and a fresh
-database).
+The git path below stays for the committed seed (a fresh database, and every product whose photos
+are committed).
 
 ## Git path (the seed)
 
-Only Sacuwin 50, 100 and 200 have Aarvion-printed photos. The other 8 listed products are
-placeholders until Aarvion-branded photos arrive: 7 packs printed under Win2Age Pharma,
-Aarvion's earlier marketer (`imageSource: "win2age"`: `bemptor-r40`, `bemptor-180`,
-`vildage-m-50-500`, `hyloage`, `sysnet-ultra`, `oloage-kt`, `mucohelp`), and `caftop`, whose
-pack carries no mark (`"unbranded"`). This runbook replaces them with Aarvion photos.
+30 products show the owner's Aarvion pack photos (2026-12-17). Still to swap: the 19 on the
+shared placeholder (`"placeholder"`, listed in [missing-products.md](../../missing-products.md)),
+`oloage-kt` (a Win2Age Pharma pack, `"win2age"`), `caftop` (no mark, `"unbranded"`) and the
+inactive `bemptor-180` (Win2Age). This runbook replaces any of them with Aarvion photos.
 
 ## Before you start
 
@@ -45,18 +52,24 @@ pack carries no mark (`"unbranded"`). This runbook replaces them with Aarvion ph
 1. Branch: `git fetch origin && git switch -c feat/<slug>-aarvion-photos origin/main`.
 2. Add the photos to `assets/products/original/` as `<slug>--<n>--<description>.webp`. Remove
    the old Win2Age files once nothing in `products.json` references them
-   (`grep -n "<old file>" data/products.json`).
+   (`grep -n "<old file>" data/products.json`). Never remove or edit
+   `assets/products/placeholder/`: the other placeholder products still use it.
 3. In `data/products.json` for that product, set `images` (display order), `heroImage` (one of
-   them) and `imageSource: "aarvion"`. Clear any `notes` the new photos answer.
-4. Regenerate the cutout at `assets/products/cutout/<slug>.webp` from the new hero.
+   them) and `imageSource: "aarvion"`. Clear any `notes` the new photos answer (for a
+   placeholder product, the "Placeholder photo: …" note).
+4. Make the cutout at `assets/products/cutout/<slug>.webp` from the new hero (a placeholder
+   product has none of its own yet: it used the shared placeholder cutout).
    `python3 -I scripts/make_cutouts.py .` rewrites every cutout; restore the others with
    `git checkout -- assets/products/cutout/<other>.webp` (not verified here). Run `git status` and
    confirm only `assets/products/cutout/<slug>.webp` changed, or every product's hash churns.
 5. `pnpm images:sync`. The new files get new content-hash names, so every CDN cache misses; the
    old files under `public/products/<slug>/` are deleted.
 6. Tests that pin photo details: `scripts/sync-product-images.test.ts` expects 3 photos for
-   `sacuwin-50` and 2 for `mucohelp`, and 1000 × 1000 for the first Sacuwin 50 photo; update them
-   if you change those products. Then:
+   `sacuwin-50` and 1 for `mucohelp`, and 1500 × 1500 for the first Sacuwin 50 photo;
+   `src/server/catalogue/catalogue-data.test.ts` lists which of the owner's rows had a photo
+   (`"photo"` / `"no-photo"`) and expects exactly those 19 on the placeholder: flip the row to
+   `"photo"` for a product you swap; `tests/int/admin-products.test.ts` counts the
+   "Needs photo swap" list (22). Then:
 
    ```sh
    pnpm lint && pnpm typecheck && pnpm test:unit && pnpm test:int && pnpm build
@@ -78,6 +91,9 @@ pack carries no mark (`"unbranded"`). This runbook replaces them with Aarvion ph
 
 The seed does not update existing products, so the new `images` and `cutout` reach a database
 only through:
+- **a catalogue migration** shipped with the change (`src/server/catalogue/migrations.ts`, a
+  `photos` change matched by the old hero's `src`; run `pnpm catalogue:migrate --check`, then
+  `pnpm catalogue:migrate`), as the owner's list of 2026-12-17 did;
 - **a targeted update before phase D** (not verified here; on Preview or Production only with
   the owner's OK, recorded in `docs/decisions/rulings.md`): in mongosh,
   `db.products.updateOne({ slug: "<slug>" }, { $set: { images, cutout, imageSource: "aarvion", updatedAt: new Date() } })`.
@@ -93,8 +109,8 @@ only through:
 
 ## What changes on the site
 
-- The product page's Win2Age caption disappears when `imageSource` is no longer `win2age`
-  (UI plan Task 32, planned).
+- The product page's Win2Age caption disappears when `imageSource` is no longer `win2age`.
+- A placeholder product's page, pocket and bento art switch from the shared carton to its pack.
 - The banner rule still holds: a Win2Age pack never leads a banner (DESIGN.md).
 
 ## Files touched

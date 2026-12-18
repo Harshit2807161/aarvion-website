@@ -1,44 +1,42 @@
-# Products missing from the website
+# Products waiting for a photo
 
-20 catalogue products have **no photo** in the shared Drive folder (`Online portal Webp Images/Luxatin-300_`, 276 images), so they are left off the site for now. Vildage-M **50/1000** is also missing (only 50/500 was photographed).
+All 51 products in the owner's list of 2026-12-17 are listed ([catalogue.md](catalogue.md)). These **19** had no photo in the owner's photo set, so they show the shared **placeholder pack** (`imageSource: "placeholder"`, `assets/products/placeholder/pack.webp`). The staff products page lists them under "Needs photo swap".
 
-Searched: every image's printed text (OCR) for each product name and molecule; the parent folder (only this subfolder is shared); and the wider Drive by name.
+| Therapy area | Product | Composition | MRP |
+|---|---|---|---|
+| Cardiology | Irbepex-AM | Irbesartan 150 mg + Amlodipine 2.5 mg | ₹267 |
+| Cardiology | Telmineo-CT | Telmisartan 40 mg + Chlorthalidone 12.5 mg | ₹330 |
+| Diabetology | Empamed 10 | Empagliflozin 10 mg | ₹165 |
+| Diabetology | Empamed 25 | Empagliflozin 25 mg | ₹266 |
+| Diabetology | Empamed-L 10/5 | Empagliflozin 10 mg + Linagliptin 5 mg | ₹199 |
+| Diabetology | Empamed-L 25/5 | Empagliflozin 25 mg + Linagliptin 5 mg | ₹290 |
+| Diabetology | Empamed-M 12.5/500 | Empagliflozin 12.5 mg + Metformin Hydrochloride 500 mg | ₹194 |
+| Diabetology | Empamed-M 12.5/850 | Empagliflozin 12.5 mg + Metformin Hydrochloride 850 mg | ₹216 |
+| Diabetology | Empamed-S 25/100 | Empagliflozin 25 mg + Sitagliptin 100 mg | ₹410 |
+| Diabetology | Linasure 2.5/500 | Linagliptin 2.5 mg + Metformin Hydrochloride 500 mg | ₹154 |
+| Diabetology | Linasure-5 | Linagliptin 5 mg | ₹191 |
+| Diabetology | Repage-2 | Repaglinide 2 mg | ₹285 |
+| Diabetology | Vgnorm 0.2 | Voglibose 0.2 mg | ₹127 |
+| Diabetology | Vgnorm 0.3 | Voglibose 0.3 mg | ₹154 |
+| Diabetology | Vildage 50 | Vildagliptin 50 mg | ₹230 |
+| Diabetology | Vildage-M 50/1000 | Vildagliptin 50 mg + Metformin Hydrochloride 1000 mg | ₹263 |
+| Respiratory | Erdogem | Erdosteine 300 mg | ₹447 |
+| Respiratory | Erdogem-AB | Erdosteine 300 mg + Acebrophylline 100 mg | ₹465 |
+| Orthopaedics | Febuneo-40 | Febuxostat 40 mg | ₹240 |
 
-| Therapy area | Product | Composition |
-|---|---|---|
-| Cardiology | Pitatab 2 & 4 Tablets | Pitavastatin 2 mg & 4 mg |
-| Cardiology | Pitatab-F Tablets | Pitavastatin 2 mg + Fenofibrate 67.5 mg |
-| Gastroenterology | Dexmore-60 Capsules | Dexlansoprazole 60 mg |
-| Gastroenterology | Qraft Oral Suspension (Sugar Free) | Sodium Alginate 250 mg + Sodium Bicarbonate 133.5 mg + Calcium Carbonate 80 mg per 5 ml |
-| Diabetology | Natesure Forte Tablets | Nateglinide 60 mg + Metformin 500 mg + Voglibose 0.3 mg |
-| Diabetology | Natesure Plus Tablets | Nateglinide 60 mg + Metformin 500 mg + Voglibose 0.2 mg |
-| Diabetology | Natesure-M 60 Tablets | Nateglinide 60 mg + Metformin 500 mg |
-| Diabetology | Istaglip D 10/100 Tablets | Dapagliflozin 10 mg + Sitagliptin 100 mg |
-| Diabetology | Istaglip 50 & 100 Tablets | Sitagliptin 50 mg & 100 mg |
-| Diabetology | Istaglip M 50/500 & 50/1000 Tablets | Sitagliptin 50 mg + Metformin 500 mg & 1000 mg |
-| Diabetology | Linasure-M 2.5/500 Tablets | Linagliptin 2.5 mg + Metformin 500 mg |
-| Diabetology | Linasure-5 Tablets | Linagliptin 5 mg |
-| Diabetology | Lobemed Tablets | Lobeglitazone 0.5 mg |
-| Diabetology | Qdapa-10 Tablets | Dapagliflozin 10 mg |
-| Diabetology | Vgnorm 0.2 & 0.3 Tablets | Voglibose 0.2 mg & 0.3 mg |
-| Diabetology | Glyciwin-M1 & M2 Tablets | Glimepiride 1 mg & 2 mg + Metformin 500 mg |
-| Orthopaedics | Qcerin-50 Capsules | Diacerein 50 mg |
-| Ophthalmology | Hyloage-PG Eye Drops | Sodium Hyaluronate 0.15% + Polyethylene Glycol 400 0.4% + Propylene Glycol 0.3% |
-| Urology | Silonice 8 Capsules | Silodosin 8 mg |
-| Urology | Silonice D8 Capsules | Silodosin 8 mg + Dutasteride 0.5 mg |
-| Diabetology | Vildage-M 50/1000 Tablets | Vildagliptin 50 mg + Metformin 1000 mg |
+## Also waiting
 
-## To add a product later
+- **Caftop** (unbranded pack) and **Oloage-KT** (Win2Age pack) keep their earlier photos; they are not in the owner's photo set and stay on "Needs photo swap".
+- **Flagged rows** where the list and the pack photo disagree (Mucohelp, Qcerin-50, Sysnet Ultra, Qraft, Glyciwin-M1/M2, Dexmore-60, Irbepex-AM): see [catalogue.md](catalogue.md#flagged-rows-the-list-and-the-pack-photo-disagree). Each needs the owner's answer.
+- **Manufacturers:** the owner's photos show only the front of each pack, so `manufacturer` is `null` for every product added on 2026-12-17.
+
+## To swap a placeholder for the real photo
 
 Send, per product:
-1. Front, back and side photos of the pack on a white background, square (1000x1000 or larger).
-2. The back panel must show **MRP and pack size** clearly. If MRP can't be read, the site uses **Rs 404** (selling price Rs 384).
-3. Then an admin adds it (`POST /api/admin/products`, after uploading the photos; the steps are in [the add-a-product runbook](dev/runbooks/add-a-product.md)). No code change needed. The product starts inactive until it is switched on.
+1. Front, back and side photos of the pack on a white background, square (1000 × 1000 or larger).
+2. The back panel must show **MRP and pack size** clearly; if it differs from the list, the MRP changes too ([change-an-mrp.md](dev/runbooks/change-an-mrp.md)).
+3. Then staff upload them and point the product at them (`POST /api/admin/products/<slug>/photos`, then `PUT /api/admin/products/<slug>/images` with `imageSource: "aarvion"`), or a developer adds them to the seed; both are in [the swap-a-product-photo runbook](dev/runbooks/swap-a-product-photo.md). The product is already listed, so nothing else changes.
 
 ## Not used as stand-ins
 
-Some Shilpex Pharmysis packs in the folder have the same molecules (Vglos-0.3 / Vgnorm, Glustar-1/2 / Glyciwin, Hicerin / Qcerin-50). They print another company's brand name, so they are **not** used.
-
-## Placeholder photos in use
-
-8 listed products use Win2Age-era packs (Aarvion's earlier marketer) until Aarvion-branded photos arrive. `imageSource` in `data/products.json` marks them (`win2age`), and the admin dashboard will have a "needs photo swap" filter.
+Some Shilpex Pharmysis packs in the first Drive folder have the same molecules (Vglos-0.3 / Vgnorm, Glustar-1/2 / Glyciwin, Hicerin / Qcerin-50). They print another company's brand name, so they are **not** used.
