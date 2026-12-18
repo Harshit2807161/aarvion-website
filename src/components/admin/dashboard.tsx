@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { DashboardCounts, StaffOrderRow } from "@/server/admin/orders";
 import type { RxQueueRow } from "@/server/admin/rx-queue";
 import { adminFetch } from "./admin-api";
+import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 
@@ -78,7 +79,7 @@ export function Dashboard() {
   const canOrders = hasCap(me, "orders.read");
   const canQueues = hasCap(me, "queues.act");
   const [data, setData] = useState<Loaded | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<ReadFailure | null>(null);
   const [busy, setBusy] = useState(true); // the first load is under way
   const inflight = useRef(false);
   const [opened] = useState(() => Date.now()); // the date line before the first answer
@@ -100,10 +101,10 @@ export function Dashboard() {
       inflight.current = false;
       setBusy(false);
       if (!counts.ok) {
-        setFailed(true);
+        setFailed(counts);
         return;
       }
-      setFailed(false);
+      setFailed(null);
       // A table that failed to load keeps its previous rows (or none) and says so: the counts
       // are the page, but empty headers would read as "nothing waiting".
       setData((prev) => ({
@@ -147,7 +148,7 @@ export function Dashboard() {
       </div>
       {failed && (
         <div className="signout-error" role="alert">
-          <span>{COPY.loadFailed}</span>
+          <span>{readFailureText(ADMIN_COPY.readFailure.subjects.dashboard, failed)}</span>
         </div>
       )}
       <ul className="counts" aria-label={COPY.countsLabel} aria-busy={busy}>

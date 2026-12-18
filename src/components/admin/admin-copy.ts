@@ -19,6 +19,27 @@ export const ADMIN_COPY = {
   signOut: "Sign out", // plan
   signOutFailed: "Signing out did not finish, so you are still signed in. Try again.", // awaiting owner approval
   retry: "Try again", // awaiting owner approval
+  // A failed read of a list or page (`read-failure.ts`), worded by what answered (D24 Minor 1).
+  readFailure: {
+    network: (what: string) => `${what} could not be loaded. Check your connection and try again.`,
+    limited: (what: string) =>
+      `${what} could not be loaded: too many requests in a short time. Wait a minute and try again.`,
+    server: (what: string) =>
+      `${what} could not be loaded: something went wrong on our side. Try again in a moment.`,
+    forbidden: (what: string) => `${what} could not be loaded: your account does not have access.`,
+    refused: (what: string, code: string) => `${what} could not be loaded (${code}).`,
+    // What each screen names when its read fails.
+    subjects: {
+      gate: "The staff admin",
+      rxQueue: "The prescriptions",
+      rx: "This prescription",
+      orders: "The orders",
+      products: "The products",
+      dashboard: "The dashboard",
+      queue: "This queue",
+      messages: "The messages",
+    },
+  }, // awaiting owner approval
   roles: { pharmacist: "Pharmacist", operations: "Operations", admin: "Admin" } satisfies Record<
     StaffRole,
     string
@@ -34,7 +55,6 @@ export const ADMIN_COPY = {
   }, // prototype and plan
   gate: {
     loading: "Loading the staff admin…", // awaiting owner approval
-    loadFailed: "The staff admin could not be loaded. Check your connection and try again.", // awaiting owner approval
     retry: "Try again", // awaiting owner approval
     signInTitle: "Sign in to the staff admin", // plan
     signInHelp: "Use the phone number or email on your staff account.", // awaiting owner approval
@@ -52,6 +72,7 @@ export const ADMIN_COPY = {
   },
   viewer: {
     title: "Prescription file", // plan
+    scrollLabel: "Prescription file, scrolls when zoomed", // awaiting owner approval (D24 visual pass)
     loading: "Loading the prescription…", // awaiting owner approval
     rendering: "Drawing the pages…", // awaiting owner approval
     failed: "The prescription file could not be loaded. Check your connection and try again.", // awaiting owner approval
@@ -95,14 +116,12 @@ export const ADMIN_COPY = {
     },
     foot: "Up and down move · Enter opens", // prototype (without the search key)
     loading: "Loading the prescriptions…", // awaiting owner approval
-    loadFailed: "The prescriptions could not be loaded. Check your connection and try again.", // awaiting owner approval
     retry: "Try again", // awaiting owner approval
     more: "Load more", // awaiting owner approval
     shown: (n: number) => `${n} shown, oldest first`, // awaiting owner approval (prototype: "n of m prescriptions, oldest first")
     shownDecided: (n: number) => `${n} shown, newest decision first`, // awaiting owner approval
     review: {
       back: "Queue", // prototype
-      loadFailed: "This prescription could not be loaded. Check your connection and try again.", // awaiting owner approval
       notFound: "This prescription was not found.", // awaiting owner approval
       uploaded: (when: string) => `uploaded ${when}`, // prototype
       waiting: (age: string) => `waiting ${age}`, // prototype
@@ -230,7 +249,6 @@ export const ADMIN_COPY = {
     title: "Dashboard", // prototype
     dateLine: (day: string) => `${day}.`, // awaiting owner approval (replaces the prototype's example-data line)
     refresh: "Refresh", // plan
-    loadFailed: "The dashboard could not be loaded. Check your connection and try again.", // awaiting owner approval
     countsLabel: "Work waiting", // prototype
     rx: "Rx awaiting review", // plan
     confirm: "Orders to confirm", // awaiting owner approval
@@ -281,7 +299,6 @@ export const ADMIN_COPY = {
     title: "Queues", // prototype (nav)
     sub: "Payments, refunds, returns and cash that need a person. Each action is checked by the server, then its queue reloads.",
     viewOnly: "Your role can see these queues but not act on them.",
-    loadFailed: "This queue could not be loaded. Check your connection and try again.",
     empty: "Nothing waiting.",
     more: "Only the oldest are shown here.",
     seeAll: "Open the full list in Orders",
@@ -539,7 +556,6 @@ export const ADMIN_COPY = {
     emptyHint: "Clear a filter or the search to see more.", // prototype
     count: (n: number) => `Showing ${n} ${n === 1 ? "order" : "orders"}`, // awaiting owner approval
     more: "Load more orders", // awaiting owner approval
-    loadFailed: "The orders could not be loaded. Check your connection and try again.", // awaiting owner approval
     loading: "Loading orders…", // awaiting owner approval
     // Detail
     back: "All orders", // awaiting owner approval
@@ -842,6 +858,10 @@ export const ADMIN_COPY = {
     areaStatuses: { live: "Live", coming_soon: "Coming soon", hidden: "Hidden" }, // awaiting owner approval
     areaSave: "Save", // awaiting owner approval
     areaSaved: (name: string) => `${name} saved.`, // awaiting owner approval
+    // D24 Minor 4: a live area set to Hidden or Coming soon asks first.
+    areaOffTitle: (name: string) => `Take ${name} off the store?`, // awaiting owner approval
+    areaOffBody: "Shoppers will no longer see or buy this area's products until it is live again.", // awaiting owner approval
+    areaOffOk: "Take it off the store", // awaiting owner approval
     areaEdit: (name: string) => `Edit ${name}`, // awaiting owner approval
     areaErrors: {
       invalid_request: "The name must be 2 to 40 characters, with no hidden characters.", // awaiting owner approval
@@ -1147,8 +1167,12 @@ export const ADMIN_COPY = {
       not_found: "This message was not found.",
       resend_unconfirmed:
         "We could not confirm the resend. Wait a minute and refresh before trying again.",
-      rate_limited: "Too many resends in a short time. Wait a few minutes, then try again.",
-      other: "The message could not be resent. Try again.",
+      // The limiter is the staff member's shared 300-an-hour bucket, not a count of resends.
+      rate_limited: "Too many staff actions in a short time. Wait a few minutes, then try again.",
+      forbidden: "Your role cannot resend messages.",
+      server: "Something went wrong on our side. Refresh the list before you try again.",
+      network: "The message could not be resent. Check your connection and try again.",
+      refused: (code: string) => `The message could not be resent (${code}).`,
     }, // awaiting owner approval
     empty: "No failed messages.", // awaiting owner approval
     emptyOrder: "No messages were sent for this order.", // awaiting owner approval
@@ -1156,6 +1180,5 @@ export const ADMIN_COPY = {
     more: "Load more", // awaiting owner approval
     refresh: "Refresh", // awaiting owner approval
     loading: "Loading the messages…", // awaiting owner approval
-    loadFailed: "The messages could not be loaded. Check your connection and try again.", // awaiting owner approval
   },
 } as const;

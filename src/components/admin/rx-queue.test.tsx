@@ -197,10 +197,20 @@ describe("the queue", () => {
     expect(screen.getByText("No prescriptions waiting.")).toBeInTheDocument();
   });
 
+  it("a 403 (a role without rx.read, by a typed URL) says so, not the connection (D24 Minor 1)", async () => {
+    mockApi(() => json(403, { error: "forbidden" }));
+    await mount();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The prescriptions could not be loaded: your account does not have access.",
+    );
+  });
+
   it("a failed load shows an error and Try again, not an empty table", async () => {
     const fn = mockApi(() => json(500, { error: "server" }));
     await mount();
-    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The prescriptions could not be loaded: something went wrong on our side. Try again in a moment.",
+    );
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     fn.mockImplementation(async () => json(200, { rows: PENDING_ROWS, next: null }));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
