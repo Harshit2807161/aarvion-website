@@ -335,6 +335,21 @@ describe("filters in the address", () => {
   });
 });
 
+describe("a default MRP", () => {
+  it("is marked '(default)' in the table, and only then", async () => {
+    mockProductsApi({
+      rows: [
+        ROWS[0]!,
+        { ...ROWS[1]!, mrpPaise: 40400, sellingPaise: 38400, mrpSource: "default" },
+        ROWS[2]!,
+      ],
+    });
+    await mountProducts();
+    expect(within(bodyRows()[1]!).getByText("₹404 (default)")).toBeInTheDocument();
+    expect(within(bodyRows()[0]!).queryByText(/default/)).not.toBeInTheDocument();
+  });
+});
+
 describe("a switch in flight", () => {
   it("is locked until the answer comes, so a second click sends nothing", async () => {
     let release!: (r: Response) => void;

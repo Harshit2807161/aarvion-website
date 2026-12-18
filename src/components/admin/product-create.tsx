@@ -48,6 +48,7 @@ type Photo = {
   name: string;
   src: string | null;
   status: "uploading" | "done" | "failed";
+  file?: File; // kept while failed, so Try again needs no new choice
   error?: string;
 };
 let nextId = 1;
@@ -72,6 +73,9 @@ export function ProductCreate({
   const [photos, setPhotos] = useState<Photo[]>([]);
   const slugTouched = useRef(false);
   const checkedSlug = useRef(""); // the slug last found free
+  const removed = useRef(new Set<number>()); // photos removed while their upload was in flight
+  const [checking, setChecking] = useState(false); // the slug is being checked
+  const [mrpNa, setMrpNa] = useState(false);
   const familyTouched = useRef(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -82,11 +86,13 @@ export function ProductCreate({
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
   const rxForced = f.schedule === "H" || f.schedule === "H1";
   const slugOk = SLUG_RE.test(f.slug) && f.slug.length <= 64;
-  const slugLocked = photos.length > 0;
+  // A photo that failed to upload holds nothing under the slug, so it does not lock it.
+  const slugLocked = photos.some((p) => p.status !== "failed") || checking;
   const dirty =
     JSON.stringify(f) !== JSON.stringify(INITIAL) ||
     composition.some((c) => c.ingredient || c.strength) ||
-    slugLocked;
+    slugLocked ||
+    mrpNa;
   const requestClose = () => (dirty ? setAsking(true) : onClose());
 
   const setName = (name: string) =>
@@ -98,14 +104,15 @@ export function ProductCreate({
   const upload = async (file: File) => {
     const id = nextId++;
     const put = (it: Photo) =>
-      setPhotos((p) =>
-        p.some((x) => x.id === id) ? p.map((x) => (x.id === id ? it : x)) : [...p, it],
-      );
+      removed.current.has(id)
+        ? undefined
+        : setPhotos((p) =>
+            p.some((x) => x.id === id) ? p.map((x) => (x.id === id ? it : x)) : [...p, it],
+          );
     const base = { id, name: file.name, src: null };
-    if (!TYPES.includes(file.type))
-      return put({ ...base, status: "failed", error: COPY.badType(file.name) });
-    if (file.size > MAX_BYTES)
-      return put({ ...base, status: "failed", error: COPY.tooBig(file.name) });
+    const fail = (error: string) => put({ ...base, status: "failed", error, file });
+    if (!TYPES.includes(file.type)) return fail(COPY.badType(file.name));
+    if (file.size > MAX_BYTES) return fail(COPY.tooBig(file.name));
     put({ ...base, status: "uploading" });
     const res = await adminFetch<{ image: { src: string } }>(
       `/api/admin/products/${f.slug}/photos?kind=photo`,
@@ -113,21 +120,38 @@ export function ProductCreate({
     );
     if (res.ok) return put({ ...base, status: "done", src: res.data.image.src });
     const errors: Record<string, string> = COPY.uploadErrors;
-    put({
-      ...base,
-      status: "failed",
-      error:
-        res.error === "busy"
-          ? COPY.busy(res.retryAfterSec)
-          : Object.hasOwn(errors, res.error)
-            ? errors[res.error]!
-            : failureText(res),
-    });
+    fail(
+      res.error === "busy"
+        ? COPY.busy(res.retryAfterSec)
+        : Object.hasOwn(errors, res.error)
+          ? errors[res.error]!
+          : failureText(res),
+    );
+  };
+
+  /** Is the slug free? Only a 404 says so; a 5xx or no answer is an error and nothing uploads. */
+  const slugFree = async (): Promise<boolean> => {
+    if (checkedSlug.current === f.slug) return true;
+    setChecking(true);
+    const res = await adminFetch(`/api/admin/products/${f.slug}`);
+    setChecking(false);
+    if (res.ok) setErrs({ slug: COPY.createErrors.slug_taken });
+    else if (res.status !== 404) setFailure(COPY.slugCheckFailed);
+    else {
+      checkedSlug.current = f.slug;
+      return true;
+    }
+    return false;
+  };
+
+  const retry = (p: Photo) => {
+    setPhotos((q) => q.filter((x) => x.id !== p.id));
+    void upload(p.file!);
   };
 
   const done = photos.filter((p) => p.status === "done");
   const uploading = photos.some((p) => p.status === "uploading");
-  const mrp = f.mrp.trim() === "" ? null : parseMrp(f.mrp);
+  const mrp = mrpNa ? null : parseMrp(f.mrp);
 
   const check = (): boolean => {
     const e: Record<string, string> = {};
@@ -143,7 +167,7 @@ export function ProductCreate({
     if (tidy(f.packLabel) === "") e.packLabel = COPY.errPack;
     if (tidy(f.marketer) === "") e.marketer = COPY.errMarketer;
     if (mrp && !mrp.ok) e.mrp = mrp.error;
-    if (done.length === 0) e.photos = COPY.errPhoto;
+    if (done.length === 0 && f.source !== "placeholder") e.photos = COPY.errPhoto;
     setErrs(e);
     if (Object.keys(e).length > 0)
       queueMicrotask(() =>
@@ -164,7 +188,7 @@ export function ProductCreate({
     })),
     dosageForm: tidy(f.dosageForm),
     packLabel: tidy(f.packLabel),
-    mrpPaise: mrp && mrp.ok ? mrp.paise : null,
+    mrpPaise: mrp && mrp.ok ? mrp.paise : null, // null: the server's default price
     schedule: f.schedule,
     rxRequired: rxForced || f.rx,
     manufacturer: tidy(f.maker) || null,
@@ -198,9 +222,13 @@ export function ProductCreate({
       const hit = findStaffCopyClaims(t)[0];
       if (hit !== undefined) return { key, text: COPY.claims(names[key]!, hit) };
     }
-    const slugHit = findSlugClaims([b.slug, b.familySlug])[0];
-    if (slugHit !== undefined)
-      return { key: "slug", text: COPY.claims(COPY.createFieldNames.slug, slugHit) };
+    for (const [key, slug, label] of [
+      ["slug", b.slug, COPY.createFieldNames.slug],
+      ["family", b.familySlug, COPY.createFieldNames.familySlug],
+    ] as const) {
+      const hit = findSlugClaims([slug])[0];
+      if (hit !== undefined) return { key, text: COPY.claims(label, hit) };
+    }
     return { key: "", text: COPY.claimsUnknown };
   };
 
@@ -427,11 +455,19 @@ export function ProductCreate({
                   inputMode="decimal"
                   autoComplete="off"
                   value={f.mrp}
+                  disabled={mrpNa}
                   onChange={(e) => set("mrp", e.target.value)}
                   {...invalid("mrp")}
                 />
               </div>
-              <span className="hint">{COPY.mrpOptionalHint}</span>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={mrpNa}
+                  onChange={(e) => setMrpNa(e.target.checked)}
+                />
+                {COPY.mrpNa}
+              </label>
               {err("mrp")}
             </div>
             <div className="field">
@@ -488,11 +524,19 @@ export function ProductCreate({
                       {p.error}
                     </span>
                   )}
+                  {p.status === "failed" && p.file && (
+                    <button type="button" className="btn sm" onClick={() => retry(p)}>
+                      {COPY.tryAgain}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn sm ghost"
                     aria-label={COPY.removePhoto(photos.indexOf(p) + 1)}
-                    onClick={() => setPhotos((q) => q.filter((x) => x.id !== p.id))}
+                    onClick={() => {
+                      removed.current.add(p.id);
+                      setPhotos((q) => q.filter((x) => x.id !== p.id));
+                    }}
                   >
                     {COPY.remove}
                   </button>
@@ -500,6 +544,9 @@ export function ProductCreate({
               ))}
             </ul>
             {!slugOk && <span className="hint">{COPY.slugFirst}</span>}
+            {f.source === "placeholder" && done.length === 0 && (
+              <span className="hint">{COPY.placeholderNote}</span>
+            )}
             <label className="btn sm pd-file" htmlFor="pc-add">
               {COPY.addPhotos}
             </label>
@@ -516,12 +563,8 @@ export function ProductCreate({
                 e.target.value = "";
                 void (async () => {
                   // Photos are stored under the slug even when a product already has it, so a
-                  // taken slug is found first (200 = taken, 404 = free).
-                  if (checkedSlug.current !== f.slug) {
-                    const taken = await adminFetch(`/api/admin/products/${f.slug}`);
-                    if (taken.ok) return setErrs({ slug: COPY.createErrors.slug_taken });
-                    checkedSlug.current = f.slug;
-                  }
+                  // taken slug is found first (see `slugFree`).
+                  if (!(await slugFree())) return;
                   for (const file of files) await upload(file);
                 })();
               }}

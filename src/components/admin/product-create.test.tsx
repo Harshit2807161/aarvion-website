@@ -9,7 +9,11 @@ import {
   product,
   type Call,
 } from "../../../tests/helpers/admin-products";
-import { mockPathname } from "../../../tests/helpers/navigation-mocks";
+import {
+  mockPathname,
+  mockSearchParams,
+  routerSpies,
+} from "../../../tests/helpers/navigation-mocks";
 import { ADMIN_COPY } from "./admin-copy";
 
 /** The Add product panel (Task D20 part D). */
@@ -60,6 +64,7 @@ async function fill(dlg: HTMLElement) {
   type(within(dlg).getByLabelText("Dosage form"), "Film-coated tablet");
   type(within(dlg).getByLabelText("Pack"), "Strip of 15 tablets");
   type(within(dlg).getByLabelText("Marketer"), "Aarvion Pharmaceuticals");
+  type(within(dlg).getByLabelText("MRP (₹ per pack)"), "404");
   await addPhoto(dlg);
 }
 const submit = async (dlg: HTMLElement) => {
@@ -150,13 +155,41 @@ describe("saving", () => {
     ).toBe(true);
   });
 
-  it("an empty MRP is sent as null (the server's default price)", async () => {
+  it("the MRP is required unless 'Printed MRP not available' is ticked, which sends null", async () => {
     const { calls } = api();
     await mountProducts();
     const dlg = await open();
     await fill(dlg);
+    type(within(dlg).getByLabelText("MRP (₹ per pack)"), "");
+    await submit(dlg);
+    expect(within(dlg).getByText("Enter the MRP.")).toBeInTheDocument();
+    expect(posts(calls, "/api/admin/products")).toEqual([]);
+    fireEvent.click(
+      within(dlg).getByLabelText("Printed MRP not available — use the default (₹404)"),
+    );
+    expect(within(dlg).getByLabelText("MRP (₹ per pack)")).toBeDisabled();
     await submit(dlg);
     expect(posts(calls, "/api/admin/products")[0]!.body).toMatchObject({ mrpPaise: null });
+  });
+
+  it("on the Placeholder source no photo is needed, and the body carries none", async () => {
+    const { calls } = api();
+    await mountProducts();
+    const dlg = await open();
+    await fill(dlg);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Remove photo 1" }));
+    await submit(dlg);
+    expect(within(dlg).getAllByText("Add at least one photo of the pack.").length).toBeGreaterThan(
+      0,
+    );
+    type(within(dlg).getByLabelText("Photos show"), "placeholder");
+    expect(within(dlg).getByText(/shared placeholder pack is shown until/)).toBeInTheDocument();
+    await submit(dlg);
+    expect(posts(calls, "/api/admin/products")[0]!.body).toMatchObject({
+      images: [],
+      cutout: null,
+      imageSource: "placeholder",
+    });
   });
 
   it("checks the required fields and sends nothing", async () => {
@@ -173,6 +206,7 @@ describe("saving", () => {
       "Enter the dosage form.",
       "Enter the pack, for example Strip of 10 tablets.",
       "Enter the marketer.",
+      "Enter the MRP.",
       "Add at least one photo of the pack.",
     ])
       expect(within(dlg).getAllByText(words).length).toBeGreaterThan(0);
@@ -245,6 +279,100 @@ describe("a slug that is taken", () => {
   });
 });
 
+describe("uploads", () => {
+  const slow = () => {
+    let release!: (r: Response) => void;
+    return {
+      wait: new Promise<Response>((r) => (release = r)),
+      done: () => release(json(201, { image: { src: `${MEDIA}1.webp`, width: 8, height: 8 } })),
+    };
+  };
+
+  it("a failed file does not lock the slug", async () => {
+    api((c) =>
+      c.method === "POST" && c.path.includes("/photos")
+        ? json(415, { error: "unsupported_type" })
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    type(within(dlg).getByLabelText("Name"), "Vildage-M 50/1000");
+    await addPhoto(dlg);
+    expect(within(dlg).getByText(/not a JPG, PNG or WebP/)).toBeInTheDocument();
+    expect(within(dlg).getByLabelText("Slug")).toBeEnabled();
+  });
+
+  it("Try again uploads a failed file again", async () => {
+    let busy = true;
+    const { calls } = api((c) =>
+      c.method === "POST" && c.path.includes("/photos") && busy
+        ? json(503, { error: "busy" }, { "Retry-After": "5" })
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    type(within(dlg).getByLabelText("Name"), "Vildage-M 50/1000");
+    await addPhoto(dlg);
+    expect(within(dlg).getByText(/busy.*5 seconds/)).toBeInTheDocument();
+    busy = false;
+    fireEvent.click(within(dlg).getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(posts(calls, "/api/admin/products/vildage-m-50-1000/photos?kind=photo")).toHaveLength(2);
+    expect(within(dlg).queryByText(/busy/)).not.toBeInTheDocument();
+  });
+
+  it("a photo removed mid-upload stays removed", async () => {
+    const up = slow();
+    api((c) =>
+      c.method === "POST" && c.path.includes("/photos")
+        ? (up.wait as unknown as Response)
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    type(within(dlg).getByLabelText("Name"), "Vildage-M 50/1000");
+    await addPhoto(dlg);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Remove photo 1" }));
+    await act(async () => up.done());
+    expect(within(dlg).queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("only a 404 counts as a free slug: a 5xx or no answer uploads nothing, and the slug is locked meanwhile", async () => {
+    let answer: "500" | "pending" = "500";
+    let release!: (r: Response) => void;
+    const { calls } = api((c) =>
+      c.method === "GET" && /^\/api\/admin\/products\/[^/?]+$/.test(c.path)
+        ? answer === "500"
+          ? json(500, { error: "server" })
+          : (new Promise<Response>((r) => (release = r)) as unknown as Response)
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    type(within(dlg).getByLabelText("Name"), "Vildage-M 50/1000");
+    await addPhoto(dlg);
+    expect(posts(calls, "/api/admin/products/vildage-m-50-1000/photos?kind=photo")).toEqual([]);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/could not be checked/);
+    answer = "pending";
+    await addPhoto(dlg);
+    expect(within(dlg).getByLabelText("Slug")).toBeDisabled();
+    await act(async () => release(json(404, { error: "not_found" })));
+    expect(posts(calls, "/api/admin/products/vildage-m-50-1000/photos?kind=photo")).toHaveLength(1);
+  });
+});
+
+describe("the new row", () => {
+  it("clears the filters that would hide it", async () => {
+    api();
+    mockSearchParams.value = new URLSearchParams("status=on");
+    await mountProducts();
+    const dlg = await open();
+    await fill(dlg);
+    await submit(dlg);
+    expect(routerSpies.replace).toHaveBeenLastCalledWith("/admin/products", { scroll: false });
+  });
+});
+
 describe("the server's refusals", () => {
   const refuse = (status: number, error: string) =>
     api((c) =>
@@ -270,6 +398,17 @@ describe("the server's refusals", () => {
     await submit(dlg);
     expect(within(dlg).getByRole("alert")).toHaveTextContent(/^The marketer makes a claim/);
     expect(within(dlg).getByLabelText("Marketer")).toBeInvalid();
+  });
+
+  it("400 claims_not_allowed in the family slug says the family slug", async () => {
+    refuse(400, "claims_not_allowed");
+    await mountProducts();
+    const dlg = await open();
+    await fill(dlg);
+    type(within(dlg).getByLabelText("Family slug"), "cure-sugar");
+    await submit(dlg);
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/^The family slug makes a claim/);
+    expect(within(dlg).getByLabelText("Family slug")).toBeInvalid();
   });
 
   it("400 claims_not_allowed in the slug says the slug", async () => {
