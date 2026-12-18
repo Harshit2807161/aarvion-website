@@ -1023,6 +1023,26 @@ describe("a blocked refund", () => {
     expect(await reread(order)).toEqual(order);
   });
 
+  it("mark_refunded answers gateway_unavailable when the refund itself cannot be read (D24 Minor 7)", async () => {
+    const { order, paymentId, amountPaise } = await blockedRefund("already_refunded");
+    const real = await fake.refund({ paymentId, amountPaise, receipt: "by_hand" });
+    const staff = await staffAs("operations");
+    setDepsForTests({
+      payments: {
+        ...fake,
+        fetchRefund: async () => {
+          throw new GatewayError("unavailable");
+        },
+      },
+    });
+    const body = refundAction(order, { action: "mark_refunded", refundId: real.refundId });
+    expect(await act(order, body, staff)).toEqual({ ok: false, error: "gateway_unavailable" });
+    expect(await reread(order)).toEqual(order);
+    expect(await audits("refund.resolved")).toHaveLength(0);
+    expect(await outbox(order)).toEqual([]);
+    setDepsForTests({ payments: fake });
+  });
+
   it("refuses mark_refunded without an id or on a refund that is not markable, and a stale screen", async () => {
     const staff = await staffAs("operations");
     const { order } = await blockedRefund("already_refunded");
