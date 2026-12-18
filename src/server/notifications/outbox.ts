@@ -313,21 +313,16 @@ export async function recoverExpiredLeases(now: Date): Promise<{ resent: number;
 }
 
 /**
- * The enquiries whose email `recoverExpiredLeases(now)` is about to mark `dead`: an expired lease
- * on an enquiry email that has used all its sends. Read just before it, so the sender can write
- * the outcome back to the enquiry (B1 part 2).
+ * The enquiries whose email `recoverExpiredLeases(now)` marked `dead` (`outcome_unknown`, stamped
+ * `updatedAt: now`), read after it from the rows as they now are, so a message a slow sender
+ * settled `sent` in between is never among them (B1 part 2).
  */
-export async function capturedLostEnquiries(now: Date): Promise<ObjectId[]> {
+export async function lostEnquiryEmails(now: Date): Promise<ObjectId[]> {
   const rows = await (
     await notifications()
   )
     .find(
-      {
-        status: "sending",
-        leaseUntil: { $lte: now },
-        type: ENQUIRY_NOTIFY_TYPE,
-        attempts: { $gte: TOTAL_SENDS },
-      },
+      { type: ENQUIRY_NOTIFY_TYPE, status: "dead", lastError: "outcome_unknown", updatedAt: now },
       { projection: { enquiryId: 1 } },
     )
     .toArray();
