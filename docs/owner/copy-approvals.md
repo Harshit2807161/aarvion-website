@@ -175,6 +175,8 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] NEW `cancel.checkingPayment`: "We’re checking your payment. Please try again in a few minutes." (the ruling's wording: a cancel of an unpaid order whose payment Razorpay could not be asked about; nothing changed)
 - [ ] NEW `cancel.paymentReceived`: "Your payment has just come through, so your order is placed. You can still cancel it for a full refund." (the cancel found the payment captured: the order is placed, not cancelled)
 
+- [ ] NEW (checkout review, `CHECKOUT_COPY.review.earlierPaid`): "Your earlier order for this cart has just been paid, so there is nothing to pay again." with the link "See order <number>" (placing the cart again found the earlier unpaid order paid)
+
 ## Phase O: the order list (O19)
 
 **`src/components/orders/order-copy.ts` (`ORDER_COPY.list`)**; the rows are the prototype's (`account.html?state=account-orders`: the number, the items, "Placed <d MMM yyyy>", the total, and the tags "Pharmacist check", "Delivered", "Cancelled"). Not in the prototype:
