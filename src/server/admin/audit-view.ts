@@ -23,7 +23,11 @@ export const AuditFilter = z
     action: z.enum(AUDIT_ACTIONS).optional(),
     targetType: z.enum(AUDIT_TARGET_TYPES).optional(),
     targetId: z.string().max(64).optional(),
-    before: z.iso.datetime().optional(),
+    // The last row's sort key, `<atMs>.<idHex>` (`next` of the previous page).
+    before: z
+      .string()
+      .regex(/^\d{1,15}\.[0-9a-f]{24}$/)
+      .optional(),
   })
   .refine(
     (f) => f.targetId === undefined || (f.targetType && recordIdFits(f.targetType, f.targetId)),
@@ -62,8 +66,9 @@ export type AuditRowView = {
 };
 
 /**
- * One page of the trail, newest first, 50 rows. `next` is the time to pass as `before` for the
- * following page, null on the last. Every row of one instant arrives together, so none is skipped.
+ * One page of the trail, newest first, 50 rows. `next` is the cursor to pass as `before` for the
+ * following page (the last row's `<atMs>.<idHex>`), null on the last; rows of one instant may
+ * span pages, none skipped or repeated.
  */
 export async function listAudit(
   f: AuditFilter,
@@ -74,8 +79,12 @@ export async function listAudit(
     if (!order) return { rows: [], next: null }; // no such order: nothing is filed under it
     rest.targetId = order._id.toHexString();
   }
+  const [ms, idHex] = before?.split(".") ?? [];
   const { rows, more } = await listAuditRows(
-    { ...rest, ...(before && { before: new Date(before) }) },
+    {
+      ...rest,
+      ...(ms && idHex && { after: { at: new Date(Number(ms)), id: new ObjectId(idHex) } }),
+    },
     PAGE,
   );
   const orderIds = rows.filter((r) => r.target?.type === "order" && HEX_ID.test(r.target.id));
@@ -129,5 +138,9 @@ export async function listAudit(
       meta: primitives(r.meta),
     };
   });
-  return { rows: out, next: more && out.length > 0 ? out[out.length - 1]!.at : null };
+  const last = rows.at(-1);
+  return {
+    rows: out,
+    next: more && last ? `${last.at.getTime()}.${last._id.toHexString()}` : null,
+  };
 }

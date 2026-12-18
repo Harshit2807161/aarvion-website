@@ -82,14 +82,23 @@ describe("audit log", () => {
     await ensureIndexes(await getDb());
     const names = (await (await getDb()).collection(AUDIT).indexes()).map((i) => i.name);
     expect(names).toEqual(
-      expect.arrayContaining(["at_desc", "at_id", "actorUserId_at_desc", "action_at", "target_at"]),
+      expect.arrayContaining([
+        "at_id",
+        "actorUserId_at_desc",
+        "action_at",
+        "target_at",
+        "targetType_at",
+      ]),
     );
+    // D24 Minor 8: no query reads `at_desc` since `at_id`; it left the register.
+    expect(names).not.toContain("at_desc");
     const keys = Object.fromEntries(
       (await (await getDb()).collection(AUDIT).indexes()).map((i) => [i.name, i.key]),
     );
     expect(keys.at_id).toEqual({ at: -1, _id: -1 });
     expect(keys.action_at).toEqual({ action: 1, at: -1 });
     expect(keys.target_at).toEqual({ "target.type": 1, "target.id": 1, at: -1 });
+    expect(keys.targetType_at).toEqual({ "target.type": 1, at: -1 });
   });
 
   it("login still succeeds when the audit write fails (F7)", async () => {

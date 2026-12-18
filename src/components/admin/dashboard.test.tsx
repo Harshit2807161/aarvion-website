@@ -260,7 +260,10 @@ describe("Dashboard: Needs attention", () => {
       "/admin/queues#refundsBlocked",
       "/admin/queues#deadNotifications",
     ]);
-    expect(within(panel).queryByText(/Unpaid checks/)).not.toBeInTheDocument();
+    // The real label (D24 Minor 11: this asserted "Unpaid checks", a text the page never had).
+    expect(
+      within(panel).queryByText(/Unpaid orders that cannot be checked/),
+    ).not.toBeInTheDocument();
   });
 
   it("links every queue count, in the camelCase ids the queues page's sections carry", async () => {

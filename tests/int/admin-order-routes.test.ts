@@ -279,6 +279,57 @@ describe("the return queues' index", () => {
   );
 });
 
+// D24 Minor 9 (D19 carry): the dashboard counts and lists these on every load; without an index
+// each was a scan of every order (or every delivered one).
+describe("the payment queues' partial indexes", () => {
+  const CASES = [
+    {
+      queue: "refund_blocked",
+      name: "refund_blocked_updatedAt_id",
+      key: { updatedAt: 1, _id: 1 },
+      partial: { "payment.refund.blocked": { $type: "string" } },
+      match: { "payment.refund": { id: null, blocked: "rejected" } },
+    },
+    {
+      queue: "refund_pending",
+      name: "refund_pending_updatedAt_id",
+      key: { updatedAt: 1, _id: 1 },
+      partial: { "payment.status": "refund_pending" },
+      match: { "payment.status": "refund_pending" },
+    },
+    {
+      queue: "cod_to_collect",
+      name: "cod_to_collect_updatedAt_id",
+      key: { "payment.codCollectedAt": 1, updatedAt: 1, _id: 1 },
+      partial: { status: "delivered", "payment.method": "cod" },
+      match: { "payment.method": "cod", "payment.codCollectedAt": null },
+    },
+  ] as const;
+
+  it.each(CASES)("$queue is read through $name, in the list's keyset order", async (c) => {
+    const idx = (await (await db()).collection(ORDERS_COLLECTION).indexes()).find(
+      (i) => i.name === c.name,
+    );
+    expect(idx).toMatchObject({ key: c.key, partialFilterExpression: c.partial });
+    // Delivered orders outside the queue (a seeded order is COD and uncollected, so these two are
+    // collected): the status and updatedAt indexes would have rows to offer.
+    for (let i = 0; i < 2; i++) {
+      await setOrder(await mk("delivered"), { "payment.codCollectedAt": clock.now() });
+    }
+    await setOrder(await mk("delivered"), c.match);
+    const explained = (await (
+      await db()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .find({ $and: [await staffQueueFilter(c.queue, clock.now())] })
+      .sort({ updatedAt: 1, _id: 1 })
+      .explain("queryPlanner")) as { queryPlanner: { winningPlan: PlanNode } };
+    const stages = planStages(explained.queryPlanner.winningPlan);
+    expect(stages).toContainEqual({ stage: "IXSCAN", indexName: c.name });
+    expect(stages.map((st) => st.stage)).not.toContain("SORT");
+  });
+});
+
 describe("listOrdersForStaff and GET /api/admin/orders", () => {
   it("lists a status oldest change first, 50 a page, with a cursor", async () => {
     const { cookie } = await seedStaff("operations");
