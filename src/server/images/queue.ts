@@ -5,6 +5,10 @@
  * turn in arrival order; at most `IMAGE_MAX_WAITING` may wait behind the running one, and the next
  * is refused with `ImageBusyError` at once (retryable: callers map it to the existing 503 `busy`).
  *
+ * Contract (H12 review, accepted risk): every job must be time-bounded by its caller. The queue
+ * has no deadline of its own: callers bound a decode at 5 s, and a job that never settles (a hung
+ * native call) would hold this instance's queue until the instance is recycled.
+ *
  * This file must not import sharp (see the loader comment in `prescriptions/file-check.ts`); the
  * files that load sharp set `sharp.concurrency(1)` there.
  */

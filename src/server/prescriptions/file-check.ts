@@ -9,7 +9,7 @@ import { scanPdf } from "./pdf-scan";
 // runtime chunk, which breaks the first-load JS ratchet (e2e/budgets.spec.ts). The file tracer
 // still follows this require, so sharp ships with the function.
 const sharp = createRequire(import.meta.url)("sharp") as typeof Sharp;
-// One libvuips thread per job: with the image queue (one job at a time) this bounds the memory of a decode.
+// One libvips thread per job: with the image queue (one job at a time) this bounds the memory of a decode.
 sharp.concurrency(1);
 
 /**

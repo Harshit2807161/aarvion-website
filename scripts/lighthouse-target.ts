@@ -2,9 +2,11 @@
  * The trusted Lighthouse job's gate (H14; rulings R18 and the security follow-ups). Two decisions
  * are made here, before any secret is touched:
  *
- * 1. Is this run built from code we trust? Only a branch of this repository, and only when every
- *    pull request on the commit was opened by an OWNER, MEMBER or COLLABORATOR. A fork never gets
- *    a Lighthouse run (and so never sees the bypass secret).
+ * 1. Is this run built from code we trust? Only a commit at the head of a branch of this
+ *    repository, judged on its same-repository pull requests whenever it has any: each must be by
+ *    an OWNER, MEMBER or COLLABORATOR (a fork's pull request on the same commit is not counted). A
+ *    fork never gets a Lighthouse run (and so never sees the bypass secret). After adopting a
+ *    fork's commit into a branch here, re-run Lighthouse on that branch (owner gate G12).
  * 2. Which Preview URL gets the secret? Never a URL a workflow of the pull request recorded: the
  *    job asks the GitHub Deployments API for the deployment of the commit, takes a `Preview`
  *    deployment whose newest success status was written by the Vercel bot, and uses that status'
