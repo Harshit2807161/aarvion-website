@@ -249,7 +249,6 @@ export function ProductCreate({
         id={id}
         className="input"
         value={f[k] as string}
-        maxLength={extra?.max}
         autoComplete="off"
         onChange={(e) => set(k, e.target.value as never)}
         {...invalid(k)}
@@ -294,7 +293,6 @@ export function ProductCreate({
                 id="pc-name"
                 className="input"
                 value={f.name}
-                maxLength={80}
                 autoComplete="off"
                 data-autofocus
                 onChange={(e) => setName(e.target.value)}
@@ -308,7 +306,6 @@ export function ProductCreate({
                 id="pc-slug"
                 className="input"
                 value={f.slug}
-                maxLength={64}
                 autoComplete="off"
                 disabled={slugLocked}
                 onChange={(e) => {
@@ -330,7 +327,6 @@ export function ProductCreate({
                 id="pc-family"
                 className="input"
                 value={f.family}
-                maxLength={64}
                 autoComplete="off"
                 onChange={(e) => {
                   familyTouched.current = true;
