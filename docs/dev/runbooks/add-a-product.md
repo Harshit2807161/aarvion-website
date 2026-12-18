@@ -8,8 +8,6 @@ a product that is not in the catalogue at all.
 
 ## Admin path (preferred)
 
-In the staff admin, **Products > Add product** does steps 1 and 2 in one panel; switch it on from the table (step 4).
-
 Needs a signed-in admin (`products.edit`); no code change, branch or deploy. The product is
 created **inactive**, so nothing is public until you switch it on.
 
