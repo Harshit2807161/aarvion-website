@@ -211,7 +211,7 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 ## Phase D: prescription viewer (D16)
 
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.viewer`)**
-- [ ] `title`: "Prescription file" (the frame's and the image's accessible name; the plan's); `loading`: "Loading the prescription…"; `rendering`: "Drawing the pages…" (until the PDF frame has drawn)
+- [ ] `title`: "Prescription file" (the frame's and the image's accessible name; the plan's); `scrollLabel`: "Prescription file, scrolls when zoomed" (D24: the name of the image's scrolling box, a tab stop); `loading`: "Loading the prescription…"; `rendering`: "Drawing the pages…" (until the PDF frame has drawn)
 - [ ] `failed`: "The prescription file could not be loaded. Check your connection and try again."; `notFound`: "This prescription file was not found."; `rateLimited`: "Too many prescription files were opened this hour. Wait a few minutes, then try again."
 - [ ] `unshown`: "This file could not be shown. Ask the customer for a new upload." (the frame failed or took over 30 s; given in the D16 fix-round ruling); `truncated`: "Showing the first N of M pages." (given in the same ruling)
 - [ ] `zoomLabel`: "Zoom"; `fit`: "Fit"; `zoom100`: "100%"; `zoom200`: "200%" (the image zoom buttons)
@@ -318,6 +318,7 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 **`ADMIN_COPY.products`.** From the prototype, verbatim: "MRP (₹ per pack)", its hint, "Never stored. Always MRP − ₹20.", "Enter an MRP", "Cannot compute yet", the MRP errors, "Change MRP", "Was", "Now". New, waiting for your approval:
 - [ ] The MRP question: "Change MRP from ₹A to ₹B? That is more than 25%." (the plan) with the prototype's body; "(MRP − ₹20)" after the selling price; "MRP cannot be more than ₹1,00,000."
 - [ ] Therapy areas panel: "Therapy areas" (button and title), "Rename an area, or change whether shoppers can see it.", "Name", "Shown to shoppers" with "Live", "Coming soon", "Hidden", "Save", "<name> saved."
+- [ ] Therapy areas, taking a live area off the store (D24 Minor 4): "Take <area> off the store?", "Shoppers will no longer see or buy this area's products until it is live again.", "Go back" (prototype) and "Take it off the store".
 - [ ] Refusals: "The name must be 2 to 40 characters, with no hidden characters."; "The name makes a claim the store cannot make. Reword it and try again."; "An area cannot go live with no active product. Switch a product on in it first."; "Nothing was changed."; "This area is missing from the store. Reload the page."
 
 ## Phase D: products pages (D20 part C: the photo editor)

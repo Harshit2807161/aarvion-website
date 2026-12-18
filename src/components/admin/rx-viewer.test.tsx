@@ -314,6 +314,17 @@ describe("RxViewer (image)", () => {
     expect(revoked).toEqual([created[0]]);
   });
 
+  it("the scrolling box is a named tab stop, so a keyboard can pan a zoomed file (D24 visual pass)", async () => {
+    fetchBytes.mockResolvedValue(ok("image/webp"));
+    render(<RxViewer rxId="a1" kind="image" pages={1} />);
+    const img = await screen.findByRole("img", { name: "Prescription file" });
+    const box = screen.getByRole("group", { name: "Prescription file, scrolls when zoomed" });
+    expect(box).toContainElement(img);
+    expect(box.tabIndex).toBe(0);
+    fireEvent.keyDown(box, { key: "+" });
+    expect(screen.getByRole("button", { name: "100%" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("leaves + and - alone outside the viewer, so typing in a note does not zoom", async () => {
     fetchBytes.mockResolvedValue(ok("image/webp"));
     render(
