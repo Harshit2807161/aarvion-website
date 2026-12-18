@@ -39,12 +39,12 @@ quote route, and on sign-in they merge into the account's cart (the larger quant
 medicine, at most 10 per medicine and 20 packs per order). `/cart` and the drawer price every
 line from Mongo. `/account/prescriptions` lists the shopper's prescriptions with their status and
 holds the upload form (a photo or a PDF up to 8 MiB, checked and stored privately); signed out
-it asks them to sign in. Checkout links to `/checkout` (built in O: address, prescription, payment, review and place), whose placed orders land on `/order/<number>` (the order page, built in O18), `/account/orders` lists the customer's orders (O19), and `/account` is the profile (P6: the name and, read-only, the phone and email), `/account/addresses` is the address book (P8). `/account/privacy` holds the marketing switch, what the customer agreed to, the data download and the deletion request (P9).
+it asks them to sign in. Checkout links to `/checkout` (built in O: address, prescription, payment, review and place), whose placed orders land on `/order/<number>` (the order page, built in O18), `/account/orders` lists the customer's orders (O19), and `/account` is the profile (P6, P7: the name, and the phone and email, each added or changed with a code after a sign-in from the last 10 minutes), `/account/addresses` is the address book (P8). `/account/privacy` holds the marketing switch, what the customer agreed to, the data download and the deletion request (P9).
 No route is pending (`PENDING_ROUTES` is empty): see "Deploy blockers".
 
 Routes on `main`:
 - Pages: `/`, `/category/[slug]`, `/product/[slug]`, `/login`, `/contact`, `/legal/*`,
-  `/cart`, `/checkout`, `/order/[number]`, `/account` (the profile), `/account/orders`, `/account/prescriptions`, `/sitemap.xml`, `/robots.txt`, and the dev-only `/dev/styleguide`.
+  `/cart`, `/checkout`, `/order/[number]`, `/account` (the profile), `/account/addresses`, `/account/orders`, `/account/prescriptions`, `/account/privacy`, `/sitemap.xml`, `/robots.txt`, and the dev-only `/dev/styleguide`.
 - APIs, auth and catalogue: `GET /api/health`, `POST /api/auth/otp/send`,
   `POST /api/auth/otp/verify`, `GET /api/auth/me`, `GET /api/auth/session`,
   `POST /api/auth/logout`, `GET /api/products` (search).
@@ -55,7 +55,12 @@ Routes on `main`:
   upload), `POST /api/prescriptions/staging` (a staging slot), `PUT /api/prescriptions/staging/[id]`
   (the bytes, when `FILE_STORE` is not `blob`), `POST /api/prescriptions/blob-token` (the Blob
   client-upload token), and `GET /api/prescriptions/[id]/file` (owner only, audited `rx.view`).
-- APIs, account (signed in, Phase O): `GET` and `POST /api/account/addresses`.
+- APIs, account (signed in, every handler through `withAccountUser`; Phases O, P and H): `GET` and
+  `POST /api/account/addresses`, `PUT` and `DELETE /api/account/addresses/[id]`,
+  `POST /api/account/addresses/[id]/default`, `GET` and `PATCH /api/account/profile`,
+  `PUT /api/account/consents/marketing`, `POST /api/account/channels/send` and `/verify` (a sign-in
+  from the last 10 minutes), `GET /api/account/privacy/export` (H8), and `GET` and
+  `POST /api/account/privacy/delete-request` (H9).
 - Dev only (a real 404 in production, decided in `src/proxy.ts`): `GET /dev/outbox`,
   `/dev/styleguide`, `/dev/catalogue/revalidate`.
 
@@ -115,14 +120,17 @@ the image queue, axe and 360 px) can run beside O, N and D. Lighthouse CI waits 
 (owner gates G3, G4), budget recovery waits for O, N and D's store changes, and H17 waits for P1 and
 the owner gates G1–G13 listed in the plan. H6 is struck (preflight R2): P5 builds the Sign out action under the account rail.
 
-Phase P (customer account) has a plan, not started:
+Phase P (customer account) is built:
 [superpowers/plans/2026-11-30-phase-p-account.md](superpowers/plans/2026-11-30-phase-p-account.md)
-(12 tasks P1–P12; its provisional rulings are in `decisions/rulings.md`, "Phase P plan"; older documents'
-"P1" means this whole phase). Wave 1 (P1–P4: profile and marketing consent, address edit, delete and
-default, purpose-bound OTP challenges, adding or changing a phone or email with a code) and P10 (the
-signed-out cart sentence) are server or store only and can run now. The `/account` shell (which builds Sign out, P5) waits for
-O19 (`/account/orders`), the Addresses section for O15's form, and the Privacy section
-for H8 and H9. O18 (the order page) and O19 (`/account/orders`) are built, and P6, P8 and P9 have removed their entries, so `PENDING_ROUTES` is empty and H4's gate can pass on it.
+(P1–P11, #366 to #477; ledger [decisions/phase-p-ledger.md](decisions/phase-p-ledger.md), rulings in
+`decisions/rulings.md`, "Phase P plan" and "Phase P execution rulings"). The account shell and rail
+with Sign out (P5), the profile with its sign-in channels (P6, P7), the address book (P8) and the
+privacy section (P9) are live; the P12 finish review's fix wave (#485, #486, #489, #492, #494, #497,
+#499 and this docs PR) added the back/forward-cache handling on every private page, the first-load
+guard and the shared `useAccountView`. Open for the owner: PG1 (the NEW copy in
+`owner/copy-approvals.md`, including the export-timeout wording) and PG2 (the plan's rulings,
+including the step-up). Carried: CI `retries: 1` to H16; telling the old identifier about a change
+(DLT template) to the owner list.
 
 Phase N (notifications) has a plan, not started yet:
 [superpowers/plans/2026-11-28-phase-n-notifications.md](superpowers/plans/2026-11-28-phase-n-notifications.md)
@@ -228,7 +236,7 @@ Phases K (cart) and R (prescriptions) are complete apart from the KR8 fix wave:
 [superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md](superpowers/plans/2026-11-27-phase-kr-cart-prescriptions.md).
 O and N have plans; the other phases each get their own plan under `docs/superpowers/plans/`
 before work starts. Scope comes from the [project plan](plan/project-plan.md)
-(Stage 5 phase table) and `docs/requirements.md`; obligations already carried are listed per phase. O is in flight and N, D, H and P are planned (see "In flight").
+(Stage 5 phase table) and `docs/requirements.md`; obligations already carried are listed per phase. O is in flight, N, D and H are planned, and P is built (see "In flight").
 
 | Phase | Ships | Carried obligations (where recorded) |
 | --- | --- | --- |
@@ -237,7 +245,7 @@ before work starts. Scope comes from the [project plan](plan/project-plan.md)
 | **O** Orders and payments ([plan](superpowers/plans/2026-11-28-phase-o-orders-payments.md); the handoff's O2 is the plan's O6, O5 is O4) | O2 COD placement (idempotent, priced on the server); checkout stepper and reduced checkout header; order history; Razorpay order + verify; webhook; reconcile cron | O2 judges the Rx at `createdAt` and passes server time as `ctx.at`; `hold` is staff-only; customer cancel only until packed; `refund_pending` in the same write as the hold; idempotent refunds; decide whether a refund is deferred while on hold (F16); COD ≤ ₹5,000; replace the fake gateway with a contract-tested fake (phase-ca-ledger, phase-f-ledger "Parked … O5"); from K+R: `placeOrder` prices with `readCart`, `getPurchasableBySlugs` and `cartTotals`, never the client; the checkout Rx step uses `listRxForUser` and `rxView` (valid ones only) and R's upload flow; `/checkout` leaves `PENDING_ROUTES`; the cart empty state gains "Reorder a past order"; checkout stays lazy on its own route, since first-load headroom is about 320 B locally and 65–70 B in CI (KR8 M11) |
 | **N** Notifications ([plan](superpowers/plans/2026-11-28-phase-n-notifications.md)) | outbox and cron; MSG91 SMS; Resend email and templates; event wiring; the `rx-staging/` and orphaned `rx/` file sweep | adapters keep OTP codes out of logs; DLT templates; messages never carry prescription content (phase-ca-ledger "Carry → N phase"); from K+R: sweep `rx-staging/` blobs older than 1 h and `rx/` files with no record; restore "We’ll text you when it’s done."; Rx approved and rejected messages carry only the reason code's generic copy, never the staff note |
 | **D** Admin ([plan](superpowers/plans/2026-11-30-phase-d-admin.md)) | shell and roles; Rx review API and UI; orders API and UI; products API and UI (MRP edit, photo swap, "needs photo swap" filter) | every MRP, photo, active or category write calls `revalidateCatalogue()`; category names admin-editable; D1 creates staff users and revokes a user's sessions on a role change; a user status (block or delete) honoured by verify and `getAuth`; prototype carries: `AAR-` order ids, ship URL with AWB over https, Rx re-check on confirm/pack/ship, required match attestation on approve, append-only audit trail UI, confirm MRP changes over 25 %, confirm deactivation (UI plan "After this plan"; phase-ca-ledger "Carry → H2/D"; the admin prototype review, recorded here); from K+R: **pharmacist PDFs only through pdf.js with scripting off in a sandboxed iframe** (hard requirement), the Rx queue on `status_createdAt`, `reviewRx` + `applyRxReview`, staff file reads with `rx.view` audit, linked orders moved on approve or reject; the returns flow |
-| **P** Account ([plan](superpowers/plans/2026-11-30-phase-p-account.md); tasks P1–P12) | `/account`: track an order, profile, addresses, marketing opt-out, data download and deletion; **a Sign out action** (nothing calls `POST /api/auth/logout` yet) | DPDP rights (requirements §10); deploy blocker 6; from K+R: wrap `/account/prescriptions` in the tab rail; `RxPage` clears its list on sign-out; copy for a 401 that empties the cart; deletion removes `rx/<userId>/` files and the `carts` doc; decide taps made before `CartSync` mounts in a fresh signed-in tab (KR8 M7) |
+| **P** Account ([plan](superpowers/plans/2026-11-30-phase-p-account.md); tasks P1–P12) | done (#366–#499; owner gates PG1, PG2 open): `/account`: track an order, profile, addresses, marketing opt-out, data download and deletion; Sign out under the account rail (done: P5) | DPDP rights (requirements §10); deploy blocker 6; from K+R: wrap `/account/prescriptions` in the tab rail; `RxPage` clears its list on sign-out; copy for a 401 that empties the cart; deletion removes `rx/<userId>/` files and the `carts` doc; decide taps made before `CartSync` mounts in a fresh signed-in tab (KR8 M7) |
 | **H** Hardening and deploy ([plan](superpowers/plans/2026-11-30-phase-h-hardening.md)) | security headers (CSP) and log redaction; privacy rights and retention; Lighthouse CI; H4 production gates; index drift detection; H5 production deploy and runbook | H4's production gate is built (build and boot; database, legal fields, `PENDING_ROUTES`, `APP_URL`, providers) and H1's security headers are in; production `db:indexes` needs dev dependencies (tsx); parked minors: health failure logging, pingDb timeout log, test env restore, the double build in e2e, stale `public/products` file and hash checks; from K+R: CSP `connect-src` must allow the Vercel Blob API host (KR8 M8); a per-process image re-encode queue or `sharp.concurrency(1)`, measured on Preview (KR8 M9); the first-load budget-recovery task (a framework chunk audit, KR8 M11); triage the unit and e2e flakes seen under parallel load (heavy image tests, one unidentified e2e failure); PDF active content in compressed streams and retained PDF metadata; Blob data residency; the Preview smoke and Safari check (owner actions 28, 29) ([deploy.md](dev/deploy.md#production-gates); phase-f-ledger and phase-ca-ledger "Parked … Phase H") |
 
 ## Known issues
