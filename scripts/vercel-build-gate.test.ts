@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { vercelBuildProblems } from "./vercel-build-gate.ts";
+import { vercelBuildNotes, vercelBuildProblems } from "./vercel-build-gate.ts";
 
 const TOKEN = "vercel_blob_rw_test_not_a_secret";
 const SECRET = "0123456789abcdef0123456789abcdef_not_a_secret";
@@ -46,6 +46,41 @@ function runGate(vars: Record<string, string>) {
     encoding: "utf8",
   });
 }
+
+describe("vercelBuildNotes (H16 m2)", () => {
+  const all = Object.fromEntries(
+    [
+      "otp",
+      "order_placed",
+      "rx_approved",
+      "rx_rejected",
+      "shipped",
+      "delivered",
+      "cancelled",
+      "refunded",
+      "out_of_stock",
+      "returned_to_sender",
+    ].map((t) => [t, `${t.replace(/_/g, "").slice(0, 6)}Tmpl01`]),
+  );
+  it("names each SMS template missing from MSG91_TEMPLATES in production, never an id", () => {
+    const notes = vercelBuildNotes(GOOD_PROD);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatch(/MSG91_TEMPLATES has no id for: order_placed, .*returned_to_sender/);
+    expect(notes[0]).not.toContain("otpTemplate0001");
+  });
+  it("says nothing when every template is there, outside production, or without msg91", () => {
+    expect(vercelBuildNotes({ ...GOOD_PROD, MSG91_TEMPLATES: JSON.stringify(all) })).toEqual([]);
+    expect(vercelBuildNotes({ ...GOOD_PROD, VERCEL_ENV: "preview" })).toEqual([]);
+    expect(vercelBuildNotes({ ...GOOD_PROD, SMS_PROVIDER: "mock" })).toEqual([]);
+    expect(vercelBuildNotes({ ...GOOD_PROD, MSG91_TEMPLATES: "not json" })).toEqual([]);
+  });
+  it("prints the note without failing on it", () => {
+    const res = runGate({ ...GOOD_PROD, MSG91_TEMPLATES: JSON.stringify(all) });
+    expect(res.stderr).not.toContain("note:");
+    const missing = runGate(GOOD_PROD);
+    expect(missing.stderr).toContain("vercel-build gate: note: MSG91_TEMPLATES has no id for:");
+  });
+});
 
 describe("vercelBuildProblems (review R3, I1b)", () => {
   it("passes outside Vercel whatever the file store", () => {
@@ -137,6 +172,12 @@ describe("vercelBuildProblems (review R3, I1b)", () => {
     for (const key of ["SMS_PROVIDER", "FILE_STORE", "CRON_SECRET"]) {
       expect(res.stderr.split(key).length - 1).toBe(1);
     }
+  });
+  it("exits 1 when the env schema refuses a key, naming the key and never its value (H16 I1)", () => {
+    const res = runGate({ ...GOOD_PROD, EMAIL_REPLY_TO: "support" });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("vercel-build gate: EMAIL_REPLY_TO is refused by the env schema");
+    expect(res.stderr).not.toMatch(/\bsupport\b/);
   });
   it("exits 0 when the store is set", () => {
     const res = runGate({ VERCEL: "1", FILE_STORE: "blob", BLOB_READ_WRITE_TOKEN: TOKEN });

@@ -131,6 +131,20 @@ describe("claimEvent and finishEvent", () => {
     expect((await rows())[0]).toMatchObject({ status: "done", processedAt: at(MIN) });
   });
 
+  it("logs a superseded finish with its eventIdKind, so a redacted body-hash id still says what it is (H16 m5)", async () => {
+    const info = vi.spyOn(console, "log").mockImplementation(() => {});
+    const hash = "a".repeat(64);
+    const t = await token(hash, T0);
+    await finishEvent(hash, t, "done", at(MIN), "hash");
+    expect(await finishEvent(hash, t, "failed", at(2 * MIN), "hash")).toBe(false);
+    const line = info.mock.calls.map((c) => String(c[0])).find((l) => l.includes("superseded"));
+    expect(JSON.parse(line!)).toMatchObject({
+      event: "webhook event superseded",
+      eventIdKind: "hash",
+    });
+    info.mockRestore();
+  });
+
   it("fences a stalled delivery: its late finish leaves the takeover's result in place", async () => {
     const info = vi.spyOn(console, "log").mockImplementation(() => {});
     // Delivery 1 claims, then stalls past the claim window.
@@ -153,10 +167,14 @@ describe("claimEvent and finishEvent", () => {
       status: "processing",
       claimToken: current,
     });
-    // Logged by id only.
+    // Logged by id (and its kind) only.
     expect(info.mock.calls).toEqual([
-      ['{"level":"info","event":"webhook event superseded","eventId":"evt_1"}'],
-      ['{"level":"info","event":"webhook event superseded","eventId":"evt_2"}'],
+      [
+        '{"level":"info","event":"webhook event superseded","eventId":"evt_1","eventIdKind":"header"}',
+      ],
+      [
+        '{"level":"info","event":"webhook event superseded","eventId":"evt_2","eventIdKind":"header"}',
+      ],
     ]);
   });
 

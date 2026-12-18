@@ -501,3 +501,13 @@ after approval ([runbook](../dev/runbooks/register-sms-templates.md)).
 **Customer order page (`ORDER_COPY.status`, `src/components/orders/order-copy.ts`), under "Cancelled"**
 - [ ] `outOfStock`: "An item ran out of stock before the order could ship."
 - [ ] `returnedToSender`: "The courier could not deliver the order and returned it to us."
+
+## H16 finish review: privacy (`src/components/admin/admin-copy.ts`)
+
+Staff-facing; listed for completeness.
+- [ ] Return refused because the customer was erased: "This customer's account has been deleted, so a return cannot be opened."
+
+## H16 finish review: admin brand link (`src/components/admin/admin-copy.ts`, `homeLabel`)
+
+Staff-facing; the accessible name of the rail's brand link now starts with its visible text (WCAG 2.5.3).
+- [ ] "Staff admin, Aarvion Pharmaceuticals dashboard" (was "Aarvion Pharmaceuticals admin, dashboard")

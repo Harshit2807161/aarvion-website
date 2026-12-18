@@ -16,7 +16,7 @@
  */
 import { PENDING_ROUTES } from "../config/routes.ts";
 import { pendingLegalFields, SITE_CONFIG } from "../config/site.ts";
-import { envValueValid, type Env as ParsedEnv } from "./env.ts";
+import { envProblemKeys, envValueValid, type Env as ParsedEnv } from "./env.ts";
 import { isTestSender } from "./notifications/sendable.ts";
 import { PRODUCTION_DB_NAME, uriDatabase } from "./providers/guard.ts";
 
@@ -93,6 +93,9 @@ export function productionGateProblems(env: Env, ctx: GateContext = {}): GatePro
   if (env.EMAIL_PROVIDER !== "resend") refuse("EMAIL_PROVIDER", "must be resend in production.");
   if (env.PAYMENTS_PROVIDER !== "razorpay" && env.PAYMENTS_PROVIDER !== "none") {
     refuse("PAYMENTS_PROVIDER", "must be razorpay or none in production.");
+  } else if (env.PAYMENTS_PROVIDER === "none" && onlinePayments) {
+    // H16 m1: the footer and terms would promise UPI, cards and netbanking checkout never offers.
+    refuse("PAYMENTS_PROVIDER", "must be razorpay while SITE_CONFIG.onlinePayments is on.");
   }
   for (const key of ["ALLOW_MOCKS_IN_PROD_BUILD", "ONLINE_PAYMENTS_PREVIEW"]) {
     if (set(env[key])) refuse(key, "must be unset in production (a Preview-only switch).");
@@ -146,6 +149,13 @@ export function productionGateProblems(env: Env, ctx: GateContext = {}): GatePro
   // NODE_ENV alone. A production deploy must never be built or served with that relaxation.
   if (env.NODE_ENV === "development") {
     refuse("NODE_ENV", "must not be development in production (dev CSP relaxations).");
+  }
+  // H16 I1: every other key `getEnv()` would refuse (EMAIL_REPLY_TO=support, a short
+  // FAKE_PAYMENTS_SECRET, an unknown NODE_ENV). Without this the deploy passes the gate, then every
+  // `getEnv()` caller answers 500 and /api/health answers 503. Keys only, never the value.
+  const named = new Set(problems.map((p) => p.key));
+  for (const key of envProblemKeys(env)) {
+    if (!named.has(key)) refuse(key, "is refused by the env schema (src/server/env.ts).");
   }
   return problems;
 }

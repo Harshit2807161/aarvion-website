@@ -50,6 +50,15 @@ describe("OrderTimeline", () => {
     expect(text()).toContain("Shipped");
   });
 
+  it("a cancelled order (returned to sender) names the courier but offers no tracking (returns ruling)", () => {
+    const rto = shipped("https://track.example.com/EXC1");
+    rto.status = "cancelled";
+    render(<OrderTimeline order={rto} />);
+    expect(screen.queryByRole("link", { name: "Track shipment" })).toBeNull();
+    expect(text()).not.toContain("https://track.example.com/EXC1");
+    expect(text()).toContain("Example Courier");
+  });
+
   it("a tracking URL that is not https is text, never a link", () => {
     for (const url of ["http://track.example.com/EXC1", "javascript:alert(1)", "not a url"]) {
       document.body.innerHTML = "";
@@ -125,21 +134,21 @@ describe("OrderTimeline", () => {
       document.body.innerHTML = "";
       render(<OrderTimeline order={orderViewOf("cancelled", { cancel })} />);
     };
-    render1({ reason: "ordered_by_mistake", note: null, by: "customer" });
+    render1({ reason: "ordered_by_mistake", by: "customer" });
     expect(text()).toContain("Cancelled by you");
     expect(text()).toContain("Reason: I ordered by mistake.");
     // Staff can cancel with `other`, which is also a customer's code: never "by you".
-    render1({ reason: "other", note: null, by: "staff" });
+    render1({ reason: "other", by: "staff" });
     expect(text()).not.toContain("Cancelled by you");
     expect(text()).not.toContain("Something else");
     expect(titles().at(-1)).toBe("Cancelled");
-    render1({ reason: "other", note: null, by: "customer" });
+    render1({ reason: "other", by: "customer" });
     expect(text()).toContain("Cancelled by you");
     expect(text()).toContain("Reason: Something else.");
-    render1({ reason: "payment_not_completed", note: null, by: "system" });
+    render1({ reason: "payment_not_completed", by: "system" });
     expect(text()).toContain("The payment was not completed in time.");
     expect(text()).not.toContain("Cancelled by you");
-    render1({ reason: "superseded", note: null, by: "system" });
+    render1({ reason: "superseded", by: "system" });
     expect(text()).toContain("Replaced by a newer order");
     expect(text()).not.toContain("Cancelled by you");
   });
@@ -148,9 +157,7 @@ describe("OrderTimeline", () => {
     const render1 = (reason: string) => {
       document.body.innerHTML = "";
       render(
-        <OrderTimeline
-          order={orderViewOf("cancelled", { cancel: { reason, note: null, by: "staff" } })}
-        />,
+        <OrderTimeline order={orderViewOf("cancelled", { cancel: { reason, by: "staff" } })} />,
       );
     };
     render1("out_of_stock");
@@ -175,7 +182,7 @@ describe("OrderTimeline", () => {
     r2.unmount();
     const cancelled = orderViewOf("cancelled", {
       payment: prepaid,
-      cancel: { reason: "payment_not_completed", note: null, by: "system" },
+      cancel: { reason: "payment_not_completed", by: "system" },
     });
     render(<OrderTimeline order={cancelled} />);
     expect(first()).toBe(

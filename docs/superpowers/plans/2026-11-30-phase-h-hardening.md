@@ -133,7 +133,7 @@ Each gate blocks the task named. An agent can prepare for a gate but cannot clea
 | --- | --- | --- |
 | G1 | A domain [2], and whether to add HSTS `preload` once it is the apex | email OTP and notifications; H17 |
 | G2 | DLT registration with MSG91 (entity, header, the 8 templates verbatim, the site URL whitelisted) [3] | real SMS; H17's OTP smoke |
-| G3 | A Vercel Pro team linked to the repo [4]; Deployment Protection on for Previews; `VERCEL_AUTOMATION_BYPASS_SECRET` added as a GitHub Actions secret | Previews, crons (10-minute and 1-minute), H14, H17 |
+| G3 | A Vercel Pro team linked to the repo [4]; Deployment Protection on for Previews; a separate bypass secret as `LHCI_BYPASS_SECRET` in the GitHub Environment `lighthouse` (default branch only; superseded the plan's `VERCEL_AUTOMATION_BYPASS_SECRET` repo secret, H14) | Previews, crons (10-minute and 1-minute), H14, H17 |
 | G4 | MongoDB Atlas, Mumbai, with Preview and Production databases seeded and indexed [5, 26] | H14, H17 |
 | G5 | Two private Vercel Blob stores (Preview, Production; `bom1` if offered), `FILE_STORE=blob` per scope [25]; data residency decision | uploads; H17 |
 | G6 | Razorpay live keys after KYC, automatic capture, the webhook and its secret [6]; then the `SITE_CONFIG.onlinePayments` flip | online payments (COD can launch without it) |

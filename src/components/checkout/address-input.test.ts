@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normMobile } from "@/components/auth/phone";
+import { NOT_PLAIN_TEXT } from "@/lib/plain-text-rule";
+import { plainText } from "@/lib/plain-text";
 import { AddressInput } from "@/server/account/addresses";
 import { EMPTY, type Values, checkAddressField, readAddress } from "./address-input";
 
@@ -112,5 +114,16 @@ describe("readAddress", () => {
     const none = readAddress(GOOD, false);
     expect("input" in none && "landmark" in none.input).toBe(false);
     expect(AddressInput.safeParse("input" in none && none.input).success).toBe(true);
+  });
+});
+
+describe("the plain-text rule is the server's, not a copy (H16 m11)", () => {
+  it("rejects exactly the characters plainText() rejects, from one shared pattern", () => {
+    expect(NOT_PLAIN_TEXT.source).toBe("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Cs}\\p{Co}]");
+    const samples = ["1 Park Street", "Flat\u0007 2", "Zero​width", "Line sep", "x"];
+    for (const s of samples) {
+      const server = plainText(1, 120).safeParse(s).success;
+      expect(checkAddressField("line1", s) === undefined, JSON.stringify(s)).toBe(server);
+    }
   });
 });

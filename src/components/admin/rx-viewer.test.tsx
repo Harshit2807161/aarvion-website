@@ -62,12 +62,8 @@ describe("RxViewer (pdf)", () => {
   it("ignores a message that is not from the frame", async () => {
     fetchBytes.mockResolvedValue(ok("application/pdf"));
     render(<RxViewer rxId="a1" kind="pdf" pages={1} />);
-    // The default 1 s of findBy is what flaked under CI load: wait for the frame generously.
-    const frame = (await screen.findByTitle(
-      "Prescription file",
-      {},
-      { timeout: 10_000 },
-    )) as HTMLIFrameElement;
+    // The frame appears after the bytes are fetched: wait for it with the file's LONG bound.
+    const frame = (await screen.findByTitle("Prescription file", {}, LONG)) as HTMLIFrameElement;
     // The message listener is a passive effect, attached one commit after the frame is in the DOM:
     // a message sent in that gap is lost, so let it attach first.
     await act(async () => {});
@@ -156,8 +152,9 @@ describe("RxViewer (pdf)", () => {
         expect((await screen.findByRole("alert", {}, LONG)).textContent).toBe(
           ADMIN_COPY.viewer.unshown,
         );
-        expect(onStatus).not.toHaveBeenCalledWith("ready");
         await waitFor(() => expect(last(onStatus)).toBe("failed")); // the report is its own commit
+        // Checked once the final status is in, so a late "ready" could not slip past it.
+        expect(onStatus).not.toHaveBeenCalledWith("ready");
       },
       20_000,
     );

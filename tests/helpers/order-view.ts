@@ -94,8 +94,7 @@ export function orderViewOf(
     canCancel: ["pending_payment", "placed", "on_hold", "confirmed"].includes(status),
     canPay: false,
     notify: { sms: true, email: true },
-    cancel:
-      status === "cancelled" ? { reason: "ordered_by_mistake", note: null, by: "customer" } : null,
+    cancel: status === "cancelled" ? { reason: "ordered_by_mistake", by: "customer" } : null,
     ...over,
   };
 }

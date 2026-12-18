@@ -37,7 +37,24 @@ export function safeHttps(url: string | null): string | null {
   }
 }
 
-function Tracking({ shipment }: { shipment: NonNullable<TimelineStep["shipment"]> }) {
+/**
+ * The courier, and its tracking page while the parcel is on its way. A cancelled order (returned
+ * to sender) names the courier only: there is nothing left to track (returns-flow ruling, H16).
+ */
+function Tracking({
+  shipment,
+  live,
+}: {
+  shipment: NonNullable<TimelineStep["shipment"]>;
+  live: boolean;
+}) {
+  if (!live) {
+    return (
+      <span className="track">
+        <span>{shipment.courier}</span>
+      </span>
+    );
+  }
   const href = safeHttps(shipment.trackingUrl);
   return (
     <span className="track">
@@ -103,7 +120,8 @@ function Step({
       body = state === "current" ? S.rxChecking : null;
     }
   } else if (key === "shipped") {
-    if (step.shipment) body = <Tracking shipment={step.shipment} />;
+    if (step.shipment)
+      body = <Tracking shipment={step.shipment} live={order.status !== "cancelled"} />;
   } else if (key === "cancelled") {
     cls = "is-cancel";
     icon = "close";

@@ -17,4 +17,10 @@ describe("e2eDbName", () => {
     expect(() => e2eDbName({ E2E_MONGODB_DB: "aarvion_prod" })).toThrow(/aarvion_prod.*e2e/);
     expect(() => e2eDbName({ E2E_MONGODB_DB: "" })).toThrow(/e2e/);
   });
+
+  it("refuses a name that only contains e2e somewhere: it must end in _e2e (H16)", () => {
+    for (const name of ["aarvion_e2e_prod", "e2e", "aarvion_prode2e", "aarvion_e2e "]) {
+      expect(() => e2eDbName({ E2E_MONGODB_DB: name }), name).toThrow(/_e2e/);
+    }
+  });
 });

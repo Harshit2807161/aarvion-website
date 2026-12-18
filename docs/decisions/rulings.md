@@ -811,6 +811,10 @@ Copied from the Phase P execution ledger ([phase-p-ledger.md](phase-p-ledger.md)
 - Ruling (controller, R7): where the list and the pack photo disagree, the photo decides form and pack and the list decides MRP (Mucohelp: controlled-release tablets, strip of 10; Qcerin-50: capsules), and each row is listed for the owner in `docs/catalogue.md` — cost: a wrong pack if the photo is not the product the owner meant.
 - Ruling (implementer, flagged for review): `products` and `categories` gain a third writer, the catalogue migrations (`src/server/catalogue/migrate.ts`, `pnpm catalogue:migrate`), beside the staff service and the insert-only seed (R20). Each write is a compare-and-set against the old seed values, so an admin edit is a conflict it leaves alone; it keeps the shelf guards and writes a system audit row naming the migration — cost: a migration that names a wrong old value reports a conflict instead of applying.
 
+## Phase H finish-review cleanups (H16, 2026-12-18)
+- Ruling (H16 m12, D carry): a product photo replaced or abandoned in the staff editor stays in Blob; the file sweep covers only `rx/` and `rx-staging/`. Storage cost only (each file at most 4 MiB, served only when a product names it), so the cleanup is a post-launch job: list `products/` keys that no product's `images` or `cutout` names and that are older than a day, and delete them with an audit line — cost if wrong: some megabytes of Blob storage until then.
+- Ruling (H16): `e2eDbName()` requires a database name ending in `_e2e` (it accepted any name containing `e2e`), and the zod store guards follow client modules into helpers without the directive.
+
 ## Phase D preflight rulings (R1–R20, accepted 2026-12-06)
 From the Phase D pre-flight conflict scan; the controller accepted all twenty as written, with the choices noted. Each line is "what — why — cost if wrong". The full scan stays in the execution ledger's local folder; [phase-d-ledger.md](phase-d-ledger.md) records the acceptance.
 
@@ -890,3 +894,38 @@ Copied from the Phase D execution ledger ([phase-d-ledger.md](phase-d-ledger.md)
 
 **Bulk-order form (B1), recorded in the same ledger**
 - Ruling (security scans, final): an enquiry belongs to an account only when both its phone and email equal the account's verified ones. Export: belonging enquiries in full; a single-contact match is a count line only. Erase: belonging ones are deleted; a single-contact match keeps the record and nulls only the matching field. No per-contact 429s (a lockout vector); the per-IP limit stays, and a global hourly cap on inbox emails stores and flags the excess, never refuses it.
+
+## Phase H execution rulings (from the build ledger)
+Copied from the Phase H execution ledger ([phase-h-ledger.md](phase-h-ledger.md), which keeps the order and the context), 2026-12-06 to 2026-12-18. Rulings already written out above are pointed to, not repeated: the H1 spike, H3's redaction shapes, H4's gate, H7's console guard, H8's export cap and H14's two-workflow and SEO rulings ("Phase H plan"), and H15's ("Phase H: first-load budgets"). Process rulings (merge order, splits, model choice) stay in the ledger.
+
+**Logs**
+- Ruling (H3 review rounds 1–2): numbers under a key whose words name personal data are redacted; a counter is kept only when the key's last word is `count`, `attempts`, `length`, `bytes`, `ms`, `seconds` or `ttl` and the integer is below 100,000 (`id` is not a counter suffix). Ops strings at call sites use neutral keys (H7 checked every call site).
+- Ruling (H7): two reconcile event strings were renamed (logger events are lowercase literals without step names); nothing matched the old strings — cost: none found.
+
+**Production gate and deploy**
+- Ruling (H4 fix round 1, M2): the gate exists to stop "builds, then every login fails", so it validates provider credentials as `getEnv()` would.
+- Ruling (H16 I1): the gate also runs the whole env schema at build and at boot (`envProblemKeys()`) and refuses each key the schema refuses, naming the key and never the value — a deploy can no longer pass the gate and then answer 500 on every `getEnv()` caller.
+- Ruling (H5 review I3): no production build runs on a laptop; the build gate runs inside Vercel's build and the runbook reads the Vercel build log. Production secrets are never exported to a local shell.
+- Ruling (H5 review I1, I4): each smoke request times out after 15 s; a failed header check prints expected and received values (never cookies or secrets), and every smoke check maps to a row in `handle-a-failed-deploy.md`.
+- Ruling (D14 A carry, H16 I2): one admin CSP on Vercel is proven only on a Preview. The removal of the static admin fallback waits on the branch `fix/admin-csp-single-header` and is merged only if `curl -sI <preview>/admin` shows two `Content-Security-Policy` headers; then `/admin` relies on the proxy's nonce policy alone. The curl check is on the owner's H17 list.
+- Ruling (H16 I3): backups, a restore drill and alerting are owner actions, documented in `docs/dev/runbooks/back-up-and-restore.md`: an Atlas tier with continuous backup and point-in-time restore (the owner picks the tier; dedicated M10 or above recommended), one restore drill into a scratch cluster before launch, and alerts on error lines (a Vercel log drain or Atlas alerts) or a named daily reader of the admin queues. Production CSP violations stay unreported (no report endpoint, ruling above) and fall under the same alerting decision.
+
+**Headers and pages**
+- Ruling (H2): `/_next/image` carries Next's own, stricter CSP — accepted. The empty fake Pay page stub was deleted; a dedicated `ONLINE_PAYMENTS_PREVIEW=1` e2e server asserts the fake Pay page's headers (O20), since turning it on for the shared e2e server would change every checkout spec.
+
+**Privacy, erase and retention**
+- Ruling (H9 A, preflight R13 deviation): every placement writes the cart document's `placing: { orderId, at }` marker instead of a `placingAt` time, because an equal-millisecond `placingAt` could be a no-op `$set` that writes nothing — cost if wrong: none known.
+- Ruling (H9 B): an erase is refused while a cancelled order's refund is still owed (money owed must be traceable) — cost: the owner waits for the refund before erasing. The erase deletes the user's `rx_staging` slots inside its transaction, so an upload finishing during the erase cannot survive it.
+- Ruling (H9 B, #430): an index whose key changes gets a new name (`userId_createdAt_id`), and the old one is dropped by hand after `pnpm db:indexes` (db.md: never change a key in place).
+- Ruling (H9 B2, #435): the privacy CLI probes `getDeps()` (the file store and providers) before an erase and refuses with a code (`file_store_unavailable`) rather than fail a file delete after the commit; exit codes are distinct (1, 2, 3).
+- Ruling (H10 review): the retention cron runs at `41 2 * * *`. An approved prescription is never deleted before its validity ends. Audit rows expire after 8 years, unresolved payment-mismatch rows included (a mismatch with reason `order` has no order to move the state onto) — cost: a mismatch unresolved for 8 years leaves the queue. `dev_outbox` is personal data (dev only).
+
+**Images**
+- Ruling (H12 review): `ImageBusyError` is accepted as R17's one busy mechanism (the prescription result shape and `Retry-After` unchanged). There is no queue-level deadline: callers bound decode at 5 s, and the queue's contract is that jobs are time-bounded — cost: a hung native call stalls that instance's image uploads until it is recycled.
+
+**Lighthouse (H14 security rounds)**
+- Ruling (H14 scans 1–4): the Lighthouse bypass secret is never exposed to PR code or third parties: a host-scoped bypass cookie from one first request, third-party URLs blocked, the secret in a `lighthouse` GitHub Environment limited to the default branch. The run fails closed: it is trusted only when the SHA is the head of a branch in this repo and every same-repo PR on it is by an owner, member or collaborator; "Skipped" success only when every PR on the SHA is a fork and the SHA heads no branch here; any lookup error is an error status. Accepted: fork PRs show "Skipped" on the check (forks need the owner's authorization to deploy anyway); re-run Lighthouse after adopting a fork commit into a branch here (G12).
+
+**Tests and flakes**
+- Ruling (H16 flake policy): CI keeps Playwright `retries: 1`, and the e2e job publishes every flaky test (failed, then passed on retry) in the job summary without failing the job, so a flake is seen and triaged instead of hidden. The heavy `sharp` unit tests get 20 s each, like `file-check.test.ts`, never a global timeout raise.
+- Ruling (H16): the unidentified K+R local e2e failure (logo preload suspected) has not recurred since K+R and is closed as not reproduced; a flaky report on the same spec reopens it.
