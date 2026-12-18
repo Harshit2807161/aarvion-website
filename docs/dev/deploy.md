@@ -263,7 +263,7 @@ when it fails, in this order:
 | `CRON_SECRET`, `OTP_PEPPER` | unset or shorter than 32 characters once trimmed |
 | `SMS_PROVIDER` | not `msg91` (unset means the `mock` default) |
 | `EMAIL_PROVIDER` | not `resend` |
-| `PAYMENTS_PROVIDER` | not `razorpay` or `none` |
+| `PAYMENTS_PROVIDER` | not `razorpay` or `none`, or `none` while `SITE_CONFIG.onlinePayments` is on (the footer and terms would promise online payment) |
 | `ALLOW_MOCKS_IN_PROD_BUILD`, `ONLINE_PAYMENTS_PREVIEW` | set |
 | `RAZORPAY_KEY_ID` | with `razorpay`: unset or malformed, or `rzp_test_` while `SITE_CONFIG.onlinePayments` |
 | `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | with `razorpay`: unset |
@@ -278,6 +278,10 @@ when it fails, in this order:
 | `NODE_ENV` | `development` (`next.config.ts` would add `'unsafe-eval'` and `ws:` to the CSP) |
 
 Today a production build fails on `SITE_CONFIG` whatever the env, by design (`PENDING_ROUTES` is empty since P9).
+
+The build also prints one line that does not fail it: `vercel-build gate: note: MSG91_TEMPLATES has
+no id for: …` lists the SMS templates (names only) that have no MSG91 id yet; each of those SMS is
+skipped until its DLT template is registered ([register-sms-templates.md](runbooks/register-sms-templates.md)).
 
 The gate does not see:
 

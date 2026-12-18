@@ -12,6 +12,7 @@
  * `vercel-build-gate-run.ts`, which always runs (no `import.meta.main` check, which a Node before
  * 24.2 leaves undefined, so the gate would silently pass).
  */
+import { SMS_TEMPLATES } from "../src/server/notifications/rules.ts";
 import { productionGateProblems } from "../src/server/production-gate.ts";
 
 type Env = Record<string, string | undefined>;
@@ -41,4 +42,26 @@ export function vercelBuildProblems(env: Env): BuildProblem[] {
     seen.add(p.key);
   }
   return problems;
+}
+
+/**
+ * Lines worth reading that do not fail the build (H16 m2): in production with `msg91`, the SMS
+ * templates `MSG91_TEMPLATES` has no id for. The gate requires only `otp`; every other missing
+ * template silently skips that SMS (`no_template`) until its DLT registration lands. Names only,
+ * never an id. An unreadable map is the gate's problem, not a note.
+ */
+export function vercelBuildNotes(env: Env): string[] {
+  if (env.VERCEL_ENV !== "production" || env.SMS_PROVIDER !== "msg91") return [];
+  let map: unknown;
+  try {
+    map = JSON.parse(env.MSG91_TEMPLATES ?? "");
+  } catch {
+    return [];
+  }
+  if (typeof map !== "object" || map === null || Array.isArray(map)) return [];
+  const missing = SMS_TEMPLATES.filter((t) => !Object.hasOwn(map as object, t));
+  if (missing.length === 0) return [];
+  return [
+    `note: MSG91_TEMPLATES has no id for: ${missing.join(", ")}. Those SMS are skipped until their DLT templates are registered (runbooks/register-sms-templates.md).`,
+  ];
 }
