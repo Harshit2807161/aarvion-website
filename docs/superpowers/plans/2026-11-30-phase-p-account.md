@@ -156,7 +156,7 @@ Each line is "Ruling: what — why — cost if wrong". They are copied into `doc
 | # | Gate | Blocks |
 | --- | --- | --- |
 | PG1 | Approve or replace the new copy listed in Global Constraints (in `docs/owner/copy-approvals.md`, "Phase P: account") | launch |
-| PG2 | Confirm or override the rulings above, especially: no date of birth or gender, no channel removal, no step-up code, and no transactional opt-out | — |
+| PG2 | Confirm or override the rulings above, especially: no date of birth or gender, no channel removal, the fresh-sign-in step-up before adding or changing a channel (the P4 ruling, which replaced "no step-up code"), and no transactional opt-out | — |
 
 ## File Structure
 

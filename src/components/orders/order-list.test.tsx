@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { fetchSessionState } from "@/components/auth/session-state";
+import { LiveRegion } from "@/components/feedback/live-region";
 import type { OrderSummary } from "@/server/orders/view";
 import { findClaims } from "../../../tests/helpers/claims";
 import { ORDER_COPY } from "./order-copy";
@@ -269,5 +270,52 @@ describe("the order list", () => {
     render(<OrderList />);
     expect(within(document.body).getByText("Loading your orders…")).toBeInTheDocument();
     expect(text()).not.toContain("No orders yet");
+  });
+});
+
+describe("the order list: who (P12 M1)", () => {
+  it("a session without a user id is a failure: the list is never asked for", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha" });
+    render(<OrderList />);
+    expect(await screen.findByText(C_LIST.failed)).toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("another user signing in in place clears the live region", async () => {
+    list.mockResolvedValue({ ok: true, orders: THREE, more: false });
+    render(
+      <>
+        <OrderList />
+        <LiveRegion />
+      </>,
+    );
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    document.getElementById("live")!.textContent = "said for Asha";
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    list.mockResolvedValue({ ok: true, orders: THREE.slice(0, 1), more: false });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(document.getElementById("live")).toHaveTextContent("");
+  });
+});
+
+describe("the order list: a back/forward-cache restore (P12 I1)", () => {
+  it("drops the rows for the loading line at once and reloads", async () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    try {
+      list.mockResolvedValue({ ok: true, orders: THREE, more: false });
+      render(<OrderList />);
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      await act(async () => {}); // effects flushed: the watch knows the list shows
+      act(
+        () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })),
+      );
+      expect(rows()).toHaveLength(0);
+      expect(screen.getByText(C_LIST.loading)).toBeInTheDocument();
+      expect(screen.queryByText(C_LIST.signInTitle)).toBeNull();
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      reload.mockRestore();
+    }
   });
 });

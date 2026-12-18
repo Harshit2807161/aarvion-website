@@ -151,7 +151,7 @@ export const ACCOUNT_COPY = {
     "We’ll review your request and finish it within 30 days. You can keep using your account until then.",
   deleteGo: "Request deletion",
   deleteKeep: "Keep my account",
-  // NEW: the dialog's close button.
+  // The prototype's close button label (account.html `#delete-dialog`, `aria-label="Close"`).
   deleteClose: "Close",
   deleting: "Requesting…",
   // NEW: the plan's status line (owner question on 30 days).

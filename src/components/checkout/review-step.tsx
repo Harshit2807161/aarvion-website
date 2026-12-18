@@ -46,6 +46,7 @@ import { CHECKOUT_COPY } from "./checkout-copy";
 import { useCheckoutFlow } from "./checkout-flow";
 import { checkoutKey, choiceOf, dropKey } from "./checkout-key";
 import { PinIcon, CardIcon } from "./checkout-glyphs";
+import { ROUTES } from "@/config/routes";
 import { LOGIN_HREF } from "./login-href";
 import { payOnline } from "./pay-online";
 import { MethodSummary } from "./payment-step";
@@ -128,7 +129,12 @@ export function ReviewStep({
 }) {
   const { placement } = useCheckoutFlow();
   const busy = placement.locked;
-  const [note, setNote] = useState<{ text: string; signIn?: boolean } | null>(null);
+  const [note, setNote] = useState<{
+    text: string;
+    signIn?: boolean;
+    /** The earlier order that was just found paid. */
+    order?: string;
+  } | null>(null);
   const noteEl = useRef<HTMLParagraphElement>(null);
   const address = view.addresses.find((a) => a.id === state.addressId);
   const rx = [...view.rx.saved, ...view.rx.past.map((p) => p.rx)].find(
@@ -195,6 +201,12 @@ export function ReviewStep({
         setNote({ text: C.priceChanged(formatRupees(r.cart.totals.payablePaise)) });
         return onRefused({ kind: "price_changed", cart: r.cart, cartRev: r.cartRev });
       }
+      // An earlier unpaid order of this cart was just found paid: say so and link it, so the
+      // shopper does not refill the cart and pay twice.
+      if (r.error === "earlier_order_paid" && r.orderNumber) {
+        setNote({ text: C.earlierPaid, order: r.orderNumber });
+        return;
+      }
       if (RELOAD.includes(r.error)) return onRefused({ kind: "reload" });
       if (r.error.startsWith("rx_")) return onRefused({ kind: "rx" });
       setNote({ text: NOTES[r.error] ?? C.failed, signIn: r.error === "unauthenticated" });
@@ -260,6 +272,12 @@ export function ReviewStep({
                 <>
                   {" "}
                   <Link href={LOGIN_HREF}>{CHECKOUT_COPY.signIn}</Link>
+                </>
+              ) : null}
+              {note.order ? (
+                <>
+                  {" "}
+                  <Link href={ROUTES.order(note.order)}>{C.earlierPaidLink(note.order)}</Link>
                 </>
               ) : null}
             </span>

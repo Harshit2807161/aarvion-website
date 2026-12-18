@@ -7,7 +7,9 @@ import { assertSameOrigin } from "@/server/security/origin";
 
 /**
  * `POST /api/orders/[number]/cancel` (a `CancelBody`): 200 `{ order }`; 409 `not_cancellable`
- * (after packing, or cancelled by staff or the system); a repeat of the customer's own cancel is 200 again or `conflict`; 404 `not_found` (also another user's order);
+ * (after packing, or cancelled by staff or the system); on an unpaid order whose payment checks are
+ * blocked, 409 `payment_received` (Razorpay had captured it: the order is placed and paid) or
+ * `payment_check_unavailable` (Razorpay could not be asked: nothing changed); a repeat of the customer's own cancel is 200 again or `conflict`; 404 `not_found` (also another user's order);
  * 400; 401; 403 (Origin); 429 (`orders:user:<id>`, 60 an hour, shared with re-order and pay).
  * The note is never logged. Every response after the session is read carries `sessionRefreshHeaders`.
  */

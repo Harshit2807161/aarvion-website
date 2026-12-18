@@ -4,6 +4,7 @@
  * here throws. A transport failure, a 15 s timeout, a non-JSON body, a 200 that lacks its shape or
  * an unexpected status is `{ ok: false, error: "network" }`; a refusal keeps the server's code
  * (`not_found` for a missing order and for another customer's alike, `not_cancellable`,
+ * `payment_received`, `payment_check_unavailable`,
  * `not_payable`, `rate_limited`, `unauthenticated`). Nothing is logged: order numbers, addresses
  * and cancel notes are the customer's.
  */

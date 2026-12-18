@@ -5,6 +5,7 @@ import {
   readCls,
   resourceBytes,
   scriptBytes,
+  scriptUrls,
   watchCls,
 } from "./helpers/perf";
 
@@ -33,6 +34,33 @@ function logFirstLoad(path: string, total: number, count: number, budget: number
   const line = `first-load JS ${path}: ${total} B over ${count} scripts, budget ${budget} B, headroom ${budget - total} B`;
   console.log(line);
   test.info().annotations.push({ type: "first-load JS", description: line });
+}
+
+/**
+ * Text that only account code carries: the account API client's paths and the address book's route
+ * (`ACCOUNT_ROUTES` has it, the store's `ROUTES` does not). The account-isolation unit test guards
+ * the imports; this checks what the build actually shipped (P12 review I2).
+ */
+const ACCOUNT_MARKERS = ["/api/account/", "/account/addresses"];
+
+/** Fails if any first-load script of the page holds account code; logs the chunk list either way. */
+async function expectNoAccountCode(page: Page, path: string) {
+  const urls = await scriptUrls(page);
+  const line = `first-load chunks ${path} (${urls.length}): ${urls.map((u) => new URL(u).pathname).join(", ")}`;
+  console.log(line);
+  test.info().annotations.push({ type: "first-load chunks", description: line });
+  // A check that read nothing must not pass: at least one chunk, and every one fetched.
+  expect(urls.length).toBeGreaterThan(0);
+  const hits: string[] = [];
+  for (const url of urls) {
+    const res = await page.request.get(url);
+    expect(res.ok(), `${new URL(url).pathname} answered ${res.status()}`).toBe(true);
+    const body = await res.text();
+    for (const marker of ACCOUNT_MARKERS) {
+      if (body.includes(marker)) hits.push(`${new URL(url).pathname} holds "${marker}"`);
+    }
+  }
+  expect(hits).toEqual([]);
 }
 
 async function lcpAfterWarmVisit(browser: Browser, page: Page, w: number, h: number, dpr: number) {
@@ -205,6 +233,7 @@ test("first-load JS on / stays within its ratchet (165,835 B)", async ({ browser
   await page.goto("/", { waitUntil: "load" });
   const { total, count } = await scriptBytes(page);
   logFirstLoad("/", total, count, HOME_JS_BUDGET_BYTES);
+  await expectNoAccountCode(page, "/");
   // A floor, so a measurement that reads nothing cannot pass.
   expect(count).toBeGreaterThan(5);
   expect(total).toBeGreaterThan(50_000);
@@ -229,6 +258,7 @@ test.describe("product page on a phone", () => {
     await page.goto(PRODUCT, { waitUntil: "load" });
     const { total, count } = await scriptBytes(page);
     logFirstLoad(PRODUCT, total, count, PRODUCT_JS_BUDGET_BYTES);
+    await expectNoAccountCode(page, PRODUCT);
     expect(count).toBeGreaterThan(5);
     expect(total).toBeGreaterThan(50_000);
     expect(total).toBeLessThanOrEqual(PRODUCT_JS_BUDGET_BYTES);

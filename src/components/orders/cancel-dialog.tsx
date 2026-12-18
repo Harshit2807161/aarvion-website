@@ -5,12 +5,17 @@
  * for "Something else", "Cancel order" and "Keep order", in the storefront's `Overlay` (a centred
  * dialog; a bottom sheet below 640px). No reason, no request: "Choose a reason to cancel." The note
  * (at most 500 characters) is sent and never logged. A refusal stays in the dialog: `not_cancellable`
- * (the order was packed meanwhile) says so and asks the page to re-read the order. A cancel that
+ * (the order was packed meanwhile) says so and asks the page to re-read the order; on an unpaid
+ * order whose payment checks are blocked, `payment_check_unavailable` says the payment is being
+ * checked (nothing changed) and `payment_received` says it came through (the page re-reads the
+ * now placed order). A cancel that
  * worked closes the dialog and hands the new order to the page, which focuses its headline and
  * announces. Dismissing it (Keep order, Escape, the close button) returns focus to `returnFocusTo`:
- * the page passes its Cancel order button, or the headline once that button is gone.
+ * the page passes its Cancel order button, or the headline once that button is gone. An answer that
+ * arrives after the dialog left (the session ended, another shopper, a back/forward-cache restore)
+ * is dropped: it must not hand a delivery address or patient name back to the page.
  */
-import { type RefObject, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
 import { Overlay } from "@/components/overlay/overlay";
@@ -46,6 +51,13 @@ export function CancelDialog({
   onRefused(): void;
 }) {
   const [reason, setReason] = useState<CancelReason | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -71,6 +83,7 @@ export function CancelDialog({
     setBusy(true);
     const text = reason === "other" ? note.trim() : "";
     const r = await cancelOrder(order.number, { reason, ...(text ? { note: text } : {}) });
+    if (!alive.current) return;
     setBusy(false);
     if (r.ok) {
       setReason(null);
@@ -81,6 +94,16 @@ export function CancelDialog({
     }
     if (r.error === "not_cancellable") {
       setError(C.notCancellable);
+      onRefused();
+      return;
+    }
+    // The order is unpaid and its payment checks are blocked: the server asked Razorpay first.
+    if (r.error === "payment_check_unavailable") {
+      setError(C.checkingPayment);
+      return;
+    }
+    if (r.error === "payment_received") {
+      setError(C.paymentReceived);
       onRefused();
       return;
     }

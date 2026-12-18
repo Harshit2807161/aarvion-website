@@ -8,6 +8,9 @@ import { EmptyState } from "@/components/shell/empty-state";
 import { ROUTES } from "@/config/routes";
 import { ACCOUNT_COPY } from "./account-copy";
 
+/** The panel's Sign in link: focus goes here after a 401 from something the person did. */
+export const SIGN_IN_ID = "acct-sign-in";
+
 /**
  * The signed-out body of an account section: `EmptyState` with a real `/login?next=<next>` link.
  * A plain click opens the header's sign-in dialog instead (`openLogin(next)`, which returns focus
@@ -39,6 +42,7 @@ export function SignInPanel({
       title={title}
       actions={
         <Link
+          id={SIGN_IN_ID}
           className={buttonClass()}
           href={`${ROUTES.login}?next=${encodeURIComponent(next)}`}
           onClick={onClick}

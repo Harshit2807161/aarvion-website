@@ -23,7 +23,12 @@ import { log } from "../log.ts";
  */
 
 /** `staff` is a staff member's "check again" on a blocked unpaid order (D8); it carries an `actor`. */
-export type CaptureSource = "checkout" | "webhook" | "reconcile" | "staff";
+/**
+ * Who reported a capture. `customer_cancel` and `placement` are the gateway check before a
+ * customer's cancel or a supersede of a blocked unpaid order (`checkBeforeCancel`).
+ */
+export type CaptureSource =
+  "checkout" | "webhook" | "reconcile" | "staff" | "customer_cancel" | "placement";
 export type CaptureOutcome = "placed" | "already" | "refunding" | "mismatch" | "not_captured";
 
 const SYSTEM: AuditEntry["actor"] = { type: "system" };
@@ -278,4 +283,85 @@ export async function verifyCheckoutPayment(i: {
   if (outcome === "not_captured") return { ok: false, error: "payment_not_captured" };
   if (outcome === "mismatch") return { ok: false, error: "payment_mismatch" };
   return { ok: true, order: (await findOrderForUser(body.number, i.user._id)) ?? order };
+}
+
+/**
+ * The captured payments of the order's gateway order, the one that pays it first, then oldest
+ * first (the cron reports them in that order too). An unknown gateway order, or none stored,
+ * holds no payment. Any other gateway error is thrown as a `GatewayError`.
+ */
+export async function capturedPayments(order: OrderDoc): Promise<GatewayPayment[]> {
+  const gatewayOrderId = order.payment.gatewayOrderId;
+  if (!gatewayOrderId) return [];
+  let payments: GatewayPayment[];
+  try {
+    payments = await getDeps().payments.fetchOrderPayments(gatewayOrderId);
+  } catch (e) {
+    if (e instanceof GatewayError && e.code === "not_found") return [];
+    throw e;
+  }
+  const captured = payments.filter((p) => p.status === "captured");
+  const payable = order.totals.payablePaise;
+  return [
+    ...captured.filter((p) => isPaid(p, payable)),
+    ...captured.filter((p) => !isPaid(p, payable)),
+  ];
+}
+
+/**
+ * What a cancel by the customer, or the system's supersede, may do after `checkBeforeCancel`:
+ * `clear` (cancel), `paid` (a payment placed the order: do not cancel), `mismatch` (a captured
+ * payment the order cannot take, now in the staff mismatch queue: do not cancel) or `unavailable`.
+ */
+export type CancelCheck = "clear" | "paid" | "mismatch" | "unavailable";
+
+/**
+ * Asks the gateway before an unpaid order whose payment checks the cron stopped (`checkBlocked`)
+ * is cancelled by anyone but staff's "Cancel unpaid" (which runs the same check): the customer's
+ * own cancel and the supersede of an earlier placement of the same cart. Such an order is blocked
+ * because the gateway kept failing for it, so a cancel that asks nothing could leave a captured
+ * payment behind, unrefunded, with no mismatch row.
+ *
+ * - Any other order is `clear` at once: no gateway call.
+ * - With no captured payment the cancel may go ahead: `clear`.
+ * - Each captured payment is applied as the cron would (`capturePayment`, with `source` naming
+ *   who asked): the one that pays the order places it (`paid`), the rest become mismatch rows. If
+ *   none paid it but one was captured (another amount, partly refunded), the order stays unpaid and
+ *   blocked with a mismatch row for staff: `mismatch`. If the gateway fails after something was applied, every payment left is
+ *   recorded from the listing (as staff's check again does).
+ * - A gateway error before anything was applied: `unavailable`, nothing written, never cancel blind.
+ */
+export async function checkBeforeCancel(
+  order: OrderDoc,
+  now: Date,
+  source: "customer_cancel" | "placement",
+): Promise<CancelCheck> {
+  if (order.status !== "pending_payment" || order.payment.checkBlocked !== true) return "clear";
+  const orderId = order._id.toHexString();
+  let captured: GatewayPayment[];
+  try {
+    captured = await capturedPayments(order);
+  } catch (e) {
+    if (!(e instanceof GatewayError)) throw e;
+    log.error("cancel payment check", e, { orderId });
+    return "unavailable";
+  }
+  if (captured.length === 0) return "clear";
+  const outcomes: CaptureOutcome[] = [];
+  const applied = () => outcomes.some((o) => o !== "not_captured");
+  for (const [n, payment] of captured.entries()) {
+    try {
+      outcomes.push(await capturePayment({ order, paymentId: payment.id, source, now }));
+    } catch (e) {
+      if (!(e instanceof GatewayError)) throw e;
+      log.error("cancel payment capture", e, { orderId });
+      if (!applied()) return "unavailable";
+      for (const left of captured.slice(n)) {
+        await recordListedPaymentMismatch({ order, payment: left, source, now });
+      }
+      break;
+    }
+  }
+  if (outcomes.some((o) => o === "placed" || o === "already")) return "paid";
+  return applied() ? "mismatch" : "clear";
 }

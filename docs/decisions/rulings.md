@@ -391,7 +391,6 @@ Copied from the Phase K+R execution ledger ([phase-kr-ledger.md](phase-kr-ledger
 ## Phase O plan (provisional)
 Copied from the Phase O plan's "Decisions taken in this plan" (`docs/superpowers/plans/2026-11-28-phase-o-orders-payments.md`, 2026-11-28). Each line is "Ruling: what — why — cost if wrong". All are provisional and await the owner; each can be overridden. Where one changes an earlier ruling (F16, the refund on hold), the later line wins.
 
-
 **Domain**
 - Ruling: the merged domain is O0 and this plan's tasks are O1–O21, with the mapping above — the handoff and ledgers already say "O2" and "O5" for work whose scope changed — cost if wrong: a reader follows an old task number to the wrong task once.
 - Ruling (F16): a `hold` on a paid order only **flags** the refund (`payment.status = "refund_pending"` in the same write, effect `flag_refund`); the refund is **executed** on `cancel` (effect `refund`); `confirm` from `on_hold` with `refund_pending` is allowed and returns the payment to `paid` (effect `unflag_refund`) — the spec says rejection "flags a refund", and executing it at once made a held prepaid order un-resumable after a pharmacist approves a replacement Rx — cost if wrong: a rejected customer waits for the cancel (by staff, by themselves, or the 7-day auto-cancel) before the refund starts.
@@ -711,7 +710,7 @@ Copied from the Phase P plan's "Decisions taken in this plan" (`docs/superpowers
 - Ruling: date of birth and gender (§5.3, both optional) are not collected in v1 — no feature uses them, and the DPDP Act asks for data minimisation — cost if wrong: two optional fields, one form row and two export fields.
 - Ruling: link codes are bound to their purpose and to the user. The challenge key is `link:<userIdHex>:<channel>:<value>`, beside login's `<channel>:<value>`. A login code cannot link, a link code cannot sign in, and another session cannot use the code — cost: a small refactor of `otp.ts`, with defaults that keep every login caller unchanged.
 - Ruling: a channel can be **added or replaced**, never removed, in v1. The write sets the new value and its `…VerifiedAt` together and unsets nothing, so at least one verified channel always remains — §5.3 says "changed only via OTP", and a removal action would give a stolen session a short path to taking over the account — cost if wrong: one route, refused when it would remove the last verified channel.
-- Ruling: changing a channel needs only the code sent to the **new** identifier, with no step-up code to the current one. The session is the authority, as in the prototype's flow — cost: a stolen session can move the account to the thief's phone. Mitigation: the change ends every other session and is audited.
+- Ruling (**superseded** by the P4 step-up ruling below and in "Phase P execution rulings": adding or changing a channel needs a sign-in from the last 10 minutes): changing a channel needs only the code sent to the **new** identifier, with no step-up code to the current one. The session is the authority, as in the prototype's flow — cost: a stolen session can move the account to the thief's phone. Mitigation: the change ends every other session and is audited.
 - Ruling: a successful add or change revokes every other session of the user (`revokeOtherSessions`) and keeps the current one — cost: the customer signs in again on their other devices.
 - Ruling: sending a code answers the same for a free or a taken identifier. Only after a correct code does verify say `identifier_taken` (409), the same rule as login's `signup_required`. There is no account merge in v1 — cost if wrong: a customer with two accounts asks support to merge them.
 - Ruling: an identifier the customer replaces is released, so signing in with the old phone afterwards creates a new account — we do not keep an identifier its owner gave up — cost: none.
@@ -781,6 +780,29 @@ Copied from the Phase P plan's "Decisions taken in this plan" (`docs/superpowers
 
 **Accepted exception**
 - Ruling (review M8): `new Date()` in the dev-only fake payment gateway (`providers/fake-payments.ts`) is accepted: it is never used in production and the H4 gate refuses `PAYMENTS_PROVIDER=fake` — cost: none.
+
+## Phase P execution rulings (from the build ledger)
+Copied from the Phase P execution ledger ([phase-p-ledger.md](phase-p-ledger.md), which keeps the order and the context), 2026-12-06 to 2026-12-17. The P4 step-up and R3 staff rulings are written out above, under "Phase P plan". Process rulings (merge order, splits, model choice) stay in the ledger.
+
+**Profile and channels**
+- Ruling (P4, two security scan findings): adding **or** changing a phone or email needs a session created within the last 10 minutes (403 `reauth_required` otherwise); the in-transaction check re-reads the caller's session. It supersedes the plan's "no step-up code" — cost: one extra sign-in before adding or changing a channel; residual risk: a session stolen within its first 10 minutes. Telling the old identifier about a change needs a new DLT and email template (owner).
+- Ruling (P6, P7): `reauth_required` gets NEW copy flagged for the owner; the row opens the sign-in dialog (`openLogin("/account")`) and sends once the same user id signs in, and fails closed when there is no id to compare.
+- Ruling (P7): the change toast joins its two sentences with ". " (punctuation, not new copy). R13 applied: too many wrong codes uses `LOGIN_COPY.lockedWait`. A `staff_account` 403 has its own message (NEW copy) and no retry loop. A 429's `retryAfterSec` holds the matching action with a live countdown; the send and verify waits are kept apart, survive a Cancel, and (P12) a send wait holds back only the identifier it was named for.
+
+**Sign-out and private pages**
+- Ruling (P5): the plan's copy is used verbatim (band title "Your account", the plan's failure line): the owner approves copy, agents do not invent it.
+- Ruling (P5, P6, P9): on sign-out or a user switch a page clears `#live` (`clearAnnouncement`) and dismisses the toast (`dismissToast`); the watch compares the session's user id with the one the page loaded with, and a different id counts as signed out. A late answer for a page that left changes nothing and says nothing.
+- Ruling (P5 M5): Sign out also clears `aarv-pay-confirming-v1` (it holds an order number) and the old cart UI key, on success only.
+- Ruling (P12 I1, I1b): a page restored from the back/forward cache hides its data synchronously (`flushSync`) and reloads, on every account page and the order page (`/order/[number]`); the account pages stay static. The order page reads the session with the order and fails closed without a user id.
+- Ruling (P12): a 401 from an action the person took moves focus to the sign-in panel's Sign in; the watch noticing a sign-out on a wake moves none.
+
+**Addresses**
+- Ruling (P2): an edit that duplicates another address is accepted (no dedupe on PUT) — cost: a duplicate in the book. Addresses are not audited (O3 precedent).
+- Ruling (P8, R8 widened): `AddressForm` also takes `title`, `focusTitle` and `onRefused`, so the account page words its own 404 and 401 — cost: three more props on a shared form. Book answers are applied in request order; an older answer is dropped with its toast and focus (P12).
+
+**Privacy**
+- Ruling (P9): the 30-day deletion wording is the plan's and NEW (owner question). The export download is aborted when the page leaves (P12); the export-timeout copy ("a download may already have counted") waits for the owner (PG1).
+- Ruling (P12 I2): account code must stay out of the `/` and product first loads, proved in CI by a chunk-content check in `e2e/budgets.spec.ts` and the import guard `account-isolation.test.ts`.
 
 ## Catalogue swap to the owner's xlsx (C1, 2026-12-17)
 

@@ -285,9 +285,13 @@ describe("ChannelRow: errors", () => {
     verify.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 60 });
     await addEmail();
     await user.type(otp(), "123456");
+    // The verify limit's own words (P7 carry): not "Too many codes requested".
     expect(
-      await screen.findByText(LOGIN_COPY.rateLimited("1 minute"), { selector: ".auth-alert span" }),
+      await screen.findByText(LOGIN_COPY.verifyRateLimited("1 minute"), {
+        selector: ".auth-alert span",
+      }),
     ).toBeInTheDocument();
+    await waitFor(() => expect(live()).toHaveTextContent(LOGIN_COPY.verifyRateLimited("1 minute")));
   });
 
   it("a lost connection on verify says so", async () => {
@@ -542,7 +546,9 @@ describe("ChannelRow: waits the server names (Retry-After)", () => {
     await screen.findByText("Code sent to");
     await user.type(otp(), "123456");
     expect(
-      await screen.findByText(LOGIN_COPY.rateLimited("1 minute"), { selector: ".auth-alert span" }),
+      await screen.findByText(LOGIN_COPY.verifyRateLimited("1 minute"), {
+        selector: ".auth-alert span",
+      }),
     ).toBeInTheDocument();
     expect(verify).toHaveBeenCalledTimes(1);
     await user.clear(otp());
@@ -647,7 +653,9 @@ describe("ChannelRow: waits and focus (review minors)", () => {
     verify.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 300 });
     await toCodeStep(user);
     await user.type(otp(), "123456");
-    await screen.findByText(LOGIN_COPY.rateLimited("5 minutes"), { selector: ".auth-alert span" });
+    await screen.findByText(LOGIN_COPY.verifyRateLimited("5 minutes"), {
+      selector: ".auth-alert span",
+    });
     await tick(30_500);
     expect(screen.getByRole("button", { name: LOGIN_COPY.resend })).toBeInTheDocument();
   });
@@ -739,5 +747,63 @@ describe("ChannelRow: waits and focus (review minors)", () => {
     await waitFor(() => expect(document.activeElement).toBe(msg.closest(".auth-alert")));
     await new Promise((r) => setTimeout(r, 120));
     expect(live().textContent).not.toContain("wrong codes");
+  });
+});
+
+describe("ChannelRow: waits per address and the newer wait (P12 carries: P7 N9, N11)", () => {
+  const clock = () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    return userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+  };
+  const tick = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+
+  it("a send wait holds back the address it was named for, not another one", async () => {
+    const user = clock();
+    send.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 120 });
+    render(<Harness kind="email" />);
+    await user.click(screen.getByRole("button", { name: "Add email" }));
+    const field = screen.getByLabelText("Email address");
+    await user.type(field, "asha@example.com");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again in 2 minutes.");
+    await user.clear(field);
+    await user.type(field, "asha.rao@example.com");
+    expect(screen.queryByRole("alert")).toBeNull();
+    const button = screen.getByRole("button", { name: "Send code" });
+    expect(button).not.toHaveAttribute("aria-disabled");
+    await user.click(button);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith("email", "asha.rao@example.com");
+    expect(await screen.findByText("asha.rao@example.com")).toBeInTheDocument();
+  });
+
+  it("a send 429 during a verify wait shows and speaks the newer send wait", async () => {
+    const user = clock();
+    verify.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 300 });
+    render(<Harness kind="email" />);
+    await user.click(screen.getByRole("button", { name: "Add email" }));
+    await user.type(screen.getByLabelText("Email address"), "asha@example.com");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    await screen.findByText("Code sent to");
+    await user.type(otp(), "123456");
+    await screen.findByText(LOGIN_COPY.verifyRateLimited("5 minutes"), {
+      selector: ".auth-alert span",
+    });
+    await tick(30_500);
+    send.mockResolvedValueOnce({ ok: false, error: "rate_limited", retryAfterSec: 90 });
+    await user.click(screen.getByRole("button", { name: LOGIN_COPY.resend }));
+    const msg = await screen.findByText(LOGIN_COPY.rateLimited("2 minutes"), {
+      selector: ".auth-alert span",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(msg.closest(".auth-alert")));
+  });
+});
+
+describe("ChannelRow: the Verified tag (P12 visual check)", () => {
+  it("draws the prototype's dot, hidden from screen readers", () => {
+    render(<Harness kind="mobile" />);
+    const tag = screen.getByText(C.verified);
+    expect(tag).toHaveClass("tag", "tag--ok");
+    expect(tag.querySelector('.tag-dot[aria-hidden="true"]')).not.toBeNull();
   });
 });

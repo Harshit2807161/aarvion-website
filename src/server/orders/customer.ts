@@ -4,6 +4,7 @@ import { plainText } from "../account/addresses.ts";
 import type { UserDoc } from "../auth/users.ts";
 import { mergeGuestCart, type CartView } from "../cart/service.ts";
 import { applyTransition, findOrderForUser, type OrderDoc } from "./orders.ts";
+import { checkBeforeCancel } from "./payment.ts";
 import { executeRefund } from "./refunds.ts";
 import { CANCEL_NOTE_MAX, CANCEL_REASONS } from "./rules.ts";
 import { log } from "../log.ts";
@@ -21,7 +22,15 @@ export type CancelBody = z.infer<typeof CancelBody>;
 
 export type CancelResult =
   | { ok: true; order: OrderDoc }
-  | { ok: false; error: "not_found" | "not_cancellable" | "conflict" };
+  | {
+      ok: false;
+      error:
+        | "not_found"
+        | "not_cancellable"
+        | "conflict"
+        | "payment_received"
+        | "payment_check_unavailable";
+    };
 
 /** How often a cancel re-reads and decides again after losing a race with another write. */
 const CANCEL_ATTEMPTS = 3;
@@ -32,6 +41,11 @@ const CANCEL_ATTEMPTS = 3;
  * ok, so a retry after a lost response is idempotent). A paid order's refund is
  * executed after the commit: `blocked` is final, and `busy`, `refund_unconfirmed` and `failed`
  * are left to the cron, so the cancel still succeeds. Losing a race re-reads and decides again.
+ * An unpaid order whose payment checks are blocked is asked about at the gateway first
+ * (`checkBeforeCancel`): a captured payment is applied instead (`payment_received`: the order is
+ * placed and paid, and can still be cancelled for a refund); a gateway that cannot answer, or a
+ * captured payment the order cannot take (a mismatch, now with staff), is
+ * `payment_check_unavailable` (the order is not cancelled blind).
  */
 export async function cancelOrderByCustomer(i: {
   user: UserDoc;
@@ -45,6 +59,12 @@ export async function cancelOrderByCustomer(i: {
     if (!order) return { ok: false, error: "not_found" };
     // A retry of a cancel that already committed (a lost response) is the same answer, not a 409.
     if (order.status === "cancelled" && order.cancel?.by === "customer") return { ok: true, order };
+    const check = await checkBeforeCancel(order, now, "customer_cancel");
+    // A mismatch (another amount, partly refunded) is with staff now: the order is not placed.
+    if (check === "unavailable" || check === "mismatch") {
+      return { ok: false, error: "payment_check_unavailable" };
+    }
+    if (check === "paid") return { ok: false, error: "payment_received" };
     const res = await applyTransition({
       order,
       event: { type: "cancel", reason: body.reason, note: body.note || undefined },
