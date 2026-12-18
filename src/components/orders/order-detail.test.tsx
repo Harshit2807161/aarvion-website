@@ -35,10 +35,17 @@ const pay = vi.mocked(payOrder);
 const click = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
 const text = () => document.body.textContent ?? "";
 
-async function show(order = orderViewOf("placed")) {
-  get.mockResolvedValue({ ok: true, order });
+async function show(order = orderViewOf("placed"), answerAfterMs = 0) {
+  if (answerAfterMs === 0) get.mockResolvedValue({ ok: true, order });
+  else
+    get.mockImplementation(
+      () => new Promise((r) => setTimeout(() => r({ ok: true, order }), answerAfterMs)),
+    );
   render(<OrderDetail />);
+  // The loading state has the same h1, so wait for it to end, then for the heading.
+  await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
   await screen.findByRole("heading", { level: 1 });
+  await act(async () => {}); // effects flushed: the page's listeners are attached
 }
 
 beforeEach(() => {
@@ -47,6 +54,16 @@ beforeEach(() => {
   mockParams.value = { number: ORDER_NUMBER };
   session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
   vi.spyOn(cartStore, "signIn").mockResolvedValue({ trimmed: false, removed: [] });
+});
+
+describe("the test's show()", () => {
+  // The loading state has the same h1 ("Your order") as the order, so waiting for the heading
+  // returned before a slow answer drew the order: the bfcache cancel test then found no "Cancel
+  // order" button on a loaded CI runner (H16 flake triage).
+  it("returns only once the order is drawn, however late the answer comes", async () => {
+    await show(orderViewOf("placed"), 50);
+    expect(screen.getByRole("button", { name: "Cancel order" })).toBeInTheDocument();
+  });
 });
 
 describe("the order page", () => {
