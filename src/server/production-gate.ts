@@ -124,6 +124,10 @@ export function productionGateProblems(env: Env, ctx: GateContext = {}): GatePro
       refuse("EMAIL_FROM", "must be Name <address> on a verified domain, not Resend's test one.");
     }
   }
+  // B1: bulk-order enquiries are emailed here; without it they would be stored and never seen.
+  if (!validSet(env, "ENQUIRY_INBOX")) {
+    refuse("ENQUIRY_INBOX", "must be the email address that receives bulk-order enquiries.");
+  }
   if (env.FILE_STORE !== "blob") refuse("FILE_STORE", "must be blob (dev stores do not persist).");
   if (!set(env.BLOB_READ_WRITE_TOKEN)) {
     refuse("BLOB_READ_WRITE_TOKEN", "must be set (connect the private Blob store).");

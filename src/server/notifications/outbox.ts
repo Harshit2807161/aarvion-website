@@ -43,6 +43,16 @@ registerIndexes(NOTIFICATIONS_COLLECTION, [
   { key: { expiresAt: 1 }, name: "expiresAt_ttl", expireAfterSeconds: 0 },
 ]);
 
+/**
+ * The one message that is not about an order (B1): a bulk-order enquiry, emailed to the configured
+ * inbox (`ENQUIRY_INBOX`). The row holds only the enquiry's id; the sender reads the enquiry and
+ * the inbox at send time, so no name, phone, email or request text is stored here.
+ */
+export const ENQUIRY_NOTIFY_TYPE = "bulk_enquiry";
+
+/** The filter of order messages: staff lists, counts and resends cover these only. */
+export const ORDER_MESSAGES = { orderId: { $exists: true } } as const;
+
 /** A fixed code, never a provider message. */
 export type NotifyError =
   | "retryable"
@@ -53,8 +63,8 @@ export type NotifyError =
   | "stale"
   | "mock_in_production";
 
-export type NotificationDoc = {
-  _id: ObjectId;
+/** An order message (the outbox's main kind). */
+export type NotificationDoc = OutboxFields & {
   /** `order:<orderIdHex>:<seq>:<channel>` (`dedupeKey` in rules.ts); unique. */
   dedupeKey: string;
   type: NotifyType;
@@ -62,6 +72,21 @@ export type NotificationDoc = {
   userId: ObjectId;
   orderId: ObjectId;
   vars: NotifyVars;
+};
+
+/** A bulk-order enquiry's email to the inbox; `dedupeKey` is `enquiry:<enquiryIdHex>:email`. */
+export type EnquiryNotificationDoc = OutboxFields & {
+  dedupeKey: string;
+  type: typeof ENQUIRY_NOTIFY_TYPE;
+  channel: "email";
+  enquiryId: ObjectId;
+};
+
+/** Any row of the collection: what the sender claims and settles. */
+export type OutboxDoc = NotificationDoc | EnquiryNotificationDoc;
+
+type OutboxFields = {
+  _id: ObjectId;
   status: "pending" | "sending" | "sent" | "skipped" | "dead";
   /** Claims made; a `defer` gives its claim back. */
   attempts: number;
@@ -97,9 +122,10 @@ export type SettleOutcome =
   | { kind: "skipped"; reason: "no_channel" | "no_template" }
   | { kind: "retry"; error: "retryable"; at: Date }
   | { kind: "defer"; at: Date; error?: "mock_in_production" }
-  | { kind: "dead"; error: NotificationDoc["lastError"] };
+  | { kind: "dead"; error: OutboxDoc["lastError"] };
 
-const notifications = async () =>
+const notifications = async () => (await getDb()).collection<OutboxDoc>(NOTIFICATIONS_COLLECTION);
+const orderMessages = async () =>
   (await getDb()).collection<NotificationDoc>(NOTIFICATIONS_COLLECTION);
 
 /**
@@ -120,7 +146,7 @@ export async function enqueueNotification(i: {
   const vars = notifyVarsSchema(getSiteEnv().appUrl, { production: isMockForbidden() }).parse(
     i.vars,
   );
-  const col = await notifications();
+  const col = await orderMessages();
   for (const channel of NOTIFY_CHANNELS) {
     const key = dedupeKey({ orderId: i.key.orderId.toHexString(), seq: i.key.seq, channel });
     const doc: Omit<NotificationDoc, "_id"> = {
@@ -151,10 +177,42 @@ export async function enqueueNotification(i: {
 }
 
 /**
+ * Queues the email that tells the inbox about enquiry `enquiryId`, in the caller's transaction
+ * (the enquiry's insert), as an upsert on its `dedupeKey` like every other message.
+ */
+export async function enqueueEnquiryEmail(i: {
+  enquiryId: ObjectId;
+  now: Date;
+  session: ClientSession;
+}): Promise<void> {
+  const key = `enquiry:${i.enquiryId.toHexString()}:email`;
+  const doc: Omit<EnquiryNotificationDoc, "_id"> = {
+    dedupeKey: key,
+    type: ENQUIRY_NOTIFY_TYPE,
+    channel: "email",
+    enquiryId: i.enquiryId,
+    status: "pending",
+    attempts: 0,
+    nextAttemptAt: i.now,
+    leaseUntil: null,
+    lastError: null,
+    providerMessageId: null,
+    toMasked: null,
+    createdAt: i.now,
+    updatedAt: i.now,
+    sentAt: null,
+    expiresAt: new Date(i.now.getTime() + OUTBOX_TTL_MS),
+  };
+  await (
+    await notifications()
+  ).updateOne({ dedupeKey: key }, { $setOnInsert: doc }, { upsert: true, session: i.session });
+}
+
+/**
  * Claims the oldest due `pending` message: one conditional `findOneAndUpdate`, so of parallel
  * claims exactly one wins. It becomes `sending` with a lease of `SEND_LEASE_MS` and `attempts` + 1.
  */
-export async function claimNext(now: Date): Promise<NotificationDoc | null> {
+export async function claimNext(now: Date): Promise<OutboxDoc | null> {
   return (await notifications()).findOneAndUpdate(
     { status: "pending", nextAttemptAt: { $lte: now } },
     {
@@ -256,15 +314,18 @@ export async function recoverExpiredLeases(now: Date): Promise<{ resent: number;
 
 /** An order's messages, oldest first (then SMS before email). For tests and the staff view. */
 export async function listForOrder(orderId: ObjectId): Promise<NotificationDoc[]> {
-  return (await notifications())
+  return (await orderMessages())
     .find({ orderId })
     .sort({ createdAt: 1, channel: -1, _id: 1 })
     .toArray();
 }
 
-/** How many messages are dead (the dashboard's count; `status_nextAttemptAt` serves the scan). */
+/**
+ * How many order messages are dead (the dashboard's count; `status_nextAttemptAt` serves the scan).
+ * An enquiry email is left out, as from the staff list: the enquiry itself stays in `enquiries`.
+ */
 export async function countDeadNotifications(): Promise<number> {
-  return (await notifications()).countDocuments({ status: "dead" });
+  return (await notifications()).countDocuments({ status: "dead", ...ORDER_MESSAGES });
 }
 
 /** Resends allowed per original message (and its copies). */
@@ -325,10 +386,11 @@ export async function requeueNotification(i: {
   now: Date;
 }): Promise<RequeueResult> {
   const { id, confirmUnknownSms, staff, now } = i;
-  const col = await notifications();
+  const col = await orderMessages();
   try {
     return await withTransaction(async (session): Promise<RequeueResult> => {
-      const row = await col.findOne({ _id: id }, { session });
+      // Order messages only: an enquiry email is never listed to staff, so it is never resent.
+      const row = await col.findOne({ _id: id, ...ORDER_MESSAGES }, { session });
       if (!row) return { ok: false, error: "not_found" };
       const why = refusal(row, confirmUnknownSms, now);
       if (why) return { ok: false, error: why };
@@ -407,6 +469,6 @@ export async function deleteNotificationsForUser(
   userId: ObjectId,
   session: ClientSession,
 ): Promise<number> {
-  const res = await (await notifications()).deleteMany({ userId }, { session });
+  const res = await (await orderMessages()).deleteMany({ userId }, { session });
   return res.deletedCount;
 }

@@ -147,7 +147,16 @@ describe("eraseUser", () => {
     const res = await erase(requestId);
     expect(res).toEqual({
       ok: true,
-      counts: { sessions: 1, carts: 1, prescriptions: 1, notifications: 1, files: 1 },
+      counts: {
+        sessions: 1,
+        carts: 1,
+        prescriptions: 1,
+        notifications: 1,
+        enquiries: 0,
+        enquiriesScrubbed: 0,
+        files: 1,
+      },
+      enquiryIds: { deleted: [], scrubbed: [] },
     });
     expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(0);
     expect(await count(SESSIONS_COLLECTION, { userId: user._id })).toBe(0);
@@ -298,7 +307,16 @@ describe("eraseUser", () => {
     await (await db()).collection(USERS_COLLECTION).deleteOne({ _id: user._id });
     expect(await erase(requestId)).toEqual({
       ok: true,
-      counts: { sessions: 1, carts: 1, prescriptions: 1, notifications: 1, files: 1 },
+      counts: {
+        sessions: 1,
+        carts: 1,
+        prescriptions: 1,
+        notifications: 1,
+        enquiries: 0,
+        enquiriesScrubbed: 0,
+        files: 1,
+      },
+      enquiryIds: { deleted: [], scrubbed: [] },
     });
     expect(await requestDoc(requestId)).toMatchObject({ status: "done" });
     expect(await count(SESSIONS_COLLECTION, { userId: user._id })).toBe(0);
@@ -316,7 +334,16 @@ describe("eraseUser", () => {
     await (await db()).collection(SESSIONS_COLLECTION).deleteMany({ userId: user._id });
     expect(await erase(new ObjectId(id))).toEqual({
       ok: true,
-      counts: { sessions: 0, carts: 0, prescriptions: 0, notifications: 0, files: 0 },
+      counts: {
+        sessions: 0,
+        carts: 0,
+        prescriptions: 0,
+        notifications: 0,
+        enquiries: 0,
+        enquiriesScrubbed: 0,
+        files: 0,
+      },
+      enquiryIds: { deleted: [], scrubbed: [] },
     });
   });
 
