@@ -1,0 +1,132 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { findClaims } from "../../../tests/helpers/claims";
+import { BulkEnquiryForm } from "./bulk-enquiry-form";
+import { postEnquiry } from "./enquiry-api";
+
+vi.mock("./enquiry-api", () => ({ postEnquiry: vi.fn() }));
+const post = vi.mocked(postEnquiry);
+
+const fillAll = async () => {
+  await userEvent.type(screen.getByLabelText("Your name"), "Asha Verma");
+  await userEvent.type(screen.getByLabelText("Mobile number"), "+91 98765 43210");
+  await userEvent.type(screen.getByLabelText("Email address"), "asha@example.com");
+  await userEvent.type(screen.getByLabelText("What do you need?"), "Forty packs a month.");
+};
+const send = () => userEvent.click(screen.getByRole("button", { name: "Send enquiry" }));
+
+beforeEach(() => post.mockReset());
+
+describe("BulkEnquiryForm", () => {
+  it("labels every field and ties the hints to them", () => {
+    render(<BulkEnquiryForm />);
+    expect(screen.getByLabelText("Mobile number")).toHaveAccessibleDescription(
+      "10 digits. +91 is optional.",
+    );
+    expect(screen.getByLabelText("What do you need?")).toHaveAccessibleDescription(
+      /how many packs and how often/,
+    );
+    expect(screen.getByRole("link", { name: "privacy policy" })).toHaveAttribute(
+      "href",
+      "/legal/privacy",
+    );
+    expect(findClaims(document.body.textContent ?? "")).toEqual([]);
+  });
+
+  it("shows one focused summary for several errors, with links, and sends nothing", async () => {
+    render(<BulkEnquiryForm />);
+    await send();
+    const summary = screen.getByRole("group", { name: "There are 4 problems" });
+    expect(summary).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Enter your name." })).toHaveAttribute(
+      "href",
+      "#bo-name",
+    );
+    expect(screen.queryAllByRole("alert")).toEqual([]);
+    expect(screen.getByLabelText("Your name")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("What do you need?")).toHaveAccessibleDescription(
+      /Tell us what you need\./,
+    );
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("focuses a single invalid field, says why, and clears it once fixed", async () => {
+    render(<BulkEnquiryForm />);
+    await fillAll();
+    await userEvent.clear(screen.getByLabelText("Mobile number"));
+    await userEvent.type(screen.getByLabelText("Mobile number"), "51234");
+    await send();
+    const phone = screen.getByLabelText("Mobile number");
+    expect(phone).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter a 10-digit mobile number that starts with 6, 7, 8 or 9.",
+    );
+    await userEvent.clear(phone);
+    await userEvent.type(phone, "9876543210");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("sends the checked body and focuses the thank-you heading", async () => {
+    post.mockResolvedValue({ ok: true });
+    render(<BulkEnquiryForm />);
+    await fillAll();
+    await send();
+    expect(post).toHaveBeenCalledWith({
+      name: "Asha Verma",
+      phone: "9876543210",
+      email: "asha@example.com",
+      request: "Forty packs a month.",
+      website: "",
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Thank you. We have your enquiry." }),
+    ).toHaveFocus();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("starts the request with the product and sends its slug", async () => {
+    post.mockResolvedValue({ ok: true });
+    render(<BulkEnquiryForm product={{ slug: "sacuwin-100", name: "Sacuwin 100" }} />);
+    expect(screen.getByLabelText("What do you need?")).toHaveValue("Product: Sacuwin 100\n");
+    await fillAll();
+    await send();
+    expect(post.mock.calls[0]![0]).toMatchObject({
+      productSlug: "sacuwin-100",
+      request: "Product: Sacuwin 100\nForty packs a month.",
+    });
+  });
+
+  it.each([
+    [
+      { ok: false, error: "rate_limited", retryAfterSec: 1800 },
+      "You have sent several enquiries in a short time. Try again in about 30 minutes.",
+    ],
+    [
+      { ok: false, error: "invalid_request" },
+      "We couldn’t accept these details. Check them and try again.",
+    ],
+    [
+      { ok: false, error: "network" },
+      "We couldn’t send your enquiry. Check your connection and try again.",
+    ],
+  ] as const)(
+    "words a refusal %j in a focused note and keeps what was typed",
+    async (res, words) => {
+      post.mockResolvedValue(res);
+      render(<BulkEnquiryForm />);
+      await fillAll();
+      await send();
+      const note = await screen.findByRole("alert");
+      expect(note).toHaveTextContent(words);
+      expect(note).toHaveFocus();
+      expect(screen.getByLabelText("Your name")).toHaveValue("Asha Verma");
+    },
+  );
+
+  it("hides the honeypot from people and assistive tech", () => {
+    render(<BulkEnquiryForm />);
+    expect(screen.queryByRole("textbox", { name: "Website" })).toBeNull();
+    expect(document.getElementById("bo-website")).not.toBeVisible();
+  });
+});
