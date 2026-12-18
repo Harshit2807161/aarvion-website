@@ -45,7 +45,7 @@ test("an enquiry from a product page reaches the inbox", async ({ page, request 
   const box = page.getByLabel("What do you need?");
   await expect(box).toHaveValue(/^Product: Sacuwin 100\n/);
   await fill(page, email);
-  await box.press("End");
+  await box.press("ControlOrMeta+End");
   await box.pressSequentially("Forty packs a month for our clinic.");
   await page.getByRole("button", { name: "Send enquiry" }).click();
 

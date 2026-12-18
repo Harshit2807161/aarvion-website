@@ -471,3 +471,12 @@ shoppers.
 - [ ] 5xx: "<What> could not be loaded: something went wrong on our side. Try again in a moment."
 - [ ] 403: "<What> could not be loaded: your account does not have access."
 - [ ] Any other refusal: "<What> could not be loaded (<code>)."
+
+## B1: staff Enquiries page (`src/components/admin/admin-copy.ts`, `enquiries`)
+
+Staff-facing; listed for completeness.
+- [ ] Nav "Enquiries"; title "Enquiries"; "Bulk-order enquiries from the store's form. Reply by phone or email, then mark each one handled."
+- [ ] Tabs "New", "Handled"; columns "Received", "Buyer", "Request", "Inbox email", "Action"
+- [ ] Email states "Waiting to send", "Sent", "Failed", "Not sent", with the hints "The inbox email failed. Reply from this list." and "No email went to the inbox (too many enquiries that hour, or no inbox set). Reply from this list."
+- [ ] "Mark handled", "Handled <when> by <name>", "Marked handled.", and the refusals (changed meanwhile, role, not found, too many, server, no answer)
+- [ ] Audit labels "Bulk enquiries viewed", "Bulk enquiry marked handled"

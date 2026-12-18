@@ -11,7 +11,8 @@ import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { formatAge } from "./dashboard";
 import { DecisionForms, type DecisionResult } from "./rx-decision-form";
-import { formatWhen, rxCode } from "./rx-queue";
+import { formatWhen } from "./format";
+import { rxCode } from "./rx-queue";
 import { RxViewer, type ViewerStatus } from "./rx-viewer";
 
 const COPY = ADMIN_COPY.rx.review;
