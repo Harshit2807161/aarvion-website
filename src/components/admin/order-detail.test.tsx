@@ -903,6 +903,110 @@ describe("cancelling", () => {
   });
 });
 
+describe("cancelling after packing (D24 I2)", () => {
+  const cod = { method: "cod" as const, paymentStatus: "pending" as const };
+  const codPayment = { ...view().payment, method: "cod" as const, status: "pending" as const };
+  const done = view({ status: "cancelled", actions: [], rev: 5 });
+
+  it("cancels a packed order as out of stock only, naming the refund before it is sent", async () => {
+    const packed = view({ actions: ["ship", "hold", "cancel"] });
+    const fn = mockApi([packed, done], () =>
+      json(200, { order: brief(done), refund: "processed" }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    expect(
+      screen.getByText(
+        "A packed order can only be cancelled as out of stock. The customer gets a message.",
+      ),
+    ).toBeInTheDocument();
+    // No other reason is offered on a packed order.
+    expect(screen.queryByLabelText("Reason")).toBeNull();
+    expect(posts(fn)).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel and refund ₹1,299" }));
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(sent(fn)).toEqual({ action: "cancel", reason: "out_of_stock", expectedRev: 4 });
+    expect(await screen.findByText("Order cancelled. Refunded.")).toBeInTheDocument();
+  });
+
+  it("cancels a packed COD order without a refund in the button", async () => {
+    const packed = view({ ...cod, payment: codPayment, actions: ["ship", "hold", "cancel"] });
+    const fn = mockApi([packed, done], () => json(200, { order: brief(done), refund: null }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    expect(screen.queryByRole("button", { name: /refund/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(sent(fn)).toMatchObject({ action: "cancel", reason: "out_of_stock" });
+    expect(await screen.findByText("Order cancelled.")).toBeInTheDocument();
+  });
+
+  it("asks before marking a shipped prepaid order returned to sender, naming the refund", async () => {
+    const shipped = view({ status: "shipped", actions: ["deliver", "return_to_sender"] });
+    const fn = mockApi([shipped, done], () =>
+      json(200, { order: brief(done), refund: "requested" }),
+    );
+    await mount();
+    expect(buttonNames(actionsPanel())).toEqual(["Mark delivered", "Returned to sender"]);
+    fireEvent.click(screen.getByRole("button", { name: "Returned to sender" }));
+    expect(
+      screen.getByText(
+        "The courier brought this order back. Mark it returned to sender? The order is cancelled and the customer gets a message.",
+      ),
+    ).toBeInTheDocument();
+    expect(posts(fn)).toHaveLength(0);
+    // "Not yet" closes the question without sending anything.
+    fireEvent.click(screen.getByRole("button", { name: "Not yet" }));
+    expect(screen.queryByRole("button", { name: /^Mark returned to sender/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Returned to sender" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark returned to sender — refunds ₹1,299" }),
+    );
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(sent(fn)).toEqual({ action: "return_to_sender", expectedRev: 4 });
+    expect(
+      await screen.findByText("Order cancelled as returned to sender. Refund requested."),
+    ).toBeInTheDocument();
+  });
+
+  it("says a shipped COD order has no cash to collect", async () => {
+    const shipped = view({
+      ...cod,
+      status: "shipped",
+      payment: codPayment,
+      actions: ["deliver", "return_to_sender"],
+    });
+    const fn = mockApi([shipped, done], () => json(200, { order: brief(done), refund: null }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Returned to sender" }));
+    expect(screen.queryByRole("button", { name: /refunds/ })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark returned to sender — no cash to collect" }),
+    );
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(await screen.findByText("Order cancelled as returned to sender.")).toBeInTheDocument();
+  });
+
+  it("shows a refused second attempt in words and reads the order again", async () => {
+    const shipped = view({ status: "shipped", actions: ["deliver", "return_to_sender"] });
+    const fn = mockApi([shipped, done], () =>
+      json(409, { error: "invalid_transition", order: brief(done) }),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Returned to sender" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark returned to sender — refunds ₹1,299" }),
+    );
+    expect(
+      await screen.findByText("This order cannot take that step now. Check it and try again."),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText("Nothing more to do on this order.")).toBeVisible(),
+    );
+    expect(posts(fn)).toHaveLength(1);
+  });
+});
+
 describe("a failed action", () => {
   async function holdWith(response: Response) {
     const fn = mockApi([view()], () => response);

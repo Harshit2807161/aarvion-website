@@ -1,10 +1,16 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent } from "react";
+import { formatRupees } from "@/lib/format/rupees";
 import { plainText } from "@/lib/plain-text";
 import type { StaffOrderView } from "@/server/admin/orders";
 import type { RefundOutcome } from "@/server/orders/refunds";
-import { ShipInput, STAFF_CANCEL_REASONS, type StaffAction } from "@/server/admin/rules";
+import {
+  ShipInput,
+  STAFF_CANCEL_REASONS,
+  staffCancelReasonsFor,
+  type StaffAction,
+} from "@/server/admin/rules";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 
@@ -58,13 +64,15 @@ function failure(status: number, error: string): ActionResult {
   return { kind: "error", text, reload };
 }
 
-type Open = "ship" | "deliver" | "cancel" | null;
+type Open = "ship" | "deliver" | "cancel" | "return_to_sender" | null;
 type ShipErrors = { courier?: string; awb?: string; tracking?: string };
 
 /**
  * The actions of an order as buttons: exactly the ones `order.actions` lists, in that order (the
  * server decides what is allowed; this only mirrors it). Ship, delivering a COD order and cancel
- * open a small form first. Every request carries `expectedRev` (the order as this screen read it)
+ * open a small form first, and so does "Returned to sender": a cancel after packing (D24 I2)
+ * names on its button what happens to the money (a refund of the total, or no cash to collect).
+ * A packed order's cancel has one reason, out of stock, so it shows no reason list. Every request carries `expectedRev` (the order as this screen read it)
  * and one is in flight at a time, so a double click sends once. Client checks of the ship fields
  * use the server's own `ShipInput`; the server stays the authority and normalises the AWB, which
  * is sent as typed.
@@ -89,6 +97,13 @@ export function OrderActionForm({
   const [reason, setReason] = useState<(typeof STAFF_CANCEL_REASONS)[number] | "">("");
   const [cancelErrors, setCancelErrors] = useState<{ reason?: string; note?: string }>({});
   const [note, setNote] = useState("");
+  // A packed order is cancelled only as out of stock (`staffCancelReasonsFor`).
+  const reasons = staffCancelReasonsFor(order.status);
+  const onlyReason = reasons.length === 1 ? reasons[0]! : null;
+  const refunds =
+    order.method === "prepaid" &&
+    (order.payment.status === "paid" || order.payment.status === "refund_pending");
+  const amount = formatRupees(order.payablePaise);
 
   async function send(action: StaffAction, fields: Record<string, unknown> = {}) {
     if (inflight.current) return;
@@ -114,10 +129,11 @@ export function OrderActionForm({
       onResult(failure(res.status, res.error));
       return;
     }
-    const refund = action === "cancel" ? refundWords(res.data.refund) : null;
+    const refund =
+      action === "cancel" || action === "return_to_sender" ? refundWords(res.data.refund) : null;
     onResult({
       kind: "ok",
-      text: refund ? `${COPY.done.cancel} ${refund}.` : COPY.done[action],
+      text: refund ? `${COPY.done[action]} ${refund}.` : COPY.done[action],
       reload: true,
     });
     setOpen(null);
@@ -156,18 +172,20 @@ export function OrderActionForm({
   function submitCancel(e: FormEvent) {
     e.preventDefault();
     const errors: { reason?: string; note?: string } = {};
-    if (reason === "") errors.reason = COPY.cancelForm.reasonMissing;
+    const chosen = onlyReason ?? reason;
+    if (chosen === "") errors.reason = COPY.cancelForm.reasonMissing;
     // The very validator the route parses the note with, so the two cannot disagree.
     if (!plainText(0, 500).safeParse(note).success) errors.note = COPY.cancelForm.noteBad;
     setCancelErrors(errors);
-    if (reason === "" || errors.note) return;
-    void send("cancel", { reason, ...(note.trim() && { note: note.trim() }) });
+    if (chosen === "" || errors.note) return;
+    void send("cancel", { reason: chosen, ...(note.trim() && { note: note.trim() }) });
   }
 
   const click = (a: StaffAction) => {
     switch (a) {
       case "ship":
       case "cancel":
+      case "return_to_sender":
         setOpen(open === a ? null : a);
         return;
       case "deliver":
@@ -190,9 +208,18 @@ export function OrderActionForm({
           <button
             key={a}
             type="button"
-            className={`btn${a === "cancel" ? " danger" : a === "hold" ? "" : " primary"}`}
+            className={`btn${
+              a === "cancel" || a === "return_to_sender"
+                ? " danger"
+                : a === "hold"
+                  ? ""
+                  : " primary"
+            }`}
             aria-expanded={
-              a === "ship" || a === "cancel" || (a === "deliver" && order.method === "cod")
+              a === "ship" ||
+              a === "cancel" ||
+              a === "return_to_sender" ||
+              (a === "deliver" && order.method === "cod")
                 ? open === a
                 : undefined
             }
@@ -333,32 +360,35 @@ export function OrderActionForm({
       {open === "cancel" && (
         <form className="inline-form" onSubmit={submitCancel} noValidate>
           <fieldset className="bare" disabled={busy}>
+            {onlyReason && <p className="why">{COPY.lateCancel.packedLead}</p>}
             <div className="form-grid">
-              <div className={`field full${cancelErrors.reason ? " invalid" : ""}`}>
-                <label htmlFor={`${id}-reason`}>{COPY.cancelForm.reason}</label>
-                <select
-                  id={`${id}-reason`}
-                  className="select"
-                  value={reason}
-                  aria-invalid={!!cancelErrors.reason || undefined}
-                  aria-describedby={`${id}-reason-e`}
-                  onChange={(e) => setReason(e.target.value as typeof reason)}
-                >
-                  <option value="">{COPY.cancelForm.reasonPlaceholder}</option>
-                  {STAFF_CANCEL_REASONS.map((r) => (
-                    <option key={r} value={r}>
-                      {COPY.cancelForm.reasons[r]}
-                    </option>
-                  ))}
-                </select>
-                <span
-                  className="err"
-                  id={`${id}-reason-e`}
-                  role={cancelErrors.reason ? "alert" : undefined}
-                >
-                  {cancelErrors.reason}
-                </span>
-              </div>
+              {!onlyReason && (
+                <div className={`field full${cancelErrors.reason ? " invalid" : ""}`}>
+                  <label htmlFor={`${id}-reason`}>{COPY.cancelForm.reason}</label>
+                  <select
+                    id={`${id}-reason`}
+                    className="select"
+                    value={reason}
+                    aria-invalid={!!cancelErrors.reason || undefined}
+                    aria-describedby={`${id}-reason-e`}
+                    onChange={(e) => setReason(e.target.value as typeof reason)}
+                  >
+                    <option value="">{COPY.cancelForm.reasonPlaceholder}</option>
+                    {STAFF_CANCEL_REASONS.map((r) => (
+                      <option key={r} value={r}>
+                        {COPY.cancelForm.reasons[r]}
+                      </option>
+                    ))}
+                  </select>
+                  <span
+                    className="err"
+                    id={`${id}-reason-e`}
+                    role={cancelErrors.reason ? "alert" : undefined}
+                  >
+                    {cancelErrors.reason}
+                  </span>
+                </div>
+              )}
               <div className={`field full${cancelErrors.note ? " invalid" : ""}`}>
                 <label htmlFor={`${id}-note`}>{COPY.cancelForm.note}</label>
                 <input
@@ -383,7 +413,9 @@ export function OrderActionForm({
             </div>
             <div className="action-row">
               <button className="btn danger solid" type="submit">
-                {COPY.cancelForm.submit}
+                {onlyReason && refunds
+                  ? COPY.lateCancel.cancelAndRefund(amount)
+                  : COPY.cancelForm.submit}
               </button>
               <button className="btn ghost" type="button" onClick={() => setOpen(null)}>
                 {COPY.cancelForm.back}
@@ -391,6 +423,28 @@ export function OrderActionForm({
             </div>
           </fieldset>
         </form>
+      )}
+
+      {open === "return_to_sender" && (
+        <div className="inline-form">
+          <fieldset className="bare" disabled={busy}>
+            <p className="why">{COPY.lateCancel.rtoAsk}</p>
+            <div className="action-row">
+              <button
+                className="btn danger solid"
+                type="button"
+                onClick={() => void send("return_to_sender")}
+              >
+                {order.method === "cod"
+                  ? COPY.lateCancel.rtoNoCash
+                  : COPY.lateCancel.rtoRefund(amount)}
+              </button>
+              <button className="btn ghost" type="button" onClick={() => setOpen(null)}>
+                {COPY.lateCancel.back}
+              </button>
+            </div>
+          </fieldset>
+        </div>
       )}
     </>
   );
