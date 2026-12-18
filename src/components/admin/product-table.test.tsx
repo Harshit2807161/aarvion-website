@@ -13,7 +13,11 @@ import {
   product,
   type Call,
 } from "../../../tests/helpers/admin-products";
-import { mockPathname } from "../../../tests/helpers/navigation-mocks";
+import {
+  mockPathname,
+  mockSearchParams,
+  routerSpies,
+} from "../../../tests/helpers/navigation-mocks";
 import { ADMIN_COPY } from "./admin-copy";
 import { ADMIN_LIVE_PAGES } from "./admin-shell";
 
@@ -190,6 +194,144 @@ describe("hiding a product", () => {
     expect(patches(calls)[0]!.body).toEqual({ expectedUpdatedAt: UPDATED_AT, active: true });
     expect(screen.getByRole("status")).toBe(region);
     expect(region).toHaveTextContent("Caftop is now active in the store.");
+  });
+});
+
+describe("the therapy-area panel", () => {
+  it("renames an area and changes its status, sending only what changed", async () => {
+    const { calls } = mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? json(200, {
+              category: {
+                slug: "urology",
+                name: "Kidney care",
+                status: "coming_soon",
+                sortOrder: 7,
+              },
+            })
+          : undefined,
+    });
+    await mountProducts();
+    fireEvent.click(screen.getByRole("button", { name: "Therapy areas" }));
+    await flush();
+    const dlg = screen.getByRole("dialog", { name: "Therapy areas" });
+    const form = within(dlg).getByRole("form", { name: "Edit Urinary care" });
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Kidney care" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await flush();
+    expect(calls.filter((c) => c.method === "PATCH")).toEqual([
+      { method: "PATCH", path: "/api/admin/categories/urology", body: { name: "Kidney care" } },
+    ]);
+    expect(within(dlg).getByRole("status")).toHaveTextContent("Kidney care saved.");
+    expect(within(dlg).getByRole("form", { name: "Edit Kidney care" })).toBeInTheDocument();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Close panel (Esc)" }));
+    // The table's filter and column use the new name.
+    expect(
+      within(screen.getByLabelText("Therapy area")).getByText("Kidney care"),
+    ).toBeInTheDocument();
+  });
+
+  it("returns focus to the Therapy areas button when the panel closes", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const btn = screen.getByRole("button", { name: "Therapy areas" });
+    btn.focus();
+    fireEvent.click(btn);
+    await flush();
+    document.body.focus();
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Therapy areas" })).getByRole("button", {
+        name: "Close panel (Esc)",
+      }),
+    );
+    expect(btn).toHaveFocus();
+  });
+
+  it.each([
+    [429, "rate_limited", /Too many changes/],
+    [403, "forbidden", /role cannot edit/],
+    [400, "constructor", /could not be saved/],
+  ])("words a %s %s on an area save", async (status, error, words) => {
+    mockProductsApi({
+      by: (c) => (c.method === "PATCH" ? json(status, { error }) : undefined),
+    });
+    await mountProducts();
+    fireEvent.click(screen.getByRole("button", { name: "Therapy areas" }));
+    await flush();
+    const form = within(screen.getByRole("dialog", { name: "Therapy areas" })).getByRole("form", {
+      name: "Edit Urinary care",
+    });
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Kidney care" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await flush();
+    expect(within(form).getByRole("alert")).toHaveTextContent(words);
+  });
+
+  it.each([
+    [400, "no_active_products", /cannot go live with no active product/],
+    [400, "claims_not_allowed", /makes a claim the store cannot make/],
+    [400, "invalid_request", /2 to 40 characters/],
+  ])("says why a %s %s is refused", async (status, error, words) => {
+    mockProductsApi({
+      by: (c) => (c.method === "PATCH" ? json(status, { error }) : undefined),
+    });
+    await mountProducts();
+    fireEvent.click(screen.getByRole("button", { name: "Therapy areas" }));
+    await flush();
+    const form = within(screen.getByRole("dialog", { name: "Therapy areas" })).getByRole("form", {
+      name: "Edit Urinary care",
+    });
+    fireEvent.change(within(form).getByLabelText("Shown to shoppers"), {
+      target: { value: "live" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await flush();
+    expect(within(form).getByRole("alert")).toHaveTextContent(words);
+  });
+});
+
+describe("filters in the address", () => {
+  it("writes each filter to the address and reads them back", async () => {
+    mockProductsApi();
+    await mountProducts();
+    fireEvent.change(screen.getByLabelText("Therapy area"), { target: { value: "cardiology" } });
+    expect(routerSpies.replace).toHaveBeenLastCalledWith("/admin/products?area=cardiology", {
+      scroll: false,
+    });
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "on" } });
+    expect(routerSpies.replace).toHaveBeenLastCalledWith(
+      "/admin/products?area=cardiology&status=on",
+      { scroll: false },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Needs photo swap/ }));
+    expect(routerSpies.replace).toHaveBeenLastCalledWith(
+      "/admin/products?area=cardiology&status=on&swap=1",
+      { scroll: false },
+    );
+    expect(bodyRows()).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText("Therapy area"), { target: { value: "" } });
+    expect(routerSpies.replace).toHaveBeenLastCalledWith("/admin/products?status=on&swap=1", {
+      scroll: false,
+    });
+  });
+
+  it("opens on the filters in the address, and ignores values it does not know", async () => {
+    mockSearchParams.value = new URLSearchParams("area=urology&status=off&swap=1");
+    mockProductsApi();
+    await mountProducts();
+    expect(screen.getByLabelText("Therapy area")).toHaveValue("urology");
+    expect(screen.getByLabelText("Status")).toHaveValue("off");
+    expect(screen.getByRole("button", { name: /Needs photo swap/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(bodyRows()).toHaveLength(1);
+    cleanup();
+    mockSearchParams.value = new URLSearchParams("area=nope&status=maybe&swap=yes");
+    await mountProducts();
+    expect(screen.getByLabelText("Therapy area")).toHaveValue("");
+    expect(bodyRows()).toHaveLength(3);
   });
 });
 

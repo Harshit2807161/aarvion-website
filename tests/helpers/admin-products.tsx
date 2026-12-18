@@ -1,5 +1,7 @@
 import { act, render } from "@testing-library/react";
+import { useEffect, useState } from "react";
 import { vi } from "vitest";
+import { mockSearchParams, routerSpies } from "./navigation-mocks";
 import { ProductTable } from "@/components/admin/product-table";
 import { ADMIN_LIVE_PAGES, AdminShell, type StaffMe } from "@/components/admin/admin-shell";
 import type { StaffProductRow } from "@/server/catalogue/admin";
@@ -111,6 +113,21 @@ export async function flush() {
   });
 }
 
+/** `router.replace` writes the address and renders again, as the real router does. */
+function Harness() {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    routerSpies.replace.mockImplementation((url: string) => {
+      mockSearchParams.value = new URLSearchParams(url.split("?")[1] ?? "");
+      bump((n) => n + 1);
+    });
+    return () => {
+      routerSpies.replace.mockReset();
+    };
+  }, []);
+  return <ProductTable />;
+}
+
 export async function mountProducts(me: StaffMe = ADMIN_STAFF) {
   render(
     <AdminShell
@@ -120,7 +137,7 @@ export async function mountProducts(me: StaffMe = ADMIN_STAFF) {
       onStay={() => {}}
       livePages={ADMIN_LIVE_PAGES}
     >
-      <ProductTable />
+      <Harness />
     </AdminShell>,
   );
   await flush();
