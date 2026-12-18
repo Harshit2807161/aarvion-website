@@ -114,7 +114,7 @@ describe("POST /api/admin/products without a photo", () => {
     const doc = (await productDoc(SLUG))!;
     expect(doc.images).toHaveLength(1);
     expect(doc.images[0]).toMatchObject({
-      src: expect.stringMatching(/^\/products\/[a-z0-9-]+\/[0-9a-f]{8}\.webp$/),
+      src: "/catalogue/placeholder/a3922f95.webp",
       alt: "Vildage-M 50/850 pack, photo 1 of 1",
     });
     expect(doc.cutout).toMatchObject({ alt: "Vildage-M 50/850 pack" });

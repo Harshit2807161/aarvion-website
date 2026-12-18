@@ -536,7 +536,6 @@ export async function createProduct(i: {
     return { ok: false, error: "slug_taken" };
   }
   // No photo is allowed only on the shared placeholder pack (the schema checks that).
-  const photoless = placeholderImages(body.name);
   const resolved =
     body.images.length > 0
       ? await resolveImages({
@@ -546,9 +545,7 @@ export async function createProduct(i: {
           photos: body.images,
           cutout: body.cutout,
         })
-      : photoless
-        ? ({ ok: true, ...photoless } as const)
-        : ({ ok: false, error: "image_missing" } as const);
+      : ({ ok: true, ...placeholderImages(body.name) } as const);
   if (!resolved.ok) return resolved;
 
   const mrpSource = body.mrpPaise === null ? "default" : "admin";
