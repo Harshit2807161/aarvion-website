@@ -50,6 +50,15 @@ describe("OrderTimeline", () => {
     expect(text()).toContain("Shipped");
   });
 
+  it("a cancelled order (returned to sender) names the courier but offers no tracking (returns ruling)", () => {
+    const rto = shipped("https://track.example.com/EXC1");
+    rto.status = "cancelled";
+    render(<OrderTimeline order={rto} />);
+    expect(screen.queryByRole("link", { name: "Track shipment" })).toBeNull();
+    expect(text()).not.toContain("https://track.example.com/EXC1");
+    expect(text()).toContain("Example Courier");
+  });
+
   it("a tracking URL that is not https is text, never a link", () => {
     for (const url of ["http://track.example.com/EXC1", "javascript:alert(1)", "not a url"]) {
       document.body.innerHTML = "";
