@@ -68,6 +68,9 @@ describe("RxViewer (pdf)", () => {
       {},
       { timeout: 10_000 },
     )) as HTMLIFrameElement;
+    // The message listener is a passive effect, attached one commit after the frame is in the DOM:
+    // a message sent in that gap is lost, so let it attach first.
+    await act(async () => {});
     const win = { postMessage: vi.fn() };
     Object.defineProperty(frame, "contentWindow", { value: win });
     const from = (source: unknown, data: unknown, origin = "null") =>
@@ -120,6 +123,9 @@ describe("RxViewer (pdf)", () => {
       render(<RxViewer rxId="a1" kind="pdf" pages={31} onStatus={onStatus} />);
       const frame = (await screen.findByTitle("Prescription file", {}, LONG)) as HTMLIFrameElement;
       expect(last(onStatus)).toBe("loading");
+      // The message listener is a passive effect, attached one commit after the frame is in the DOM:
+      // a message sent in that gap is lost, so let it attach first.
+      await act(async () => {});
       const win = { postMessage: vi.fn() };
       Object.defineProperty(frame, "contentWindow", { value: win });
       reply(win, { type: "rendered", pages: 20, total: 31 });
@@ -141,6 +147,9 @@ describe("RxViewer (pdf)", () => {
           {},
           LONG,
         )) as HTMLIFrameElement;
+        // The message listener is a passive effect, attached one commit after the frame is in the DOM:
+        // a message sent in that gap is lost, so let it attach first.
+        await act(async () => {});
         const win = { postMessage: vi.fn() };
         Object.defineProperty(frame, "contentWindow", { value: win });
         reply(win, { type: "rendered", pages: pagesDrawn, total });
@@ -148,7 +157,7 @@ describe("RxViewer (pdf)", () => {
           ADMIN_COPY.viewer.unshown,
         );
         expect(onStatus).not.toHaveBeenCalledWith("ready");
-        expect(last(onStatus)).toBe("failed");
+        await waitFor(() => expect(last(onStatus)).toBe("failed")); // the report is its own commit
       },
       20_000,
     );
@@ -180,7 +189,7 @@ describe("RxViewer (pdf)", () => {
       fetchBytes.mockResolvedValue({ ok: false, status: 404, error: "not_found" });
       render(<RxViewer rxId="a1" kind="pdf" pages={1} onStatus={onStatus} />);
       await screen.findByRole("alert", {}, LONG);
-      expect(last(onStatus)).toBe("failed");
+      await waitFor(() => expect(last(onStatus)).toBe("failed")); // the report is its own commit
     }, 20_000);
 
     it("an image is ready once it has decoded and failed when it will not", async () => {
@@ -198,7 +207,7 @@ describe("RxViewer (pdf)", () => {
       expect((await screen.findByRole("alert", {}, LONG)).textContent).toBe(
         ADMIN_COPY.viewer.unshown,
       );
-      expect(last(bad)).toBe("failed");
+      await waitFor(() => expect(last(bad)).toBe("failed"));
     }, 20_000);
   });
 
