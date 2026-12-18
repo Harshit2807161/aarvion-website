@@ -13,7 +13,9 @@
  * - `useSignedOutWatch`: a session that ended elsewhere, or a different user, shows the sign-in
  *   panel; a page restored from the back/forward cache hides at once and reloads.
  * - Every failure is spoken, and Try again puts focus in the result (the heading, or the failure note),
- *   never on the page body.
+ *   never on the page body. A 401 from something the person did (`signedOut`: a save, a channel,
+ *   an address or a privacy action) puts focus on the panel's Sign in; the watch, which fires on a
+ *   wake, moves no focus.
  * After a sign-in that brings the data in place of the panel, focus goes to the heading.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -24,6 +26,7 @@ import { Icon } from "@/components/base/icon";
 import { announce, clearAnnouncement } from "@/components/feedback/live-region";
 import { dismissToast } from "@/components/feedback/toast";
 import { ACCOUNT_COPY as C } from "./account-copy";
+import { SIGN_IN_ID } from "./sign-in-panel";
 import { useSignedOutWatch } from "./use-signed-out-watch";
 
 /** A page's own read: its data, or the API's error code (`unauthenticated` shows the panel). */
@@ -74,6 +77,14 @@ export function useAccountView<T>(
     if (!id || view.kind === "loading") return;
     focusTo.current = null;
     document.getElementById(id)?.focus();
+    if (view.kind !== "out") return;
+    // A dialog that closed with the data (the deletion dialog) hands focus back after this effect:
+    // take it once more, unless the person has already moved it somewhere.
+    const t = setTimeout(() => {
+      const at = document.activeElement;
+      if (!at || at === document.body) document.getElementById(id)?.focus();
+    });
+    return () => clearTimeout(t);
   }, [view]);
 
   const { heading, failed } = ids;
@@ -95,17 +106,22 @@ export function useAccountView<T>(
     [heading, failed],
   );
 
-  const signedOut = useCallback(() => {
+  const out = useCallback((focus: boolean) => {
     reading.current?.abort();
     forget();
+    focusTo.current = focus ? SIGN_IN_ID : null;
     setView({ kind: "out" });
   }, []);
+  /** A 401 from an action on the page: the panel shows, with focus on its Sign in. */
+  const signedOut = useCallback(() => out(true), [out]);
+  /** The watch: the session ended elsewhere, noticed on a wake. Focus stays where it is. */
+  const watchedOut = useCallback(() => out(false), [out]);
   const hide = useCallback(() => {
     reading.current?.abort();
     forget();
     setView({ kind: "loading" });
   }, []);
-  useSignedOutWatch(signedOut, view.kind === "in", view.kind === "in" ? view.userId : null, hide);
+  useSignedOutWatch(watchedOut, view.kind === "in", view.kind === "in" ? view.userId : null, hide);
 
   useEffect(() => {
     load();

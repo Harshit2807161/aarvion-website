@@ -21,6 +21,7 @@
 import { useEffect, useRef, useState } from "react";
 import { waitText } from "@/components/auth/login-copy";
 import { formatMobile } from "@/components/auth/phone";
+import { StatusTag } from "@/components/base/badge";
 import { Button } from "@/components/base/button.client";
 import { AddressForm } from "@/components/checkout/address-form";
 import { dismissToast, toast } from "@/components/feedback/toast";
@@ -103,12 +104,16 @@ function Book({
     if (focusTo.current && focusFirst(focusTo.current)) focusTo.current = null;
   });
 
-  /** Takes a place in the order of book answers; `apply` drops an answer older than one applied. */
+  /**
+   * Takes a place in the order of book answers; `apply` drops an answer older than one applied and
+   * says so (false), so its toast and focus are dropped with it: a newer change already spoke.
+   */
   const ask = () => ++asked.current;
-  function apply(ticket: number, addresses: AddressView[]) {
-    if (ticket < applied.current) return;
+  function apply(ticket: number, addresses: AddressView[]): boolean {
+    if (ticket < applied.current) return false;
     applied.current = ticket;
     onBook(addresses);
+    return true;
   }
 
   /** Reads the book again (a 404 says it changed elsewhere). */
@@ -148,7 +153,7 @@ function Book({
     acting.current = false;
     if (!alive.current) return;
     if (!r.ok) return refused(r);
-    apply(ticket, r.addresses);
+    if (!apply(ticket, r.addresses)) return;
     focusTo.current = [editId(a.id), HEADING_ID];
     toast(C.nowDefault(a.name));
   }
@@ -161,8 +166,8 @@ function Book({
     acting.current = false;
     if (!alive.current) return;
     if (!r.ok) return refused(r);
-    apply(ticket, r.addresses);
     setForm((f) => (f?.edit?.id === a.id ? null : f));
+    if (!apply(ticket, r.addresses)) return;
     focusTo.current = [ADD_ID, HEADING_ID];
     toast(C.addressRemoved, { action: C.undo, onAction: () => void undo(a) });
   }
@@ -185,7 +190,7 @@ function Book({
     });
     if (!alive.current) return;
     if (r.ok) {
-      apply(ticket, r.addresses);
+      if (!apply(ticket, r.addresses)) return;
       focusTo.current = [editId(r.address.id), ADD_ID, HEADING_ID];
       return void toast(C.addressSaved);
     }
@@ -235,8 +240,8 @@ function Book({
           }}
           onSaved={(r) => {
             if (!alive.current) return;
-            apply(saveTicket.current, r.addresses);
             setForm(null);
+            if (!apply(saveTicket.current, r.addresses)) return;
             focusTo.current = [editId(r.address.id), ADD_ID, HEADING_ID];
             toast(editing ? C.addressUpdated : C.addressSaved);
           }}
@@ -267,7 +272,7 @@ function Book({
             <li className={a.isDefault ? "card is-default" : "card"} key={a.id}>
               <p className="card-title">
                 {a.name}
-                {a.isDefault ? <span className="tag tag--ok">{C.defaultTag}</span> : null}
+                {a.isDefault ? <StatusTag tone="ok">{C.defaultTag}</StatusTag> : null}
               </p>
               <address>
                 {a.line1}, {a.line2}
@@ -289,11 +294,7 @@ function Book({
                   </button>
                 )}
                 {a.isDefault && addresses.length > 1 ? null : (
-                  <button
-                    className="link link-danger"
-                    type="button"
-                    onClick={() => void remove(a)}
-                  >
+                  <button className="link link-danger" type="button" onClick={() => void remove(a)}>
                     {C.remove}
                     <span className="sr-only">{C.removeFor(a.name)}</span>
                   </button>
