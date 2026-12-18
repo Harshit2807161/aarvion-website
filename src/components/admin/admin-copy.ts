@@ -215,6 +215,7 @@ export const ADMIN_COPY = {
         why: {
           no_edge: {
             pending_payment: "it is still waiting for payment.",
+            on_hold: "it was already on hold, and stays on hold.",
             shipped: "it has already shipped.",
             delivered: "it has already been delivered.",
           },
