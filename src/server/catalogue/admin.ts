@@ -68,6 +68,8 @@ export type StaffProductDetail = StaffProductRow & {
   schedule: Product["schedule"];
   rxRequired: boolean;
   images: ProductImage[];
+  /** The transparent cutout, or null; the photo editor shows and replaces it. */
+  cutout: ProductImage | null;
 };
 
 function toRow(p: Product): StaffProductRow {
@@ -95,6 +97,7 @@ function toDetail(p: Product): StaffProductDetail {
     schedule: p.schedule,
     rxRequired: p.rxRequired,
     images: p.images,
+    cutout: p.cutout ?? null,
   };
 }
 

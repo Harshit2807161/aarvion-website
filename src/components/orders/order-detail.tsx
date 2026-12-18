@@ -245,6 +245,11 @@ export function OrderDetail() {
   const raw = params?.number;
   const number = Array.isArray(raw) ? raw[0] : raw;
   const [load, setLoad] = useState<Load>({ kind: "loading" });
+  /** What is on screen now, for answers that arrive later (a cancel after a sign-out). */
+  const shownLoad = useRef(load);
+  useEffect(() => {
+    shownLoad.current = load;
+  });
   const [polls, setPolls] = useState(0);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [busy, setBusy] = useState<"pay" | "reorder" | null>(null);
@@ -659,6 +664,9 @@ export function OrderDetail() {
           onOpenChange={setCancelOpen}
           returnFocusTo={afterDialog}
           onCancelled={(o) => {
+            // Only over the order still on screen: never after the page signed out or was hidden.
+            const l = shownLoad.current;
+            if (l.kind !== "ready" || l.order.number !== o.number) return;
             setLoad({ kind: "ready", order: o, confirming: false });
             clearConfirming(o.number);
             announce(

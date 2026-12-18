@@ -165,6 +165,36 @@ describe("MRP spellings", () => {
   });
 });
 
+describe("a server-demanded confirm", () => {
+  it("is forgotten when the MRP is edited again", async () => {
+    let n = 0;
+    const { calls } = mockProductsApi({
+      by: (c) => {
+        if (c.method !== "PATCH") return undefined;
+        n += 1;
+        return n === 1
+          ? json(409, { error: "confirm_required" })
+          : json(200, { product: product("alpha", { name: "Alpha 500", mrpPaise: 66000 }) });
+      },
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(mrpInput(dlg), "650");
+    await save(dlg);
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: /Change MRP from/ })).getByRole("button", {
+        name: "Go back",
+      }),
+    );
+    type(mrpInput(dlg), "660");
+    await save(dlg);
+    expect(patches(calls).map((c) => c.body)).toEqual([
+      { expectedUpdatedAt: UPDATED_AT, mrpPaise: 65000 },
+      { expectedUpdatedAt: UPDATED_AT, mrpPaise: 66000 },
+    ]);
+  });
+});
+
 describe("saving once", () => {
   it("a second Save while the first is in flight sends nothing", async () => {
     let release!: (r: Response) => void;

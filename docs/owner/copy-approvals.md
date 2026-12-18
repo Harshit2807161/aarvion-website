@@ -320,6 +320,14 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] Therapy areas panel: "Therapy areas" (button and title), "Rename an area, or change whether shoppers can see it.", "Name", "Shown to shoppers" with "Live", "Coming soon", "Hidden", "Save", "<name> saved."
 - [ ] Refusals: "The name must be 2 to 40 characters, with no hidden characters."; "The name makes a claim the store cannot make. Reword it and try again."; "An area cannot go live with no active product. Switch a product on in it first."; "Nothing was changed."; "This area is missing from the store. Reload the page."
 
+## Phase D: products pages (D20 part C: the photo editor)
+
+**`ADMIN_COPY.products`, the photo editor.** The prototype's "JPG, PNG or WebP up to 5 MB. Front of the pack on a plain background." is used with **4 MB**, the server's limit. New, waiting for your approval:
+- [ ] The swap banner, one sentence per source (saving new photos marks the pack as Aarvion's and clears Needs photo swap): placeholder "This product shows a placeholder image. Add photos of Aarvion's own pack, then save."; Win2Age "These photos show a Win2Age pack. Replace them with photos of Aarvion's own pack."; unbranded "These photos show an unbranded pack. Replace them with photos of Aarvion's own pack." And the note "The current photos and cutout come with the catalogue and are replaced when you save new ones."
+- [ ] After another change while you work (`stale`): "This product changed while you were working. Your uploaded photos are kept: check them and save again.".
+- [ ] Labels: "Change photos" (button), "Photos of <name>", "Photos", "Add photos", "Cutout (optional, transparent background)", "Add cutout", "Replace cutout", "Remove cutout", "Photo N", "Move photo N up", "Move photo N down", "Remove photo N", "Remove", "The first photo is the one shoppers see first.", "Photos show" (with Aarvion pack, Win2Age pack, Unbranded, Placeholder), "Save photos", "<name> photos saved.", "Uploading <file>…", "Try again", "A product holds up to 6 photos.", "Add at least one photo of the pack."
+- [ ] Refusals: "<file> is over 4 MB. Export a smaller image."; "<file> is not a JPG, PNG or WebP image."; "That image is over 25 megapixels. Export a smaller one."; "That is a moving image. Use a still one."; "That file could not be read as an image."; "That file is empty."; "That file clashes with a stored one. Try another export of it."; "The image service is busy. Try again in N seconds."; "A photo is no longer stored. Remove it and upload it again."; "A photo does not belong to this product. Remove it and upload it again."
+
 ## Phase P: sign out
 
 ## Phase D: prescription queue (D17 part A)

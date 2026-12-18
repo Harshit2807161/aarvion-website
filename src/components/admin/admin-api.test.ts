@@ -19,6 +19,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("adminFetch: Retry-After", () => {
+  const busy = (after: string) =>
+    new Response('{"error":"busy"}', { status: 503, headers: { "Retry-After": after } });
+
+  it("exposes the header's seconds on a failure, and nothing for a bad value", async () => {
+    mockFetch(async () => busy("5"));
+    expect(await adminFetch("/api/admin/x")).toEqual({
+      ok: false,
+      status: 503,
+      error: "busy",
+      data: { error: "busy" },
+      retryAfterSec: 5,
+    });
+    mockFetch(async () => busy("soon"));
+    expect(await adminFetch("/api/admin/x")).not.toHaveProperty("retryAfterSec");
+  });
+});
+
 describe("adminFetch", () => {
   it("GETs same-origin with no cache and returns the JSON", async () => {
     const fn = mockFetch(async () => reply(200, { id: "u1" }));

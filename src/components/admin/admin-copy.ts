@@ -851,6 +851,58 @@ export const ADMIN_COPY = {
       no_change: "Nothing was changed.", // awaiting owner approval
       not_found: "This area is missing from the store. Reload the page.", // awaiting owner approval
     },
+    // The photo editor
+    changePhotos: (name: string) => `Change photos of ${name}`, // awaiting owner approval
+    changePhotosShort: "Change photos", // awaiting owner approval
+    photosTitle: (name: string) => `Photos of ${name}`, // awaiting owner approval
+    photosSub: "JPG, PNG or WebP up to 4 MB each. Front of the pack on a plain background.", // prototype (4 MB, not 5)
+    swapBanner: {
+      placeholder:
+        "This product shows a placeholder image. Add photos of Aarvion's own pack, then save.",
+      win2age: "These photos show a Win2Age pack. Replace them with photos of Aarvion's own pack.",
+      unbranded:
+        "These photos show an unbranded pack. Replace them with photos of Aarvion's own pack.",
+    }, // awaiting owner approval (saving marks the pack as Aarvion's and clears Needs photo swap)
+    staleKept:
+      "This product changed while you were working. Your uploaded photos are kept: check them and save again.", // awaiting owner approval
+    seedNote:
+      "The current photos and cutout come with the catalogue and are replaced when you save new ones.", // awaiting owner approval
+    photosHeading: "Photos", // awaiting owner approval
+    addPhotos: "Add photos", // awaiting owner approval
+    cutoutHeading: "Cutout (optional, transparent background)", // awaiting owner approval
+    addCutout: "Add cutout", // awaiting owner approval
+    replaceCutout: "Replace cutout", // awaiting owner approval
+    removeCutout: "Remove cutout", // awaiting owner approval
+    photoN: (n: number) => `Photo ${n}`, // awaiting owner approval
+    moveUp: (n: number) => `Move photo ${n} up`, // awaiting owner approval
+    moveDown: (n: number) => `Move photo ${n} down`, // awaiting owner approval
+    removePhoto: (n: number) => `Remove photo ${n}`, // awaiting owner approval
+    firstIsMain: "The first photo is the one shoppers see first.", // awaiting owner approval
+    sourceLabel: "Photos show", // awaiting owner approval
+    savePhotos: "Save photos", // awaiting owner approval
+    photosSaved: (name: string) => `${name} photos saved.`, // awaiting owner approval
+    uploading: (name: string) => `Uploading ${name}…`, // awaiting owner approval
+    tryAgain: "Try again", // awaiting owner approval
+    remove: "Remove", // awaiting owner approval
+    maxPhotos: "A product holds up to 6 photos.", // awaiting owner approval
+    needPhoto: "Add at least one photo of the pack.", // awaiting owner approval
+    tooBig: (name: string) => `${name} is over 4 MB. Export a smaller image.`, // prototype (4 MB)
+    badType: (name: string) => `${name} is not a JPG, PNG or WebP image.`, // prototype
+    uploadErrors: {
+      payload_too_large: "That file is over 4 MB. Export a smaller image.",
+      unsupported_type: "That file is not a JPG, PNG or WebP image.",
+      too_many_pixels: "That image is over 25 megapixels. Export a smaller one.",
+      animated: "That is a moving image. Use a still one.",
+      corrupt: "That file could not be read as an image.",
+      invalid_file: "That file is empty.",
+      conflict: "That file clashes with a stored one. Try another export of it.",
+    }, // awaiting owner approval
+    busy: (sec: number | undefined) =>
+      `The image service is busy. Try again${sec === undefined ? " in a moment" : ` in ${sec} seconds`}.`, // awaiting owner approval
+    photoSaveErrors: {
+      image_missing: "A photo is no longer stored. Remove it and upload it again.",
+      invalid_image: "A photo does not belong to this product. Remove it and upload it again.",
+    }, // awaiting owner approval
     errors: {
       invalid_request:
         "Some values are not allowed. Remove any hidden characters and check that the MRP is between ₹21 and ₹1,00,000.", // awaiting owner approval

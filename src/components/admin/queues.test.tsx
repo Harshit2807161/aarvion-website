@@ -355,6 +355,64 @@ describe("landing and counts", () => {
     spy.mockRestore();
   });
 
+  it("still lands on the hash's section when a list above it fails to load", async () => {
+    const scrolled: string[] = [];
+    const spy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      scrolled.push(this.id);
+    });
+    window.history.replaceState(null, "", "#refundsBlocked");
+    const fn = mockApi();
+    const base = fn.getMockImplementation()!;
+    fn.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.includes("queue=check_blocked") ? json(500, { error: "server" }) : base(url, init),
+    );
+    await mount();
+    await flush();
+    expect(within(section("checkBlocked")).getByRole("alert")).toBeInTheDocument();
+    expect(scrolled).toEqual(["refundsBlocked"]);
+    expect(document.activeElement).toBe(section("refundsBlocked"));
+    window.history.replaceState(null, "", "#");
+    spy.mockRestore();
+  });
+
+  it("does not move the page if the user scrolled or typed before the lists finished", async () => {
+    const spy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+    window.history.replaceState(null, "", "#refundsBlocked");
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const fn = mockApi();
+    const base = fn.getMockImplementation()!;
+    fn.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes("queue=check_blocked")) await gate;
+      return base(url, init);
+    });
+    await mount();
+    fireEvent.wheel(window);
+    release();
+    await flush();
+    expect(spy).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(section("refundsBlocked"));
+    window.history.replaceState(null, "", "#");
+    spy.mockRestore();
+  });
+
+  it("on a phone, a section's rows are no extra tab stop (nothing scrolls there)", async () => {
+    const mq = vi.fn((query: string) => ({
+      matches: query.includes("max-width: 560px"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    vi.stubGlobal("matchMedia", mq);
+    mockApi();
+    await mount();
+    const wrap = section("checkBlocked").querySelector(".tbl-wrap")!;
+    expect(wrap).not.toHaveAttribute("tabindex");
+    expect(wrap).not.toHaveAttribute("role");
+  });
+
   it("shows each section's exact count from the dashboard, not the rows one page holds", async () => {
     mockApi();
     await mount();

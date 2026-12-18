@@ -463,3 +463,30 @@ describe("ProfilePage failures (P12 M2, P6 m3)", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Profile" })).toHaveFocus());
   });
 });
+
+describe("ProfilePage: focus after a 401 on Save (P6 m3)", () => {
+  it("a 401 from a channel action lands on Sign in too", async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Add email" }));
+    await userEvent.type(screen.getByLabelText("Email address"), "asha@example.com");
+    send.mockResolvedValue({ ok: false, error: "unauthenticated" });
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: C.signIn })).toHaveFocus());
+  });
+
+  it("the watch noticing a sign-out on a wake moves no focus", async () => {
+    await renderLoaded();
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    await screen.findByRole("heading", { name: C.signedOutTitle });
+    await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+    expect(screen.getByRole("link", { name: C.signIn })).not.toHaveFocus();
+  });
+
+  it("lands on the panel's Sign in, not the page", async () => {
+    await renderLoaded();
+    save.mockResolvedValue({ ok: false, error: "unauthenticated" });
+    await userEvent.click(screen.getByRole("button", { name: C.saveChanges }));
+    await waitFor(() => expect(screen.getByRole("link", { name: C.signIn })).toHaveFocus());
+  });
+});

@@ -129,6 +129,39 @@ test("the products page: filters, the hide question, the edit panel, Escape and 
   expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
 });
 
+// A 1x1 PNG: the real upload route re-encodes it and stores the file, which nothing references.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test("the photo editor uploads through the real route and saves nothing", async ({
+  page,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(browserName === "webkit", "no staff session on WebKit over http");
+  await signInAdmin(page, baseURL!);
+  const errors = collectConsoleErrors(page);
+  await page.goto("/admin/products");
+  const target = page.getByRole("row").filter({ hasText: "Sacuwin 100" }).first();
+  await target.getByRole("button", { name: /^Change photos of/ }).click();
+  const panel = page.getByRole("dialog", { name: /^Photos of/ });
+  await panel
+    .getByLabel("Add photos")
+    .setInputFiles({ name: "front.png", mimeType: "image/png", buffer: PNG });
+  await expect(panel.getByRole("button", { name: "Save photos" })).toBeEnabled();
+  await expect(panel.getByRole("img", { name: "Photo 1" })).toBeVisible();
+  // Closing asks, and nothing was saved.
+  await panel.getByRole("button", { name: "Cancel" }).click();
+  await page
+    .getByRole("dialog", { name: "Discard your changes?" })
+    .getByRole("button", { name: "Discard changes" })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+});
+
 test("a signed-out visitor to /admin/products gets the sign-in panel, not the table", async ({
   page,
 }) => {
