@@ -17,6 +17,7 @@ bottom use commit SHAs.
 ## [Unreleased]
 
 ### Added
+- Bulk-order enquiries in the DPDP export and erase (B1 part 1b): the export lists the enquiries sent with the account's verified phone or email (a contact that is not the account's reads "not on your account", and so does the name unless both match; the newest 100, outside the export's record cap, with a note on how many were left out), and `pnpm privacy erase` deletes them in its transaction (`enquiries:n` on its line and in the audit meta). An unverified contact matches nothing. The privacy runbook says how to answer someone with no account.
 - Bulk-order enquiries, server side (B1 part 1a): `POST /api/enquiries/bulk` (Origin, the shared `BulkEnquiryInput` schema, a `website` honeypot answered with the same 201, 5 posts an hour per IP, no per-contact limit) stores each enquiry in the new `enquiries` collection (TTL 180 days, `ENQUIRY_RETENTION_DAYS`, owner to confirm; in the data inventory) and emails it to `ENQUIRY_INBOX` through the notifications outbox, which holds only the enquiry id (dev sink when unset with the mock provider; at most 20 inbox emails an hour, the rest stored with `notified: false`). The production gate requires `ENQUIRY_INBOX`. No buyer acknowledgement email (owner, handoff row 36). The page and the privacy export and erase follow. (#506)
 
 ### Changed

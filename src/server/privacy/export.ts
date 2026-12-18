@@ -4,6 +4,13 @@ import { findUserById } from "../auth/users.ts";
 import { readCart } from "../cart/carts.ts";
 import type { CartTotals } from "../catalogue/cart-totals.ts";
 import { getDb } from "../db/client.ts";
+import {
+  countEnquiriesForContacts,
+  listEnquiriesForContacts,
+  verifiedContacts,
+  type Contacts,
+  type EnquiryDoc,
+} from "../enquiries/enquiries.ts";
 import { HttpError } from "../http.ts";
 import { log } from "../log.ts";
 import { NOTIFICATIONS_COLLECTION, type NotificationDoc } from "../notifications/outbox.ts";
@@ -23,6 +30,19 @@ export const EXPORT_FORMAT = "aarvion-export-v1";
  * above it is refused (409 `export_too_large`) rather than hand over a file that silently stops.
  */
 export const EXPORT_MAX_RECORDS = 5000;
+
+/**
+ * The most enquiries one export lists, newest first. Anyone can send an enquiry with a shopper's
+ * phone or email, so enquiries have their own cap and never count toward `EXPORT_MAX_RECORDS`:
+ * past it the export says how many older ones it left out (`enquiriesNote`) instead of refusing.
+ */
+export const ENQUIRY_EXPORT_MAX = 100;
+
+/**
+ * What an export shows for an enquiry's contact field that is not the account's own, and for its
+ * name unless both the phone and the email are: the sender may have been someone else.
+ */
+export const NOT_ON_ACCOUNT = "not on your account";
 
 export type PersonalExport = {
   format: typeof EXPORT_FORMAT;
@@ -70,6 +90,22 @@ export type PersonalExport = {
   }[];
   cart: { slug: string; qty: number }[];
   notifications: { type: string; channel: string; status: string; createdAt: string }[];
+  /**
+   * Bulk-order enquiries sent with the account's verified phone or email (B1), newest first, at
+   * most `ENQUIRY_EXPORT_MAX`. A contact that is not the account's own reads `NOT_ON_ACCOUNT`, and
+   * so does the name unless both contacts are the account's.
+   */
+  enquiries: {
+    name: string;
+    phone: string;
+    email: string;
+    request: string;
+    productSlug: string | null;
+    status: string;
+    createdAt: string;
+  }[];
+  /** "N older enquiries not included" past `ENQUIRY_EXPORT_MAX`, else null. */
+  enquiriesNote: string | null;
 };
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -115,6 +151,20 @@ function exportRx(r: RxDoc): PersonalExport["prescriptions"][number] {
   };
 }
 
+function exportEnquiry(e: EnquiryDoc, own: Contacts): PersonalExport["enquiries"][number] {
+  const phoneOwn = e.phone === own.phone;
+  const emailOwn = e.email === own.email;
+  return {
+    name: phoneOwn && emailOwn ? e.name : NOT_ON_ACCOUNT,
+    phone: phoneOwn ? e.phone : NOT_ON_ACCOUNT,
+    email: emailOwn ? e.email : NOT_ON_ACCOUNT,
+    request: e.request,
+    productSlug: e.productSlug ?? null,
+    status: e.status,
+    createdAt: e.createdAt.toISOString(),
+  };
+}
+
 /** Over the cap is a 409, never a truncated file; the counts (no content) are logged. */
 function assertWithinCap(counts: { orders: number; prescriptions: number; notifications: number }) {
   if (Object.values(counts).some((n) => n > EXPORT_MAX_RECORDS)) {
@@ -136,13 +186,18 @@ async function listNotifications(userId: ObjectId): Promise<NotificationDoc[]> {
 export async function buildExport(userId: ObjectId, now: Date): Promise<PersonalExport> {
   const user = await findUserById(userId);
   if (!user) throw new Error("export_user_missing");
-  const [addresses, orders, prescriptions, cart, notifications] = await Promise.all([
-    listAddresses(userId),
-    listOrdersForUser(userId, EXPORT_MAX_RECORDS + 1),
-    listRxForUser(userId, EXPORT_MAX_RECORDS + 1),
-    readCart(userId),
-    listNotifications(userId),
-  ]);
+  const own = verifiedContacts(user);
+  const [addresses, orders, prescriptions, cart, notifications, enquiries, enquiryTotal] =
+    await Promise.all([
+      listAddresses(userId),
+      listOrdersForUser(userId, EXPORT_MAX_RECORDS + 1),
+      listRxForUser(userId, EXPORT_MAX_RECORDS + 1),
+      readCart(userId),
+      listNotifications(userId),
+      listEnquiriesForContacts(own, ENQUIRY_EXPORT_MAX),
+      countEnquiriesForContacts(own),
+    ]);
+  const omitted = enquiryTotal - enquiries.length;
   assertWithinCap({
     orders: orders.length,
     prescriptions: prescriptions.length,
@@ -181,5 +236,7 @@ export async function buildExport(userId: ObjectId, now: Date): Promise<Personal
       status: n.status,
       createdAt: n.createdAt.toISOString(),
     })),
+    enquiries: enquiries.map((e) => exportEnquiry(e, own)),
+    enquiriesNote: omitted > 0 ? `${omitted} older enquiries not included` : null,
   };
 }

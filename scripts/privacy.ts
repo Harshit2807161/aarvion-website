@@ -98,7 +98,7 @@ async function main(argv: string[]): Promise<void> {
   else {
     const c = res.counts;
     console.log(
-      `erased ${request!.userId.toHexString()} sessions:${c.sessions} carts:${c.carts} prescriptions:${c.prescriptions} notifications:${c.notifications} files:${c.files}`,
+      `erased ${request!.userId.toHexString()} sessions:${c.sessions} carts:${c.carts} prescriptions:${c.prescriptions} notifications:${c.notifications} enquiries:${c.enquiries} files:${c.files}`,
     );
     if (c.files < c.prescriptions) {
       console.error(

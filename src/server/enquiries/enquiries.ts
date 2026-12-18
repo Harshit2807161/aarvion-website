@@ -1,15 +1,16 @@
 /**
  * The `enquiries` collection (B1): bulk-order enquiries from the store's form. Personal data
  * (DPDP): a buyer's name, phone, email and own words, never logged, audited or put in an error.
- * An enquiry is not tied to an account; the privacy export and erase will find a customer's
- * enquiries by their verified phone or email (B1 follow-up), hence the two indexes.
+ * An enquiry is not tied to an account; the privacy export and erase find a customer's enquiries
+ * by their verified phone or email (`listEnquiriesForContacts`, `deleteEnquiriesForContacts`).
  * Each one expires `ENQUIRY_TTL_MS` after it was sent. No function reads a clock.
  */
-import type { ObjectId } from "mongodb";
+import type { ClientSession, Filter, ObjectId } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { enqueueEnquiryEmail } from "../notifications/outbox.ts";
+import { verifiedDestination } from "../notifications/rules.ts";
 import { ENQUIRY_TTL_MS } from "../privacy/inventory.ts";
 import type { BulkEnquiryInput } from "./rules.ts";
 
@@ -74,4 +75,42 @@ export async function createBulkEnquiry(
 
 export async function findEnquiry(id: ObjectId): Promise<EnquiryDoc | null> {
   return (await enquiries()).findOne({ _id: id });
+}
+
+/** Verified contacts of one person; an absent one matches nothing. */
+export type Contacts = { phone: string | null; email: string | null };
+
+/** A user's phone and email, each only if verified: what an enquiry is matched on. */
+export function verifiedContacts(user: Parameters<typeof verifiedDestination>[0]): Contacts {
+  return { phone: verifiedDestination(user, "sms"), email: verifiedDestination(user, "email") };
+}
+
+function byContacts(c: Contacts): Filter<EnquiryDoc> | null {
+  const or: Filter<EnquiryDoc>[] = [];
+  if (c.phone) or.push({ phone: { $eq: c.phone } });
+  if (c.email) or.push({ email: { $eq: c.email.toLowerCase() } });
+  return or.length > 0 ? { $or: or } : null;
+}
+
+/** The enquiries sent with this phone or email, newest first, at most `limit`. */
+export async function listEnquiriesForContacts(c: Contacts, limit: number): Promise<EnquiryDoc[]> {
+  const filter = byContacts(c);
+  if (!filter) return [];
+  return (await enquiries()).find(filter).sort({ createdAt: -1 }).limit(limit).toArray();
+}
+
+/** How many enquiries were sent with this phone or email. */
+export async function countEnquiriesForContacts(c: Contacts): Promise<number> {
+  const filter = byContacts(c);
+  return filter ? (await enquiries()).countDocuments(filter) : 0;
+}
+
+/** Deletes the enquiries sent with this phone or email, in the caller's transaction. */
+export async function deleteEnquiriesForContacts(
+  c: Contacts,
+  session: ClientSession,
+): Promise<number> {
+  const filter = byContacts(c);
+  if (!filter) return 0;
+  return (await (await enquiries()).deleteMany(filter, { session })).deletedCount;
 }
