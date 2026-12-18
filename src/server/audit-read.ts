@@ -119,7 +119,8 @@ export async function listAuditRows(
   if (f.action) base.action = f.action;
   if (f.targetType) base["target.type"] = f.targetType;
   if (f.targetId) base["target.id"] = f.targetId;
-  const col = (await getDb()).collection<AuditRowDoc>("audit_logs");
+  // Each read names the collection itself, so audit.test.ts's read-only guard sees every call.
+  const db = await getDb();
   const want = limit + 1; // one more than the page, to know whether older rows remain
   const done = (rows: AuditRowDoc[]) => ({ rows: rows.slice(0, limit), more: rows.length > limit });
 
@@ -127,14 +128,22 @@ export async function listAuditRows(
     const older = f.after
       ? { $or: [{ at: { $lt: f.after.at } }, { at: f.after.at, _id: { $lt: f.after.id } }] }
       : {};
-    return done(await col.find(older).sort({ at: -1, _id: -1 }).limit(want).toArray());
+    return done(
+      await db
+        .collection<AuditRowDoc>("audit_logs")
+        .find(older)
+        .sort({ at: -1, _id: -1 })
+        .limit(want)
+        .toArray(),
+    );
   }
 
   const out: AuditRowDoc[] = [];
   /** The rest of instant `at` (below `below` when given), newest `_id` first. */
   const restOf = async (at: Date, below?: ObjectId) => {
     const n = want - out.length;
-    const rows = await col
+    const rows = await db
+      .collection<AuditRowDoc>("audit_logs")
       .find({ ...base, at, ...(below && { _id: { $lt: below } }) })
       .sort({ _id: -1 })
       .limit(n)
@@ -145,7 +154,8 @@ export async function listAuditRows(
   let upper = f.after?.at;
   if (f.after && (await restOf(f.after.at, f.after.id))) return done(out);
   for (;;) {
-    const batch = await col
+    const batch = await db
+      .collection<AuditRowDoc>("audit_logs")
       .find({ ...base, ...(upper && { at: { $lt: upper } }) })
       .sort({ at: -1 })
       .limit(want - out.length)
