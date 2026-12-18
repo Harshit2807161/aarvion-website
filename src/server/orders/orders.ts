@@ -16,6 +16,7 @@ import {
   type ReturnReason,
 } from "../admin/rules.ts";
 import {
+  LATE_CANCEL_REASON,
   transition,
   type Actor,
   type OrderEffect,
@@ -429,8 +430,9 @@ export async function getRxSnapshot(
 
 /**
  * Why an order was cancelled: the customer's reason codes, the three the system uses
- * (`superseded`: a newer placement of the same cart replaced it unpaid) and the staff codes
- * (`admin/rules.ts` `STAFF_CANCEL_CODES`).
+ * (`superseded`: a newer placement of the same cart replaced it unpaid), the staff codes
+ * (`admin/rules.ts` `STAFF_CANCEL_CODES`) and `rto`, a shipped order the courier returned to
+ * sender (staff "Returned to sender", `LATE_CANCEL_REASON`).
  */
 export const CANCEL_CODES = [
   ...CANCEL_REASONS,
@@ -438,6 +440,7 @@ export const CANCEL_CODES = [
   "prescription_not_approved",
   "superseded",
   ...STAFF_CANCEL_CODES,
+  LATE_CANCEL_REASON.shipped,
 ] as const;
 
 /**

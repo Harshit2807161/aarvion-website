@@ -383,7 +383,7 @@ describe("GET /api/admin/orders/[number]", () => {
     const { cookie, user } = await seedStaff("operations");
     const o = await mk("packed");
     const body = await (await detail(cookie, o.number)).json();
-    expect(body.order.actions).toEqual(["ship", "hold"]);
+    expect(body.order.actions).toEqual(["ship", "hold", "cancel"]);
     expect(body.order.address.line1).toBe("1 Test Street");
     expect(body.order.rx).toEqual({ id: o.rxId!.toHexString(), status: "approved" });
     await detail(cookie, o.number);
@@ -532,7 +532,7 @@ describe("POST /api/admin/orders/[number]/actions", () => {
       number: o.number,
       status: "packed",
       rev: 3,
-      actions: ["ship", "hold"],
+      actions: ["ship", "hold", "cancel"],
     });
     const text = JSON.stringify(body);
     for (const pii of ["Test Customer", "1 Test Street", "9876543210", "400001", "address"]) {
@@ -583,7 +583,11 @@ describe("POST /api/admin/orders/[number]/actions", () => {
     });
     expect(ok.status).toBe(200);
     const body = await ok.json();
-    expect(body.order).toMatchObject({ status: "shipped", rev: 1, actions: ["deliver"] });
+    expect(body.order).toMatchObject({
+      status: "shipped",
+      rev: 1,
+      actions: ["deliver", "return_to_sender"],
+    });
     expect(JSON.stringify(body)).not.toContain("Test Customer");
     expect(await audits("order.status")).toHaveLength(1);
     expect(body.refund).toBeNull();

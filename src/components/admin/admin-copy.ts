@@ -587,6 +587,7 @@ export const ADMIN_COPY = {
       customer_request: "Customer asked to cancel",
       out_of_stock: "Out of stock",
       undeliverable: "Cannot deliver to this address",
+      rto: "Returned to sender by the courier", // NEW (D24 I2)
       payment_not_completed: "Payment not completed",
       other: "Other",
     }, // awaiting owner approval
@@ -647,6 +648,7 @@ export const ADMIN_COPY = {
       deliver: "Mark delivered",
       cod_collected: "Mark cash collected",
       cancel: "Cancel order",
+      return_to_sender: "Returned to sender", // NEW (D24 I2)
     }, // prototype (rest awaiting owner approval)
     shipForm: {
       courier: "Courier",
@@ -699,6 +701,7 @@ export const ADMIN_COPY = {
       deliver: "Order marked as delivered.",
       cod_collected: "Cash recorded as collected.",
       cancel: "Order cancelled.",
+      return_to_sender: "Order cancelled as returned to sender.", // NEW (D24 I2)
     }, // awaiting owner approval
     errors: {
       stale: "This order changed while you were looking at it. Check it and try again.", // plan (awaiting owner approval)

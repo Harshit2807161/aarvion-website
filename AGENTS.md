@@ -198,8 +198,12 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 
 - Edges: `pending_payment → placed | cancelled`; `placed → confirmed | on_hold | cancelled`;
   `on_hold → confirmed | cancelled`; `confirmed → packed | on_hold | cancelled`;
-  `packed → shipped | on_hold`; `shipped → delivered`. `delivered` and `cancelled` are final.
-  An unknown status fails closed.
+  `packed → shipped | on_hold | cancelled`; `shipped → delivered | cancelled`. `delivered` and
+  `cancelled` are final. An unknown status fails closed. The two cancels after packing (D24 I2,
+  controller default awaiting the owner) are staff only and take one reason each
+  (`LATE_CANCEL_REASON`): packed → `out_of_stock`, shipped → `rto` (staff "Returned to sender");
+  any other actor or reason, and `rto` before shipping, is `invalid_transition`. A paid order is
+  refunded like any cancel; a COD one has nothing to collect (every COD cash queue is `delivered`).
   A delivered order may carry an approved return (`OrderDoc.return`; opened and decided by staff,
   task D9): it is refunded like a cancel (`DUE_REFUND` in [orders.ts](src/server/orders/orders.ts)
   matches `delivered` + `return.status: "approved"`), the status stays `delivered`, and COD

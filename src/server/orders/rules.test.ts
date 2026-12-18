@@ -15,7 +15,7 @@ import {
   rxUsableAt,
   snapshotLines,
 } from "./rules";
-import { ORDER_EDGES, ORDER_STATUSES } from "./status";
+import { LATE_CANCEL_REASON, ORDER_EDGES, ORDER_STATUSES } from "./status";
 
 describe("constants", () => {
   it("holds the business values verbatim", () => {
@@ -102,8 +102,10 @@ describe("customer cancel", () => {
     expect(canCustomerCancel("packed")).toBe(false);
     expect(canCustomerCancel("confirmed")).toBe(true);
   });
-  it("is exactly the statuses with a cancel edge", () => {
-    const withEdge = ORDER_STATUSES.filter((s) => ORDER_EDGES[s].includes("cancelled"));
+  it("is exactly the statuses with a cancel edge, less the staff-only late cancels", () => {
+    const withEdge = ORDER_STATUSES.filter(
+      (s) => ORDER_EDGES[s].includes("cancelled") && !Object.hasOwn(LATE_CANCEL_REASON, s),
+    );
     expect([...CUSTOMER_CANCELLABLE].sort()).toEqual([...withEdge].sort());
   });
 });
