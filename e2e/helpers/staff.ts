@@ -3,6 +3,7 @@ import { MongoClient } from "mongodb";
 import { collectConsoleErrors } from "./console";
 import { watchCspViolations } from "./csp";
 import { randomIp } from "./checkout";
+import { e2eDbName } from "./db";
 import { readOutbox } from "./outbox";
 import { signInByApi } from "./rx-api";
 
@@ -15,7 +16,7 @@ import { signInByApi } from "./rx-api";
  */
 export const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
-export const DB = process.env.MONGODB_DB ?? "aarvion_e2e";
+export const DB = e2eDbName();
 
 export type StaffRole = "pharmacist" | "operations" | "admin";
 

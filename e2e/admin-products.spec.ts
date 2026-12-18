@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { MongoClient } from "mongodb";
 import { collectConsoleErrors } from "./helpers/console";
 import { signInByApi } from "./helpers/rx-api";
+import { e2eDbName } from "./helpers/db";
 
 /**
  * The staff products page in a real browser (Task D20): it hydrates under the admin CSP, the
@@ -11,7 +12,7 @@ import { signInByApi } from "./helpers/rx-api";
  */
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
-const DB = process.env.MONGODB_DB ?? "aarvion_e2e";
+const DB = e2eDbName();
 
 /** An admin user document, signed in by the mock OTP like a returning customer. */
 async function signInAdmin(page: Page, baseURL: string) {

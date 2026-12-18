@@ -14,6 +14,7 @@ import { pdf } from "../tests/helpers/rx-fixtures";
 import { collectConsoleErrors } from "./helpers/console";
 import { signInByApi, uploadRxFile } from "./helpers/rx-api";
 import { ccittPdf, hostilePdf } from "./helpers/viewer-pdfs";
+import { e2eDbName } from "./helpers/db";
 
 /**
  * Review Focus 2 (Task D16, pointed at the real page by D17): a hostile PDF reaches a pharmacist's
@@ -26,7 +27,7 @@ import { ccittPdf, hostilePdf } from "./helpers/viewer-pdfs";
  */
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
-const DB = process.env.MONGODB_DB ?? "aarvion_e2e";
+const DB = e2eDbName();
 const FILES = path.resolve(process.cwd(), ".data/e2e-files"); // playwright.config.ts FILE_STORE_LOCAL_DIR
 
 /** The viewer ruling's CSP for the frame, verbatim (docs/decisions/rulings.md, Phase D plan). */
