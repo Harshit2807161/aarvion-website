@@ -35,7 +35,9 @@ describe("processProductPhoto", () => {
     expect([big.width, big.height]).toEqual([1600, 1200]);
     const small = await ok(await png(900, 600));
     expect([small.width, small.height]).toEqual([900, 600]);
-  });
+    // A real sharp resize of a 7.7 MP image: 5.6–6.5 s under a loaded machine (#478), like
+    // file-check.test.ts's heavy tests. A per-test bound, never a global raise (testing.md).
+  }, 20_000);
 
   it("refuses more than 25 million pixels without decoding them", async () => {
     expect(await processProductPhoto(await png(6000, 5000), "photo")).toEqual({
@@ -44,7 +46,7 @@ describe("processProductPhoto", () => {
     expect(await processProductPhoto(pixelBombPng(20_000), "photo")).toEqual({
       error: "too_many_pixels",
     });
-  });
+  }, 20_000);
 
   it("refuses an animated WebP, HTML named .jpg, an empty body and a corrupt image", async () => {
     expect(await processProductPhoto(await animatedWebp(), "photo")).toEqual({
