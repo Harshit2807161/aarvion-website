@@ -755,7 +755,8 @@ Tests swap parts with `setDepsForTests({ now, sms, … })` and restore with `res
   `on_hold` order on the Rx (a held paid order goes back to `paid`); a rejection `hold`s every
   `placed`, `confirmed` or `packed` one with reason `rx_rejected` (from pending) or `rx_revoked`
   (a revoke of an approved Rx), and a paid one becomes `refund_pending`. `pending_payment`,
-  `shipped` and `delivered` orders are left and reported (`no_edge`; a `pending_payment` one is
+  `shipped` and `delivered` orders, and on a rejection `on_hold` ones (still held, waiting for the
+  7-day auto-cancel), are left and reported (`no_edge`; a `pending_payment` one is
   held when its payment is captured, above); a refused transition is
   reported with its code. Each move is an ordinary `applyTransition` in the decision's session,
   so it writes its `order.status` row and its customer message (`rx_approved` / `rx_rejected`,
