@@ -1,5 +1,6 @@
 "use client";
 
+import "./zod-jitless"; // first: see that file
 import { useRef, useState, type FormEvent } from "react";
 import { formatRupees } from "@/lib/format/rupees";
 import { mrpNeedsConfirm } from "@/server/admin/rules";
