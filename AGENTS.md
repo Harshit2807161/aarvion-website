@@ -61,6 +61,7 @@ src/server/         framework-free business logic (the only place rules live)
   security/         rate-limit, client-ip, origin
   orders/           status (state machine), rules (client-safe), order-number
   account/          addresses (the address book), india (states), profile (name and marketing consent), respond (withAccountUser, the account route frame), channels (adding or changing a phone or email with a code)
+  enquiries/        rules (the bulk-order enquiry schema and limits), enquiries (the collection; store and queue the inbox email)
   payments/         paid (the one "this payment pays the order" rule)
   prescriptions/    validity (IST, 6 months), review (transitions, list view), file-check, pdf-scan and pdf-worker.mjs (the PDF parse), prescriptions (records and staging slots), upload (start and finish)
   providers/        mock SMS/email, the MSG91 and Resend adapters (provider-error), fake payments, Razorpay, file-store (lazy: memory-files, local-files, blob-files) and file-keys, the production guard

@@ -16,6 +16,9 @@ bottom use commit SHAs.
 
 ## [Unreleased]
 
+### Added
+- Bulk-order enquiries, server side (B1 part 1a): `POST /api/enquiries/bulk` (Origin, the shared `BulkEnquiryInput` schema, a `website` honeypot answered with the same 201, 5 posts an hour per IP, no per-contact limit) stores each enquiry in the new `enquiries` collection (TTL 180 days, `ENQUIRY_RETENTION_DAYS`, owner to confirm; in the data inventory) and emails it to `ENQUIRY_INBOX` through the notifications outbox, which holds only the enquiry id (dev sink when unset with the mock provider; at most 20 inbox emails an hour, the rest stored with `notified: false`). The production gate requires `ENQUIRY_INBOX`. No buyer acknowledgement email (owner, handoff row 36). The page and the privacy export and erase follow. (#506)
+
 ### Changed
 - Phase D finish review (D24 Minor 8, D21 carries N2, N3 and N7): the audit trail pages by a keyset cursor, `before=<atMs>.<idHex>` (the last row's sort key; a bare time is now 400), so a page is always at most 50 rows: reconcile writes a run's rows at one instant, and the old "every row of the edge instant on one page" read was unbounded. A filter by record type alone now has its own index (`targetType_at`); `at_desc` left the index register, since no query uses it: drop it by hand on each database (`pnpm db:indexes --check` lists it).
 - Phase D finish review (D24 Minor 9, D19 carry): the `refund_blocked`, `refund_pending` and `cod_to_collect` staff queues, counted by the dashboard on every load, each have a partial index (`refund_blocked_updatedAt_id`, `refund_pending_updatedAt_id`, `cod_to_collect_updatedAt_id` in `orders/orders.ts`) instead of scanning every order (or every delivered one); int tests pin each plan (IXSCAN on it, no SORT). Run `pnpm db:indexes` on each database after this lands.
