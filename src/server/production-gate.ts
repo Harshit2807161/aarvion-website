@@ -93,6 +93,9 @@ export function productionGateProblems(env: Env, ctx: GateContext = {}): GatePro
   if (env.EMAIL_PROVIDER !== "resend") refuse("EMAIL_PROVIDER", "must be resend in production.");
   if (env.PAYMENTS_PROVIDER !== "razorpay" && env.PAYMENTS_PROVIDER !== "none") {
     refuse("PAYMENTS_PROVIDER", "must be razorpay or none in production.");
+  } else if (env.PAYMENTS_PROVIDER === "none" && onlinePayments) {
+    // H16 m1: the footer and terms would promise UPI, cards and netbanking checkout never offers.
+    refuse("PAYMENTS_PROVIDER", "must be razorpay while SITE_CONFIG.onlinePayments is on.");
   }
   for (const key of ["ALLOW_MOCKS_IN_PROD_BUILD", "ONLINE_PAYMENTS_PREVIEW"]) {
     if (set(env[key])) refuse(key, "must be unset in production (a Preview-only switch).");

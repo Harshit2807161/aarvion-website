@@ -201,6 +201,13 @@ describe("productionGateProblems", () => {
     expect(keysOf({ ...GOOD, MONGODB_URI: "mongodb+srv://h/?retryWrites=true" })).toEqual([]);
   });
 
+  it("refuses PAYMENTS_PROVIDER=none while SITE_CONFIG.onlinePayments is on (H16 m1)", () => {
+    // The footer and terms would promise UPI, cards and netbanking that checkout never offers.
+    const cod: Env = { ...GOOD, PAYMENTS_PROVIDER: "none" };
+    expect(keysOf(cod, { ...READY, onlinePayments: true })).toEqual(["PAYMENTS_PROVIDER"]);
+    expect(keysOf(cod, { ...READY, onlinePayments: false })).toEqual([]);
+  });
+
   it("allows a rzp_test_ key on a COD-only store and refuses it once online payments are on", () => {
     const env = { ...GOOD, RAZORPAY_KEY_ID: "rzp_test_FAKEFAKEFAKE00" };
     expect(keysOf(env, { ...READY, onlinePayments: false })).toEqual([]);

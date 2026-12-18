@@ -30,6 +30,8 @@ describe("GET /media/products/[slug]/[file]", () => {
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toBe("image/webp");
       expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+      // H16 m14: the Vercel CDN keeps a function response only on an explicit CDN directive.
+      expect(res.headers.get("cdn-cache-control")).toBe("public, max-age=31536000, immutable");
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
       const hit = await getDeps().files.get(key);
       expect(new Uint8Array(await res.arrayBuffer())).toEqual(hit!.body);

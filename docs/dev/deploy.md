@@ -136,7 +136,9 @@ step per run; see `src/server/orders/reconcile.ts`).
 - With `PAYMENTS_PROVIDER=none`, every gateway check fails (`payments_disabled`): a prepaid order
   still awaiting payment is checked six times, then left for staff with a
   `payment.check_blocked` audit row. Switching a store with prepaid orders to `none` therefore
-  hands those orders to staff.
+  hands those orders to staff. It is not an env-only switch: while `SITE_CONFIG.onlinePayments` is
+  on, the production gate refuses `none` and the build fails, so turn `onlinePayments` off in the
+  same deploy (a code change) before setting `PAYMENTS_PROVIDER=none`.
 
 ## Prescription file store (Vercel Blob, private)
 
@@ -264,7 +266,7 @@ when it fails, in this order:
 | `CRON_SECRET`, `OTP_PEPPER` | unset or shorter than 32 characters once trimmed |
 | `SMS_PROVIDER` | not `msg91` (unset means the `mock` default) |
 | `EMAIL_PROVIDER` | not `resend` |
-| `PAYMENTS_PROVIDER` | not `razorpay` or `none` |
+| `PAYMENTS_PROVIDER` | not `razorpay` or `none`, or `none` while `SITE_CONFIG.onlinePayments` is on (the footer and terms would promise online payment) |
 | `ALLOW_MOCKS_IN_PROD_BUILD`, `ONLINE_PAYMENTS_PREVIEW` | set |
 | `RAZORPAY_KEY_ID` | with `razorpay`: unset or malformed, or `rzp_test_` while `SITE_CONFIG.onlinePayments` |
 | `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | with `razorpay`: unset |
@@ -280,6 +282,10 @@ when it fails, in this order:
 | any other key | refused by the env schema in `src/server/env.ts` (`envProblemKeys()`), for example `EMAIL_REPLY_TO=support` (not an email), a `FAKE_PAYMENTS_SECRET` under 32 characters or an unknown `NODE_ENV`. Without this row such a deploy would pass the gate and then answer 500 on every `getEnv()` caller, and `/api/health` 503 `misconfigured`. The message names the key, never the value (H16 I1) |
 
 Today a production build fails on `SITE_CONFIG` whatever the env, by design (`PENDING_ROUTES` is empty since P9).
+
+The build also prints one line that does not fail it: `vercel-build gate: note: MSG91_TEMPLATES has
+no id for: …` lists the SMS templates (names only) that have no MSG91 id yet; each of those SMS is
+skipped until its DLT template is registered ([register-sms-templates.md](runbooks/register-sms-templates.md)).
 
 The gate does not see:
 

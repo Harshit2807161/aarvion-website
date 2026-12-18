@@ -6,28 +6,38 @@
  */
 import { MOBILE_RE, normMobile } from "@/components/auth/phone";
 import { INDIAN_STATES } from "@/lib/india-states";
+import { NOT_PLAIN_TEXT } from "@/lib/plain-text-rule";
 import type { AddressInput } from "@/server/account/addresses";
 import { CHECKOUT_COPY } from "./checkout-copy";
 
 const C = CHECKOUT_COPY.address;
 
-export type Field = "name" | "mobile" | "line1" | "line2" | "landmark" | "pincode" | "city" | "state";
+export type Field =
+  "name" | "mobile" | "line1" | "line2" | "landmark" | "pincode" | "city" | "state";
 export type Values = Record<Field, string>;
 export type Errors = Partial<Record<Field, string>>;
 
 /** The order the fields appear in, which is the order of the summary. */
-export const ORDER: Field[] = ["name", "mobile", "line1", "line2", "landmark", "pincode", "city", "state"];
+export const ORDER: Field[] = [
+  "name",
+  "mobile",
+  "line1",
+  "line2",
+  "landmark",
+  "pincode",
+  "city",
+  "state",
+];
 export const EMPTY: Values = Object.fromEntries(ORDER.map((f) => [f, ""])) as Values;
 
 const NO_HIDDEN =
   /^(?:[^\p{C}\p{Default_Ignorable_Code_Point}]|(?<=[\p{L}\p{M}])[\u200C\u200D](?=[\p{L}\p{M}]))*$/u;
-const NO_CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}]/u;
 
 /** Plain text of at most `max` characters; `required` says what an empty value means. */
 function plain(v: string, max: number, required: string | null): string | undefined {
   if (v === "") return required ?? undefined;
   if (v.length > max) return C.tooLong(max);
-  return NO_CONTROL.test(v) ? C.badChars : undefined;
+  return NOT_PLAIN_TEXT.test(v) ? C.badChars : undefined;
 }
 
 export function checkAddressField(field: Field, raw: string): string | undefined {
