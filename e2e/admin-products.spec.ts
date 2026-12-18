@@ -142,6 +142,7 @@ test("the photo editor uploads through the real route and saves nothing", async 
 }) => {
   test.skip(browserName === "webkit", "no staff session on WebKit over http");
   await signInAdmin(page, baseURL!);
+  const errors = collectConsoleErrors(page);
   await page.goto("/admin/products");
   const target = page.getByRole("row").filter({ hasText: "Sacuwin 100" }).first();
   await target.getByRole("button", { name: /^Change photos of/ }).click();
@@ -158,6 +159,7 @@ test("the photo editor uploads through the real route and saves nothing", async 
     .getByRole("button", { name: "Discard changes" })
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
 });
 
 test("a signed-out visitor to /admin/products gets the sign-in panel, not the table", async ({

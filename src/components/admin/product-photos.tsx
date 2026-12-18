@@ -45,12 +45,10 @@ export function ProductPhotos({
   row,
   onClose,
   onSaved,
-  onReload,
 }: {
   row: StaffProductRow;
   onClose: () => void;
   onSaved: (row: StaffProductRow, message: string) => void;
-  onReload: () => void;
 }) {
   const [detail, setDetail] = useState<StaffProductDetail | "failed" | null>(null);
   const [photos, setPhotos] = useState<Item[]>([]);
@@ -58,17 +56,19 @@ export function ProductPhotos({
   const [source, setSource] = useState<ImageSource>(row.imageSource);
   const touched = useRef(false); // the source was chosen by hand
   const [notes, setNotes] = useState<string[]>([]);
-  const [failure, setFailure] = useState<{ text: string; stale: boolean } | null>(null);
+  const [failure, setFailure] = useState<{ text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [changed, setChanged] = useState(false);
 
-  useEffect(() => {
+  /** Reads the product; `keep` leaves the photos and cutout as they are (a rebase after `stale`). */
+  const load = (keep = false) => {
     void adminFetch<{ product: StaffProductDetail }>(`/api/admin/products/${row.slug}`).then(
       (res) => {
         if (!res.ok) return setDetail("failed");
         const d = res.data.product;
         setDetail(d);
+        if (keep) return;
         const kept = (src: string, name: string): Item => ({
           id: nextId++,
           name,
@@ -79,7 +79,9 @@ export function ProductPhotos({
         if (d.cutout && isMedia(d.cutout.src)) setCutout(kept(d.cutout.src, d.cutout.alt));
       },
     );
-  }, [row.slug]);
+  };
+  useEffect(load, [row.slug]);
+  const removed = useRef(new Set<number>()); // items removed while their upload was in flight
 
   /** One file up: refused here when too big or of another type, else sent as it is. */
   const upload = async (file: File, kind: "photo" | "cutout"): Promise<void> => {
@@ -93,13 +95,16 @@ export function ProductPhotos({
       ...over,
     });
     const put = (it: Item) =>
-      kind === "photo"
-        ? setPhotos((p) =>
-            p.some((x) => x.id === id) ? p.map((x) => (x.id === id ? it : x)) : [...p, it],
-          )
-        : setCutout(it);
+      removed.current.has(id)
+        ? undefined
+        : kind === "photo"
+          ? setPhotos((p) =>
+              p.some((x) => x.id === id) ? p.map((x) => (x.id === id ? it : x)) : [...p, it],
+            )
+          : setCutout(it);
     if (!TYPES.includes(file.type)) return put(item({ error: COPY.badType(file.name) }));
     if (file.size > MAX_BYTES) return put(item({ error: COPY.tooBig(file.name) }));
+    setChanged(true); // an upload under way is unsaved work
     put(item({ status: "uploading" }));
     const res = await adminFetch<{ image: { src: string } }>(
       `/api/admin/products/${row.slug}/photos?kind=${kind}`,
@@ -166,15 +171,24 @@ export function ProductPhotos({
     );
     setBusy(false);
     if (res.ok) return onSaved(res.data.product, COPY.photosSaved(res.data.product.name));
+    if (res.error === "stale") {
+      // The save replaces the whole set and the uploaded paths stay valid, so rebase: read the
+      // product's new version and let staff save the same photos again.
+      load(true);
+      setFailure({ text: COPY.staleKept });
+      return;
+    }
     const errors: Record<string, string> = COPY.photoSaveErrors;
     setFailure({
       text: Object.hasOwn(errors, res.error) ? errors[res.error]! : failureText(res),
-      stale: res.error === "stale",
     });
   };
   const requestClose = () => (dirty ? setAsking(true) : onClose());
 
-  const seed = detail && detail !== "failed" ? detail.images.filter((i) => !isMedia(i.src)) : [];
+  const seed =
+    detail && detail !== "failed"
+      ? [...detail.images, ...(detail.cutout ? [detail.cutout] : [])].filter((i) => !isMedia(i.src))
+      : [];
   const listed = (it: Item, kind: "photo" | "cutout", n?: number) => (
     <>
       {it.status === "done" && it.src && (
@@ -214,18 +228,39 @@ export function ProductPhotos({
           </>
         }
       >
-        {detail === "failed" && <p role="alert">{COPY.loadFailed}</p>}
+        {detail === "failed" && (
+          <div className="signout-error" role="alert">
+            <span>{COPY.loadFailed}</span>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                setDetail(null);
+                load();
+              }}
+            >
+              {COPY.retry}
+            </button>
+          </div>
+        )}
+        <p className="sr-only" role="status">
+          {uploading
+            ? COPY.uploading(
+                [...photos, ...(cutout ? [cutout] : [])].find((i) => i.status === "uploading")!
+                  .name,
+              )
+            : done.length > 0
+              ? COPY.photosReady(done.length)
+              : ""}
+        </p>
         {row.needsPhotoSwap && (
-          <p className="note-info">{COPY.swapBanner(COPY.sources[row.imageSource])}</p>
+          <p className="note-info">
+            {COPY.swapBanner[row.imageSource as keyof typeof COPY.swapBanner]}
+          </p>
         )}
         {failure && (
           <div className="signout-error" role="alert">
             <span>{failure.text}</span>
-            {failure.stale && (
-              <button type="button" className="btn sm" onClick={onReload}>
-                {COPY.reload}
-              </button>
-            )}
           </div>
         )}
         {seed.length > 0 && (
@@ -277,6 +312,7 @@ export function ProductPhotos({
                     aria-label={COPY.removePhoto(i + 1)}
                     onClick={() => {
                       setChanged(true);
+                      removed.current.add(it.id);
                       setPhotos((p) => p.filter((x) => x.id !== it.id));
                     }}
                   >
@@ -292,7 +328,10 @@ export function ProductPhotos({
               {n}
             </span>
           ))}
-          <label className="btn sm pd-file" htmlFor="pp-add">
+          <label
+            className={`btn sm pd-file${photos.length >= MAX_PHOTOS ? " off" : ""}`}
+            htmlFor="pp-add"
+          >
             {COPY.addPhotos}
           </label>
           <input
@@ -339,7 +378,7 @@ export function ProductPhotos({
             type="file"
             className="sr-only"
             accept={TYPES.join(",")}
-            aria-label={COPY.addCutout}
+            aria-label={cutout ? COPY.replaceCutout : COPY.addCutout}
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) void upload(f, "cutout");

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ROWS,
@@ -75,13 +75,10 @@ afterEach(() => {
 });
 
 describe("the swap flow", () => {
-  it("says the photos are a placeholder, and adding a real photo sets Aarvion's pack", async () => {
+  it("adding a real photo sets Aarvion's pack", async () => {
     const { calls } = api();
     await mountProducts();
     const dlg = await open();
-    expect(
-      within(dlg).getByText(/These photos are a placeholder \(Win2Age pack\)/),
-    ).toBeInTheDocument();
     expect(within(dlg).getByLabelText("Photos show")).toHaveValue("win2age");
     await add(dlg, [file("front.png")]);
     expect(within(dlg).getByLabelText("Photos show")).toHaveValue("aarvion");
@@ -127,6 +124,53 @@ describe("the swap flow", () => {
     fireEvent.change(within(dlg).getByLabelText("Photos show"), { target: { value: "unbranded" } });
     await add(dlg, [file("front.png")]);
     expect(within(dlg).getByLabelText("Photos show")).toHaveValue("unbranded");
+  });
+});
+
+describe("the swap banner says what the photos are", () => {
+  it.each([
+    [
+      "placeholder",
+      "This product shows a placeholder image. Add photos of Aarvion's own pack, then save.",
+    ],
+    [
+      "win2age",
+      "These photos show a Win2Age pack. Replace them with photos of Aarvion's own pack.",
+    ],
+    [
+      "unbranded",
+      "These photos show an unbranded pack. Replace them with photos of Aarvion's own pack.",
+    ],
+  ] as const)("%s", async (imageSource, sentence) => {
+    const rows = [ROWS[0]!, { ...ROWS[1]!, imageSource, needsPhotoSwap: true }, ROWS[2]!];
+    mockProductsApi({
+      rows,
+      by: (c) =>
+        c.method === "GET" && c.path === "/api/admin/products/bemptor"
+          ? json(200, { product: { ...detail(), imageSource } })
+          : undefined,
+    });
+    await mountProducts();
+    const dlg = await open();
+    expect(within(dlg).getByText(sentence)).toBeInTheDocument();
+  });
+
+  it("an Aarvion-pack product shows no banner", async () => {
+    const rows = [
+      ROWS[0]!,
+      { ...ROWS[1]!, imageSource: "aarvion" as const, needsPhotoSwap: false },
+      ROWS[2]!,
+    ];
+    mockProductsApi({
+      rows,
+      by: (c) =>
+        c.method === "GET" && c.path === "/api/admin/products/bemptor"
+          ? json(200, { product: detail({ imageSource: "aarvion" }) })
+          : undefined,
+    });
+    await mountProducts();
+    const dlg = await open();
+    expect(within(dlg).queryByText(/Replace them|Add photos of Aarvion/)).not.toBeInTheDocument();
   });
 });
 
@@ -235,9 +279,97 @@ describe("the list", () => {
   });
 });
 
+describe("a stale save keeps the uploads", () => {
+  it("re-reads the product, keeps the uploaded photos and lets staff save again", async () => {
+    let stale = true;
+    const { calls } = api((c) => {
+      if (c.method === "PUT" && stale) {
+        stale = false;
+        return json(409, { error: "stale" });
+      }
+      if (c.method === "GET" && c.path === "/api/admin/products/bemptor" && !stale)
+        return json(200, { product: detail({ updatedAt: "2026-12-18T08:00:00.000Z" }) });
+      return undefined;
+    });
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save photos" }));
+    await flush();
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/uploaded photos are kept/);
+    expect(within(dlg).getByRole("img", { name: "Photo 1" })).toBeInTheDocument();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save photos" }));
+    await flush();
+    expect(
+      puts(calls).map((c) => (c.body as { expectedUpdatedAt: string }).expectedUpdatedAt),
+    ).toEqual([UPDATED_AT, "2026-12-18T08:00:00.000Z"]);
+  });
+});
+
+describe("while a file is going up", () => {
+  const slow = () => {
+    let release!: (r: Response) => void;
+    const wait = new Promise<Response>((r) => (release = r));
+    return {
+      wait,
+      done: () => release(json(201, { image: { src: media(1), width: 8, height: 8 } })),
+    };
+  };
+
+  it("a photo removed mid-upload stays removed when its answer lands", async () => {
+    const up = slow();
+    api((c) => (c.method === "POST" ? (up.wait as unknown as Response) : undefined));
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Remove photo 1" }));
+    await act(async () => up.done());
+    expect(within(dlg).queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("closing during the first upload asks first", async () => {
+    const up = slow();
+    api((c) => (c.method === "POST" ? (up.wait as unknown as Response) : undefined));
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("dialog", { name: "Discard your changes?" })).toBeInTheDocument();
+  });
+
+  it("says so in a status line, and how many are ready", async () => {
+    const up = slow();
+    api((c) => (c.method === "POST" ? (up.wait as unknown as Response) : undefined));
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    expect(within(dlg).getByRole("status")).toHaveTextContent("Uploading front.png…");
+    await act(async () => up.done());
+    expect(within(dlg).getByRole("status")).toHaveTextContent("1 photo ready");
+  });
+});
+
+describe("a failed read of the product", () => {
+  it("offers Try again", async () => {
+    let fail = true;
+    api((c) =>
+      c.method === "GET" && c.path === "/api/admin/products/bemptor" && fail
+        ? json(500, { error: "server" })
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/could not be loaded/);
+    fail = false;
+    fireEvent.click(within(dlg).getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(within(dlg).queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
 describe("saving", () => {
   it.each([
-    [409, "stale", /changed since you opened it/],
+    [409, "stale", /changed while you were working/],
     [400, "image_missing", /no longer stored/],
     [400, "invalid_image", /does not belong to this product/],
   ])("words a %s %s", async (status, error, words) => {

@@ -392,7 +392,6 @@ function Products() {
             setPhotosFor(null);
             setNotice({ kind: "ok", text });
           }}
-          onReload={reload}
         />
       )}
       {areasOpen && (

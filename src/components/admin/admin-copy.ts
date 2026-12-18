@@ -795,9 +795,18 @@ export const ADMIN_COPY = {
     changePhotosShort: "Change photos", // awaiting owner approval
     photosTitle: (name: string) => `Photos of ${name}`, // awaiting owner approval
     photosSub: "JPG, PNG or WebP up to 4 MB each. Front of the pack on a plain background.", // prototype (4 MB, not 5)
-    swapBanner: (source: string) =>
-      `These photos are a placeholder (${source}). Add photos of Aarvion's own pack, then save: the pack is then marked as Aarvion's and leaves the Needs photo swap list.`, // awaiting owner approval
-    seedNote: "The current photos come with the catalogue and are replaced when you save new ones.", // awaiting owner approval
+    swapBanner: {
+      placeholder:
+        "This product shows a placeholder image. Add photos of Aarvion's own pack, then save.",
+      win2age: "These photos show a Win2Age pack. Replace them with photos of Aarvion's own pack.",
+      unbranded:
+        "These photos show an unbranded pack. Replace them with photos of Aarvion's own pack.",
+    }, // awaiting owner approval (saving marks the pack as Aarvion's and clears Needs photo swap)
+    staleKept:
+      "This product changed while you were working. Your uploaded photos are kept: check them and save again.", // awaiting owner approval
+    photosReady: (n: number) => `${n} ${n === 1 ? "photo" : "photos"} ready`, // awaiting owner approval
+    seedNote:
+      "The current photos and cutout come with the catalogue and are replaced when you save new ones.", // awaiting owner approval
     photosHeading: "Photos", // awaiting owner approval
     addPhotos: "Add photos", // awaiting owner approval
     cutoutHeading: "Cutout (optional, transparent background)", // awaiting owner approval
