@@ -5,9 +5,6 @@
 //                                    src/server/catalogue/migrate.ts)
 //   pnpm catalogue:migrate --check   write nothing; list what a run would insert or change and any
 //                                    conflict, and exit 1 if there is anything to do
-//   --accept <slug>.<group>          (repeatable) record a reviewed conflict as accepted (group:
-//                                    active, mrp, composition, photos, notes, or status for a
-//                                    category); later runs report it as accepted and exit 0
 //   --confirm-production             required for any write to the production database
 // It prints the database name first (never the URI). A conflict (a field staff changed since) is
 // left alone and printed; the run exits 1 so a person decides. Safe to re-run. SEED_DATA_DIR
@@ -18,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { CATEGORY_LIST } from "../src/server/catalogue/categories.ts";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "../src/server/catalogue/collections.ts";
-import { applyCatalogueMigration, changeKey } from "../src/server/catalogue/migrate.ts";
+import { applyCatalogueMigration } from "../src/server/catalogue/migrate.ts";
 import { CATALOGUE_MIGRATIONS } from "../src/server/catalogue/migrations.ts";
 import { CatalogueJson } from "../src/server/catalogue/schema.ts";
 import { seedCatalogue, toProductDoc } from "../src/server/catalogue/seed.ts";
@@ -37,7 +34,6 @@ function parse() {
       args: process.argv.slice(2),
       options: {
         check: { type: "boolean" },
-        accept: { type: "string", multiple: true },
         "confirm-production": { type: "boolean" },
       },
       strict: true,
@@ -51,17 +47,8 @@ function parse() {
 async function main() {
   const args = parse();
   const check = args.check ?? false;
-  const accept = args.accept ?? [];
   // The database name only (never the URI), so a forgotten MONGODB_DB is visible before a write.
   console.error(`database: ${getEnv().MONGODB_DB}`);
-  const known = new Set(
-    CATALOGUE_MIGRATIONS.flatMap((m) => [...m.products, ...m.categories].map(changeKey)),
-  );
-  const unknownKeys = accept.filter((k) => !known.has(k));
-  if (unknownKeys.length > 0) {
-    console.error(`unknown_change: ${unknownKeys.join(", ")} is not a change of any catalogue migration`);
-    process.exit(2);
-  }
   // Production (`aarvion_prod`, or any scope that refuses mocks) needs an explicit flag to write.
   if (!check && isMockForbidden() && !args["confirm-production"]) {
     console.error("production_confirm_required: add --confirm-production to write to production");
@@ -98,13 +85,13 @@ async function main() {
     const targets = new Map(products.map((p) => [p.slug, p]));
     if (CATALOGUE_MIGRATIONS.length === 0) console.log("No catalogue migrations.");
     for (const m of CATALOGUE_MIGRATIONS) {
-      const report = await applyCatalogueMigration(m, targets, { now, check, accept });
+      const report = await applyCatalogueMigration(m, targets, { now, check });
       for (const r of report) {
         if (r.outcome !== "done") console.log(`${m.id}: ${r.kind} ${r.slug} ${r.group}: ${r.outcome}`);
       }
       const count = (o: string) => report.filter((r) => r.outcome === o).length;
       console.log(
-        `${m.id}: ${count("done")} done, ${count("applied")} applied, ${count("pending")} pending, ${count("conflict")} conflict, ${count("accepted")} accepted, ${count("missing")} missing`,
+        `${m.id}: ${count("done")} done, ${count("applied")} applied, ${count("pending")} pending, ${count("conflict")} conflict, ${count("missing")} missing`,
       );
       todo += count("pending") + count("conflict") + count("missing");
     }
@@ -112,7 +99,7 @@ async function main() {
       console.error(
         check
           ? `${todo} change(s) to make. Run pnpm catalogue:migrate.`
-          : `${todo} change(s) need a person: see the conflicts above (decide each, then --accept <slug>.<group>).`,
+          : `${todo} change(s) need a person: see the conflicts above.`,
       );
       process.exitCode = 1;
     } else {

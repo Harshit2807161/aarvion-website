@@ -158,13 +158,6 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     notice: "The category list holds nothing about a person.",
   },
   {
-    collection: "catalogue_migrations",
-    personal: false,
-    retention: { kind: "kept", why: "not_personal" },
-    notice:
-      "The record of catalogue updates holds product changes an operator accepted, nothing about a person.",
-  },
-  {
     collection: "counters",
     personal: false,
     retention: { kind: "kept", why: "not_personal" },
