@@ -77,6 +77,8 @@ export const AUDIT_ACTIONS = [
   "privacy.erase",
   "privacy.refuse",
   "retention.run",
+  "enquiry.list",
+  "enquiry.handled",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

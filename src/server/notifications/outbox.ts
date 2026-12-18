@@ -312,6 +312,28 @@ export async function recoverExpiredLeases(now: Date): Promise<{ resent: number;
   return { resent: email.modifiedCount, lost: lost.modifiedCount };
 }
 
+/**
+ * The enquiries whose email `recoverExpiredLeases(now)` is about to mark `dead`: an expired lease
+ * on an enquiry email that has used all its sends. Read just before it, so the sender can write
+ * the outcome back to the enquiry (B1 part 2).
+ */
+export async function capturedLostEnquiries(now: Date): Promise<ObjectId[]> {
+  const rows = await (
+    await notifications()
+  )
+    .find(
+      {
+        status: "sending",
+        leaseUntil: { $lte: now },
+        type: ENQUIRY_NOTIFY_TYPE,
+        attempts: { $gte: TOTAL_SENDS },
+      },
+      { projection: { enquiryId: 1 } },
+    )
+    .toArray();
+  return rows.flatMap((r) => ("enquiryId" in r ? [r.enquiryId] : []));
+}
+
 /** An order's messages, oldest first (then SMS before email). For tests and the staff view. */
 export async function listForOrder(orderId: ObjectId): Promise<NotificationDoc[]> {
   return (await orderMessages())

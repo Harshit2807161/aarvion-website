@@ -73,7 +73,7 @@ describe("GET /api/admin/me", () => {
   it("leaves rx.decide out for staff without a registration number", async () => {
     const { cookie } = await seedStaff("admin");
     const caps = (await (await me(cookie)).json()).caps as string[];
-    expect(caps).toHaveLength(11);
+    expect(caps).toHaveLength(13);
     expect(caps).not.toContain("rx.decide");
   });
 

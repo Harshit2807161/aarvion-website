@@ -7,13 +7,14 @@
  */
 import { findUserById } from "../auth/users.ts";
 import { getDeps } from "../deps.ts";
-import { findEnquiry } from "../enquiries/enquiries.ts";
+import { findEnquiry, recordEnquiryEmail } from "../enquiries/enquiries.ts";
 import { getEnv } from "../env.ts";
 import { log } from "../log.ts";
 import { ProviderError } from "../providers/provider-error.ts";
 import { maskEmail, maskPhone } from "../security/mask.ts";
 import { hitRateLimit } from "../security/rate-limit.ts";
 import {
+  capturedLostEnquiries,
   claimNext,
   originOf,
   recoverExpiredLeases,
@@ -183,6 +184,13 @@ async function decideOrder(
 /** Outcomes logged at info: expected, and nothing for anyone to act on. */
 const QUIET_LABELS: ReadonlySet<string> = new Set(["skipped:no_channel", "deferred:rate_limited"]);
 
+/** The enquiry's `emailOutcome` for each final settle; a retry or defer keeps it queued. */
+const ENQUIRY_OUTCOME: Partial<Record<SettleOutcome["kind"], "sent" | "failed" | "not_sent">> = {
+  sent: "sent",
+  dead: "failed",
+  skipped: "not_sent",
+};
+
 const COUNTER: Record<SettleOutcome["kind"], keyof Omit<SendCounts, "recovered">> = {
   sent: "sent",
   skipped: "skipped",
@@ -211,6 +219,7 @@ export async function sendDueNotifications(i: { now: Date; limit?: number }): Pr
   const startedAt = getDeps().now().getTime();
   const elapsed = () => getDeps().now().getTime() - startedAt;
   const at = () => new Date(i.now.getTime() + elapsed());
+  const lostEnquiries = await capturedLostEnquiries(i.now);
   const counts: SendCounts = {
     sent: 0,
     skipped: 0,
@@ -219,6 +228,7 @@ export async function sendDueNotifications(i: { now: Date; limit?: number }): Pr
     dead: 0,
     recovered: await recoverExpiredLeases(i.now),
   };
+  await recordEnquiryEmail(lostEnquiries, "failed");
   if (counts.recovered.resent + counts.recovered.lost > 0) {
     log.info("notify recovered", counts.recovered);
   }
@@ -248,6 +258,9 @@ export async function sendDueNotifications(i: { now: Date; limit?: number }): Pr
       continue;
     }
     counts[COUNTER[decision.outcome.kind]]++;
+    // An enquiry email that settled for good: the enquiry records it, so staff see it (B1 part 2).
+    const final = ENQUIRY_OUTCOME[decision.outcome.kind];
+    if (msg.type === "bulk_enquiry" && final) await recordEnquiryEmail([msg.enquiryId], final);
     // A customer with no verified channel, or one at the rate limit, is normal: not an alert.
     if (QUIET_LABELS.has(decision.label) || decision.outcome.kind === "sent") {
       log.info("notify", { ...fields, label: decision.label });
