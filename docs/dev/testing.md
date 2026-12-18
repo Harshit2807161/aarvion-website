@@ -169,7 +169,7 @@ Helpers in `tests/helpers/`:
   every spec that reads the database (`e2eDbName()` in `e2e/helpers/db.ts`), so a second checkout can
   run beside another one. It is deliberately not `MONGODB_DB`: a shell that exports that for `pnpm dev`
   must not become the target of specs that insert users and edit prices, and `e2eDbName()` throws
-  for a name without `e2e` in it. Seed your own database first (`MONGODB_DB=aarvion_mine_e2e pnpm
+  for a name that does not end in `_e2e` (H16: `aarvion_e2e_prod` used to pass). Seed your own database first (`MONGODB_DB=aarvion_mine_e2e pnpm
   db:indexes && MONGODB_DB=aarvion_mine_e2e pnpm seed`, then run with `E2E_MONGODB_DB=aarvion_mine_e2e`). Files go to a disk store (`FILE_STORE=local`, `.data/e2e-files`, gitignored), so a spec can write bytes the upload check would refuse straight into the store the server reads (`admin-viewer.spec.ts`).
 - When another agent holds port 3100, run on your own with `E2E_PORT=3147 E2E_MONGODB_DB=aarvion_mine_e2e
   pnpm test:e2e` (see above); specs must take the origin from `baseURL`, never `:3100` (every spec
