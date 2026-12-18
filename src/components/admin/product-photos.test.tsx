@@ -1,0 +1,274 @@
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ROWS,
+  UPDATED_AT,
+  flush,
+  json,
+  mockProductsApi,
+  mountProducts,
+  type Call,
+} from "../../../tests/helpers/admin-products";
+import { mockPathname } from "../../../tests/helpers/navigation-mocks";
+
+/** The photo editor: upload, reorder, the image source, and the swap flow (Task D20). */
+const bodyRows = () => screen.getAllByRole("row").slice(1);
+const SEED = { src: "/products/bemptor/aaaaaaaa.webp", width: 10, height: 10, alt: "old" };
+const media = (n: number, cut = false) =>
+  `/media/products/bemptor/${cut ? "cutout-" : ""}0000000${n}.webp`;
+const detail = (over = {}) => ({
+  ...ROWS[1]!,
+  images: [SEED],
+  cutout: null,
+  schedule: "H",
+  rxRequired: true,
+  ...over,
+});
+
+const file = (name: string, type = "image/png", bytes = 10) =>
+  new File([new Uint8Array(bytes)], name, { type });
+const posts = (c: Call[]) => c.filter((x) => x.method === "POST");
+const puts = (c: Call[]) => c.filter((x) => x.method === "PUT");
+
+/** Answers uploads with a stored path per file name, and the detail read. */
+function api(extra: (c: Call) => Response | undefined = () => undefined, d = detail()) {
+  let n = 0;
+  return mockProductsApi({
+    by: (c) => {
+      const custom = extra(c);
+      if (custom) return custom;
+      if (c.method === "GET" && c.path === "/api/admin/products/bemptor")
+        return json(200, { product: d });
+      if (c.method === "PUT")
+        return json(200, { product: { ...d, imageSource: "aarvion", needsPhotoSwap: false } });
+      if (c.method === "POST" && c.path.includes("/photos")) {
+        n += 1;
+        const cut = c.path.includes("kind=cutout");
+        return json(201, { image: { src: media(n, cut), width: 800, height: 800 } });
+      }
+      return undefined;
+    },
+  });
+}
+
+async function open() {
+  fireEvent.click(
+    within(bodyRows()[1]!).getByRole("button", { name: "Change photos of Bemptor 180" }),
+  );
+  await flush();
+  return screen.getByRole("dialog", { name: "Photos of Bemptor 180" });
+}
+async function add(dlg: HTMLElement, files: File[], label = "Add photos") {
+  const input = within(dlg).getByLabelText(label) as HTMLInputElement;
+  fireEvent.change(input, { target: { files } });
+  await flush();
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-18T09:00:00Z") });
+  mockPathname.value = "/admin/products";
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("the swap flow", () => {
+  it("says the photos are a placeholder, and adding a real photo sets Aarvion's pack", async () => {
+    const { calls } = api();
+    await mountProducts();
+    const dlg = await open();
+    expect(
+      within(dlg).getByText(/These photos are a placeholder \(Win2Age pack\)/),
+    ).toBeInTheDocument();
+    expect(within(dlg).getByLabelText("Photos show")).toHaveValue("win2age");
+    await add(dlg, [file("front.png")]);
+    expect(within(dlg).getByLabelText("Photos show")).toHaveValue("aarvion");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save photos" }));
+    await flush();
+    expect(puts(calls)[0]).toEqual({
+      method: "PUT",
+      path: "/api/admin/products/bemptor/images",
+      body: {
+        expectedUpdatedAt: UPDATED_AT,
+        images: [media(1)],
+        cutout: null,
+        imageSource: "aarvion",
+      },
+    });
+  });
+
+  it("after the save the row is Aarvion's and the swap flag and count clear", async () => {
+    api((c) =>
+      c.method === "PUT"
+        ? json(200, {
+            product: { ...detail(), imageSource: "aarvion", needsPhotoSwap: false, images: [] },
+          })
+        : undefined,
+    );
+    await mountProducts();
+    const swap = screen.getByRole("button", { name: /Needs photo swap/ });
+    expect(swap).toHaveTextContent("2");
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save photos" }));
+    await flush();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(swap).toHaveTextContent("1");
+    expect(within(bodyRows()[1]!).getByText("Aarvion pack")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Bemptor 180 photos saved.");
+  });
+
+  it("a choice made by hand is kept when photos are added", async () => {
+    api();
+    await mountProducts();
+    const dlg = await open();
+    fireEvent.change(within(dlg).getByLabelText("Photos show"), { target: { value: "unbranded" } });
+    await add(dlg, [file("front.png")]);
+    expect(within(dlg).getByLabelText("Photos show")).toHaveValue("unbranded");
+  });
+});
+
+describe("uploading", () => {
+  it("uploads several photos in order and a cutout as its own kind", async () => {
+    const { calls } = api();
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("a.png"), file("b.webp", "image/webp")]);
+    await add(dlg, [file("cut.png")], "Add cutout");
+    expect(posts(calls).map((c) => c.path)).toEqual([
+      "/api/admin/products/bemptor/photos?kind=photo",
+      "/api/admin/products/bemptor/photos?kind=photo",
+      "/api/admin/products/bemptor/photos?kind=cutout",
+    ]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save photos" }));
+    await flush();
+    expect(puts(calls)[0]!.body).toMatchObject({
+      images: [media(1), media(2)],
+      cutout: media(3, true),
+    });
+  });
+
+  it("refuses a file over 4 MiB or of another type before any upload", async () => {
+    const { calls } = api();
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [
+      file("huge.png", "image/png", 4 * 1024 * 1024 + 1),
+      file("doc.pdf", "application/pdf"),
+    ]);
+    expect(
+      within(dlg).getByText("huge.png is over 4 MB. Export a smaller image."),
+    ).toBeInTheDocument();
+    expect(within(dlg).getByText("doc.pdf is not a JPG, PNG or WebP image.")).toBeInTheDocument();
+    expect(posts(calls)).toEqual([]);
+  });
+
+  it.each([
+    [413, "payload_too_large", /over 4 MB/],
+    [415, "unsupported_type", /not a JPG, PNG or WebP/],
+    [400, "corrupt", /could not be read/],
+    [400, "animated", /moving image/],
+    [400, "too_many_pixels", /25 megapixels/],
+  ])("says what a %s %s upload means", async (status, error, words) => {
+    api((c) => (c.method === "POST" ? json(status, { error }) : undefined));
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    expect(within(dlg).getByText(words)).toBeInTheDocument();
+    expect(within(dlg).getByRole("button", { name: "Save photos" })).toBeDisabled();
+  });
+
+  it("a busy image queue says how long to wait, and Try again uploads the file again", async () => {
+    let busy = true;
+    const { calls } = api((c) =>
+      c.method === "POST" && busy
+        ? json(503, { error: "busy" }, { "Retry-After": "5" })
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    expect(within(dlg).getByText(/busy.*5 seconds/)).toBeInTheDocument();
+    busy = false;
+    fireEvent.click(within(dlg).getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(posts(calls)).toHaveLength(2);
+    expect(within(dlg).queryByText(/busy/)).not.toBeInTheDocument();
+    expect(within(dlg).getByRole("button", { name: "Save photos" })).toBeEnabled();
+  });
+});
+
+describe("the list", () => {
+  it("reorders with the buttons, removes, and stops at 6", async () => {
+    const { calls } = api((c) =>
+      c.method === "PUT" ? json(200, { product: detail({ imageSource: "aarvion" }) }) : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("a.png"), file("b.png"), file("c.png")]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Move photo 3 up" }));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Move photo 1 down" }));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Remove photo 3" }));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save photos" }));
+    await flush();
+    expect(puts(calls)[0]!.body).toMatchObject({ images: [media(3), media(1)] });
+    cleanup();
+    api();
+    await mountProducts();
+    const dlg2 = await open();
+    await add(
+      dlg2,
+      Array.from({ length: 7 }, (_, i) => file(`p${i}.png`)),
+    );
+    expect(within(dlg2).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(dlg2).getByText("A product holds up to 6 photos.")).toBeInTheDocument();
+  });
+
+  it("shows the catalogue's own photos read-only, and wants at least one new photo", async () => {
+    api();
+    await mountProducts();
+    const dlg = await open();
+    expect(within(dlg).getByText(/come with the catalogue and are replaced/)).toBeInTheDocument();
+    expect(within(dlg).getByRole("button", { name: "Save photos" })).toBeDisabled();
+  });
+});
+
+describe("saving", () => {
+  it.each([
+    [409, "stale", /changed since you opened it/],
+    [400, "image_missing", /no longer stored/],
+    [400, "invalid_image", /does not belong to this product/],
+  ])("words a %s %s", async (status, error, words) => {
+    api((c) => (c.method === "PUT" ? json(status, { error }) : undefined));
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save photos" }));
+    await flush();
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(words);
+  });
+
+  it("asks before closing with unsaved photos", async () => {
+    api();
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("dialog", { name: "Discard your changes?" })).toBeInTheDocument();
+  });
+
+  it("returns focus to the button that opened it", async () => {
+    api();
+    await mountProducts();
+    const btn = within(bodyRows()[1]!).getByRole("button", {
+      name: "Change photos of Bemptor 180",
+    });
+    btn.focus();
+    const dlg = await open();
+    document.body.focus();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Close panel (Esc)" }));
+    expect(btn).toHaveFocus();
+  });
+});
