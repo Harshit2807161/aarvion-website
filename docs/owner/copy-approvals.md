@@ -429,3 +429,11 @@ too, and 19 products have no pack photo. Same sentence in all four places; see h
 
 **`src/app/(store)/legal/terms/page.tsx` (Prices; contractual: counsel to confirm, then bump `POLICY_VERSION`)**
 - [ ] "Each price is the product’s MRP, less ₹20." (was "The price of each pack is the MRP printed on it, less ₹20.")
+
+## B1: bulk-order enquiry email (to the owner's inbox)
+
+Pinned in `src/server/notifications/templates.ts` (`renderEnquiryEmail`); read by staff, not by
+shoppers. The page's own copy follows with the form (B1 page PR).
+- [ ] Subject: "New bulk-order enquiry" (with ": <product slug>" when the buyer came from a product page)
+- [ ] Lines: "Name: …", "Phone: +91 ….. …..", "Email: …", "Product: …" (when there is one), "Sent: <date, time> IST", "Request:" then the buyer's text
+- [ ] Footer: "Sent by the bulk-order form on the Aarvion store." then "Aarvion Pharmaceuticals"
