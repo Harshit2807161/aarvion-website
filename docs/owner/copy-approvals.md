@@ -496,3 +496,8 @@ after approval ([runbook](../dev/runbooks/register-sms-templates.md)).
 
 **Staff (`ADMIN_COPY`, `src/components/admin/admin-copy.ts`)**
 - [ ] Button "Returned to sender"; result "Order cancelled as returned to sender." (then the refund outcome); the reason in words "Returned to sender by the courier"; the Messages panel's types "Cancelled: out of stock" and "Cancelled: returned to sender"
+- [ ] Confirm steps: on a packed order "A packed order can only be cancelled as out of stock. The customer gets a message." with the button "Cancel and refund <₹X>" (paid online) or the usual "Cancel this order" (cash on delivery); on a shipped order "The courier brought this order back. Mark it returned to sender? The order is cancelled and the customer gets a message." with "Mark returned to sender — refunds <₹X>" or "Mark returned to sender — no cash to collect", and "Not yet"
+
+**Customer order page (`ORDER_COPY.status`, `src/components/orders/order-copy.ts`), under "Cancelled"**
+- [ ] `outOfStock`: "An item ran out of stock before the order could ship."
+- [ ] `returnedToSender`: "The courier could not deliver the order and returned it to us."

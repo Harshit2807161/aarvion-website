@@ -144,6 +144,24 @@ describe("OrderTimeline", () => {
     expect(text()).not.toContain("Cancelled by you");
   });
 
+  it("says why staff cancelled after packing: out of stock, or returned by the courier (D24 I2)", () => {
+    const render1 = (reason: string) => {
+      document.body.innerHTML = "";
+      render(
+        <OrderTimeline
+          order={orderViewOf("cancelled", { cancel: { reason, note: null, by: "staff" } })}
+        />,
+      );
+    };
+    render1("out_of_stock");
+    expect(titles().at(-1)).toBe("Cancelled");
+    expect(text()).toContain("An item ran out of stock before the order could ship.");
+    render1("rto");
+    expect(titles().at(-1)).toBe("Cancelled");
+    expect(text()).toContain("The courier could not deliver the order and returned it to us.");
+    expect(text()).not.toMatch(/\brto\b|out_of_stock/);
+  });
+
   it("never says money is still to pay when the payment is confirming or the order was cancelled unconfirmed", () => {
     const prepaid = { method: "prepaid", status: "pending" } as const;
     const first = () => document.querySelector(".tl-item .tl-text")?.textContent;

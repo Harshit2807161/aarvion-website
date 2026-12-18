@@ -722,6 +722,17 @@ export const ADMIN_COPY = {
       cancel: "Order cancelled.",
       return_to_sender: "Order cancelled as returned to sender.", // NEW (D24 I2)
     }, // awaiting owner approval
+    // NEW (D24 I2): the confirm step of a cancel after packing names what happens to the money.
+    lateCancel: {
+      packedLead:
+        "A packed order can only be cancelled as out of stock. The customer gets a message.",
+      cancelAndRefund: (amount: string) => `Cancel and refund ${amount}`,
+      rtoAsk:
+        "The courier brought this order back. Mark it returned to sender? The order is cancelled and the customer gets a message.",
+      rtoRefund: (amount: string) => `Mark returned to sender — refunds ${amount}`,
+      rtoNoCash: "Mark returned to sender — no cash to collect",
+      back: "Not yet",
+    },
     errors: {
       stale: "This order changed while you were looking at it. Check it and try again.", // plan (awaiting owner approval)
       conflict:

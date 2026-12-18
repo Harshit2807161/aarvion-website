@@ -121,6 +121,10 @@ export const ORDER_COPY = {
     notPaid: "The payment was not completed in time.",
     // NEW: a newer order from the same cart replaced an unpaid one.
     superseded: "Replaced by a newer order",
+    // NEW (D24 I2): staff cancelled a packed order because an item was out of stock.
+    outOfStock: "An item ran out of stock before the order could ship.",
+    // NEW (D24 I2): the courier could not deliver a shipped order and returned it (RTO).
+    returnedToSender: "The courier could not deliver the order and returned it to us.",
     track: "Track shipment",
     trackingNo: "Tracking link",
   },
