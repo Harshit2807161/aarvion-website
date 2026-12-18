@@ -336,35 +336,6 @@ describe("while a file is going up", () => {
     fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("dialog", { name: "Discard your changes?" })).toBeInTheDocument();
   });
-
-  it("says so in a status line, and how many are ready", async () => {
-    const up = slow();
-    api((c) => (c.method === "POST" ? (up.wait as unknown as Response) : undefined));
-    await mountProducts();
-    const dlg = await open();
-    await add(dlg, [file("front.png")]);
-    expect(within(dlg).getByRole("status")).toHaveTextContent("Uploading front.png…");
-    await act(async () => up.done());
-    expect(within(dlg).getByRole("status")).toHaveTextContent("1 photo ready");
-  });
-});
-
-describe("a failed read of the product", () => {
-  it("offers Try again", async () => {
-    let fail = true;
-    api((c) =>
-      c.method === "GET" && c.path === "/api/admin/products/bemptor" && fail
-        ? json(500, { error: "server" })
-        : undefined,
-    );
-    await mountProducts();
-    const dlg = await open();
-    expect(within(dlg).getByRole("alert")).toHaveTextContent(/could not be loaded/);
-    fail = false;
-    fireEvent.click(within(dlg).getByRole("button", { name: "Try again" }));
-    await flush();
-    expect(within(dlg).queryByRole("alert")).not.toBeInTheDocument();
-  });
 });
 
 describe("saving", () => {

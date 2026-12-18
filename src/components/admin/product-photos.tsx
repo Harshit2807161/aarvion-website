@@ -228,31 +228,7 @@ export function ProductPhotos({
           </>
         }
       >
-        {detail === "failed" && (
-          <div className="signout-error" role="alert">
-            <span>{COPY.loadFailed}</span>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => {
-                setDetail(null);
-                load();
-              }}
-            >
-              {COPY.retry}
-            </button>
-          </div>
-        )}
-        <p className="sr-only" role="status">
-          {uploading
-            ? COPY.uploading(
-                [...photos, ...(cutout ? [cutout] : [])].find((i) => i.status === "uploading")!
-                  .name,
-              )
-            : done.length > 0
-              ? COPY.photosReady(done.length)
-              : ""}
-        </p>
+        {detail === "failed" && <p role="alert">{COPY.loadFailed}</p>}
         {row.needsPhotoSwap && (
           <p className="note-info">
             {COPY.swapBanner[row.imageSource as keyof typeof COPY.swapBanner]}
@@ -328,10 +304,7 @@ export function ProductPhotos({
               {n}
             </span>
           ))}
-          <label
-            className={`btn sm pd-file${photos.length >= MAX_PHOTOS ? " off" : ""}`}
-            htmlFor="pp-add"
-          >
+          <label className="btn sm pd-file" htmlFor="pp-add">
             {COPY.addPhotos}
           </label>
           <input
@@ -378,7 +351,7 @@ export function ProductPhotos({
             type="file"
             className="sr-only"
             accept={TYPES.join(",")}
-            aria-label={cutout ? COPY.replaceCutout : COPY.addCutout}
+            aria-label={COPY.addCutout}
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) void upload(f, "cutout");

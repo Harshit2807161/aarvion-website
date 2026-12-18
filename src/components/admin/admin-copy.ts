@@ -804,7 +804,6 @@ export const ADMIN_COPY = {
     }, // awaiting owner approval (saving marks the pack as Aarvion's and clears Needs photo swap)
     staleKept:
       "This product changed while you were working. Your uploaded photos are kept: check them and save again.", // awaiting owner approval
-    photosReady: (n: number) => `${n} ${n === 1 ? "photo" : "photos"} ready`, // awaiting owner approval
     seedNote:
       "The current photos and cutout come with the catalogue and are replaced when you save new ones.", // awaiting owner approval
     photosHeading: "Photos", // awaiting owner approval
