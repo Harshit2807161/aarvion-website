@@ -52,6 +52,7 @@ export const ADMIN_COPY = {
   },
   viewer: {
     title: "Prescription file", // plan
+    scrollLabel: "Prescription file, scrolls when zoomed", // awaiting owner approval (D24 visual pass)
     loading: "Loading the prescription…", // awaiting owner approval
     rendering: "Drawing the pages…", // awaiting owner approval
     failed: "The prescription file could not be loaded. Check your connection and try again.", // awaiting owner approval
