@@ -328,9 +328,20 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] Labels: "Change photos" (button), "Photos of <name>", "Photos", "Add photos", "Cutout (optional, transparent background)", "Add cutout", "Replace cutout", "Remove cutout", "Photo N", "Move photo N up", "Move photo N down", "Remove photo N", "Remove", "The first photo is the one shoppers see first.", "Photos show" (with Aarvion pack, Win2Age pack, Unbranded, Placeholder), "Save photos", "<name> photos saved.", "Uploading <file>…", "Try again", "A product holds up to 6 photos.", "Add at least one photo of the pack."
 - [ ] Refusals: "<file> is over 4 MB. Export a smaller image."; "<file> is not a JPG, PNG or WebP image."; "That image is over 25 megapixels. Export a smaller one."; "That is a moving image. Use a still one."; "That file could not be read as an image."; "That file is empty."; "That file clashes with a stored one. Try another export of it."; "The image service is busy. Try again in N seconds."; "A photo is no longer stored. Remove it and upload it again."; "A photo does not belong to this product. Remove it and upload it again."
 
+## Phase D: products pages (D20 part D: Add product)
+
+From the prototype: "Add product", "Schedule", "Prescription required", "Schedule H and H1 medicines always need a prescription.", "Optional for other products.", "Choose an area" (as "Choose a therapy area"). New, waiting for your approval:
+- [ ] "Added inactive: switch it on from the table when it is ready." (the panel's line) and "<name> added. It is inactive: switch it on from the table when it is ready."
+- [ ] Labels: "Slug" with "Its web address: lowercase letters, digits and hyphens. Fixed once a photo is added."; "Family slug" with "Joins other strengths of the same medicine. Keep the slug for a new medicine."; "Variant label (optional)" with "For example 50/1000."; "Manufacturer (optional)"; "Marketer"; "Schedule G", "Over the counter"; "Leave empty when the printed MRP cannot be read: ₹404 is used."; "Set a valid slug first: the photos are stored under it."; errors: "Enter the slug: lowercase letters, digits and hyphens."; "Choose a therapy area."; "Enter the marketer."; "Add at least one photo of the pack."; "That slug is already used by another product. Choose a different one."; "Schedule H and H1 medicines always need a prescription."; and the claims lines naming "The slug", "The family slug", "The variant label", "The manufacturer", "The marketer".
+
 ## Phase D: products pages (D20 part C2: photo editor follow-up)
 
 - [ ] "<n> photo(s) ready" (a screen-reader status line) and "Saved by someone else meanwhile. Saving your list replaces these." (shown after a stale save when another staff member saved photos meanwhile).
+
+## Phase D: products pages (D20 part D2: Add product without a photo)
+
+- [ ] **Default MRP.** The Add panel now requires an MRP unless staff tick "Printed MRP not available — use the default (₹404)"; the table marks such a product "₹404 (default)". Say if that wording, or a different default, is wanted.
+- [ ] "No photo needed: the shared placeholder pack is shown until you add photos in the photo editor." (when "Photos show" is Placeholder) and "The slug could not be checked. Check your connection and try again."
 
 ## Phase P: sign out
 

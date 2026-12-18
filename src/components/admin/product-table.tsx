@@ -10,6 +10,7 @@ import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { CategoryEdit } from "./category-edit";
+import { ProductCreate } from "./product-create";
 import { ProductEdit } from "./product-edit";
 import { ProductPhotos } from "./product-photos";
 import { Confirm, failureText } from "./product-parts";
@@ -59,6 +60,7 @@ function Products() {
   const [areasOpen, setAreasOpen] = useState(false);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set()); // switches in flight
   const [editing, setEditing] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [photosFor, setPhotosFor] = useState<string | null>(null);
   const [hiding, setHiding] = useState<StaffProductRow | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -126,14 +128,14 @@ function Products() {
   // after the dialog has closed (its own restore would run too early). If that element is gone
   // (a hidden product drops out of a Status filter), the row now under the cursor takes it.
   useEffect(() => {
-    if (hiding || editing || photosFor || areasOpen || pending.size > 0) return; // a switch's answer is still to come
+    if (hiding || editing || photosFor || adding || areasOpen || pending.size > 0) return; // a switch's answer is still to come
     const from = opener.current;
     opener.current = null;
     if (!from) return;
     const rows = body.current?.querySelectorAll<HTMLElement>("tr[tabindex]");
     (from.isConnected ? from : rows?.[Math.min(cursor, (rows?.length ?? 1) - 1)])?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a dialog ends
-  }, [hiding, editing, photosFor, areasOpen, pending]);
+  }, [hiding, editing, photosFor, adding, areasOpen, pending]);
   const open = (slug: string, from: HTMLElement) => {
     opener.current = from;
     setEditing(slug);
@@ -165,16 +167,28 @@ function Products() {
           <h1>{COPY.title}</h1>
           <p>{COPY.sub}</p>
         </div>
-        <button
-          type="button"
-          className="btn"
-          onClick={(e) => {
-            opener.current = e.currentTarget;
-            setAreasOpen(true);
-          }}
-        >
-          {COPY.areasButton}
-        </button>
+        <span className="pd-head-acts">
+          <button
+            type="button"
+            className="btn"
+            onClick={(e) => {
+              opener.current = e.currentTarget;
+              setAreasOpen(true);
+            }}
+          >
+            {COPY.areasButton}
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={(e) => {
+              opener.current = e.currentTarget;
+              setAdding(true);
+            }}
+          >
+            {COPY.add}
+          </button>
+        </span>
       </div>
       <p className="sr-only" id="pd-grid-hint">
         {COPY.gridHint}
@@ -301,7 +315,10 @@ function Products() {
                       {composition}
                     </td>
                     <td>{r.packLabel}</td>
-                    <td className="r">{formatRupees(r.mrpPaise)}</td>
+                    <td className="r">
+                      {formatRupees(r.mrpPaise)}
+                      {r.mrpSource === "default" && ` ${COPY.defaultMrp}`}
+                    </td>
                     <td className="r">
                       <strong style={{ fontWeight: 600 }}>
                         {formatRupees(sellingPricePaise(r.mrpPaise))}
@@ -380,6 +397,19 @@ function Products() {
             setNotice({ kind: "ok", text });
           }}
           onReload={reload}
+        />
+      )}
+      {adding && (
+        <ProductCreate
+          categories={areas}
+          onClose={() => setAdding(false)}
+          onAdded={(p, text) => {
+            setRows((prev) => (prev ? [...prev, p] : prev));
+            // The new row is inactive: a filter on status, area or needs-swap could hide it.
+            if (area || status || swapOnly) router.replace("/admin/products", { scroll: false });
+            setAdding(false);
+            setNotice({ kind: "ok", text });
+          }}
         />
       )}
       {photosRow && (
