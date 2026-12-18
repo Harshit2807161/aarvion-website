@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NOT_PLAIN_TEXT } from "./plain-text-rule.ts";
 
 /**
  * Plain text: trimmed, `min` to `max` characters, and no Unicode control, format, line or
@@ -12,5 +13,5 @@ export function plainText(min: number, max: number) {
     .trim()
     .min(min)
     .max(max)
-    .refine((s) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}]/u.test(s));
+    .refine((s) => !NOT_PLAIN_TEXT.test(s));
 }
