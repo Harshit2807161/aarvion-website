@@ -646,3 +646,28 @@ describe("AddressesPage: the Default tag (P12 visual check)", () => {
     expect(tag.querySelector('.tag-dot[aria-hidden="true"]')).not.toBeNull();
   });
 });
+
+describe("AddressesPage: a dropped answer still closes its form (P12 fix review)", () => {
+  it("a save answered after a newer change closes the form and leaves no typed text", async () => {
+    await renderPage();
+    let finish!: (v: Awaited<ReturnType<typeof addAddress>>) => void;
+    add.mockReturnValue(new Promise((r) => (finish = r)));
+    await userEvent.click(screen.getByRole("button", { name: "Add address" }));
+    await fillNew("9876501234");
+    await userEvent.click(screen.getByRole("button", { name: "Save address" }));
+    makeDefault.mockResolvedValue({
+      ok: true,
+      addresses: [
+        { ...RAVI, isDefault: true },
+        { ...PRIYA, isDefault: false },
+      ],
+    });
+    await userEvent.click(defaultBtn("Ravi Kumar"));
+    await waitFor(() => expect(toastEl()).toHaveTextContent("now the default"));
+    const meera = addressView({ id: id(3), name: "Meera Iyer", isDefault: false });
+    await act(async () => finish({ ok: true, address: meera, addresses: [PRIYA, RAVI, meera] }));
+    expect(screen.queryByRole("button", { name: "Save address" })).toBeNull();
+    expect(screen.queryByDisplayValue("Meera Iyer")).toBeNull();
+    expect(screen.queryByDisplayValue("7 Lake View")).toBeNull();
+  });
+});

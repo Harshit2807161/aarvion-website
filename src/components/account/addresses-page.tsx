@@ -166,6 +166,7 @@ function Book({
     acting.current = false;
     if (!alive.current) return;
     if (!r.ok) return refused(r);
+    // The removed address's Edit form closes even when this answer is dropped (see onSaved).
     setForm((f) => (f?.edit?.id === a.id ? null : f));
     if (!apply(ticket, r.addresses)) return;
     focusTo.current = [ADD_ID, HEADING_ID];
@@ -240,6 +241,8 @@ function Book({
           }}
           onSaved={(r) => {
             if (!alive.current) return;
+            // Closed before the order check: a dropped answer drops its toast and focus, never
+            // leaves the form open with what was typed.
             setForm(null);
             if (!apply(saveTicket.current, r.addresses)) return;
             focusTo.current = [editId(r.address.id), ADD_ID, HEADING_ID];
