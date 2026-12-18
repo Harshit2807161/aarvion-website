@@ -70,10 +70,10 @@ export function initialStatus(method: PaymentMethod): OrderStatus {
 /**
  * Allowed edges.
  *
- * Cancel is an edge from pending_payment, placed, on_hold and confirmed. The
- * customer-facing "cancel until packed" window is this table itself (the actor
- * check below lets any actor cancel, and nothing after confirmed has a cancel
- * edge); staff may need `hold` from confirmed and packed, which is why those
+ * Cancel is an edge from pending_payment, placed, on_hold and confirmed for any
+ * actor, and from packed and shipped for staff only (cancels after packing,
+ * below). The customer-facing "cancel until packed" window is this table and
+ * that rule; staff may need `hold` from confirmed and packed, which is why those
  * two are edges too.
  *
  * Rx rule: `confirm`, `pack` and `ship` judge the Rx currently attached to the
@@ -85,8 +85,15 @@ export function initialStatus(method: PaymentMethod): OrderStatus {
  * Actors: `payment_captured` is `system` only; `confirm`, `pack`, `ship` and `deliver` are
  * `staff` only; `hold` is `staff` or `system` (the store holds an order that goes live on a
  * rejected Rx: a capture or a COD placement, `orders.ts` `RX_NOT_APPROVED_HOLD_REASON`); `cancel` is open to any
- * actor (the customer-facing "cancel until packed" window is the cancel edges themselves). The actor is checked after the edge and before the
+ * actor (the customer-facing "cancel until packed" window is the cancel edges themselves, less the late cancels, which are staff's). The actor is checked after the edge and before the
  * guards.
+ *
+ * Cancels after packing (D24 I2, controller ruling; the owner may change it): staff alone may
+ * cancel a packed or a shipped order, and each only with its one reason (`LATE_CANCEL_REASON`): a
+ * packed order found out of stock (`out_of_stock`), and a shipped order the courier returned to
+ * sender (`rto`). Any other actor or reason is `invalid_transition`: for them the edge does not
+ * exist, which keeps the customer's "cancel until packed" window. The refund effect is the plain
+ * cancel's, so a paid order is refunded and a COD one has nothing to settle.
  *
  * Refund deferral (replaces F16): `hold` on a paid order returns `flag_refund`, so the caller
  * sets `refund_pending` and does not refund yet. The order can then resume: `confirm` from
@@ -99,11 +106,31 @@ export const ORDER_EDGES: Readonly<Record<OrderStatus, readonly OrderStatus[]>> 
   placed: Object.freeze(["confirmed", "on_hold", "cancelled"] as const),
   on_hold: Object.freeze(["confirmed", "cancelled"] as const),
   confirmed: Object.freeze(["packed", "on_hold", "cancelled"] as const),
-  packed: Object.freeze(["shipped", "on_hold"] as const),
-  shipped: Object.freeze(["delivered"] as const),
+  packed: Object.freeze(["shipped", "on_hold", "cancelled"] as const),
+  shipped: Object.freeze(["delivered", "cancelled"] as const),
   delivered: Object.freeze([] as const),
   cancelled: Object.freeze([] as const),
 });
+
+/** The one reason, and staff the one actor, of a cancel after packing (see `ORDER_EDGES`). */
+export const LATE_CANCEL_REASON = Object.freeze({
+  packed: "out_of_stock",
+  shipped: "rto",
+} as const);
+
+/**
+ * Whether `event` is a cancel the late-cancel rule refuses: from packed or shipped, anything but
+ * staff with that status's reason; from any other status, `rto` (only a shipped order can come
+ * back from the courier).
+ */
+function lateCancelRefused(status: OrderStatus, event: OrderEvent, by: Actor): boolean {
+  if (event.type !== "cancel") return false;
+  const reason = event.reason.trim();
+  if (status === "packed" || status === "shipped") {
+    return by !== "staff" || reason !== LATE_CANCEL_REASON[status];
+  }
+  return reason === LATE_CANCEL_REASON.shipped;
+}
 
 const TARGET: Record<OrderEvent["type"], OrderStatus> = {
   payment_captured: "placed",
@@ -176,6 +203,8 @@ export function transition(
   // Fail closed on a status outside the table (e.g. a legacy value read from the DB).
   const edges = Object.hasOwn(ORDER_EDGES, order.status) ? ORDER_EDGES[order.status] : [];
   if (!edges.includes(to)) return { ok: false, error: "invalid_transition" };
+  if (lateCancelRefused(order.status, event, ctx.by))
+    return { ok: false, error: "invalid_transition" };
 
   if (!ACTORS[event.type].includes(ctx.by)) return { ok: false, error: "forbidden_actor" };
 

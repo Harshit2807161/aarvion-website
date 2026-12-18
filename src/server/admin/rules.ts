@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 import { AWB_RE, COURIER_RE, trackingUrlSchema } from "@/server/notifications/rules";
-import { ORDER_EDGES, type OrderStatus } from "@/server/orders/status";
+import { LATE_CANCEL_REASON, ORDER_EDGES, type OrderStatus } from "@/server/orders/status";
 import { istDay, istMidnight } from "@/server/prescriptions/validity";
 
 /** Why staff put an order on hold by hand. */
@@ -34,6 +34,15 @@ export const STAFF_CANCEL_REASONS = [
   "other",
 ] as const;
 export type StaffCancelReason = (typeof STAFF_CANCEL_REASONS)[number];
+
+/**
+ * The reasons the cancel form offers on an order in `status`: a packed order only
+ * `out_of_stock` (`LATE_CANCEL_REASON`, D24 I2); before packing every staff reason. A shipped
+ * order is not cancelled from the form: its cancel is "Returned to sender" (`rto`).
+ */
+export function staffCancelReasonsFor(status: OrderStatus): readonly StaffCancelReason[] {
+  return status === "packed" ? [LATE_CANCEL_REASON.packed] : STAFF_CANCEL_REASONS;
+}
 
 /**
  * The ship form. Each field follows N's `NotifyVars` rule exactly (ruling R1: the patterns come
@@ -87,7 +96,14 @@ export function mrpNeedsConfirm(fromPaise: number, toPaise: number): boolean {
 export const RX_STATUS_AWAITING_CONFIRM = "approved" as const;
 
 export type StaffAction =
-  "confirm" | "hold" | "pack" | "ship" | "deliver" | "cancel" | "cod_collected";
+  | "confirm"
+  | "hold"
+  | "pack"
+  | "ship"
+  | "deliver"
+  | "cancel"
+  | "return_to_sender"
+  | "cod_collected";
 
 /**
  * The staff event that reaches each status. `placed` has none: its edge from `pending_payment` is
@@ -104,7 +120,8 @@ const EVENT_TO: Partial<Record<OrderStatus, StaffAction>> = {
 
 /**
  * The actions to offer staff on an order: the edges out of `status` mapped to their events, in
- * `ORDER_EDGES` order, plus `cod_collected` for a delivered COD order not yet collected. It does
+ * `ORDER_EDGES` order, plus `cod_collected` for a delivered COD order not yet collected. A shipped
+ * order's cancel edge is `return_to_sender` (the courier brought it back: `rto`, D24 I2). It does
  * not judge guards (an expired Rx, an unpaid order); `applyTransition` does.
  */
 export function staffActions(o: {
@@ -113,7 +130,8 @@ export function staffActions(o: {
   codCollectedAt: Date | null;
 }): StaffAction[] {
   const edges = Object.hasOwn(ORDER_EDGES, o.status) ? ORDER_EDGES[o.status] : [];
-  const actions = edges.flatMap((to) => {
+  const actions = edges.flatMap((to): StaffAction[] => {
+    if (to === "cancelled" && o.status === "shipped") return ["return_to_sender"];
     const action = EVENT_TO[to];
     return action ? [action] : [];
   });

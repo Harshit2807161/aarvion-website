@@ -14,6 +14,10 @@ export const NOTIFY_TYPES = [
   "delivered",
   "cancelled",
   "refunded",
+  /** A packed order cancelled because an item is out of stock (D24 I2). */
+  "out_of_stock",
+  /** A shipped order the courier returned to us, cancelled `rto` (D24 I2). */
+  "returned_to_sender",
 ] as const;
 export type NotifyType = (typeof NOTIFY_TYPES)[number];
 
@@ -29,7 +33,9 @@ export type SmsTemplate = (typeof SMS_TEMPLATES)[number];
  * is raised by `enqueueRefunded` when `payment.status` becomes `refunded`, never here.
  * An abandoned payment (`pending_payment -> cancelled`) sends nothing: the customer never saw
  * "placed". Merged `ORDER_EDGES` reach `on_hold` from placed, confirmed and packed, and
- * `cancelled` from pending_payment, placed, on_hold and confirmed; all of those are covered.
+ * `cancelled` from pending_payment, placed, on_hold, confirmed, packed and shipped; all of those
+ * are covered. A cancel after packing has one reason per status (`LATE_CANCEL_REASON`), so its
+ * own words follow from the status it left: packed is `out_of_stock`, shipped `returned_to_sender`.
  */
 export function notifyTypeFor(i: {
   from: OrderStatus | null;
@@ -49,6 +55,8 @@ export function notifyTypeFor(i: {
     case "delivered":
       return "delivered";
     case "cancelled":
+      if (i.from === "packed") return "out_of_stock";
+      if (i.from === "shipped") return "returned_to_sender";
       return i.from === "pending_payment" ? null : "cancelled";
     default:
       return null;

@@ -37,7 +37,7 @@ function stripTags(html: string): string {
 }
 
 describe("DLT_TEXT", () => {
-  it("has the 8 registered texts, pinned word for word", () => {
+  it("has the 10 registered texts, pinned word for word", () => {
     expect(DLT_TEXT).toEqual({
       otp: "{#var#} is your Aarvion login code. It expires in {#var#} minutes. Do not share it with anyone. - Aarvion",
       order_placed: "Aarvion: we have received your order {#var#}. Track it here: {#var#}",
@@ -50,6 +50,10 @@ describe("DLT_TEXT", () => {
       cancelled: "Aarvion: order {#var#} is cancelled. Details: {#var#}",
       refunded:
         "Aarvion: the refund for order {#var#} has been processed. It can take 5-7 working days to reach your account. Details: {#var#}",
+      out_of_stock:
+        "Aarvion: sorry, an item in order {#var#} is out of stock, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}",
+      returned_to_sender:
+        "Aarvion: the courier could not deliver order {#var#} and returned it to us, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}",
     });
   });
   it("is ASCII only, names Aarvion and has one {#var#} per declared variable", () => {
@@ -86,6 +90,8 @@ describe("DLT_TEXT", () => {
       rx_rejected: 1,
       shipped: 2,
       refunded: 2,
+      out_of_stock: 2,
+      returned_to_sender: 2,
     };
     for (const t of SMS_TEMPLATES) {
       const len = fillDlt(t, longest).length;
@@ -222,6 +228,14 @@ describe("renderEmail", () => {
       refunded: [
         `Refund processed for order ${NUMBER}`,
         "Your refund has been processed. It can take 5-7 working days to reach your account.",
+      ],
+      out_of_stock: [
+        `Order ${NUMBER} is cancelled`,
+        "We are sorry: an item in your order is out of stock, so the order is cancelled. If you paid online, we will refund the full amount to the account you paid from. If you chose cash on delivery, there is nothing to pay.",
+      ],
+      returned_to_sender: [
+        `Order ${NUMBER} is cancelled`,
+        "The courier could not deliver your order and returned it to us, so the order is cancelled. If you paid online, we will refund the full amount to the account you paid from. If you chose cash on delivery, there is nothing to pay.",
       ],
     };
     for (const t of NOTIFY_TYPES) {
