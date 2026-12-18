@@ -196,7 +196,11 @@ async function applyCategoryChange(
 
 type MigrationRecord = { _id: string; accepted: { key: string; at: Date; value?: string }[] };
 
-/** What a change's fields hold now, as one comparable string (null when the document is gone). */
+/**
+ * What a change's fields hold now, as one comparable string (null when the document is gone). A
+ * product group is compared as `pick` compares it, without alt text: a staff rename rewrites the
+ * photos' alt text, which must not undo an accepted photos conflict (D24 re-review N2).
+ */
 async function valueOf(r: ChangeReport): Promise<string | null> {
   const db = await getDb();
   if (r.kind === "category") {
@@ -207,7 +211,7 @@ async function valueOf(r: ChangeReport): Promise<string | null> {
   }
   const p = await db.collection<Product>(PRODUCTS_COLLECTION).findOne({ slug: r.slug });
   if (!p || r.group === "status") return null;
-  return JSON.stringify(FIELD_GROUPS[r.group].map((k) => p[k] ?? null));
+  return JSON.stringify(pick(p, r.group));
 }
 
 /**

@@ -288,6 +288,26 @@ describe("applyCatalogueMigration", () => {
     expect(again[0]).toMatchObject({ group: "mrp", outcome: "accepted" });
   });
 
+  it("keeps an accepted photos conflict accepted after a staff rename rewrites the alt text (re-review N2)", async () => {
+    const rename = (name: string) =>
+      products().then((c) =>
+        c.updateOne(
+          { slug: "bemptor-r40" },
+          { $set: { name, "images.0.alt": `${name} pack, photo 1 of 3` } },
+        ),
+      );
+    await rename("Bemptor R40 tablets");
+    const first = await applyCatalogueMigration(M, next, {
+      now: NOW,
+      accept: ["bemptor-r40.photos"],
+    });
+    expect(first[1]).toMatchObject({ group: "photos", outcome: "accepted" });
+    // Only the name and so the alt text change: the photos are the ones accepted.
+    await rename("Bemptor R-40");
+    const later = await applyCatalogueMigration(M, next, { now: NOW });
+    expect(later[1]).toMatchObject({ group: "photos", outcome: "accepted" });
+  });
+
   it("accepts only a change that is in conflict, and writes no record on --check", async () => {
     const check = await applyCatalogueMigration(M, next, {
       now: NOW,
