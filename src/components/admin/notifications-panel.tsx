@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StaffNotificationRow } from "@/server/notifications/staff";
 import { adminFetch } from "./admin-api";
+import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { formatWhen } from "./rx-queue";
@@ -28,6 +29,33 @@ type Said = { tone: "status" | "alert"; text: string };
  * server judges everything else (age, the three-resend cap) and the row says when it cannot.
  * The destination is masked by the server; nothing else about the customer is in a row.
  */
+const RESEND_CODES = [
+  "not_dead",
+  "stale",
+  "already_resent",
+  "resend_limit",
+  "confirm_required",
+  "not_found",
+  "resend_unconfirmed",
+  "rate_limited",
+] as const;
+
+/**
+ * A refused resend in words, like the order actions' (`order-action-form.tsx`): a known code has
+ * its own sentence, then by status (403 access, 429 the shared limit, 5xx the server), and only
+ * a transport failure (status 0) blames the connection; any other refusal names its code.
+ */
+function resendFailure(status: number, error: string): string {
+  const F = COPY.resendFailed;
+  if (status === 0) return F.network;
+  const known = (RESEND_CODES as readonly string[]).includes(error);
+  if (known) return F[error as (typeof RESEND_CODES)[number]];
+  if (status === 403) return F.forbidden;
+  if (status === 429) return F.rate_limited;
+  if (status >= 500) return F.server;
+  return F.refused(/^[a-z_]{1,40}$/.test(error) ? error : String(status));
+}
+
 export function NotificationsPanel(props: Props) {
   const me = useStaff();
   if (!hasCap(me, "orders.read")) return <p className="empty">{COPY.noAccess}</p>;
@@ -41,7 +69,7 @@ function Panel(props: Props & { canAct: boolean }) {
     : `/api/admin/orders/${encodeURIComponent(props.number)}/notifications`;
   const [rows, setRows] = useState<StaffNotificationRow[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<ReadFailure | null>(null);
   const [busy, setBusy] = useState(false); // a refresh or "Load more"
   const [sending, setSending] = useState<string | null>(null); // the id being resent
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
@@ -55,7 +83,7 @@ function Panel(props: Props & { canAct: boolean }) {
       void adminFetch<{ rows: StaffNotificationRow[]; next?: string | null }>(url).then((res) => {
         if (mine !== turn.current) return;
         setBusy(false);
-        setFailed(!res.ok);
+        setFailed(res.ok ? null : res);
         if (!res.ok) return;
         setRows((prev) => {
           const seen = new Set(after ? (prev ?? []).map((r) => r.id) : []);
@@ -80,11 +108,7 @@ function Panel(props: Props & { canAct: boolean }) {
     if (res.ok) {
       setSaid({ tone: "status", text: COPY.resendDone });
     } else {
-      const fail = COPY.resendFailed;
-      const text = Object.hasOwn(fail, res.error)
-        ? fail[res.error as keyof typeof fail]
-        : fail.other;
-      setSaid({ tone: "alert", text });
+      setSaid({ tone: "alert", text: resendFailure(res.status, res.error) });
     }
     setBusy(true);
     load(); // the row's state changed, or was already different: show the truth
@@ -128,7 +152,7 @@ function Panel(props: Props & { canAct: boolean }) {
       )}
       {failed && (
         <div className="signout-error" role="alert">
-          <span>{COPY.loadFailed}</span>
+          <span>{readFailureText(ADMIN_COPY.readFailure.subjects.messages, failed)}</span>
         </div>
       )}
       <div className="tbl-wrap flush" tabIndex={0} role="region" aria-label={COPY.tableLabel}>

@@ -5,7 +5,8 @@ import { AUDIT_TTL_SEC } from "./privacy/inventory.ts";
 import type { Role } from "./auth/roles.ts";
 
 registerIndexes("audit_logs", [
-  { key: { at: -1 }, name: "at_desc" },
+  // `at_desc` ({ at: -1 }) was dropped from the register (D24 Minor 8, D21 N7): no query uses
+  // it since `at_id`; drop it by hand on existing databases (`pnpm db:indexes --check` lists it).
   // The audit page's unfiltered list: newest first, `_id` breaking ties (`listAuditRows`).
   { key: { at: -1, _id: -1 }, name: "at_id" },
   { key: { "actor.userId": 1, at: -1 }, name: "actorUserId_at_desc" },
@@ -20,6 +21,8 @@ registerIndexes("audit_logs", [
   // The staff queues and the audit page filter by action; an order's history panel by target.
   { key: { action: 1, at: -1 }, name: "action_at" },
   { key: { "target.type": 1, "target.id": 1, at: -1 }, name: "target_at" },
+  // The audit page filtered by record type alone ("every product entry"), newest first.
+  { key: { "target.type": 1, at: -1 }, name: "targetType_at" },
   // Rows expire eight years after `at` (provisional, owner gate G8). `at_desc` cannot carry it: an
   // index is matched by name, so a TTL needs a new one. Some rows are read as live state (D8's
   // open payment mismatches: `payment.mismatch` minus `payment.mismatch_resolved`), so a state
@@ -67,6 +70,8 @@ export const AUDIT_ACTIONS = [
   "product.update",
   "product.photos",
   "category.update",
+  // A catalogue migration's conflict accepted by the operator (`pnpm catalogue:migrate --accept`).
+  "catalogue.accept",
   "notify.resend",
   "account.profile",
   "account.marketing",

@@ -12,7 +12,7 @@ it("exposes only appendAudit and the action list at runtime (append-only: no upd
 it("lists every action once: the 16 before Phase D, the 19 staff actions, the 4 account actions, the 5 privacy and retention actions", async () => {
   const { AUDIT_ACTIONS } = await import("./audit");
   expect(new Set(AUDIT_ACTIONS).size).toBe(AUDIT_ACTIONS.length);
-  expect(AUDIT_ACTIONS).toHaveLength(44);
+  expect(AUDIT_ACTIONS).toHaveLength(45);
   expect(AUDIT_ACTIONS).toEqual(
     expect.arrayContaining([
       "auth.login",
@@ -37,6 +37,7 @@ it("lists every action once: the 16 before Phase D, the 19 staff actions, the 4 
       "product.update",
       "product.photos",
       "category.update",
+      "catalogue.accept",
       "notify.resend",
       "account.profile",
       "account.marketing",
@@ -79,7 +80,7 @@ it("the read-only audit module only reads: no write, drop, rename, index, comman
     "find",
     "find",
     "find",
-    "findOne",
+    "find",
     "findOne",
   ]);
   expect(calls.every((c) => c === "aggregate" || c === "find" || c === "findOne")).toBe(true);

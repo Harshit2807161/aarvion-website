@@ -71,9 +71,11 @@ const MOVES = {
 /**
  * Read only for the report: no edge to move them (`no_edge`). Cancelled orders are not read. A
  * `pending_payment` order left here is held by its capture if that comes later (`applyTransition`
- * reads the Rx under its lock), so no order goes live on a rejected Rx.
+ * reads the Rx under its lock), so no order goes live on a rejected Rx. An `on_hold` order (an
+ * approval moves it) is reported on a rejection, so the pharmacist sees it is still held and
+ * waiting for its 7-day auto-cancel (D24 Minor 6; whether to cancel it at once is the owner's).
  */
-const REPORTED: readonly OrderStatus[] = ["pending_payment", "shipped", "delivered"];
+const REPORTED: readonly OrderStatus[] = ["pending_payment", "on_hold", "shipped", "delivered"];
 
 /**
  * Aborts the transaction: the Rx left the status it was read in between the read and the write
@@ -98,7 +100,7 @@ class AlreadyReviewed extends Error {}
  *    pending) or `.revoked` (from approved), each through `applyTransition` in this session, so
  *    each writes its own `order.status` audit row and customer message in this transaction. A
  *    refused transition is reported in `untouched` with its code; `pending_payment`, `shipped` and
- *    `delivered` orders are reported as `no_edge`;
+ *    `delivered` orders (and `on_hold` ones on a rejection) are reported as `no_edge`;
  * 5. the `rx.approve` / `rx.reject` audit row, last, so its counts are known: a failed insert
  *    aborts the whole decision.
  *

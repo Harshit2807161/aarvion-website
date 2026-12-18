@@ -30,8 +30,11 @@ import type { Category, CategorySlug, CategoryStatus, Product } from "./schema.t
  * a renamed product's photos are a `conflict` too (and alt text is not compared for `done`).
  *
  * An operator who has reviewed a conflict accepts it (`accept: ["<slug>.<group>"]`, the CLI's
- * `--accept`): it is recorded in `catalogue_migrations` under the migration's id and reported as
- * `accepted` by this and every later run, so a known, decided difference does not fail the run.
+ * `--accept`): it is recorded in `catalogue_migrations` under the migration's id with the value the
+ * database held, audited (`catalogue.accept`, the system actor, `via: "cli"`), and reported as
+ * `accepted` by later runs while the field still holds that value, so a known, decided difference
+ * does not fail the run, but a later staff edit is a conflict again (D24 Minor 14). A record from
+ * before values were kept (no `value`) still accepts any value.
  */
 export const FIELD_GROUPS = {
   active: ["active"],
@@ -191,7 +194,25 @@ async function applyCategoryChange(
   return written ? "applied" : "conflict";
 }
 
-type MigrationRecord = { _id: string; accepted: { key: string; at: Date }[] };
+type MigrationRecord = { _id: string; accepted: { key: string; at: Date; value?: string }[] };
+
+/**
+ * What a change's fields hold now, as one comparable string (null when the document is gone). A
+ * product group is compared as `pick` compares it, without alt text: a staff rename rewrites the
+ * photos' alt text, which must not undo an accepted photos conflict (D24 re-review N2).
+ */
+async function valueOf(r: ChangeReport): Promise<string | null> {
+  const db = await getDb();
+  if (r.kind === "category") {
+    const c = await db
+      .collection<Category>(CATEGORIES_COLLECTION)
+      .findOne({ slug: r.slug as CategorySlug });
+    return c ? JSON.stringify(c.status) : null;
+  }
+  const p = await db.collection<Product>(PRODUCTS_COLLECTION).findOne({ slug: r.slug });
+  if (!p || r.group === "status") return null;
+  return JSON.stringify(pick(p, r.group));
+}
 
 /**
  * Runs every change of `m` in order, products first (a category goes live only once its products
@@ -207,9 +228,7 @@ export async function applyCatalogueMigration(
 ): Promise<ChangeReport[]> {
   const opts = { now: o.now, check: o.check ?? false };
   const records = (await getDb()).collection<MigrationRecord>(CATALOGUE_MIGRATIONS_COLLECTION);
-  const accepted = new Set(
-    ((await records.findOne({ _id: m.id }))?.accepted ?? []).map((a) => a.key),
-  );
+  const accepted = (await records.findOne({ _id: m.id }))?.accepted ?? [];
   const out: ChangeReport[] = [];
   for (const c of m.products) {
     const target = targets.get(c.slug);
@@ -221,22 +240,44 @@ export async function applyCatalogueMigration(
     const outcome = await applyCategoryChange(c, m, targets, opts);
     out.push({ kind: "category", slug: c.slug, group: "status", outcome });
   }
-  const toRecord: string[] = [];
+  const toRecord: { key: string; at: Date; value: string; r: ChangeReport }[] = [];
   for (const r of out) {
     if (r.outcome !== "conflict") continue;
     const key = changeKey({ slug: r.slug, group: r.group === "status" ? undefined : r.group });
-    if (accepted.has(key)) r.outcome = "accepted";
-    else if (!opts.check && o.accept?.includes(key)) {
-      toRecord.push(key);
+    const value = await valueOf(r);
+    const held = accepted.some(
+      (a) => a.key === key && (a.value === undefined || a.value === value),
+    );
+    if (held) r.outcome = "accepted";
+    else if (!opts.check && o.accept?.includes(key) && value !== null) {
+      toRecord.push({ key, at: o.now, value, r });
       r.outcome = "accepted";
     }
   }
   if (toRecord.length > 0) {
-    await records.updateOne(
-      { _id: m.id },
-      { $push: { accepted: { $each: toRecord.map((key) => ({ key, at: o.now })) } } },
-      { upsert: true },
-    );
+    await withTransaction(async (session) => {
+      await records.updateOne(
+        { _id: m.id },
+        {
+          $push: {
+            accepted: { $each: toRecord.map(({ key, at, value }) => ({ key, at, value })) },
+          },
+        },
+        { upsert: true, session },
+      );
+      for (const { r } of toRecord) {
+        await appendAudit(
+          {
+            at: o.now,
+            action: "catalogue.accept",
+            actor: { type: "system" },
+            target: { type: r.kind, id: r.slug },
+            meta: { migration: m.id, group: r.group, via: "cli" },
+          },
+          { session },
+        );
+      }
+    });
   }
   return out;
 }

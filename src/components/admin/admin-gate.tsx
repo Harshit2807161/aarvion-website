@@ -8,6 +8,7 @@ import { createActivityChannel, type ActivityKind } from "./activity-channel";
 import { isPersonActivity } from "./activity-event";
 import { ROUTES } from "@/config/routes";
 import { ADMIN_SIGNED_OUT_EVENT, adminFetch, lastAdminAnswerAt } from "./admin-api";
+import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { AdminShell, type StaffMe } from "./admin-shell";
 import { createIdleTimer } from "./idle-timer";
@@ -16,7 +17,7 @@ export { useStaff, type StaffMe } from "./admin-shell";
 
 type Phase =
   | { kind: "loading" }
-  | { kind: "failed" }
+  | { kind: "failed"; failure: ReadFailure }
   | { kind: "signedOut"; idle: boolean }
   | { kind: "noAccess" }
   | { kind: "ok"; me: StaffMe };
@@ -29,6 +30,8 @@ const ACTIVITY_POST_MS = 5000;
  * server's 30-minute idle window follows the person and not only their requests (D24 I1).
  */
 export const KEEP_ALIVE_AFTER_MS = 5 * 60_000;
+/** A 200 whose body is not a staff profile: the server's fault, worded as such. */
+const NOT_A_PROFILE: ReadFailure = { status: 500, error: "server" };
 
 const isMe = (v: unknown): v is StaffMe =>
   typeof v === "object" &&
@@ -142,10 +145,10 @@ export function AdminGate({
           announcedOut.current = false;
           setPhase({ kind: "ok", me: r.data });
           announce("activity"); // opening a tab is activity: the other tabs' clocks restart
-        } else setPhase({ kind: "failed" });
+        } else setPhase({ kind: "failed", failure: NOT_A_PROFILE });
       } else if (r.status === 401) setPhase({ kind: "signedOut", idle: false });
       else if (r.status === 403) setPhase({ kind: "noAccess" });
-      else setPhase({ kind: "failed" });
+      else setPhase({ kind: "failed", failure: r });
     });
     return () => {
       live = false;
@@ -280,7 +283,7 @@ export function AdminGate({
 
   if (phase.kind === "failed")
     return (
-      <Panel title={ADMIN_COPY.gate.loadFailed}>
+      <Panel title={readFailureText(ADMIN_COPY.readFailure.subjects.gate, phase.failure)}>
         <button
           type="button"
           className="btn primary"

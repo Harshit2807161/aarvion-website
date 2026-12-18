@@ -311,6 +311,25 @@ describe("reject", () => {
     });
   });
 
+  it("reports an order already on hold (D24 Minor 6): left as it is, sent nothing", async () => {
+    const staff = await staffCtx();
+    const r = await pendingRx();
+    const o = await seedOrder({ userId: r.userId, rxId: r._id, status: "on_hold" });
+    const res = await decideRx({
+      rxId: r._id,
+      body: reject("unreadable"),
+      staff,
+      now: clock.now(),
+    });
+    expect(res).toMatchObject({
+      ok: true,
+      cascade: { moved: [], untouched: [{ number: o.number, status: "on_hold", why: "no_edge" }] },
+    });
+    expect(await order(o)).toMatchObject({ status: "on_hold", rev: 0 });
+    expect(await outboxCount()).toBe(0);
+    expect((await audits("rx.reject"))[0]).toMatchObject({ meta: { moved: 0, untouched: 1 } });
+  });
+
   it("revoking holds confirmed and packed orders, flags the paid one, and leaves a shipped one (O2 carry)", async () => {
     const staff = await staffCtx();
     const r = await seedRx(new ObjectId());

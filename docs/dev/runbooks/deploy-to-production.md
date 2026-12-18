@@ -80,18 +80,19 @@ the seed's inserts, then each migration in `src/server/catalogue/migrations.ts`.
 changed since is a **conflict**: left alone, printed, and the run exits 1 for a person to decide
 (fix it in the admin, or leave it and record that with
 `--accept <slug>.<group>`, e.g. `--accept sysnet-ultra.photos`; later runs then report it as
-accepted and exit 0). Like `pnpm staff`, it prints `database: <name>` first and refuses a write to
+accepted and exit 0, until someone changes that field again; the acceptance is in the audit trail). Like `pnpm staff`, it prints `database: <name>` first and refuses a write to
 `aarvion_prod` without `--confirm-production`. Run it before the deploy that ships a catalogue change builds,
 since pages prerender from the catalogue; a direct database write does not expire a running
 deployment's cache.
 
-On a database that predates H9's index changes, also drop the two superseded indexes by hand.
-Run each command by itself, once per database (the replacements are `status_updatedAt_id` and
-`userId_createdAt_id`; `--check` lists the old ones as unregistered until they are gone):
+On a database that predates H9's and D24's index changes, also drop the three superseded indexes
+by hand. Run each command by itself, once per database (the replacements are `status_updatedAt_id`,
+`userId_createdAt_id` and `at_id`; `--check` lists the old ones as unregistered until they are gone):
 
 ```
 mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); d.orders.dropIndex("status_updatedAt")'
 mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); d.privacy_requests.dropIndex("userId_createdAt")'
+mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); d.audit_logs.dropIndex("at_desc")'
 ```
 
 Then run `pnpm db:indexes --check` again: it must report no differences. On a database created

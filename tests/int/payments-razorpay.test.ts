@@ -289,9 +289,10 @@ describe("Razorpay adapter", () => {
     });
     const { paymentId } = msPay(state, gatewayOrderId, 45_000);
     server.use(
-      http.post(`${RAZORPAY_BASE}/payments/:id/refund`, async ({ request }) => {
+      http.post(`${RAZORPAY_BASE}/payments/:id/refund`, async ({ request, params }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: "rfnd_N1", status: "pending" });
+        // Razorpay's refund entity always carries its payment_id (the adapter compares it).
+        return HttpResponse.json({ id: "rfnd_N1", payment_id: params.id, status: "pending" });
       }),
     );
     expect(
@@ -311,6 +312,30 @@ describe("Razorpay adapter", () => {
       });
       expect(await gw.fetchRefund(paymentId, "rfnd_S")).toEqual({ refundId: "rfnd_S", status });
     }
+  });
+
+  it("refuses a refund the gateway reports for another payment (D24 Minor 7)", async () => {
+    const gw = gatewayOf();
+    const { gatewayOrderId } = await gw.createOrder({
+      amountPaise: 45_000,
+      receipt: "r",
+      notes: {},
+    });
+    const { paymentId } = msPay(state, gatewayOrderId, 45_000);
+    server.use(
+      http.get(`${RAZORPAY_BASE}/payments/:id/refunds/:rid`, () =>
+        HttpResponse.json({
+          id: "rfnd_X",
+          payment_id: "pay_someoneElse",
+          amount: 1,
+          receipt: null,
+          status: "processed",
+        }),
+      ),
+    );
+    await expect(gw.fetchRefund(paymentId, "rfnd_X")).rejects.toEqual(
+      new GatewayError("not_found"),
+    );
   });
 
   it("logs no key, secret, signature or Basic header, even on failures", async () => {
@@ -390,6 +415,7 @@ describe("Razorpay adapter", () => {
         urls.push(new URL(request.url).search);
         const items = Array.from({ length: 12 }, (_, i) => ({
           id: `rfnd_${i}`,
+          payment_id: "pay_1",
           receipt: i === 11 ? "rf_AAR-2611-00001" : `other_${i}`,
           status: "processed",
         }));

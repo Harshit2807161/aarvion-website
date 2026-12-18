@@ -16,6 +16,12 @@ export const ADMIN_SIGNED_OUT_EVENT = "aarvion:admin-signed-out";
 
 /** Same budget as the login client (`components/auth/api.ts`). */
 export const ADMIN_REQUEST_TIMEOUT_MS = 15_000;
+/**
+ * A raw body (a product photo, up to 4 MiB) gets longer: at 15 s a photo on an uplink under
+ * about 2.2 Mbps, common on mobile data, always aborted on the client while the server could
+ * still store it (D24 Minor 5).
+ */
+export const ADMIN_UPLOAD_TIMEOUT_MS = 60_000;
 
 export type AdminResult<T> =
   | { ok: true; data: T }
@@ -51,7 +57,10 @@ export async function adminFetch<T>(path: string, init: AdminInit = {}): Promise
   }
   // A hung request must settle, or a screen's busy state never clears.
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), ADMIN_REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(
+    () => ctl.abort(),
+    init.raw ? ADMIN_UPLOAD_TIMEOUT_MS : ADMIN_REQUEST_TIMEOUT_MS,
+  );
   try {
     const res = await fetch(path, {
       method,

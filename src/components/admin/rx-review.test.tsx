@@ -362,7 +362,10 @@ describe("rejecting and revoking", () => {
           revoked: false,
           cascade: {
             moved: [{ number: "AAR-2026-00041", to: "on_hold" }],
-            untouched: [{ number: "AAR-2026-00042", status: "shipped", why: "no_edge" }],
+            untouched: [
+              { number: "AAR-2026-00042", status: "shipped", why: "no_edge" },
+              { number: "AAR-2026-00043", status: "on_hold", why: "no_edge" },
+            ],
           },
         });
       },
@@ -382,6 +385,9 @@ describe("rejecting and revoking", () => {
     });
     const region = held.closest("[role=status]") as HTMLElement;
     expect(within(region).getByText(/AAR-2026-00042/)).toHaveTextContent(/already shipped/i);
+    expect(within(region).getByText(/AAR-2026-00043/)).toHaveTextContent(
+      "AAR-2026-00043 was not changed: it was already on hold, and stays on hold.",
+    );
   });
 
   it("an approved prescription can be revoked, from approved", async () => {
@@ -463,7 +469,11 @@ describe("one decision at a time", () => {
     await screen.findByTestId("viewer");
     fillApprove();
     fireEvent.click(approveButton());
-    expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "This prescription could not be loaded: something went wrong on our side. Try again in a moment.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText("Confirmed AAR-2026-00041")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();

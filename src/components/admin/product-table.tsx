@@ -7,6 +7,7 @@ import type { StaffProductRow } from "@/server/catalogue/admin";
 import { sellingPricePaise } from "@/server/catalogue/pricing";
 import type { Category } from "@/server/catalogue/schema";
 import { adminFetch } from "./admin-api";
+import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { CategoryEdit } from "./category-edit";
@@ -43,6 +44,7 @@ function Products() {
   const [rows, setRows] = useState<StaffProductRow[] | null>(null);
   const [areas, setAreas] = useState<Category[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [failure, setFailure] = useState<ReadFailure>({ status: 0, error: "network" });
   const router = useRouter();
   const params = useSearchParams();
   // Only values the page knows are read; anything else in the address is ignored.
@@ -74,6 +76,7 @@ function Products() {
       adminFetch<{ categories: Category[] }>("/api/admin/categories"),
     ]).then(([p, c]) => {
       if (!p.ok || !c.ok) {
+        setFailure(p.ok ? (c as ReadFailure) : p);
         setState("failed");
         return;
       }
@@ -248,7 +251,7 @@ function Products() {
       )}
       {state === "failed" && (
         <div className="signout-error" role="alert">
-          <span>{COPY.loadFailed}</span>
+          <span>{readFailureText(ADMIN_COPY.readFailure.subjects.products, failure)}</span>
           <button
             type="button"
             className="btn sm"
