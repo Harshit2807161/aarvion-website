@@ -411,3 +411,7 @@
 @media (prefers-reduced-motion: reduce) {
   .admin-root *, .admin-root *::before, .admin-root *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; transition-delay: 0s !important }
 }
+
+/* Enquiries (B1 part 2): the buyer's request keeps its line breaks; the email hint sits under its chip. */
+.admin-root .enq-text { margin: 0.25rem 0 0; max-width: 36rem; white-space: pre-wrap; overflow-wrap: anywhere }
+.admin-root .enq-hint { margin: 0.375rem 0 0; max-width: 16rem; font-size: 0.75rem; white-space: normal }
