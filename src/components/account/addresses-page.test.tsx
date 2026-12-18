@@ -159,8 +159,12 @@ describe("AddressesPage: the list", () => {
   it("the actions have the prototype's screen-reader suffixes", async () => {
     await renderPage();
     const ravi = card("Ravi Kumar");
-    expect(within(ravi).getByRole("button", { name: "Edit Ravi Kumar’s address" })).toBeInTheDocument();
-    expect(within(ravi).getByRole("button", { name: /^Set as default\s?: Ravi Kumar$/ })).toBeInTheDocument();
+    expect(
+      within(ravi).getByRole("button", { name: "Edit Ravi Kumar’s address" }),
+    ).toBeInTheDocument();
+    expect(
+      within(ravi).getByRole("button", { name: /^Set as default\s?: Ravi Kumar$/ }),
+    ).toBeInTheDocument();
     expect(
       within(ravi).getByRole("button", { name: "Remove Ravi Kumar’s address" }),
     ).toBeInTheDocument();
@@ -174,9 +178,7 @@ describe("AddressesPage: the list", () => {
     expect(within(priya).getByRole("button", { name: /^Edit/ })).toBeInTheDocument();
     unmount();
     await renderPage([PRIYA]);
-    expect(
-      removeBtn("Priya Sharma"),
-    ).toBeInTheDocument();
+    expect(removeBtn("Priya Sharma")).toBeInTheDocument();
   });
 
   it("with 10 saved, Add address is disabled", async () => {
@@ -312,7 +314,10 @@ describe("AddressesPage: edit", () => {
 describe("AddressesPage: set as default", () => {
   it("makes the card the default, toasts the name and focuses its Edit", async () => {
     await renderPage();
-    const after = [{ ...RAVI, isDefault: true }, { ...PRIYA, isDefault: false }];
+    const after = [
+      { ...RAVI, isDefault: true },
+      { ...PRIYA, isDefault: false },
+    ];
     makeDefault.mockResolvedValue({ ok: true, addresses: after });
     await userEvent.click(defaultBtn("Ravi Kumar"));
     await waitFor(() =>
@@ -401,16 +406,19 @@ describe("AddressesPage: remove and Undo", () => {
   it.each([
     ["Set as default", defaultBtn, makeDefault],
     ["Remove", removeBtn, del],
-  ] as const)("a 404 on %s re-reads the list and says the address was already removed", async (_n, btn, call) => {
-    await renderPage();
-    call.mockResolvedValue({ ok: false, error: "not_found" });
-    list.mockResolvedValue({ ok: true, addresses: [PRIYA] });
-    await userEvent.click(btn("Ravi Kumar"));
-    await waitFor(() => expect(toastEl()).toHaveTextContent("This address was already removed."));
-    expect(list).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText("Ravi Kumar", { selector: ".card-title" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Add address" })).toHaveFocus();
-  });
+  ] as const)(
+    "a 404 on %s re-reads the list and says the address was already removed",
+    async (_n, btn, call) => {
+      await renderPage();
+      call.mockResolvedValue({ ok: false, error: "not_found" });
+      list.mockResolvedValue({ ok: true, addresses: [PRIYA] });
+      await userEvent.click(btn("Ravi Kumar"));
+      await waitFor(() => expect(toastEl()).toHaveTextContent("This address was already removed."));
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("Ravi Kumar", { selector: ".card-title" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Add address" })).toHaveFocus();
+    },
+  );
 });
 
 describe("AddressesPage: the session watch and late answers", () => {
@@ -499,7 +507,7 @@ describe("AddressesPage: focus, aria-expanded and ordering", () => {
     expect(open).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("cancelling an edit returns focus to that card's Edit, or to the heading when Add is disabled", async () => {
+  it("cancelling an edit returns focus to that card's Edit", async () => {
     await renderPage();
     await userEvent.click(editBtn("Ravi Kumar"));
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -541,7 +549,9 @@ describe("AddressesPage: focus, aria-expanded and ordering", () => {
     await waitFor(() => expect(toastEl()).toHaveTextContent("This address was already removed."));
     del.mockResolvedValue({ ok: true, addresses: [PRIYA] });
     await userEvent.click(removeBtn("Ravi Kumar"));
-    await waitFor(() => expect(screen.queryByText("Ravi Kumar", { selector: ".card-title" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText("Ravi Kumar", { selector: ".card-title" })).toBeNull(),
+    );
     await act(async () => finish({ ok: true, addresses: [PRIYA, RAVI] }));
     expect(screen.queryByText("Ravi Kumar", { selector: ".card-title" })).toBeNull();
     expect(text()).toContain("1 of 10 saved");
@@ -588,5 +598,51 @@ describe("AddressesPage: who, and failures (P12 M1, M2)", () => {
     await userEvent.click(screen.getByRole("button", { name: C.retry }));
     await waitFor(() => expect(screen.getByText(C.failed).closest("p")).toHaveFocus());
     expect(announce).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("AddressesPage: an answer older than one applied (P8 follow-up)", () => {
+  it("a save answered after a newer change says nothing and moves no focus", async () => {
+    await renderPage();
+    let finish!: (v: Awaited<ReturnType<typeof addAddress>>) => void;
+    add.mockReturnValue(new Promise((r) => (finish = r)));
+    await userEvent.click(screen.getByRole("button", { name: "Add address" }));
+    await fillNew("9876501234");
+    await userEvent.click(screen.getByRole("button", { name: "Save address" }));
+    makeDefault.mockResolvedValue({
+      ok: true,
+      addresses: [
+        { ...RAVI, isDefault: true },
+        { ...PRIYA, isDefault: false },
+      ],
+    });
+    await userEvent.click(defaultBtn("Ravi Kumar"));
+    await waitFor(() =>
+      expect(toastEl()).toHaveTextContent("Ravi Kumar’s address is now the default"),
+    );
+    const focused = document.activeElement;
+    const meera = addressView({ id: id(3), name: "Meera Iyer", isDefault: false });
+    await act(async () => finish({ ok: true, address: meera, addresses: [PRIYA, RAVI, meera] }));
+    expect(toastEl()).not.toHaveTextContent("Address saved");
+    expect(document.activeElement).toBe(focused);
+    expect(screen.queryByText("Meera Iyer", { selector: ".card-title" })).toBeNull();
+  });
+});
+
+describe("AddressesPage: focus after a 401 from an action (carry 12)", () => {
+  it("lands on the panel's Sign in", async () => {
+    await renderPage();
+    del.mockResolvedValue({ ok: false, error: "unauthenticated" });
+    await userEvent.click(removeBtn("Ravi Kumar"));
+    await waitFor(() => expect(screen.getByRole("link", { name: C.signIn })).toHaveFocus());
+  });
+});
+
+describe("AddressesPage: the Default tag (P12 visual check)", () => {
+  it("draws the prototype's dot, hidden from screen readers", async () => {
+    await renderPage();
+    const tag = within(card("Priya Sharma")).getByText(C.defaultTag);
+    expect(tag).toHaveClass("tag", "tag--ok");
+    expect(tag.querySelector('.tag-dot[aria-hidden="true"]')).not.toBeNull();
   });
 });

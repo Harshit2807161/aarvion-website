@@ -205,10 +205,14 @@ function ExportBox({ onSignedOut }: { onSignedOut: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false);
   const alive = useRef(true);
+  // The read in flight: cancelled when the box leaves (sign-out, another user), so the person's
+  // whole export is not kept downloading into memory for nobody.
+  const reading = useRef<AbortController | null>(null);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
+      reading.current?.abort();
     };
   }, []);
 
@@ -217,7 +221,10 @@ function ExportBox({ onSignedOut }: { onSignedOut: () => void }) {
     sending.current = true;
     setBusy(true);
     setError(null);
-    const r = await downloadExport();
+    const ctrl = new AbortController();
+    reading.current = ctrl;
+    const r = await downloadExport(ctrl.signal);
+    reading.current = null;
     sending.current = false;
     // The session ended or another user came while the file was prepared: it is not saved.
     if (!alive.current) return;
@@ -287,10 +294,14 @@ function DeleteBox({
   );
 
   const onRequested = useCallback(async () => {
-    const r = await getDeletionRequest();
+    // Read back once more if the first read fails, so the day shown is the server's.
+    let r = await getDeletionRequest();
+    if (!alive.current) return;
+    if (!r.ok) r = await getDeletionRequest();
     if (!alive.current) return;
     if (r.ok && r.request?.status === "open") return onRequest(r.request);
-    // The request went through but could not be read back: show it as asked just now.
+    // The request went through but could not be read back twice: show it as asked just now, by
+    // this device's clock (only the day is shown).
     onRequest({
       id: "",
       status: "open",

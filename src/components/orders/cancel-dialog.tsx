@@ -11,9 +11,11 @@
  * now placed order). A cancel that
  * worked closes the dialog and hands the new order to the page, which focuses its headline and
  * announces. Dismissing it (Keep order, Escape, the close button) returns focus to `returnFocusTo`:
- * the page passes its Cancel order button, or the headline once that button is gone.
+ * the page passes its Cancel order button, or the headline once that button is gone. An answer that
+ * arrives after the dialog left (the session ended, another shopper, a back/forward-cache restore)
+ * is dropped: it must not hand a delivery address or patient name back to the page.
  */
-import { type RefObject, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
 import { Overlay } from "@/components/overlay/overlay";
@@ -49,6 +51,13 @@ export function CancelDialog({
   onRefused(): void;
 }) {
   const [reason, setReason] = useState<CancelReason | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -74,6 +83,7 @@ export function CancelDialog({
     setBusy(true);
     const text = reason === "other" ? note.trim() : "";
     const r = await cancelOrder(order.number, { reason, ...(text ? { note: text } : {}) });
+    if (!alive.current) return;
     setBusy(false);
     if (r.ok) {
       setReason(null);
