@@ -373,44 +373,27 @@ export function ProductCreate({
             <div role="group" aria-labelledby="pc-comp-l">
               {composition.map((c, i) => (
                 <div className="comp-row" key={i}>
-                  <div className={`field${errs[`ingredient${i}`] ? " invalid" : ""}`}>
-                    <label className="sr-only" htmlFor={`pc-ing-${i}`}>
-                      {COPY.ingredient(i + 1)}
-                    </label>
-                    <input
-                      id={`pc-ing-${i}`}
-                      className="input"
-                      value={c.ingredient}
-                      placeholder={COPY.ingredientHint}
-                      autoComplete="off"
-                      onChange={(e) =>
-                        setComposition((p) =>
-                          p.map((x, j) => (j === i ? { ...x, ingredient: e.target.value } : x)),
-                        )
-                      }
-                      {...invalid(`ingredient${i}`)}
-                    />
-                    {err(`ingredient${i}`)}
-                  </div>
-                  <div className={`field${errs[`strength${i}`] ? " invalid" : ""}`}>
-                    <label className="sr-only" htmlFor={`pc-str-${i}`}>
-                      {COPY.strength(i + 1)}
-                    </label>
-                    <input
-                      id={`pc-str-${i}`}
-                      className="input"
-                      value={c.strength}
-                      placeholder={COPY.strengthHint}
-                      autoComplete="off"
-                      onChange={(e) =>
-                        setComposition((p) =>
-                          p.map((x, j) => (j === i ? { ...x, strength: e.target.value } : x)),
-                        )
-                      }
-                      {...invalid(`strength${i}`)}
-                    />
-                    {err(`strength${i}`)}
-                  </div>
+                  {(["ingredient", "strength"] as const).map((k) => (
+                    <div key={k} className={`field${errs[`${k}${i}`] ? " invalid" : ""}`}>
+                      <label className="sr-only" htmlFor={`pc-${k}-${i}`}>
+                        {k === "ingredient" ? COPY.ingredient(i + 1) : COPY.strength(i + 1)}
+                      </label>
+                      <input
+                        id={`pc-${k}-${i}`}
+                        className="input"
+                        value={c[k]}
+                        placeholder={k === "ingredient" ? COPY.ingredientHint : COPY.strengthHint}
+                        autoComplete="off"
+                        onChange={(e) =>
+                          setComposition((p) =>
+                            p.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)),
+                          )
+                        }
+                        {...invalid(`${k}${i}`)}
+                      />
+                      {err(`${k}${i}`)}
+                    </div>
+                  ))}
                   <button
                     type="button"
                     className="btn ghost icon-only"
