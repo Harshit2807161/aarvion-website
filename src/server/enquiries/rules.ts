@@ -7,6 +7,7 @@
  * breaks allowed. Server only at run time; no DB, no clock.
  */
 import { z } from "zod";
+import { normalizePhone } from "../auth/identifier.ts";
 import { PersonName } from "../auth/login.ts";
 
 export const ENQUIRY_LIMITS = {
@@ -43,12 +44,14 @@ export function plainTextLines(min: number, max: number) {
     );
 }
 
-/** An Indian mobile, ten digits starting 6-9, `+91` optional; stored as `+91` and the ten digits. */
+/**
+ * An Indian mobile, ten digits starting 6-9, `+91` optional; stored as `+91` and the ten digits.
+ * The sign-in's own rule (`normalizePhone`), so an enquiry's phone matches an account's exactly.
+ */
 const IndianMobile = z
   .string()
-  .transform((s) => s.trim().replace(/[\s-]/g, ""))
-  .pipe(z.string().regex(/^(?:\+91)?[6-9]\d{9}$/))
-  .transform((s) => `+91${s.slice(-10)}`);
+  .transform((s) => normalizePhone(s.trim()))
+  .pipe(z.string());
 
 const Email = z
   .string()
