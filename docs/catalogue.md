@@ -39,15 +39,15 @@ Every product is Allopathy, Schedule H, prescription only. Price = MRP − ₹20
 | Qdapa-10 | Dapagliflozin 10 mg | Tablet, strip of 10 tablets | ₹191 | Aarvion photo |
 | Empamed 10 | Empagliflozin 10 mg | Tablet, strip of 10 tablets | ₹165 | **Placeholder** |
 | Empamed 25 | Empagliflozin 25 mg | Tablet, strip of 10 tablets | ₹266 | **Placeholder** |
-| Empamed-L 10/5 | Empagliflozin 10 mg + Linagliptin 5 mg | Tablet, strip of 10 tablets | ₹199 | **Placeholder** |
-| Empamed-L 25/5 | Empagliflozin 25 mg + Linagliptin 5 mg | Tablet, strip of 10 tablets | ₹290 | **Placeholder** |
-| Empamed-M 12.5/500 | Empagliflozin 12.5 mg + Metformin Hydrochloride 500 mg | Tablet, strip of 10 tablets | ₹194 | **Placeholder** |
-| Empamed-M 12.5/850 | Empagliflozin 12.5 mg + Metformin Hydrochloride 850 mg | Tablet, strip of 10 tablets | ₹216 | **Placeholder** |
-| Empamed-S 25/100 | Empagliflozin 25 mg + Sitagliptin 100 mg | Tablet, strip of 10 tablets | ₹410 | **Placeholder** |
-| Linasure 2.5/500 | Linagliptin 2.5 mg + Metformin Hydrochloride 500 mg | Tablet, strip of 10 tablets | ₹154 | **Placeholder** |
+| Empamed L 10/5 | Empagliflozin 10 mg + Linagliptin 5 mg | Tablet, strip of 10 tablets | ₹199 | **Placeholder** |
+| Empamed L 25/5 | Empagliflozin 25 mg + Linagliptin 5 mg | Tablet, strip of 10 tablets | ₹290 | **Placeholder** |
+| Empamed M 12.5/500 | Empagliflozin 12.5 mg + Metformin 500 mg | Tablet, strip of 10 tablets | ₹194 | **Placeholder** |
+| Empamed M 12.5/850 | Empagliflozin 12.5 mg + Metformin 850 mg | Tablet, strip of 10 tablets | ₹216 | **Placeholder** |
+| Empamed S 25/100 | Empagliflozin 25 mg + Sitagliptin 100 mg | Tablet, strip of 10 tablets | ₹410 | **Placeholder** |
+| Linasure-2.5/500 | Linagliptin 2.5 mg + Metformin Hydrochloride 500 mg | Tablet, strip of 10 tablets | ₹154 | **Placeholder** |
 | Linasure-5 | Linagliptin 5 mg | Tablet, strip of 10 tablets | ₹191 | **Placeholder** |
 | Repage-2 | Repaglinide 2 mg | Tablet, strip of 10 tablets | ₹285 | **Placeholder** |
-| Vgnorm 0.2 | Voglibose 0.2 mg | Tablet, strip of 15 tablets | ₹127 | **Placeholder** |
+| Vgnorm-0.2 | Voglibose 0.2 mg | Tablet, strip of 15 tablets | ₹127 | **Placeholder** |
 | Vgnorm 0.3 | Voglibose 0.3 mg | Tablet, strip of 15 tablets | ₹154 | **Placeholder** |
 | Vildage 50 | Vildagliptin 50 mg | Tablet, strip of 15 tablets | ₹230 | **Placeholder** |
 | Vildage-M 50/1000 | Vildagliptin 50 mg + Metformin Hydrochloride 1000 mg | Tablet, strip of 10 tablets | ₹263 | **Placeholder** |
@@ -103,6 +103,7 @@ Listed as the photo shows; each needs the owner's confirmation. The same notes a
 | Sysnet Ultra | PEG 400 0.4% + PG 0.3% | as the list | the earlier Win2Age pack also listed Stabilized Oxychloro Complex 0.005% (preservative); the list omits it |
 | Qraft | Syrup; Sodium Bicarbonate "133.5/5ml" | Oral suspension; 133.5 mg per 5 ml | the pack photo says oral suspension; the list has no unit for the bicarbonate |
 | Glyciwin-M1, -M2 | Tablet | Extended-release tablet | the pack photos say extended-release tablets |
+| Istaglip-M 50/500, 50/1000 | Tablet | Film-coated tablet | the pack photos say film-coated tablets |
 | Dexmore-60 | Capsule | Modified-release capsule | the pack photo says MR capsules |
 | Irbepex-AM | Irbesartan 150 mg + Amlodipine 2.5 mg | as the list | no photo yet; confirm the amlodipine strength against the pack |
 

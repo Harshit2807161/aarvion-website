@@ -8,15 +8,15 @@ All 51 products in the owner's list of 2026-12-17 are listed ([catalogue.md](cat
 | Cardiology | Telmineo-CT | Telmisartan 40 mg + Chlorthalidone 12.5 mg | ₹330 |
 | Diabetology | Empamed 10 | Empagliflozin 10 mg | ₹165 |
 | Diabetology | Empamed 25 | Empagliflozin 25 mg | ₹266 |
-| Diabetology | Empamed-L 10/5 | Empagliflozin 10 mg + Linagliptin 5 mg | ₹199 |
-| Diabetology | Empamed-L 25/5 | Empagliflozin 25 mg + Linagliptin 5 mg | ₹290 |
-| Diabetology | Empamed-M 12.5/500 | Empagliflozin 12.5 mg + Metformin Hydrochloride 500 mg | ₹194 |
-| Diabetology | Empamed-M 12.5/850 | Empagliflozin 12.5 mg + Metformin Hydrochloride 850 mg | ₹216 |
-| Diabetology | Empamed-S 25/100 | Empagliflozin 25 mg + Sitagliptin 100 mg | ₹410 |
-| Diabetology | Linasure 2.5/500 | Linagliptin 2.5 mg + Metformin Hydrochloride 500 mg | ₹154 |
+| Diabetology | Empamed L 10/5 | Empagliflozin 10 mg + Linagliptin 5 mg | ₹199 |
+| Diabetology | Empamed L 25/5 | Empagliflozin 25 mg + Linagliptin 5 mg | ₹290 |
+| Diabetology | Empamed M 12.5/500 | Empagliflozin 12.5 mg + Metformin 500 mg | ₹194 |
+| Diabetology | Empamed M 12.5/850 | Empagliflozin 12.5 mg + Metformin 850 mg | ₹216 |
+| Diabetology | Empamed S 25/100 | Empagliflozin 25 mg + Sitagliptin 100 mg | ₹410 |
+| Diabetology | Linasure-2.5/500 | Linagliptin 2.5 mg + Metformin Hydrochloride 500 mg | ₹154 |
 | Diabetology | Linasure-5 | Linagliptin 5 mg | ₹191 |
 | Diabetology | Repage-2 | Repaglinide 2 mg | ₹285 |
-| Diabetology | Vgnorm 0.2 | Voglibose 0.2 mg | ₹127 |
+| Diabetology | Vgnorm-0.2 | Voglibose 0.2 mg | ₹127 |
 | Diabetology | Vgnorm 0.3 | Voglibose 0.3 mg | ₹154 |
 | Diabetology | Vildage 50 | Vildagliptin 50 mg | ₹230 |
 | Diabetology | Vildage-M 50/1000 | Vildagliptin 50 mg + Metformin Hydrochloride 1000 mg | ₹263 |
