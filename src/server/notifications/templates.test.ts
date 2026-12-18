@@ -353,9 +353,12 @@ describe("renderEnquiryEmail", () => {
       phone: null,
       email: "clinic@example.com",
       request: "Forty packs a month.",
+      ref: "6761c0a5e3b2a1f0c9d8e7f6",
       createdAt: new Date("2026-12-17T05:00:00Z"),
     });
-    expect(text).toContain("Phone: removed at the owner’s request");
+    expect(text).toContain("Phone: removed at that person’s request");
+    expect(text).toContain("Ref: 6761c0a5e3b2a1f0c9d8e7f6");
+    expect(html).toContain("Ref: 6761c0a5e3b2a1f0c9d8e7f6");
     expect(html).toContain("Email: clinic@example.com");
     expect(text).toContain("Sent: 17 Dec 2026, 10:30 am IST");
   });

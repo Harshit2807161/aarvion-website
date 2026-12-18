@@ -125,30 +125,27 @@ export async function countPartialEnquiries(c: Contacts): Promise<number> {
 /**
  * The erase's part, in the caller's transaction: deletes the account's own enquiries, and from one
  * that only shares a contact removes that contact (set to null), keeping the other person's record.
+ * Returns the ids of both kinds: each was also emailed to the inbox, which the operator cleans up
+ * by its "Ref:" line (the privacy runbook).
  */
 export async function eraseEnquiriesForContacts(
   c: Contacts,
   session: ClientSession,
-): Promise<{ deleted: number; scrubbed: number }> {
+): Promise<{ deleted: ObjectId[]; scrubbed: ObjectId[] }> {
   const col = await enquiries();
+  const ids = async (filter: Filter<EnquiryDoc>) =>
+    (await col.find(filter, { session, projection: { _id: 1 } }).toArray()).map((d) => d._id);
   const ownFilter = own(c);
-  const deleted = ownFilter ? (await col.deleteMany(ownFilter, { session })).deletedCount : 0;
-  let scrubbed = 0;
-  if (c.phone) {
-    const r = await col.updateMany(
-      { phone: { $eq: c.phone } },
-      { $set: { phone: null } },
-      { session },
-    );
-    scrubbed += r.modifiedCount;
+  const deleted = ownFilter ? await ids(ownFilter) : [];
+  if (deleted.length > 0) await col.deleteMany({ _id: { $in: deleted } }, { session });
+  const scrubbed = new Map<string, ObjectId>();
+  for (const field of ["phone", "email"] as const) {
+    const value = c[field];
+    if (!value) continue;
+    const hit = await ids({ [field]: { $eq: value } });
+    if (hit.length === 0) continue;
+    await col.updateMany({ _id: { $in: hit } }, { $set: { [field]: null } }, { session });
+    for (const id of hit) scrubbed.set(id.toHexString(), id);
   }
-  if (c.email) {
-    const r = await col.updateMany(
-      { email: { $eq: c.email } },
-      { $set: { email: null } },
-      { session },
-    );
-    scrubbed += r.modifiedCount;
-  }
-  return { deleted, scrubbed };
+  return { deleted, scrubbed: [...scrubbed.values()] };
 }

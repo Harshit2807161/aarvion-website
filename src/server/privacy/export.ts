@@ -238,7 +238,12 @@ export async function buildExport(userId: ObjectId, now: Date): Promise<Personal
       createdAt: n.createdAt.toISOString(),
     })),
     enquiries: enquiries.docs.map(exportEnquiry),
-    enquiriesNote: omitted > 0 ? `${omitted} older enquiries not included` : null,
+    enquiriesNote:
+      omitted === 1
+        ? "1 older enquiry not included"
+        : omitted > 1
+          ? `${omitted} older enquiries not included`
+          : null,
     enquiriesOtherNote: others > 0 ? otherEnquiriesNote(others) : null,
   };
 }

@@ -93,14 +93,14 @@ const SKIPPED_NO_CHANNEL: Decision = {
  * An enquiry email (B1), after the stale and sendable checks: to `ENQUIRY_INBOX`, or the dev sink
  * when that is unset and the email provider is the mock; `skipped` `no_channel` when there is no
  * inbox or the enquiry is gone (erased, or past its TTL). No per-user rate limit: the route limits
- * enquiries per IP and per phone.
+ * enquiries per IP, and the inbox cap limits their emails.
  */
 async function decideEnquiry(msg: EnquiryNotificationDoc, now: Date): Promise<Decision> {
   const deps = getDeps();
   const to = getEnv().ENQUIRY_INBOX ?? (deps.email.kind === "mock" ? DEV_ENQUIRY_INBOX : null);
   const enquiry = to ? await findEnquiry(msg.enquiryId) : null;
   if (!to || !enquiry) return SKIPPED_NO_CHANNEL;
-  const rendered = renderEnquiryEmail(enquiry);
+  const rendered = renderEnquiryEmail({ ...enquiry, ref: enquiry._id.toHexString() });
   let providerMessageId: string;
   try {
     ({ providerMessageId } = await deps.email.send({

@@ -246,6 +246,8 @@ export type EnquiryEmailVars = {
   email: string | null;
   request: string;
   productSlug?: string;
+  /** The enquiry's id (hex): the "Ref:" line a privacy erase finds this email by. */
+  ref: string;
   createdAt: Date;
 };
 
@@ -264,7 +266,7 @@ export function renderEnquiryEmail(e: EnquiryEmailVars): {
   const subject = e.productSlug
     ? `New bulk-order enquiry: ${e.productSlug}`
     : "New bulk-order enquiry";
-  const removed = "removed at the owner’s request";
+  const removed = "removed at that person’s request";
   const phone = e.phone ? `+91 ${e.phone.slice(-10, -5)} ${e.phone.slice(-5)}` : removed;
   const details = [
     `Name: ${e.name}`,
@@ -272,6 +274,7 @@ export function renderEnquiryEmail(e: EnquiryEmailVars): {
     `Email: ${e.email ?? removed}`,
     ...(e.productSlug ? [`Product: ${e.productSlug}`] : []),
     `Sent: ${IST.format(e.createdAt)} IST`,
+    `Ref: ${e.ref}`,
   ];
   const paragraphs = [...details, "Request:", e.request];
   const html = layout(subject, paragraphs, [], ENQUIRY_FOOTER);

@@ -156,6 +156,7 @@ describe("eraseUser", () => {
         enquiriesScrubbed: 0,
         files: 1,
       },
+      enquiryIds: { deleted: [], scrubbed: [] },
     });
     expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(0);
     expect(await count(SESSIONS_COLLECTION, { userId: user._id })).toBe(0);
@@ -315,6 +316,7 @@ describe("eraseUser", () => {
         enquiriesScrubbed: 0,
         files: 1,
       },
+      enquiryIds: { deleted: [], scrubbed: [] },
     });
     expect(await requestDoc(requestId)).toMatchObject({ status: "done" });
     expect(await count(SESSIONS_COLLECTION, { userId: user._id })).toBe(0);
@@ -341,6 +343,7 @@ describe("eraseUser", () => {
         enquiriesScrubbed: 0,
         files: 0,
       },
+      enquiryIds: { deleted: [], scrubbed: [] },
     });
   });
 

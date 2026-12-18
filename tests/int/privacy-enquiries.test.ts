@@ -84,9 +84,11 @@ describe("enquiries in the privacy export and erase", () => {
     ]);
     expect(body.enquiriesNote).toBeNull();
     expect(body.enquiriesOtherNote).toBeNull();
+    const own = (await remaining()).find((d) => d.phone === PHONE)!._id.toHexString();
     expect(await erase(user._id)).toMatchObject({
       ok: true,
       counts: { enquiries: 1, enquiriesScrubbed: 0 },
+      enquiryIds: { deleted: [own], scrubbed: [] },
     });
     expect((await remaining()).map((d) => d._id)).toEqual([other]);
   });
@@ -101,6 +103,7 @@ describe("enquiries in the privacy export and erase", () => {
     expect(await erase(user._id)).toMatchObject({
       ok: true,
       counts: { enquiries: 0, enquiriesScrubbed: 1 },
+      enquiryIds: { deleted: [], scrubbed: [id.toHexString()] },
     });
     const [doc] = await remaining();
     expect(doc).toMatchObject({ _id: id, phone: null, email: "clinic@example.com" });
@@ -158,5 +161,18 @@ describe("enquiries in the privacy export and erase", () => {
     expect(body.enquiries).toHaveLength(ENQUIRY_EXPORT_MAX);
     expect(body.enquiries[0]!.request).toBe(`Enquiry number ${ENQUIRY_EXPORT_MAX + 2}`);
     expect(body.enquiriesNote).toBe("3 older enquiries not included");
+    await (
+      await getDb()
+    )
+      .collection(ENQUIRIES_COLLECTION)
+      .deleteOne({ request: "Enquiry number 0" });
+    await (
+      await getDb()
+    )
+      .collection(ENQUIRIES_COLLECTION)
+      .deleteOne({ request: "Enquiry number 1" });
+    expect((await buildExport(user._id, clock.now())).enquiriesNote).toBe(
+      "1 older enquiry not included",
+    );
   });
 });
