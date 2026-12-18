@@ -1070,6 +1070,7 @@ export const ADMIN_COPY = {
       "product.update": "Product edited",
       "product.photos": "Product photos changed",
       "category.update": "Category edited",
+      "catalogue.accept": "Catalogue difference accepted", // awaiting owner approval (D24)
       "notify.resend": "Message resent",
       "staff.role": "Staff role changed",
       "staff.status": "Staff status changed",
