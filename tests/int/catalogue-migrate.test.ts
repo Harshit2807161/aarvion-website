@@ -252,6 +252,62 @@ describe("applyCatalogueMigration", () => {
     expect((await doc("bemptor-r40"))!).toMatchObject({ mrpPaise: 64000, mrpSource: "admin" });
   });
 
+  it("audits an acceptance, from the system by the CLI (D24 Minor 14)", async () => {
+    await (
+      await products()
+    ).updateOne({ slug: "bemptor-r40" }, { $set: { mrpPaise: 64000, mrpSource: "admin" } });
+    const before = (await audits()).length;
+    await applyCatalogueMigration(M, next, { now: NOW, accept: ["bemptor-r40.mrp"] });
+    // The run applies the other changes too (their own `product.update` rows).
+    const accepts = async () =>
+      (await audits()).slice(before).filter((r) => r.action === "catalogue.accept");
+    expect(await accepts()).toEqual([
+      expect.objectContaining({
+        at: NOW,
+        action: "catalogue.accept",
+        actor: { type: "system" },
+        target: { type: "product", id: "bemptor-r40" },
+        meta: { migration: "test-migration", group: "mrp", via: "cli" },
+      }),
+    ]);
+    // A later run that only reports it accepted writes nothing more.
+    await applyCatalogueMigration(M, next, { now: NOW });
+    expect(await accepts()).toHaveLength(1);
+  });
+
+  it("holds an acceptance to the value accepted: a later staff edit is a conflict again (D24 Minor 14)", async () => {
+    await (
+      await products()
+    ).updateOne({ slug: "bemptor-r40" }, { $set: { mrpPaise: 64000, mrpSource: "admin" } });
+    await applyCatalogueMigration(M, next, { now: NOW, accept: ["bemptor-r40.mrp"] });
+    await (await products()).updateOne({ slug: "bemptor-r40" }, { $set: { mrpPaise: 66000 } });
+    const later = await applyCatalogueMigration(M, next, { now: NOW });
+    expect(later[0]).toMatchObject({ group: "mrp", outcome: "conflict" });
+    // Accepting the new value records it in turn.
+    const again = await applyCatalogueMigration(M, next, { now: NOW, accept: ["bemptor-r40.mrp"] });
+    expect(again[0]).toMatchObject({ group: "mrp", outcome: "accepted" });
+  });
+
+  it("keeps an accepted photos conflict accepted after a staff rename rewrites the alt text (re-review N2)", async () => {
+    const rename = (name: string) =>
+      products().then((c) =>
+        c.updateOne(
+          { slug: "bemptor-r40" },
+          { $set: { name, "images.0.alt": `${name} pack, photo 1 of 3` } },
+        ),
+      );
+    await rename("Bemptor R40 tablets");
+    const first = await applyCatalogueMigration(M, next, {
+      now: NOW,
+      accept: ["bemptor-r40.photos"],
+    });
+    expect(first[1]).toMatchObject({ group: "photos", outcome: "accepted" });
+    // Only the name and so the alt text change: the photos are the ones accepted.
+    await rename("Bemptor R-40");
+    const later = await applyCatalogueMigration(M, next, { now: NOW });
+    expect(later[1]).toMatchObject({ group: "photos", outcome: "accepted" });
+  });
+
   it("accepts only a change that is in conflict, and writes no record on --check", async () => {
     const check = await applyCatalogueMigration(M, next, {
       now: NOW,
