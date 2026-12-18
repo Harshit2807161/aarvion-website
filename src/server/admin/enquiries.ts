@@ -11,7 +11,8 @@ import { appendAudit } from "../audit.ts";
 import { getDb } from "../db/client.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { ENQUIRIES_COLLECTION, emailState, type EnquiryDoc } from "../enquiries/enquiries.ts";
-import type { StaffContext } from "./guard.ts";
+import { USERS_COLLECTION, type UserDoc } from "../auth/users.ts";
+import { STAFF_NAME_FALLBACK, type StaffContext } from "./guard.ts";
 
 export const ENQUIRY_PAGE = 50;
 const OBJECT_ID = /^[0-9a-f]{24}$/;
@@ -43,7 +44,25 @@ export type StaffEnquiryRow = {
 
 const enquiries = async () => (await getDb()).collection<EnquiryDoc>(ENQUIRIES_COLLECTION);
 
-function toRow(e: EnquiryDoc): StaffEnquiryRow {
+/** Display names of the staff who handled these enquiries, read from `users` (never copied). */
+async function handlerNames(docs: EnquiryDoc[]): Promise<Map<string, string>> {
+  const ids = [...new Set(docs.flatMap((d) => (d.handledBy ? [d.handledBy.toHexString()] : [])))];
+  if (ids.length === 0) return new Map();
+  const users = await (
+    await getDb()
+  )
+    .collection<UserDoc>(USERS_COLLECTION)
+    .find(
+      { _id: { $in: ids.map((id) => new ObjectId(id)) } },
+      { projection: { name: 1, "staff.displayName": 1 } },
+    )
+    .toArray();
+  return new Map(
+    users.map((u) => [u._id.toHexString(), u.staff?.displayName ?? u.name ?? STAFF_NAME_FALLBACK]),
+  );
+}
+
+function toRow(e: EnquiryDoc, names: Map<string, string>): StaffEnquiryRow {
   return {
     id: e._id.toHexString(),
     rev: e.rev ?? 0,
@@ -56,7 +75,7 @@ function toRow(e: EnquiryDoc): StaffEnquiryRow {
     emailState: emailState(e),
     createdAt: e.createdAt.toISOString(),
     handledAt: e.handledAt?.toISOString() ?? null,
-    handledBy: e.handledBy?.name ?? null,
+    handledBy: e.handledBy ? (names.get(e.handledBy.toHexString()) ?? STAFF_NAME_FALLBACK) : null,
   };
 }
 
@@ -80,10 +99,17 @@ export async function listEnquiriesForStaff(
     at: now,
     action: "enquiry.list",
     actor: staff.actor,
-    meta: { status: f.status, count: page.length, after: f.after ?? null },
+    // Which enquiries were shown (ids only), so "who saw this buyer's details" has an answer.
+    meta: {
+      status: f.status,
+      count: page.length,
+      after: f.after ?? null,
+      ids: page.map((d) => d._id.toHexString()).join(","),
+    },
   });
+  const names = await handlerNames(page);
   return {
-    rows: page.map(toRow),
+    rows: page.map((d) => toRow(d, names)),
     next: docs.length > ENQUIRY_PAGE ? page[page.length - 1]!._id.toHexString() : null,
   };
 }
@@ -112,7 +138,7 @@ export async function markEnquiryHandled(i: {
           status: "handled",
           rev: i.expectedRev + 1,
           handledAt: i.now,
-          handledBy: { userId: i.staff.user._id, name: i.staff.displayName },
+          handledBy: i.staff.user._id,
         },
       },
       { session, returnDocument: "after" },
@@ -129,9 +155,9 @@ export async function markEnquiryHandled(i: {
     );
     return doc;
   });
-  if (done) return { ok: true, enquiry: toRow(done) };
+  if (done) return { ok: true, enquiry: toRow(done, await handlerNames([done])) };
   const fresh = await col.findOne({ _id: i.id });
   return fresh
-    ? { ok: false, error: "stale", enquiry: toRow(fresh) }
+    ? { ok: false, error: "stale", enquiry: toRow(fresh, await handlerNames([fresh])) }
     : { ok: false, error: "not_found" };
 }

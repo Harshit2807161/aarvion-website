@@ -109,7 +109,7 @@ describe("GET /api/admin/enquiries", () => {
     expect(more).toEqual([]);
     expect(row).toMatchObject({
       actor: { type: "user", userId: user._id, role: "operations" },
-      meta: { status: "new", count: 2 },
+      meta: { status: "new", count: 2, ids: body.rows.map((r) => r.id).join(",") },
     });
     expect(JSON.stringify(row)).not.toMatch(/buyer|Buyer|98765/);
   });
@@ -188,6 +188,11 @@ describe("POST /api/admin/enquiries/[id]/handled", () => {
       handledAt: clock.now().toISOString(),
       handledBy: user.staff!.displayName,
     });
+    // The buyer's record keeps the staff member's id only; the name is resolved when listed.
+    const stored = await (await getDb()).collection(ENQUIRIES_COLLECTION).findOne({});
+    expect(stored!.handledBy).toEqual(user._id);
+    const listed = (await (await list(cookie, "?status=handled")).json()) as { rows: Row[] };
+    expect(listed.rows[0]).toMatchObject({ handledBy: user.staff!.displayName });
     const [row] = await audit("enquiry.handled");
     expect(row).toMatchObject({ target: { type: "enquiry", id }, actor: { userId: user._id } });
     const again = await handled(cookie, id, { expectedRev: 0 });
