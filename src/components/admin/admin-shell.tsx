@@ -116,6 +116,7 @@ export const ADMIN_LIVE_PAGES: readonly string[] = [
   "/admin/products",
   "/admin/staff",
   "/admin/notifications",
+  "/admin/queues",
 ];
 
 const NAV = [

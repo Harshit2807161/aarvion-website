@@ -278,6 +278,67 @@ export const ADMIN_COPY = {
   },
   // Queues page and return form (D19). Labels from the brief are marked; the rest await owner approval.
   queues: {
+    title: "Queues", // prototype (nav)
+    sub: "Payments, refunds, returns and cash that need a person. Each action is checked by the server, then its queue reloads.",
+    viewOnly: "Your role can see these queues but not act on them.",
+    loadFailed: "This queue could not be loaded. Check your connection and try again.",
+    empty: "Nothing waiting.",
+    more: "Only the oldest are shown here.",
+    seeAll: "Open the full list in Orders",
+    seeMessages: "See failed messages",
+    truncated: "Only the oldest 500 are shown. Close these to see the rest.",
+    cols: {
+      order: "Order",
+      customer: "Customer",
+      payment: "Payment",
+      paymentId: "Payment id",
+      reason: "Reason",
+      amounts: "Paid / order total",
+      rx: "Rx",
+      status: "Status",
+      waiting: "Waiting",
+      action: "Action",
+    },
+    sections: {
+      mismatches: {
+        title: "Payment mismatches", // brief
+        hint: "Payments Razorpay captured that no order could take. Refund each one in full in the Razorpay dashboard, then close it here. Never refund the payment an order is using.",
+      },
+      checkBlocked: {
+        title: "Payment checks blocked", // brief
+        hint: "Unpaid online orders the system stopped checking. Check again asks Razorpay and applies a captured payment. Before Cancel unpaid: a payment of a different amount, or partly refunded, must first be refunded in full in the Razorpay dashboard.",
+      },
+      refundsBlocked: {
+        title: "Refunds blocked", // brief
+        hint: "Fix the cause in Razorpay before you retry. If a refused refund was partly refunded by hand, refund the rest by hand, so it is refunded in full, before you retry. A payment already refunded is never retried: mark it refunded with its Razorpay refund id.",
+      },
+      codToCollect: {
+        title: "COD to collect", // brief
+        hint: "Delivered cash on delivery orders whose cash is not recorded yet. Mark one when the courier has paid the cash in.",
+      },
+      returnsOpen: {
+        title: "Returns", // brief
+        hint: "Open returns waiting for a decision. Approving an online order refunds it in full through Razorpay. Approving a COD order means you hand the cash back yourself.",
+      },
+      returnsCashDue: {
+        title: "COD return cash to hand back",
+        hint: "Approved COD returns. Mark one when the customer has the cash back.",
+      },
+      rxLapsed: {
+        title: "Orders on a lapsed prescription",
+        hint: "The approved prescription on these orders is no longer valid, so they cannot be confirmed, packed or shipped. Next step: put the order on hold with the reason Prescription query, so the customer is asked for a new prescription.",
+      },
+      deadNotifications: {
+        title: "Failed messages",
+        hint: "Messages to customers that could not be sent. Read and resend them on the failed messages page.",
+      },
+    },
+    mismatchReasons: {
+      order: "Paid against another order",
+      amount: "Different amount",
+      refunded: "Partly refunded",
+      state: "Second payment on this order",
+    }, // brief
     errors: {
       stale:
         "This order changed while you were looking at it. It has been read again: check it and try again.",
