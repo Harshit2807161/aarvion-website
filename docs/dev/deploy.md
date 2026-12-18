@@ -135,7 +135,9 @@ step per run; see `src/server/orders/reconcile.ts`).
 - With `PAYMENTS_PROVIDER=none`, every gateway check fails (`payments_disabled`): a prepaid order
   still awaiting payment is checked six times, then left for staff with a
   `payment.check_blocked` audit row. Switching a store with prepaid orders to `none` therefore
-  hands those orders to staff.
+  hands those orders to staff. It is not an env-only switch: while `SITE_CONFIG.onlinePayments` is
+  on, the production gate refuses `none` and the build fails, so turn `onlinePayments` off in the
+  same deploy (a code change) before setting `PAYMENTS_PROVIDER=none`.
 
 ## Prescription file store (Vercel Blob, private)
 
