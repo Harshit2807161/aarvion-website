@@ -241,7 +241,7 @@ export function ProductCreate({
     k: keyof typeof f,
     label: string,
     id: string,
-    extra?: { hint?: string; max?: number; full?: boolean },
+    extra?: { hint?: string; full?: boolean },
   ) => (
     <div className={`field${extra?.full ? " full" : ""}${errs[k] ? " invalid" : ""}`}>
       <label htmlFor={id}>{label}</label>
@@ -337,7 +337,7 @@ export function ProductCreate({
               <span className="hint">{COPY.familyHint}</span>
               {err("family")}
             </div>
-            {text("variant", COPY.variant, "pc-variant", { hint: COPY.variantHint, max: 20 })}
+            {text("variant", COPY.variant, "pc-variant", { hint: COPY.variantHint })}
             <div className={`field${errs.category ? " invalid" : ""}`}>
               <label htmlFor="pc-area">{COPY.area}</label>
               <select
@@ -356,8 +356,8 @@ export function ProductCreate({
               </select>
               {err("category")}
             </div>
-            {text("dosageForm", COPY.form, "pc-form-type", { max: 40 })}
-            {text("packLabel", COPY.pack, "pc-pack", { hint: COPY.packHint, max: 40 })}
+            {text("dosageForm", COPY.form, "pc-form-type")}
+            {text("packLabel", COPY.pack, "pc-pack", { hint: COPY.packHint })}
           </div>
 
           <div className="field">
@@ -480,8 +480,8 @@ export function ProductCreate({
               </label>
               <span className="hint">{rxForced ? COPY.rxForced : COPY.rxOptional}</span>
             </div>
-            {text("maker", COPY.maker, "pc-maker", { max: 120 })}
-            {text("marketer", COPY.marketer, "pc-marketer", { max: 120 })}
+            {text("maker", COPY.maker, "pc-maker")}
+            {text("marketer", COPY.marketer, "pc-marketer")}
           </div>
 
           <div className={`field${errs.photos ? " invalid" : ""}`}>
