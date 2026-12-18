@@ -8,7 +8,7 @@ import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
 import { log } from "../log.ts";
 import { deleteNotificationsForUser } from "../notifications/outbox.ts";
-import { deleteEnquiriesForContacts, verifiedContacts } from "../enquiries/enquiries.ts";
+import { eraseEnquiriesForContacts, verifiedContacts } from "../enquiries/enquiries.ts";
 import {
   PRESCRIPTIONS_COLLECTION,
   RX_STAGING_COLLECTION,
@@ -50,8 +50,10 @@ export type EraseCounts = {
   carts: number;
   prescriptions: number;
   notifications: number;
-  /** Bulk-order enquiries sent with the account's verified phone or email (B1). */
+  /** Bulk-order enquiries deleted: phone and email both the account's verified ones (B1). */
   enquiries: number;
+  /** Enquiries that shared one verified contact: that contact removed, the rest kept. */
+  enquiriesScrubbed: number;
   files: number;
 };
 
@@ -140,9 +142,18 @@ async function sweepUser(
   const sessions = await revokeUserSessions(userId, { session });
   const notifications = await deleteNotificationsForUser(userId, session);
   // A user already gone has no phone or email left to match an enquiry on.
-  const enquiries = user ? await deleteEnquiriesForContacts(verifiedContacts(user), session) : 0;
+  const e = user
+    ? await eraseEnquiriesForContacts(verifiedContacts(user), session)
+    : { deleted: 0, scrubbed: 0 };
   return {
-    counts: { sessions, carts, prescriptions, notifications, enquiries },
+    counts: {
+      sessions,
+      carts,
+      prescriptions,
+      notifications,
+      enquiries: e.deleted,
+      enquiriesScrubbed: e.scrubbed,
+    },
     keys: rx.keys,
     kept: rx.kept,
   };

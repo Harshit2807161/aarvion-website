@@ -1,8 +1,8 @@
 /**
  * The `enquiries` collection (B1): bulk-order enquiries from the store's form. Personal data
  * (DPDP): a buyer's name, phone, email and own words, never logged, audited or put in an error.
- * An enquiry is not tied to an account; the privacy export and erase find a customer's enquiries
- * by their verified phone or email (`listEnquiriesForContacts`, `deleteEnquiriesForContacts`).
+ * An enquiry is not tied to an account: it belongs to one only when both its phone and its email
+ * are the account's verified ones (`listOwnEnquiries`, `eraseEnquiriesForContacts`).
  * Each one expires `ENQUIRY_TTL_MS` after it was sent. No function reads a clock.
  */
 import type { ClientSession, Filter, ObjectId } from "mongodb";
@@ -27,10 +27,10 @@ export type EnquiryDoc = {
   _id: ObjectId;
   kind: "bulk";
   name: string;
-  /** `+91` and ten digits. */
-  phone: string;
-  /** Lowercased. */
-  email: string;
+  /** `+91` and ten digits; null once a privacy erase removed it (the rest is another person's). */
+  phone: string | null;
+  /** Lowercased; null once a privacy erase removed it. */
+  email: string | null;
   request: string;
   productSlug?: string;
   /** False when the inbox cap was reached: no email was queued; the staff list still shows it. */
@@ -85,32 +85,70 @@ export function verifiedContacts(user: Parameters<typeof verifiedDestination>[0]
   return { phone: verifiedDestination(user, "sms"), email: verifiedDestination(user, "email") };
 }
 
-function byContacts(c: Contacts): Filter<EnquiryDoc> | null {
-  const or: Filter<EnquiryDoc>[] = [];
-  if (c.phone) or.push({ phone: { $eq: c.phone } });
-  if (c.email) or.push({ email: { $eq: c.email.toLowerCase() } });
-  return or.length > 0 ? { $or: or } : null;
+/**
+ * An account's own enquiries: both the phone and the email are its verified ones. Anyone can type
+ * someone else's phone or email into the form, so one shared contact never makes an enquiry theirs.
+ */
+function own(c: Contacts): Filter<EnquiryDoc> | null {
+  return c.phone && c.email ? { phone: { $eq: c.phone }, email: { $eq: c.email } } : null;
 }
 
-/** The enquiries sent with this phone or email, newest first, at most `limit`. */
-export async function listEnquiriesForContacts(c: Contacts, limit: number): Promise<EnquiryDoc[]> {
-  const filter = byContacts(c);
-  if (!filter) return [];
-  return (await enquiries()).find(filter).sort({ createdAt: -1 }).limit(limit).toArray();
+/** Enquiries that share one verified contact with the account but are not its own. */
+function partial(c: Contacts): Filter<EnquiryDoc>[] {
+  const out: Filter<EnquiryDoc>[] = [];
+  if (c.phone) out.push({ phone: { $eq: c.phone }, email: { $ne: c.email } });
+  if (c.email) out.push({ email: { $eq: c.email }, phone: { $ne: c.phone } });
+  return out;
 }
 
-/** How many enquiries were sent with this phone or email. */
-export async function countEnquiriesForContacts(c: Contacts): Promise<number> {
-  const filter = byContacts(c);
-  return filter ? (await enquiries()).countDocuments(filter) : 0;
+/** The account's own enquiries, newest first, at most `limit`, and how many there are in all. */
+export async function listOwnEnquiries(
+  c: Contacts,
+  limit: number,
+): Promise<{ docs: EnquiryDoc[]; total: number }> {
+  const filter = own(c);
+  if (!filter) return { docs: [], total: 0 };
+  const col = await enquiries();
+  const [docs, total] = await Promise.all([
+    col.find(filter).sort({ createdAt: -1 }).limit(limit).toArray(),
+    col.countDocuments(filter),
+  ]);
+  return { docs, total };
 }
 
-/** Deletes the enquiries sent with this phone or email, in the caller's transaction. */
-export async function deleteEnquiriesForContacts(
+/** How many enquiries share one verified contact with the account without being its own. */
+export async function countPartialEnquiries(c: Contacts): Promise<number> {
+  const ors = partial(c);
+  return ors.length > 0 ? (await enquiries()).countDocuments({ $or: ors }) : 0;
+}
+
+/**
+ * The erase's part, in the caller's transaction: deletes the account's own enquiries, and from one
+ * that only shares a contact removes that contact (set to null), keeping the other person's record.
+ */
+export async function eraseEnquiriesForContacts(
   c: Contacts,
   session: ClientSession,
-): Promise<number> {
-  const filter = byContacts(c);
-  if (!filter) return 0;
-  return (await (await enquiries()).deleteMany(filter, { session })).deletedCount;
+): Promise<{ deleted: number; scrubbed: number }> {
+  const col = await enquiries();
+  const ownFilter = own(c);
+  const deleted = ownFilter ? (await col.deleteMany(ownFilter, { session })).deletedCount : 0;
+  let scrubbed = 0;
+  if (c.phone) {
+    const r = await col.updateMany(
+      { phone: { $eq: c.phone } },
+      { $set: { phone: null } },
+      { session },
+    );
+    scrubbed += r.modifiedCount;
+  }
+  if (c.email) {
+    const r = await col.updateMany(
+      { email: { $eq: c.email } },
+      { $set: { email: null } },
+      { session },
+    );
+    scrubbed += r.modifiedCount;
+  }
+  return { deleted, scrubbed };
 }

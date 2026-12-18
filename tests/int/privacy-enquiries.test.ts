@@ -8,14 +8,15 @@ import { resetDepsForTests } from "@/server/deps";
 import { ENQUIRIES_COLLECTION, createBulkEnquiry } from "@/server/enquiries/enquiries";
 import { NOTIFICATIONS_COLLECTION } from "@/server/notifications/outbox";
 import { eraseUser } from "@/server/privacy/erase";
-import { ENQUIRY_EXPORT_MAX, NOT_ON_ACCOUNT, buildExport } from "@/server/privacy/export";
+import { ENQUIRY_EXPORT_MAX, buildExport } from "@/server/privacy/export";
 import { PRIVACY_REQUESTS_COLLECTION, openDeleteRequest } from "@/server/privacy/requests";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { signedIn } from "../helpers/session";
 
-// An enquiry is not tied to an account: the export and the erase find a customer's enquiries by
-// the account's verified phone or email, never by an unverified one.
+// An enquiry belongs to an account only when both its phone and its email are the account's
+// verified ones. One that shares only one verified contact is counted in the export, never shown,
+// and the erase removes just that contact from it. Unverified contacts match nothing.
 const PHONE = "+919812345678";
 let clock: ReturnType<typeof installClock>;
 
@@ -57,17 +58,19 @@ async function customer() {
   return user;
 }
 
+const OTHER =
+  "1 other enquiry uses your phone number or email address with someone else’s details; contact us if you need it.";
+const erase = async (userId: ObjectId) => {
+  const { id } = await openDeleteRequest(userId, clock.now());
+  return eraseUser({ requestId: new ObjectId(id), now: clock.now() });
+};
+
 describe("enquiries in the privacy export and erase", () => {
-  it("exports the enquiries sent with the verified phone or email, and no one else's", async () => {
+  it("exports and erases an enquiry whose phone and email are both the account's", async () => {
     const user = await customer();
-    await enquiry(PHONE, "other@example.com", "Sent with my phone, to a clinic email.");
-    clock.advance(1000);
-    await enquiry("+919000000001", "asha@example.com");
-    await enquiry("+919000000002", "someone@example.com");
-    clock.advance(1000);
     await enquiry(PHONE, "asha@example.com", "Sent with both of my contacts.");
+    const other = await enquiry("+919000000002", "someone@example.com");
     const body = await buildExport(user._id, clock.now());
-    // Only a contact that is the account's own is shown; the name needs both to match.
     expect(body.enquiries).toEqual([
       {
         name: "Asha Verma",
@@ -76,37 +79,76 @@ describe("enquiries in the privacy export and erase", () => {
         request: "Sent with both of my contacts.",
         productSlug: null,
         status: "new",
-        createdAt: "2026-12-17T05:00:02.000Z",
+        createdAt: "2026-12-17T05:00:00.000Z",
       },
-      {
-        name: NOT_ON_ACCOUNT,
-        phone: NOT_ON_ACCOUNT,
-        email: "asha@example.com",
-        request: "Forty packs a month, please.",
-        productSlug: null,
-        status: "new",
-        createdAt: "2026-12-17T05:00:01.000Z",
-      },
-      expect.objectContaining({
-        name: NOT_ON_ACCOUNT,
-        phone: PHONE,
-        email: NOT_ON_ACCOUNT,
-        request: "Sent with my phone, to a clinic email.",
-      }),
     ]);
     expect(body.enquiriesNote).toBeNull();
+    expect(body.enquiriesOtherNote).toBeNull();
+    expect(await erase(user._id)).toMatchObject({
+      ok: true,
+      counts: { enquiries: 1, enquiriesScrubbed: 0 },
+    });
+    expect((await remaining()).map((d) => d._id)).toEqual([other]);
   });
 
-  it("exports at most the newest ENQUIRY_EXPORT_MAX, says how many it left out, and never refuses", async () => {
+  it("counts a phone-only match without showing it, and the erase removes only the phone", async () => {
+    const user = await customer();
+    const id = await enquiry(PHONE, "clinic@example.com", "Someone else's request text.");
+    const body = await buildExport(user._id, clock.now());
+    expect(body.enquiries).toEqual([]);
+    expect(body.enquiriesOtherNote).toBe(OTHER);
+    expect(JSON.stringify(body)).not.toMatch(/clinic@|Someone else/);
+    expect(await erase(user._id)).toMatchObject({
+      ok: true,
+      counts: { enquiries: 0, enquiriesScrubbed: 1 },
+    });
+    const [doc] = await remaining();
+    expect(doc).toMatchObject({ _id: id, phone: null, email: "clinic@example.com" });
+  });
+
+  it("counts an email-only match without showing it, and the erase removes only the email", async () => {
+    const user = await customer();
+    const id = await enquiry("+919000000001", "asha@example.com", "Someone else's request text.");
+    const body = await buildExport(user._id, clock.now());
+    expect(body.enquiries).toEqual([]);
+    expect(body.enquiriesOtherNote).toBe(OTHER);
+    await erase(user._id);
+    const [doc] = await remaining();
+    expect(doc).toMatchObject({ _id: id, phone: "+919000000001", email: null });
+  });
+
+  it("matches nothing on an unverified contact", async () => {
+    const { user } = await signedIn({ phone: PHONE });
+    await (
+      await getDb()
+    )
+      .collection(USERS_COLLECTION)
+      .updateOne({ _id: user._id }, { $set: { email: "asha@example.com" } });
+    // Both contacts are the user's, but the email is not verified: not theirs, only a phone match.
+    const id = await enquiry(PHONE, "asha@example.com");
+    const other = await enquiry("+919000000001", "asha@example.com");
+    const body = await buildExport(user._id, clock.now());
+    expect(body.enquiries).toEqual([]);
+    expect(body.enquiriesOtherNote).toBe(OTHER);
+    await erase(user._id);
+    const docs = await remaining();
+    expect(docs).toEqual([
+      expect.objectContaining({ _id: id, phone: null, email: "asha@example.com" }),
+      expect.objectContaining({ _id: other, phone: "+919000000001", email: "asha@example.com" }),
+    ]);
+  });
+
+  it("exports at most the newest ENQUIRY_EXPORT_MAX of the account's own, with a note, never a 409", async () => {
     const user = await customer();
     const col = (await getDb()).collection(ENQUIRIES_COLLECTION);
     await col.insertMany(
       Array.from({ length: ENQUIRY_EXPORT_MAX + 3 }, (_, i) => ({
         kind: "bulk",
-        name: "Someone Else",
+        name: "Asha Verma",
         phone: PHONE,
-        email: "x@example.com",
+        email: "asha@example.com",
         request: `Enquiry number ${i}`,
+        notified: true,
         status: "new",
         createdAt: new Date(clock.now().getTime() + i * 1000),
         expiresAt: new Date(clock.now().getTime() + 86_400_000),
@@ -116,31 +158,5 @@ describe("enquiries in the privacy export and erase", () => {
     expect(body.enquiries).toHaveLength(ENQUIRY_EXPORT_MAX);
     expect(body.enquiries[0]!.request).toBe(`Enquiry number ${ENQUIRY_EXPORT_MAX + 2}`);
     expect(body.enquiriesNote).toBe("3 older enquiries not included");
-  });
-
-  it("does not export or erase on an unverified email", async () => {
-    const { user } = await signedIn({ phone: PHONE });
-    await (
-      await getDb()
-    )
-      .collection(USERS_COLLECTION)
-      .updateOne({ _id: user._id }, { $set: { email: "asha@example.com" } });
-    const other = await enquiry("+919000000001", "asha@example.com");
-    expect((await buildExport(user._id, clock.now())).enquiries).toEqual([]);
-    const { id } = await openDeleteRequest(user._id, clock.now());
-    const res = await eraseUser({ requestId: new ObjectId(id), now: clock.now() });
-    expect(res).toMatchObject({ ok: true, counts: { enquiries: 0 } });
-    expect((await remaining()).map((d) => d._id)).toEqual([other]);
-  });
-
-  it("erases them with the account and counts them", async () => {
-    const user = await customer();
-    await enquiry(PHONE, "x@example.com");
-    await enquiry("+919000000001", "asha@example.com");
-    const kept = await enquiry("+919000000002", "someone@example.com");
-    const { id } = await openDeleteRequest(user._id, clock.now());
-    const res = await eraseUser({ requestId: new ObjectId(id), now: clock.now() });
-    expect(res).toMatchObject({ ok: true, counts: { enquiries: 2 } });
-    expect((await remaining()).map((d) => d._id)).toEqual([kept]);
   });
 });

@@ -32,15 +32,17 @@ account": send them to the account page.
 | the cart | the audit rows (ids and counts only) |
 | every notification sent to them | the `privacy_requests` row (ids and states), for 3 years after it closes |
 | every prescription **no** order references, and its file | |
-| every bulk-order enquiry sent with the account's **verified** phone or email (B1) | |
+| every bulk-order enquiry whose phone **and** email are both the account's verified ones (B1) | an enquiry that shares only one of them: the erase removes that phone or email from it (set to null) and keeps the rest, another person's record |
 
 The same phone or email can sign up again afterwards; it is a new account with a new id.
 
 ## Bulk-order enquiries from someone with no account
 
-An enquiry is not tied to an account. A signed-in customer's export lists the enquiries sent with
-their verified phone or email (newest 100; a contact that is not theirs reads "not on your
-account", and so does the name unless both match), and the erase deletes them. Someone with no
+An enquiry is not tied to an account, and anyone can type someone else's phone or email into the
+form, so an enquiry belongs to an account only when both its phone and its email are the account's verified ones. A signed-in customer's export lists those in full (newest 100, with a note on
+any older ones) and only counts the enquiries that share one of their contacts ("N other
+enquiries use your phone number or email address with someone else’s details; contact us if you
+need them"), with no content. Someone with no
 account who asks for their enquiry data writes to the grievance officer. Check that the request
 comes from that email or phone (reply to it, or call the number back), then, in the shell set up
 as below:
@@ -49,8 +51,10 @@ as below:
 mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); printjson(d.enquiries.find({ $or: [{ email: "<email, lowercase>" }, { phone: "+91<10 digits>" }] }, { name: 1, email: 1, phone: 1, request: 1, createdAt: 1 }).toArray())'
 ```
 
-Send what it prints to that address only. To erase, run the same filter with `deleteMany` instead
-of `find`. Enquiries also expire 180 days after they were sent.
+Send only the enquiries where **both** the phone and the email are the asker's, and only to them.
+To erase, delete those (`deleteMany` with both fields), and set the asker's phone or email to
+`null` on the ones that share only one (`updateMany({ phone: "+91…" }, { $set: { phone: null } })`,
+likewise `email`), as the erase does. Enquiries also expire 180 days after they were sent.
 
 ## Before you start
 
