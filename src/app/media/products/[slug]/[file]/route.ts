@@ -39,6 +39,10 @@ export const GET = withErrors(async (_req, ctx: Ctx) => {
     headers: {
       "Content-Type": "image/webp",
       "Cache-Control": "public, max-age=31536000, immutable",
+      // H16 m14: Vercel's CDN keeps a function's response only on a CDN directive (`max-age` is
+      // the browser's), so without this every direct hit ran the function and a Blob read. The
+      // URL carries the content hash, so it never changes under the same name.
+      "CDN-Cache-Control": "public, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
     },
   });
