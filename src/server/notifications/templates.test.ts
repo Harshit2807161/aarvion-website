@@ -4,7 +4,14 @@ import { SITE_CONFIG } from "@/config/site";
 import { findClaims } from "../../../tests/helpers/claims";
 import { NOTIFY_TYPES, SMS_TEMPLATES, notifyTypeFor, notifyVarsSchema, orderLink } from "./rules";
 import type { NotifyType, NotifyVars, SmsTemplate } from "./rules";
-import { DLT_TEXT, SMS_VAR_ORDER, fillDlt, renderEmail, renderSms } from "./templates";
+import {
+  DLT_TEXT,
+  SMS_VAR_ORDER,
+  fillDlt,
+  renderEmail,
+  renderEnquiryEmail,
+  renderSms,
+} from "./templates";
 
 const APP = "https://shop.example.test";
 const NUMBER = "AAR-2611-00042";
@@ -336,5 +343,23 @@ describe("privacy and claims", () => {
       expect(text.toLowerCase()).not.toMatch(/prescription|\brx\b|upload/);
     }
     expect(DLT_TEXT.rx_rejected).toContain("See what to do next");
+  });
+});
+
+describe("renderEnquiryEmail", () => {
+  it("says a contact was removed when a privacy erase nulled it", () => {
+    const { text, html } = renderEnquiryEmail({
+      name: "Asha Verma",
+      phone: null,
+      email: "clinic@example.com",
+      request: "Forty packs a month.",
+      ref: "6761c0a5e3b2a1f0c9d8e7f6",
+      createdAt: new Date("2026-12-17T05:00:00Z"),
+    });
+    expect(text).toContain("Phone: removed at that person’s request");
+    expect(text).toContain("Ref: 6761c0a5e3b2a1f0c9d8e7f6");
+    expect(html).toContain("Ref: 6761c0a5e3b2a1f0c9d8e7f6");
+    expect(html).toContain("Email: clinic@example.com");
+    expect(text).toContain("Sent: 17 Dec 2026, 10:30 am IST");
   });
 });

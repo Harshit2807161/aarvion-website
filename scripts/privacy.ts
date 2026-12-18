@@ -98,8 +98,16 @@ async function main(argv: string[]): Promise<void> {
   else {
     const c = res.counts;
     console.log(
-      `erased ${request!.userId.toHexString()} sessions:${c.sessions} carts:${c.carts} prescriptions:${c.prescriptions} notifications:${c.notifications} files:${c.files}`,
+      `erased ${request!.userId.toHexString()} sessions:${c.sessions} carts:${c.carts} prescriptions:${c.prescriptions} notifications:${c.notifications} enquiries:${c.enquiries} enquiriesScrubbed:${c.enquiriesScrubbed} files:${c.files}`,
     );
+    // Ids only: each of these enquiries was also emailed to ENQUIRY_INBOX under "Ref: <id>",
+    // and those emails are deleted by hand (docs/dev/runbooks/handle-a-privacy-request.md).
+    if (res.enquiryIds.deleted.length > 0) {
+      console.log(`enquiries deleted: ${res.enquiryIds.deleted.join(" ")}`);
+    }
+    if (res.enquiryIds.scrubbed.length > 0) {
+      console.log(`enquiries scrubbed: ${res.enquiryIds.scrubbed.join(" ")}`);
+    }
     if (c.files < c.prescriptions) {
       console.error(
         "note: some prescription files were not deleted here; the hourly sweep removes them",

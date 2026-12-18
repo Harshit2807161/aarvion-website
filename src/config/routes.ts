@@ -17,6 +17,9 @@ export const ROUTES = {
   account: "/account",
   uploadRx: "/account/prescriptions",
   contact: "/contact",
+  /** The bulk-order enquiry form (B1); `bulkOrder(slug)` starts its request with that product. */
+  bulkOrders: "/bulk-orders",
+  bulkOrder: (slug: string) => `/bulk-orders?product=${encodeURIComponent(slug)}`,
   /** Sections of the home page. */
   how: "/#how",
   questions: "/#questions",

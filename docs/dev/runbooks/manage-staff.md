@@ -41,8 +41,7 @@ Do this on each database (`aarvion_preview`, `aarvion_prod`) after `pnpm db:inde
    It prints `created <userId> (o***@e***.com) role:admin` for a new person, or `updated …` if
    they already shopped with that email or phone. A new user has no verified email or phone yet.
 2. The owner signs in on the site with that email (or phone) and the OTP. The login is a staff
-   session (30 minutes idle, 12 hours absolute). The admin pages (`/admin`) are **planned**
-   (Phase D, task D14); until they ship, `GET /api/admin/me` answers 200 for that session. A
+   session (30 minutes idle, 12 hours absolute), and `/admin` opens the dashboard. A
    granted user skips sign-up, so no name or consent is collected from staff at first login.
 3. Check: `pnpm -s staff list` shows the id with `admin  active`.
 4. Grant a second admin the same way soon: the last active admin can never be demoted or
