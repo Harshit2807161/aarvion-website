@@ -2,6 +2,8 @@ import type { ClientSession, Filter, ObjectId } from "mongodb";
 import { z } from "zod";
 import { plainText, type AddressSnapshot } from "../account/addresses.ts";
 import { appendAudit, type AuditEntry } from "../audit.ts";
+import { USERS_COLLECTION } from "../auth/users.ts";
+import { fenceUserCart } from "../cart/carts.ts";
 import type { CartTotals } from "../catalogue/cart-totals.ts";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
@@ -1573,6 +1575,11 @@ export async function recordCodCollected(i: {
  * `{ reason }`; the note is never audited). Conditional on `{ _id, rev }` as read, `delivered` and
  * no return yet, and `$inc`s `rev`, so of two callers exactly one writes. Null when nothing
  * matched (re-read to see why). The caller has checked the window; no status change, no message.
+ *
+ * H16 m13: the transaction also writes the customer's cart document (`fenceUserCart`), the write a
+ * privacy erase makes too, so the two conflict instead of both committing, and it answers
+ * `"customer_erased"` (writing nothing) when the customer is gone, so a return is never opened on
+ * an erased customer's order, whose cash-back would have no account behind it.
  */
 export async function openReturn(i: {
   orderId: ObjectId;
@@ -1582,7 +1589,24 @@ export async function openReturn(i: {
   note: string | null;
   now: Date;
   actor: Extract<AuditEntry["actor"], { type: "user" }>;
-}): Promise<OrderDoc | null> {
+}): Promise<OrderDoc | null | "customer_erased"> {
+  try {
+    return await openReturnTx(i);
+  } catch (e) {
+    if (e instanceof CustomerErased) return "customer_erased";
+    throw e;
+  }
+}
+
+/** Thrown inside `openReturn`'s transaction to abort it when the customer has been erased. */
+class CustomerErased extends Error {
+  constructor() {
+    super("customer erased");
+    this.name = "CustomerErased";
+  }
+}
+
+function openReturnTx(i: Parameters<typeof openReturn>[0]): Promise<OrderDoc | null> {
   return withTransaction(async (session) => {
     const ret: OrderReturn = {
       reason: i.reason,
@@ -1605,6 +1629,12 @@ export async function openReturn(i: {
       { returnDocument: "after", session },
     );
     if (!updated) return null;
+    await fenceUserCart(updated.userId, i.now, session);
+    const db = await getDb();
+    const user = await db
+      .collection(USERS_COLLECTION)
+      .findOne({ _id: updated.userId }, { session, projection: { _id: 1 } });
+    if (!user) throw new CustomerErased();
     await appendAudit(
       {
         at: i.now,

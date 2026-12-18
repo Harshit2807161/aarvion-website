@@ -43,6 +43,7 @@ export type ActOnReturnError =
   | "no_open_return"
   | "not_refundable"
   | "not_settleable"
+  | "customer_erased"
   | Exclude<ReturnType<typeof returnWindow>, "ok">;
 
 export type ActOnReturnResult =
@@ -139,6 +140,8 @@ export async function actOnReturn(i: {
       now,
       actor: staff.actor,
     });
+    // H16 m13: the customer was erased meanwhile; no return is opened on their order.
+    if (opened === "customer_erased") return { ok: false, error: "customer_erased", order };
     return opened ? { ok: true, order: opened, refund: null } : lost(order);
   }
 

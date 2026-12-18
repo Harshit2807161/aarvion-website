@@ -34,15 +34,30 @@ describe("PERSONAL_DATA", () => {
     }
   });
 
-  it("also lists every collection named by a *_COLLECTION constant, registered or not", () => {
+  it("finds collection names in every form the scan must catch (H16 m4)", () => {
+    const src = [
+      'export const A_COLLECTION = "alpha";',
+      "const B_COLLECTION: string = 'beta';",
+      "export const C_COLLECTION = `gamma`;",
+      'db.collection("delta").find({});',
+      "db.collection<Doc>('epsilon');",
+      "(await getDb()).collection(`zeta`)",
+      "db.collection(name);",
+    ].join("\n");
+    expect([...collectionNames(src)].sort()).toEqual(
+      ["alpha", "beta", "delta", "epsilon", "gamma", "zeta"].sort(),
+    );
+  });
+
+  it("also lists every collection the server names, by constant or by literal, registered or not", () => {
     const serverDir = resolve(fileURLToPath(import.meta.url), "../..");
-    const named = new Set<string>(["audit_logs"]); // audit.ts names it as a literal
+    const named = new Set<string>();
     for (const f of globSync("**/*.ts", { cwd: serverDir })) {
       if (/\.test\.ts$/.test(f)) continue;
-      const src = readFileSync(resolve(serverDir, f), "utf8");
-      for (const m of src.matchAll(/_COLLECTION\s*=\s*"(\w+)"/g)) named.add(m[1]!);
+      for (const n of collectionNames(readFileSync(resolve(serverDir, f), "utf8"))) named.add(n);
     }
     expect(named.size).toBeGreaterThan(15);
+    expect(named.has("audit_logs"), "audit.ts names it as a literal").toBe(true);
     const listed = new Set(PERSONAL_DATA.map((e) => e.collection));
     expect([...named].filter((n) => !listed.has(n))).toEqual([]);
   });
@@ -119,6 +134,11 @@ describe("PERSONAL_DATA", () => {
     expect(entry("products").retention).toEqual({ kind: "kept", why: "not_personal" });
   });
 
+  it("tells the customer an approved prescription still valid is kept until it expires (H16 m3)", () => {
+    // kept.ts keeps an approved Rx until validUntil has passed, whatever its age.
+    expect(entry("prescriptions").notice).toMatch(/approved.*valid.*kept until/i);
+  });
+
   it("states the enquiry retention the constant sets", () => {
     expect(entry("enquiries").notice).toContain(`${ENQUIRY_RETENTION_DAYS} days`);
     expect(ENQUIRY_TTL_MS).toBe(ENQUIRY_RETENTION_DAYS * 86_400_000);
@@ -142,3 +162,15 @@ describe("indexes this task adds", () => {
     expect(getRegisteredIndexes("rx_staging").map((i) => i.name)).toContain("userId_1");
   });
 });
+
+/**
+ * Collection names in a source file: a `*_COLLECTION` constant (typed or not; any quote) and a
+ * string-literal `.collection(...)` argument (with or without a type argument).
+ */
+function collectionNames(src: string): Set<string> {
+  const names = new Set<string>();
+  const constant = /_COLLECTION\s*(?::[^=]+)?=\s*["'`](\w+)["'`]/g;
+  const literal = /\.collection\s*(?:<[^>]*>)?\(\s*["'`](\w+)["'`]/g;
+  for (const re of [constant, literal]) for (const m of src.matchAll(re)) names.add(m[1]!);
+  return names;
+}
