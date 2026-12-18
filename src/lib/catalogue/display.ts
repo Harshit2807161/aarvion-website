@@ -46,9 +46,9 @@ export function packDisplay(p: Pick<PublicProduct, "packLabel" | "dosageForm">):
   return pack.replace(/(\d) (?=[A-Za-zµ%])/g, `$1${NBSP}`);
 }
 
-/** The runs of digits in a variant label: "R40" gives ["40"], "50/500" gives ["50", "500"]. */
+/** The numbers in a variant label, decimals whole: "R40" gives ["40"], "12.5/500" ["12.5", "500"]. */
 export function strengthTokens(variantLabel: string | null): string[] {
-  return variantLabel?.match(/\d+/g) ?? [];
+  return variantLabel?.match(/\d+(?:\.\d+)?/g) ?? [];
 }
 
 /** The brand without its form: "Hyloage Eye Drops" gives "Hyloage". */

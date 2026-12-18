@@ -180,15 +180,15 @@ describe("a 409 carries the fresh cart's rev, so a resubmit with it is accepted"
   });
 
   it("after a retired product was pruned from the cart by the 409 itself", async () => {
-    await addToCart(s.user._id, "bemptor-180", 1, clock.now());
+    await addToCart(s.user._id, "caftop", 1, clock.now());
     const i = await input();
-    await setProduct("bemptor-180", { active: false });
+    await setProduct("caftop", { active: false });
     const { refused, retried } = await resubmit(i);
     // The prune wrote the cart (rev 2 -> 3); the 409 carries the rev after that write.
     expect(refused).toMatchObject({
       error: "cart_changed",
       cartRev: 3,
-      cart: { lines: [{ slug: "sacuwin-100" }], removed: ["bemptor-180"] },
+      cart: { lines: [{ slug: "sacuwin-100" }], removed: ["caftop"] },
     });
     expect(retried).toMatchObject({ ok: true, draft: { totals: { payablePaise: 77400 } } });
   });

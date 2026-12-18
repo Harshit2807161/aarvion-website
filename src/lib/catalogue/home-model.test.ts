@@ -14,11 +14,14 @@ describe("homeModel", () => {
       "diabetology",
       "ophthalmology",
       "respiratory",
+      "gastroenterology",
+      "orthopaedics",
+      "urology",
     ]);
   });
 
   it("counts every product and knows they all need a prescription", () => {
-    expect(model.total).toBe(11);
+    expect(model.total).toBe(51);
     expect(model.allRx).toBe(true);
   });
 
@@ -28,11 +31,11 @@ describe("homeModel", () => {
   });
 
   it("lists the coming-soon categories by name, hidden ones left out", () => {
-    expect(model.comingSoon.map((c) => c.name)).toEqual([
-      "Digestive care",
-      "Bone and joint care",
-      "Urinary care",
-    ]);
+    expect(model.comingSoon).toEqual([]);
+    const soon = CATEGORY_LIST.map((c) =>
+      c.slug === "urology" ? { ...c, status: "coming_soon" as const } : c,
+    );
+    expect(homeModel(products, soon).comingSoon.map((c) => c.name)).toEqual(["Urinary care"]);
   });
 
   it("drops a live category that has no products", () => {
@@ -46,16 +49,25 @@ describe("homeModel", () => {
 
 describe("tileList", () => {
   it("collapses a strength family and keeps hyphenated names whole", () => {
-    expect(tileList(group("cardiology"))).toBe("Sacuwin 50, 100 and 200, Bemptor-180, Bemptor-R40");
+    expect(tileList(group("cardiology"))).toBe(
+      "Sacuwin 50, 100 and 200, Bemptor-R40, Pitatab 2 and 4, Pitatab-F and 2 more",
+    );
   });
 
   it("strips the Eye Drops suffix", () => {
-    expect(tileList(group("ophthalmology"))).toBe("Hyloage, Sysnet Ultra, Caftop, Oloage-KT");
+    expect(tileList(group("ophthalmology"))).toBe("Hyloage, Hyloage-PG, Sysnet Ultra, Caftop and 1 more");
   });
 
-  it("names a single product whole", () => {
-    expect(tileList(group("diabetology"))).toBe("Vildage-M 50/500");
-    expect(tileList(group("respiratory"))).toBe("Mucohelp");
+  it("names every product of a short list whole", () => {
+    expect(tileList(group("respiratory"))).toBe("Mucohelp, Erdogem, Erdogem-AB");
+    expect(tileList(group("urology"))).toBe("Silonice 8, Silonice D8");
+  });
+
+  it("names four families at most, then how many products are left", () => {
+    expect(tileList(group("diabetology"))).toBe(
+      "Vildage-M 50/500 and 50/1000, Glyciwin-M1, Glyciwin-M2, Istaglip 50 and 100, Istaglip D 10/100 and 20 more",
+    );
+    expect(tileList(group("diabetology"), 100)).not.toContain("more");
   });
 });
 
@@ -67,8 +79,19 @@ describe("bentoTiles", () => {
       "ophthalmology",
       "diabetology",
       "respiratory",
+      "gastroenterology",
+      "orthopaedics",
+      "urology",
     ]);
-    expect(tiles.map((t) => t.tile)).toEqual(["tile-cardio", "tile-eye", "tile-diab", "tile-resp"]);
+    expect(tiles.map((t) => t.tile)).toEqual([
+      "tile-cardio",
+      "tile-eye",
+      "tile-diab",
+      "tile-resp",
+      "tile-more tile-span-1",
+      "tile-more tile-span-1",
+      "tile-more tile-span-2",
+    ]);
   });
 
   it("takes the art in layout order", () => {
@@ -85,83 +108,87 @@ describe("bentoTiles", () => {
     expect(bentoTiles(m)[0]!.art.map((p) => p.slug)).toEqual(["bemptor-r40", "sacuwin-100"]);
   });
 
-  it("puts a live category the layout does not know last, as a diabetes-style tile", () => {
+  it("spans the extra cells so each row of four is full", () => {
+    const without = (slugs: string[]) =>
+      bentoTiles(homeModel(products.filter((p) => !slugs.includes(p.category)), CATEGORY_LIST))
+        .filter((t) => t.tile.startsWith("tile-more"))
+        .map((t) => t.tile.replace("tile-more ", ""));
+    expect(without(["urology"])).toEqual(["tile-span-2", "tile-span-2"]);
+    expect(without(["urology", "orthopaedics"])).toEqual(["tile-span-4"]);
+    expect(without(["urology", "orthopaedics", "gastroenterology"])).toEqual([]);
+  });
+
+  it("puts a live category the layout does not know last, as an extra cell with no art", () => {
     const extraCat = {
-      slug: "urology",
-      name: "Urinary care",
+      slug: "pain-management",
+      name: "Pain care",
       status: "live",
-      sortOrder: 9,
+      sortOrder: 0,
     } as const;
-    const extra = { ...products[0]!, slug: "x", name: "X", category: "urology" } as const;
+    const extra = { ...products[0]!, slug: "x", name: "X", category: "pain-management" } as const;
     const m = homeModel(
       [...products, extra],
-      [...CATEGORY_LIST.filter((c) => c.slug !== "urology"), extraCat],
+      [...CATEGORY_LIST.filter((c) => c.slug !== "pain-management"), extraCat],
     );
     const tiles = bentoTiles(m);
-    expect(tiles.at(-1)!.category.slug).toBe("urology");
-    expect(tiles.at(-1)!.tile).toBe("tile-diab");
+    expect(tiles.at(-1)!.category.slug).toBe("pain-management");
+    expect(tiles.at(-1)!.tile).toBe("tile-more tile-span-1");
     expect(tiles.at(-1)!.art).toEqual([]);
   });
 });
 
 describe("railPlan", () => {
   const rails = railPlan(model);
+  /** The model with only these categories, each cut to `n` products. */
+  const cut = (n: Record<string, number>) => ({
+    ...model,
+    groups: model.groups
+      .filter((g) => g.category.slug in n)
+      .map((g) => ({ ...g, products: g.products.slice(0, n[g.category.slug]) })),
+  });
 
-  it("makes a rail of each category with several products, then one shared rail", () => {
-    expect(rails.map((r) => r.id)).toEqual(["heart-care", "eye-care", "diabetes-care"]);
-    expect(rails.map((r) => r.title)).toEqual([
+  it("makes a rail of each category with several products, in category order", () => {
+    expect(rails.map((r) => r.id)).toEqual([
+      "heart-care",
+      "diabetes-care",
+      "eye-care",
+      "respiratory-care",
+      "digestive-care",
+      "bone-and-joint-care",
+      "urinary-care",
+    ]);
+    expect(rails.map((r) => r.products.length)).toEqual([9, 27, 5, 3, 2, 3, 2]);
+    expect(rails.every((r) => !r.aside && r.extraIds.length === 0)).toBe(true);
+  });
+
+  it("puts every single-product category on one shared rail last, with the aside", () => {
+    const plan = railPlan(cut({ cardiology: 5, diabetology: 1, ophthalmology: 4, respiratory: 1 }));
+    expect(plan.map((r) => r.title)).toEqual([
       "Heart care",
       "Eye care",
       "Diabetes and respiratory care",
     ]);
-    expect(rails.map((r) => r.products.length)).toEqual([5, 4, 2]);
+    expect(plan.map((r) => r.aside)).toEqual([false, false, true]);
+    expect(plan.map((r) => r.extraIds)).toEqual([[], [], ["respiratory-care"]]);
+    expect(plan[2]!.categories.map((c) => c.slug)).toEqual(["diabetology", "respiratory"]);
   });
 
-  it("cycles the rises and puts the aside and the extra anchors on the shared rail only", () => {
-    expect(rails.map((r) => r.rise)).toEqual([80, 110, 90]);
-    expect(rails.map((r) => r.aside)).toEqual([false, false, true]);
-    expect(rails.map((r) => r.extraIds)).toEqual([[], [], ["respiratory-care"]]);
-    expect(rails[2]!.categories.map((c) => c.slug)).toEqual(["diabetology", "respiratory"]);
-  });
-
-  it("starts the rises again after the third rail", () => {
-    const many = {
-      ...model,
-      groups: [...model.groups, ...model.groups].map((g, i) => ({
-        ...g,
-        products: [...g.products, ...g.products].slice(0, 2 + (i % 2)),
-      })),
-    };
-    expect(railPlan(many).map((r) => r.rise)).toEqual(
-      [80, 110, 90, 80, 110, 90, 80, 110].slice(0, railPlan(many).length),
-    );
+  it("cycles the rises through RAIL_RISES", () => {
+    expect(rails.map((r) => r.rise)).toEqual([80, 110, 90, 80, 110, 90, 80]);
   });
 
   it("names three or more single-product groups More medicines", () => {
-    const three = homeModel(
-      products.filter((p) => !["cardiology", "ophthalmology"].includes(p.category)),
-      CATEGORY_LIST,
-    );
-    const solo = {
-      ...three,
-      groups: [
-        ...three.groups,
-        { category: model.groups[0]!.category, products: model.groups[0]!.products.slice(0, 1) },
-      ],
-    };
-    const plan = railPlan(solo);
+    const plan = railPlan(cut({ cardiology: 1, diabetology: 1, respiratory: 1 }));
     expect(plan.map((r) => r.title)).toEqual(["More medicines"]);
-    expect(plan[0]!.extraIds).toEqual(["respiratory-care", "heart-care"]);
+    expect(plan[0]!.extraIds).toEqual(["diabetes-care", "respiratory-care"]);
   });
 
   it("gives a lone single-product group its own name and no shared rail when there are none", () => {
-    const one = { ...model, groups: [model.groups[2]!] };
+    const one = cut({ ophthalmology: 5 });
     expect(railPlan(one).map((r) => r.title)).toEqual(["Eye care"]);
     expect(railPlan(one)[0]!.aside).toBe(false);
-    const lone = {
-      ...model,
-      groups: [{ ...model.groups[1]!, products: model.groups[1]!.products.slice(0, 1) }],
-    };
-    expect(railPlan(lone).map((r) => [r.title, r.aside])).toEqual([["Diabetes care", true]]);
+    expect(railPlan(cut({ diabetology: 1 })).map((r) => [r.title, r.aside])).toEqual([
+      ["Diabetes care", true],
+    ]);
   });
 });

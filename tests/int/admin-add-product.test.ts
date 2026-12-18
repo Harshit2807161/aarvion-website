@@ -25,7 +25,8 @@ import { seedStaff } from "../helpers/staff";
 
 /** Adding a product from the admin (Task D12). */
 const AUDIT = "audit_logs";
-const SLUG = "vildage-m-50-1000";
+// A strength the seed does not list (Vildage-M 50/1000 is in the seed since the owner's list of 2026-12-17).
+const SLUG = "vildage-m-50-850";
 let clock: ReturnType<typeof installClock>;
 let admin: Awaited<ReturnType<typeof seedStaff>>;
 
@@ -81,13 +82,13 @@ async function uploadPhoto(slug = SLUG, kind = "photo"): Promise<string> {
 
 const body = (images: string[], over: Record<string, unknown> = {}) => ({
   slug: SLUG,
-  name: "Vildage-M 50/1000",
+  name: "Vildage-M 50/850",
   familySlug: "vildage-m",
-  variantLabel: "50/1000",
+  variantLabel: "50/850",
   category: "diabetology",
   composition: [
     { ingredient: "Vildagliptin", strength: "50 mg" },
-    { ingredient: "Metformin Hydrochloride", strength: "1000 mg" },
+    { ingredient: "Metformin Hydrochloride", strength: "850 mg" },
   ],
   dosageForm: "Tablet",
   packLabel: "Strip of 15 tablets",
@@ -138,7 +139,7 @@ describe("POST /api/admin/products", () => {
       updatedAt: clock.now(),
     });
     expect(doc.images).toEqual([
-      { src, width: 900, height: 600, alt: "Vildage-M 50/1000 pack, photo 1 of 1" },
+      { src, width: 900, height: 600, alt: "Vildage-M 50/850 pack, photo 1 of 1" },
     ]);
     expect(await getProductBySlug(SLUG)).toBeNull();
     const [row] = await auditOf("product.create");
@@ -162,7 +163,7 @@ describe("POST /api/admin/products", () => {
     );
     expect(publish.status).toBe(200);
     expect(nextCache.revalidateTag).toHaveBeenCalledTimes(1);
-    expect((await getProductBySlug(SLUG))!.name).toBe("Vildage-M 50/1000");
+    expect((await getProductBySlug(SLUG))!.name).toBe("Vildage-M 50/850");
   });
 
   it("stores a null MRP as the default 40400 with mrpSource default, and a cutout", async () => {
@@ -172,7 +173,7 @@ describe("POST /api/admin/products", () => {
     expect(res.status).toBe(201);
     const doc = (await productDoc(SLUG))!;
     expect(doc).toMatchObject({ mrpPaise: 40400, mrpSource: "default" });
-    expect(doc.cutout).toMatchObject({ src: cutout, alt: "Vildage-M 50/1000 pack" });
+    expect(doc.cutout).toMatchObject({ src: cutout, alt: "Vildage-M 50/850 pack" });
     expect((await auditOf("product.create"))[0]!.meta).toMatchObject({
       mrpPaise: 40400,
       mrpSource: "default",

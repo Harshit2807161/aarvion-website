@@ -2,28 +2,16 @@
   "bemptor-r40": {
     "photos": [
       {
-        "src": "/products/bemptor-r40/8657f2a7.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/bemptor-r40--1--bemptor-r40-3.webp"
-      },
-      {
-        "src": "/products/bemptor-r40/a9530ed0.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/bemptor-r40--2--bemptor-r40.webp"
-      },
-      {
-        "src": "/products/bemptor-r40/0c93fa0f.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/bemptor-r40--3--bemptor-r40-2.webp"
+        "src": "/products/bemptor-r40/8ffb2c65.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/bemptor-r40--1--portal-25.webp"
       }
     ],
     "cutout": {
-      "src": "/products/bemptor-r40/cutout-9f70c96b.webp",
-      "width": 762,
-      "height": 613,
+      "src": "/products/bemptor-r40/cutout-9858c7c3.webp",
+      "width": 900,
+      "height": 550,
       "from": "assets/products/cutout/bemptor-r40.webp"
     }
   },
@@ -58,10 +46,10 @@
   "sacuwin-100": {
     "photos": [
       {
-        "src": "/products/sacuwin-100/fae06596.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/sacuwin-100--1--sacuwin-100-2.webp"
+        "src": "/products/sacuwin-100/8723eaef.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/sacuwin-100--1--portal-3.webp"
       },
       {
         "src": "/products/sacuwin-100/d398cbca.webp",
@@ -77,19 +65,19 @@
       }
     ],
     "cutout": {
-      "src": "/products/sacuwin-100/cutout-d9a51933.webp",
-      "width": 745,
-      "height": 835,
+      "src": "/products/sacuwin-100/cutout-252ba73c.webp",
+      "width": 729,
+      "height": 900,
       "from": "assets/products/cutout/sacuwin-100.webp"
     }
   },
   "sacuwin-200": {
     "photos": [
       {
-        "src": "/products/sacuwin-200/32a3d032.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/sacuwin-200--1--sacuwin-200-3.webp"
+        "src": "/products/sacuwin-200/77c004ca.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/sacuwin-200--1--portal-31.webp"
       },
       {
         "src": "/products/sacuwin-200/3a9b591b.webp",
@@ -105,19 +93,19 @@
       }
     ],
     "cutout": {
-      "src": "/products/sacuwin-200/cutout-8555713f.webp",
-      "width": 585,
-      "height": 886,
+      "src": "/products/sacuwin-200/cutout-9c572405.webp",
+      "width": 794,
+      "height": 900,
       "from": "assets/products/cutout/sacuwin-200.webp"
     }
   },
   "sacuwin-50": {
     "photos": [
       {
-        "src": "/products/sacuwin-50/3771d974.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/sacuwin-50--1--sacuwin-50-2.webp"
+        "src": "/products/sacuwin-50/b9db051c.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/sacuwin-50--1--portal-4.webp"
       },
       {
         "src": "/products/sacuwin-50/ba728ccc.webp",
@@ -133,93 +121,57 @@
       }
     ],
     "cutout": {
-      "src": "/products/sacuwin-50/cutout-dfcb3f56.webp",
-      "width": 727,
-      "height": 828,
+      "src": "/products/sacuwin-50/cutout-0d3e830b.webp",
+      "width": 691,
+      "height": 900,
       "from": "assets/products/cutout/sacuwin-50.webp"
     }
   },
   "vildage-m-50-500": {
     "photos": [
       {
-        "src": "/products/vildage-m-50-500/65be6b30.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/vildage-m-50-500--1--vildage-500.webp"
-      },
-      {
-        "src": "/products/vildage-m-50-500/b1cb18f7.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/vildage-m-50-500--2--vildage-500-3.webp"
-      },
-      {
-        "src": "/products/vildage-m-50-500/fe531837.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/vildage-m-50-500--3--vildage-500-2.webp"
+        "src": "/products/vildage-m-50-500/8111090e.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/vildage-m-50-500--1--portal-13.webp"
       }
     ],
     "cutout": {
-      "src": "/products/vildage-m-50-500/cutout-6a1fdaae.webp",
-      "width": 348,
-      "height": 583,
+      "src": "/products/vildage-m-50-500/cutout-e3824284.webp",
+      "width": 696,
+      "height": 900,
       "from": "assets/products/cutout/vildage-m-50-500.webp"
     }
   },
   "hyloage": {
     "photos": [
       {
-        "src": "/products/hyloage/0b17dcc0.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/hyloage--1--hyloage-3.webp"
-      },
-      {
-        "src": "/products/hyloage/fc9ecd01.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/hyloage--2--hyloage-2.webp"
-      },
-      {
-        "src": "/products/hyloage/d4c2fee8.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/hyloage--3--hyloage.webp"
+        "src": "/products/hyloage/c513bae6.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/hyloage--1--portal-15.webp"
       }
     ],
     "cutout": {
-      "src": "/products/hyloage/cutout-af065dde.webp",
-      "width": 888,
-      "height": 733,
+      "src": "/products/hyloage/cutout-474047b0.webp",
+      "width": 900,
+      "height": 723,
       "from": "assets/products/cutout/hyloage.webp"
     }
   },
   "sysnet-ultra": {
     "photos": [
       {
-        "src": "/products/sysnet-ultra/ef837e4b.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/sysnet-ultra--1--sysnet.webp"
-      },
-      {
-        "src": "/products/sysnet-ultra/630b8ae0.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/sysnet-ultra--2--sysnet-3.webp"
-      },
-      {
-        "src": "/products/sysnet-ultra/c7ee3eaa.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/sysnet-ultra--3--sysnet-2.webp"
+        "src": "/products/sysnet-ultra/849226a5.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/sysnet-ultra--1--portal-1.webp"
       }
     ],
     "cutout": {
-      "src": "/products/sysnet-ultra/cutout-775732dd.webp",
-      "width": 657,
-      "height": 720,
+      "src": "/products/sysnet-ultra/cutout-0d2f6619.webp",
+      "width": 830,
+      "height": 900,
       "from": "assets/products/cutout/sysnet-ultra.webp"
     }
   },
@@ -282,23 +234,673 @@
   "mucohelp": {
     "photos": [
       {
-        "src": "/products/mucohelp/18c4ee1e.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/mucohelp--1--38.webp"
-      },
-      {
-        "src": "/products/mucohelp/f8a9b3ba.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/mucohelp--2--38-2.webp"
+        "src": "/products/mucohelp/9e0eeb74.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/mucohelp--1--portal-21.webp"
       }
     ],
     "cutout": {
-      "src": "/products/mucohelp/cutout-0eb9b25c.webp",
-      "width": 782,
-      "height": 647,
+      "src": "/products/mucohelp/cutout-6abdcc4b.webp",
+      "width": 900,
+      "height": 665,
       "from": "assets/products/cutout/mucohelp.webp"
+    }
+  },
+  "empamed-10": {
+    "photos": [
+      {
+        "src": "/products/empamed-10/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/empamed-10/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "empamed-25": {
+    "photos": [
+      {
+        "src": "/products/empamed-25/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/empamed-25/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "empamed-l-10-5": {
+    "photos": [
+      {
+        "src": "/products/empamed-l-10-5/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/empamed-l-10-5/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "empamed-l-25-5": {
+    "photos": [
+      {
+        "src": "/products/empamed-l-25-5/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/empamed-l-25-5/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "empamed-m-12-5-500": {
+    "photos": [
+      {
+        "src": "/products/empamed-m-12-5-500/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/empamed-m-12-5-500/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "empamed-m-12-5-850": {
+    "photos": [
+      {
+        "src": "/products/empamed-m-12-5-850/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/empamed-m-12-5-850/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "empamed-s-25-100": {
+    "photos": [
+      {
+        "src": "/products/empamed-s-25-100/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/empamed-s-25-100/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "glyciwin-m1": {
+    "photos": [
+      {
+        "src": "/products/glyciwin-m1/4f48aee8.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/glyciwin-m1--1--portal-24.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/glyciwin-m1/cutout-e7701e68.webp",
+      "width": 705,
+      "height": 900,
+      "from": "assets/products/cutout/glyciwin-m1.webp"
+    }
+  },
+  "glyciwin-m2": {
+    "photos": [
+      {
+        "src": "/products/glyciwin-m2/753922e0.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/glyciwin-m2--1--portal-23.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/glyciwin-m2/cutout-ea452926.webp",
+      "width": 634,
+      "height": 900,
+      "from": "assets/products/cutout/glyciwin-m2.webp"
+    }
+  },
+  "istaglip-50": {
+    "photos": [
+      {
+        "src": "/products/istaglip-50/e5d89ac4.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/istaglip-50--1--portal-27.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/istaglip-50/cutout-26d8a429.webp",
+      "width": 900,
+      "height": 730,
+      "from": "assets/products/cutout/istaglip-50.webp"
+    }
+  },
+  "istaglip-100": {
+    "photos": [
+      {
+        "src": "/products/istaglip-100/9e46acee.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/istaglip-100--1--portal-20.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/istaglip-100/cutout-ceabd0b1.webp",
+      "width": 900,
+      "height": 745,
+      "from": "assets/products/cutout/istaglip-100.webp"
+    }
+  },
+  "istaglip-d-10-100": {
+    "photos": [
+      {
+        "src": "/products/istaglip-d-10-100/145f4e39.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/istaglip-d-10-100--1--portal-26.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/istaglip-d-10-100/cutout-26843d8b.webp",
+      "width": 900,
+      "height": 639,
+      "from": "assets/products/cutout/istaglip-d-10-100.webp"
+    }
+  },
+  "istaglip-m-50-500": {
+    "photos": [
+      {
+        "src": "/products/istaglip-m-50-500/59f4660a.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/istaglip-m-50-500--1--portal-6.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/istaglip-m-50-500/cutout-0dc70423.webp",
+      "width": 741,
+      "height": 900,
+      "from": "assets/products/cutout/istaglip-m-50-500.webp"
+    }
+  },
+  "istaglip-m-50-1000": {
+    "photos": [
+      {
+        "src": "/products/istaglip-m-50-1000/c4d12113.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/istaglip-m-50-1000--1--portal-7.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/istaglip-m-50-1000/cutout-5de92737.webp",
+      "width": 743,
+      "height": 900,
+      "from": "assets/products/cutout/istaglip-m-50-1000.webp"
+    }
+  },
+  "linasure-2-5-500": {
+    "photos": [
+      {
+        "src": "/products/linasure-2-5-500/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/linasure-2-5-500/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "linasure-5": {
+    "photos": [
+      {
+        "src": "/products/linasure-5/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/linasure-5/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "lobemed-0-5": {
+    "photos": [
+      {
+        "src": "/products/lobemed-0-5/9a6f7c2a.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/lobemed-0-5--1--portal-22.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/lobemed-0-5/cutout-7a3767df.webp",
+      "width": 900,
+      "height": 666,
+      "from": "assets/products/cutout/lobemed-0-5.webp"
+    }
+  },
+  "natesure-plus": {
+    "photos": [
+      {
+        "src": "/products/natesure-plus/b5136d1d.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/natesure-plus--1--portal-11.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/natesure-plus/cutout-e3d2f083.webp",
+      "width": 900,
+      "height": 809,
+      "from": "assets/products/cutout/natesure-plus.webp"
+    }
+  },
+  "natesure-forte": {
+    "photos": [
+      {
+        "src": "/products/natesure-forte/7483721b.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/natesure-forte--1--portal-12.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/natesure-forte/cutout-cd2247c2.webp",
+      "width": 837,
+      "height": 900,
+      "from": "assets/products/cutout/natesure-forte.webp"
+    }
+  },
+  "natesure-m-60": {
+    "photos": [
+      {
+        "src": "/products/natesure-m-60/711acf60.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/natesure-m-60--1--portal-14.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/natesure-m-60/cutout-9dcb0f8f.webp",
+      "width": 895,
+      "height": 900,
+      "from": "assets/products/cutout/natesure-m-60.webp"
+    }
+  },
+  "qdapa-10": {
+    "photos": [
+      {
+        "src": "/products/qdapa-10/bcdd6edf.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/qdapa-10--1--portal-18.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/qdapa-10/cutout-495dede3.webp",
+      "width": 900,
+      "height": 662,
+      "from": "assets/products/cutout/qdapa-10.webp"
+    }
+  },
+  "repage-2": {
+    "photos": [
+      {
+        "src": "/products/repage-2/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/repage-2/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "vgnorm-0-2": {
+    "photos": [
+      {
+        "src": "/products/vgnorm-0-2/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/vgnorm-0-2/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "vgnorm-0-3": {
+    "photos": [
+      {
+        "src": "/products/vgnorm-0-3/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/vgnorm-0-3/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "vildage-50": {
+    "photos": [
+      {
+        "src": "/products/vildage-50/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/vildage-50/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "vildage-m-50-1000": {
+    "photos": [
+      {
+        "src": "/products/vildage-m-50-1000/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/vildage-m-50-1000/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "erdogem": {
+    "photos": [
+      {
+        "src": "/products/erdogem/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/erdogem/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "erdogem-ab": {
+    "photos": [
+      {
+        "src": "/products/erdogem-ab/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/erdogem-ab/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "febuneo-40": {
+    "photos": [
+      {
+        "src": "/products/febuneo-40/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/febuneo-40/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "imecal-xt": {
+    "photos": [
+      {
+        "src": "/products/imecal-xt/8a79351c.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/imecal-xt--1--portal-28.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/imecal-xt/cutout-45338b34.webp",
+      "width": 612,
+      "height": 900,
+      "from": "assets/products/cutout/imecal-xt.webp"
+    }
+  },
+  "qcerin-50": {
+    "photos": [
+      {
+        "src": "/products/qcerin-50/928953f7.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/qcerin-50--1--portal-29.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/qcerin-50/cutout-10c6d97a.webp",
+      "width": 856,
+      "height": 900,
+      "from": "assets/products/cutout/qcerin-50.webp"
+    }
+  },
+  "dexmore-60": {
+    "photos": [
+      {
+        "src": "/products/dexmore-60/2085d383.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/dexmore-60--1--portal-30.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/dexmore-60/cutout-151ba7fb.webp",
+      "width": 900,
+      "height": 893,
+      "from": "assets/products/cutout/dexmore-60.webp"
+    }
+  },
+  "qraft": {
+    "photos": [
+      {
+        "src": "/products/qraft/95a044e4.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/qraft--1--portal-5.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/qraft/cutout-29adf25d.webp",
+      "width": 375,
+      "height": 900,
+      "from": "assets/products/cutout/qraft.webp"
+    }
+  },
+  "irbepex-am": {
+    "photos": [
+      {
+        "src": "/products/irbepex-am/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/irbepex-am/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "pitatab-2": {
+    "photos": [
+      {
+        "src": "/products/pitatab-2/f6d29632.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/pitatab-2--1--portal-17.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/pitatab-2/cutout-8c4fbc18.webp",
+      "width": 900,
+      "height": 667,
+      "from": "assets/products/cutout/pitatab-2.webp"
+    }
+  },
+  "pitatab-4": {
+    "photos": [
+      {
+        "src": "/products/pitatab-4/d17b792d.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/pitatab-4--1--portal-16.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/pitatab-4/cutout-c883e14f.webp",
+      "width": 900,
+      "height": 627,
+      "from": "assets/products/cutout/pitatab-4.webp"
+    }
+  },
+  "pitatab-f": {
+    "photos": [
+      {
+        "src": "/products/pitatab-f/a3b13c27.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/pitatab-f--1--portal-19.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/pitatab-f/cutout-baefb6a1.webp",
+      "width": 900,
+      "height": 695,
+      "from": "assets/products/cutout/pitatab-f.webp"
+    }
+  },
+  "telmineo-ct": {
+    "photos": [
+      {
+        "src": "/products/telmineo-ct/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/telmineo-ct/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
+    }
+  },
+  "hyloage-pg": {
+    "photos": [
+      {
+        "src": "/products/hyloage-pg/b8d3c88f.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/hyloage-pg--1--portal-2.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/hyloage-pg/cutout-bd026e8e.webp",
+      "width": 900,
+      "height": 746,
+      "from": "assets/products/cutout/hyloage-pg.webp"
+    }
+  },
+  "silonice-8": {
+    "photos": [
+      {
+        "src": "/products/silonice-8/2bc018e6.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/silonice-8--1--portal-9.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/silonice-8/cutout-201db35b.webp",
+      "width": 471,
+      "height": 900,
+      "from": "assets/products/cutout/silonice-8.webp"
+    }
+  },
+  "silonice-d8": {
+    "photos": [
+      {
+        "src": "/products/silonice-d8/99649c28.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/original/silonice-d8--1--portal-8.webp"
+      }
+    ],
+    "cutout": {
+      "src": "/products/silonice-d8/cutout-eb56dea4.webp",
+      "width": 490,
+      "height": 900,
+      "from": "assets/products/cutout/silonice-d8.webp"
     }
   }
 }

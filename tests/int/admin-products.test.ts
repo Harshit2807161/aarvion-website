@@ -103,15 +103,15 @@ describe("GET /api/admin/products", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("no-store");
     const { products } = await res.json();
-    expect(products).toHaveLength(11);
+    expect(products).toHaveLength(52);
     const row = products.find((p: { slug: string }) => p.slug === "bemptor-r40");
     expect(row).toMatchObject({
       slug: "bemptor-r40",
       category: "cardiology",
-      mrpPaise: 63000,
-      sellingPaise: 61000,
-      imageSource: "win2age",
-      needsPhotoSwap: true,
+      mrpPaise: 65000,
+      sellingPaise: 63000,
+      imageSource: "aarvion",
+      needsPhotoSwap: false,
       active: true,
       updatedAt: SEEDED_AT,
     });
@@ -125,33 +125,34 @@ describe("GET /api/admin/products", () => {
     expect(typeof row.dosageForm).toBe("string");
   });
 
-  it("needsPhotoSwap=1 lists exactly the 8 products whose photos are not Aarvion's", async () => {
+  it("needsPhotoSwap=1 lists exactly the products whose photos are not Aarvion's", async () => {
     const { products } = await (await list("?needsPhotoSwap=1")).json();
-    expect(products.map((p: { slug: string }) => p.slug).toSorted()).toEqual(
-      [
-        "bemptor-180",
-        "bemptor-r40",
-        "caftop",
-        "hyloage",
-        "mucohelp",
-        "oloage-kt",
-        "sysnet-ultra",
-        "vildage-m-50-500",
-      ].toSorted(),
-    );
-    expect(products.some((p: { slug: string }) => p.slug.startsWith("sacuwin"))).toBe(false);
+    const rows = products as { slug: string; imageSource: string }[];
+    // Bemptor-180 (Win2Age, inactive), Caftop, Oloage-KT, and the 19 on the placeholder pack.
+    expect(rows).toHaveLength(22);
+    expect(
+      rows
+        .filter((p) => p.imageSource !== "placeholder")
+        .map((p) => p.slug)
+        .toSorted(),
+    ).toEqual(["bemptor-180", "caftop", "oloage-kt"]);
+    expect(rows.filter((p) => p.imageSource === "placeholder")).toHaveLength(19);
+    expect(rows.some((p) => p.slug.startsWith("sacuwin"))).toBe(false);
   });
 
   it("filters by category and by active, and includes inactive products", async () => {
     const eye = await (await list("?category=ophthalmology")).json();
     expect(eye.products.map((p: { slug: string }) => p.slug).toSorted()).toEqual(
-      ["caftop", "hyloage", "oloage-kt", "sysnet-ultra"].toSorted(),
+      ["caftop", "hyloage", "hyloage-pg", "oloage-kt", "sysnet-ultra"].toSorted(),
     );
     await patch("caftop", { expectedUpdatedAt: SEEDED_AT, active: false });
     const inactive = await (await list("?active=0")).json();
-    expect(inactive.products.map((p: { slug: string }) => p.slug)).toEqual(["caftop"]);
-    expect((await (await list("?active=1")).json()).products).toHaveLength(10);
-    expect((await (await list()).json()).products).toHaveLength(11);
+    expect(inactive.products.map((p: { slug: string }) => p.slug).toSorted()).toEqual([
+      "bemptor-180",
+      "caftop",
+    ]);
+    expect((await (await list("?active=1")).json()).products).toHaveLength(50);
+    expect((await (await list()).json()).products).toHaveLength(52);
   });
 
   it("answers a malformed filter with 400", async () => {
@@ -169,7 +170,7 @@ describe("GET /api/admin/products/[slug]", () => {
     );
     expect(res.status).toBe(200);
     const { product } = await res.json();
-    expect(product).toMatchObject({ slug: "bemptor-r40", mrpPaise: 63000, updatedAt: SEEDED_AT });
+    expect(product).toMatchObject({ slug: "bemptor-r40", mrpPaise: 65000, updatedAt: SEEDED_AT });
     expect(product.composition.length).toBeGreaterThan(0);
     expect(typeof product.dosageForm).toBe("string");
     // The photo editor needs the cutout too (null when the product has none).
@@ -192,10 +193,10 @@ describe("GET /api/admin/products/[slug]", () => {
 
 describe("PATCH /api/admin/products/[slug]", () => {
   it("changes an MRP: source admin, price MRP - 20, audit with from/to, one revalidation", async () => {
-    const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 65000 });
+    const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 67000 });
     expect(res.status).toBe(200);
     const { product } = await res.json();
-    expect(product).toMatchObject({ mrpPaise: 65000, mrpSource: "admin", sellingPaise: 63000 });
+    expect(product).toMatchObject({ mrpPaise: 67000, mrpSource: "admin", sellingPaise: 65000 });
     expect(product.updatedAt).toBe(clock.now().toISOString());
     expect((await productDoc("bemptor-r40"))!.mrpSource).toBe("admin");
     const rows = await auditOf("product.update");
@@ -203,7 +204,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
     expect(rows[0]).toMatchObject({
       actor: { type: "user", userId: admin.user._id, role: "admin" },
       target: { type: "product", id: "bemptor-r40" },
-      meta: { slug: "bemptor-r40", fields: "mrpPaise", mrpFrom: 63000, mrpTo: 65000 },
+      meta: { slug: "bemptor-r40", fields: "mrpPaise", mrpFrom: 65000, mrpTo: 67000 },
     });
     // Two arguments: `expire: 0` serves no stale page.
     expect(nextCache.revalidateTag.mock.calls).toEqual([["catalogue", { expire: 0 }]]);
@@ -214,7 +215,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
     const res = await patch("bemptor-r40", body);
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "confirm_required" });
-    expect((await productDoc("bemptor-r40"))!.mrpPaise).toBe(63000);
+    expect((await productDoc("bemptor-r40"))!.mrpPaise).toBe(65000);
     expect(await auditOf("product.update")).toHaveLength(0);
     expect(nextCache.revalidateTag).not.toHaveBeenCalled();
 
@@ -225,13 +226,13 @@ describe("PATCH /api/admin/products/[slug]", () => {
   });
 
   it("does not ask for confirmation at exactly 25%", async () => {
-    // 63000 * 1.25 = 78750
-    const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 78750 });
+    // 65000 * 1.25 = 81250
+    const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 81250 });
     expect(res.status).toBe(200);
   });
 
   it("refuses an MRP below ₹21 or above ₹1,00,000 with 400 and writes nothing", async () => {
-    for (const mrpPaise of [2099, 10_000_001, 650.5, "65000"]) {
+    for (const mrpPaise of [2099, 10_000_001, 650.5, "67000"]) {
       const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise });
       expect(res.status).toBe(400);
     }
@@ -244,7 +245,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
   });
 
   it("answers a stale expectedUpdatedAt with 409 stale and writes nothing", async () => {
-    const first = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 65000 });
+    const first = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 67000 });
     expect(first.status).toBe(200);
     nextCache.revalidateTag.mockClear();
     const second = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, name: "Other" });
@@ -290,8 +291,8 @@ describe("PATCH /api/admin/products/[slug]", () => {
       packLabel: "Strip of 10",
       dosageForm: "Tablet",
       category: "diabetology",
-      mrpPaise: 63000,
-      mrpSource: "pack-back-panel",
+      mrpPaise: 65000,
+      mrpSource: "price-list",
     });
     const [row] = await auditOf("product.update");
     expect(row!.meta).toEqual({
@@ -302,7 +303,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
   });
 
   it("answers 409 no_change when nothing differs, and 400 for unknown or oversized fields", async () => {
-    const same = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 63000 });
+    const same = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 65000 });
     expect(same.status).toBe(409);
     expect(await same.json()).toEqual({ error: "no_change" });
     expect((await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT })).status).toBe(409);
@@ -337,7 +338,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
     expect(nextCache.revalidateTag).not.toHaveBeenCalled();
     // An edit that leaves banned words in untouched fields is not screened for them.
     expect(
-      (await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 65000 })).status,
+      (await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 67000 })).status,
     ).toBe(200);
   });
 
@@ -570,7 +571,7 @@ describe("PATCH /api/admin/categories/[slug]", () => {
   });
 
   it("refuses to set a category live while it has no active product", async () => {
-    const res = await patchCategory("gastroenterology", { status: "live" });
+    const res = await patchCategory("pain-management", { status: "live" });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "no_active_products" });
     // An inactive product does not count either.
@@ -578,13 +579,13 @@ describe("PATCH /api/admin/categories/[slug]", () => {
       (
         await patch("caftop", {
           expectedUpdatedAt: SEEDED_AT,
-          category: "gastroenterology",
+          category: "pain-management",
           active: false,
         })
       ).status,
     ).toBe(200);
     nextCache.revalidateTag.mockClear();
-    expect((await patchCategory("gastroenterology", { status: "live" })).status).toBe(400);
+    expect((await patchCategory("pain-management", { status: "live" })).status).toBe(400);
     expect(await auditOf("category.update")).toHaveLength(0);
     expect(nextCache.revalidateTag).not.toHaveBeenCalled();
     // With an active product it goes live. Hiding or "coming soon" never needs one.
@@ -592,11 +593,11 @@ describe("PATCH /api/admin/categories/[slug]", () => {
       (
         await patch("hyloage", {
           expectedUpdatedAt: SEEDED_AT,
-          category: "gastroenterology",
+          category: "pain-management",
         })
       ).status,
     ).toBe(200);
-    expect((await patchCategory("gastroenterology", { status: "live" })).status).toBe(200);
+    expect((await patchCategory("pain-management", { status: "live" })).status).toBe(200);
     expect((await patchCategory("urology", { status: "hidden" })).status).toBe(200);
   });
 

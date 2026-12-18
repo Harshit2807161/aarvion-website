@@ -82,16 +82,27 @@ test.describe("category pages", () => {
     const res = await page.goto("/category/cardiology");
     expect(res?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1, name: "Heart care" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Add to cart: / })).toHaveCount(5);
+    await expect(page.getByRole("button", { name: /^Add to cart: / })).toHaveCount(9);
     await expect(page.locator("nav.catbar a[aria-current='page']")).toHaveText("Heart care");
     expect(errors()).toEqual([]);
   });
 
-  test("a coming-soon category says so and has no pockets", async ({ page }) => {
-    const res = await page.goto("/category/urology");
-    expect(res?.status()).toBe(200);
-    await expect(page.getByText("Coming soon").first()).toBeVisible();
-    await expect(page.locator(".pocket")).toHaveCount(0);
+  // Every area is live since the owner's list of 2026-12-17; the coming-soon view is covered by
+  // src/components/catalogue/category-view.test.tsx.
+  test("the areas that went live list their medicines, placeholder packs included", async ({
+    page,
+  }) => {
+    for (const [slug, name, count] of [
+      ["gastroenterology", "Digestive care", 2],
+      ["orthopaedics", "Bone and joint care", 3],
+      ["urology", "Urinary care", 2],
+    ] as const) {
+      const res = await page.goto(`/category/${slug}`);
+      expect(res?.status()).toBe(200);
+      await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+      await expect(page.locator(".pocket")).toHaveCount(count);
+      await expect(page.getByText("Coming soon")).toHaveCount(0);
+    }
   });
 
   test("a hidden or unknown category is a 404 with one copy of the store chrome", async ({

@@ -46,11 +46,11 @@ beforeEach(async () => {
 const slugs = (ps: { slug: string }[]) => ps.map((p) => p.slug);
 
 describe("listProducts", () => {
-  it("lists all 11 in order with derived prices and no internal fields", async () => {
+  it("lists all 51 in order with derived prices and no internal fields", async () => {
     const ps = await listProducts();
-    expect(ps).toHaveLength(11);
+    expect(ps).toHaveLength(51);
     expect(ps[0]!.slug).toBe("sacuwin-50");
-    expect(ps[10]!.slug).toBe("mucohelp");
+    expect(ps[50]!.slug).toBe("silonice-d8");
     for (const p of ps) {
       expect(p.pricePaise).toBe(p.mrpPaise - 2000);
       expect(typeof p.id).toBe("string");
@@ -63,11 +63,12 @@ describe("listProducts", () => {
   it("filters by category", async () => {
     expect(slugs(await listProducts({ category: "ophthalmology" }))).toEqual([
       "hyloage",
+      "hyloage-pg",
       "sysnet-ultra",
       "caftop",
       "oloage-kt",
     ]);
-    expect(await listProducts({ category: "urology" })).toEqual([]);
+    expect(await listProducts({ category: "pain-management" })).toEqual([]);
     expect(await listProducts({ category: "nope" })).toEqual([]);
   });
 
@@ -77,7 +78,7 @@ describe("listProducts", () => {
     expect(slugs(await listProducts({ q: "valsartan" })).sort()).toEqual([...sacu].sort());
     expect(slugs(await listProducts({ q: "SACUWIN 100" }))).toEqual(["sacuwin-100"]);
     expect(slugs(await listProducts({ q: "bemptor-r40" }))).toEqual(["bemptor-r40"]);
-    expect(await listProducts({ q: "eye drops" })).toHaveLength(4);
+    expect(await listProducts({ q: "eye drops" })).toHaveLength(5);
     expect(await listProducts({ q: ".*" })).toEqual([]);
     expect(await listProducts({ q: "metformin", category: "cardiology" })).toEqual([]);
   });
@@ -104,7 +105,7 @@ describe("getProductBySlug", () => {
     const db = await getDb();
     await db
       .collection(PRODUCTS_COLLECTION)
-      .updateOne({ slug: "sacuwin-100" }, { $set: { category: "urology" } });
+      .updateOne({ slug: "sacuwin-100" }, { $set: { category: "pain-management" } });
     expect(await getProductBySlug("sacuwin-100")).toBeNull();
     expect(slugs(await listProducts({ q: "sacuwin" }))).toEqual(["sacuwin-50", "sacuwin-200"]);
   });
@@ -113,7 +114,9 @@ describe("getProductBySlug", () => {
 describe("getFamily", () => {
   it("orders by numeric variant label", async () => {
     expect(slugs(await getFamily("sacuwin"))).toEqual(["sacuwin-50", "sacuwin-100", "sacuwin-200"]);
-    expect(slugs(await getFamily("bemptor"))).toEqual(["bemptor-180", "bemptor-r40"]);
+    // Bemptor-180 is inactive since the owner's list of 2026-12-17.
+    expect(slugs(await getFamily("bemptor"))).toEqual(["bemptor-r40"]);
+    expect(slugs(await getFamily("vildage-m"))).toEqual(["vildage-m-50-500", "vildage-m-50-1000"]);
     expect(await getFamily("Bad Slug")).toEqual([]);
   });
 
@@ -129,8 +132,8 @@ describe("getFamily", () => {
     const db = await getDb();
     await db
       .collection(PRODUCTS_COLLECTION)
-      .updateOne({ slug: "bemptor-r40" }, { $set: { category: "urology" } });
-    expect(slugs(await getFamily("bemptor"))).toEqual(["bemptor-180"]);
+      .updateOne({ slug: "pitatab-4" }, { $set: { category: "pain-management" } });
+    expect(slugs(await getFamily("pitatab"))).toEqual(["pitatab-2"]);
   });
 });
 
@@ -169,7 +172,11 @@ describe("categories", () => {
       "sacuwin-100",
       "sacuwin-200",
       "bemptor-r40",
-      "bemptor-180",
+      "pitatab-2",
+      "pitatab-4",
+      "pitatab-f",
+      "irbepex-am",
+      "telmineo-ct",
     ]);
   });
 });
