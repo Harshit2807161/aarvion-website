@@ -121,7 +121,7 @@ describe("findClaims", () => {
       "Schedule H and H1 medicines are dispensed only against a valid prescription.",
       "A pharmacist checks every prescription before an order is packed.",
       "Our pharmacist checks the prescription for every order.",
-      "The price of each pack is the MRP printed on it, less ₹20.",
+      "Each price is the product’s MRP, less ₹20.",
     ])
       expect(findClaims(text)).toEqual([]);
   });

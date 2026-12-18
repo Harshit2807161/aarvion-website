@@ -1,4 +1,92 @@
-import type { CatalogueMigration } from "./migrate.ts";
+import type { CatalogueMigration, ProductChange } from "./migrate.ts";
+
+const photos = (slug: string, oldHero: string): ProductChange => ({
+  slug,
+  group: "photos",
+  when: { "images.0.src": `/products/${slug}/${oldHero}.webp` },
+});
+
+/**
+ * The owner's product list of 2026-12-17 (docs/catalogue.md): for a database seeded from the
+ * doctor-card catalogue (11 products), the changes to the products and categories it already
+ * holds. The 41 new products are inserted by the seed step of `catalogue:migrate`. Each `when` is
+ * the old seed's value; a product's photos are matched by their old hero.
+ */
+export const XLSX_2026_12_17: CatalogueMigration = {
+  id: "catalogue-xlsx-2026-12-17",
+  products: [
+    // Not in the list: off the shelf, never deleted (orders may name it).
+    { slug: "bemptor-180", group: "active", when: { active: true } },
+    { slug: "bemptor-180", group: "notes", when: { internalNotes: null } },
+    // MRPs the list changed.
+    { slug: "bemptor-r40", group: "mrp", when: { mrpPaise: 63000, mrpSource: "pack-back-panel" } },
+    {
+      slug: "vildage-m-50-500",
+      group: "mrp",
+      when: { mrpPaise: 18500, mrpSource: "pack-back-panel" },
+    },
+    {
+      slug: "sysnet-ultra",
+      group: "mrp",
+      when: { mrpPaise: 41600, mrpSource: "pack-back-panel" },
+    },
+    // The list omits the preservative the Win2Age pack listed (flagged for the owner).
+    {
+      slug: "sysnet-ultra",
+      group: "composition",
+      when: {
+        composition: [
+          { ingredient: "Polyethylene Glycol 400", strength: "0.4% w/v" },
+          { ingredient: "Propylene Glycol", strength: "0.3% w/v" },
+          { ingredient: "Stabilized Oxychloro Complex (preservative)", strength: "0.005% w/v" },
+        ],
+      },
+    },
+    // The owner's Aarvion pack photos.
+    photos("bemptor-r40", "8657f2a7"),
+    photos("sacuwin-50", "3771d974"),
+    photos("sacuwin-100", "fae06596"),
+    photos("sacuwin-200", "32a3d032"),
+    photos("vildage-m-50-500", "65be6b30"),
+    photos("hyloage", "0b17dcc0"),
+    photos("sysnet-ultra", "ef837e4b"),
+    photos("mucohelp", "18c4ee1e"),
+    // Internal notes the list and the photos answered or changed.
+    {
+      slug: "bemptor-r40",
+      group: "notes",
+      when: { internalNotes: "MRP print is tiny; read as 630 (OCR said 650). Confirm." },
+    },
+    {
+      slug: "vildage-m-50-500",
+      group: "notes",
+      when: {
+        internalNotes:
+          "Only the 50/500 strength is photographed. 50/1000 is listed in docs/missing-products.md.",
+      },
+    },
+    {
+      slug: "sysnet-ultra",
+      group: "notes",
+      when: {
+        internalNotes: "Manufacturer name only partly legible (Kerala GIDC address). Confirm.",
+      },
+    },
+    {
+      slug: "mucohelp",
+      group: "notes",
+      when: {
+        internalNotes:
+          "Probable match: same composition and Win2Age marketer, but no photo shows the product name. Only back/side panels exist. Confirm.",
+      },
+    },
+  ],
+  categories: [
+    { slug: "gastroenterology", from: "coming_soon", to: "live" },
+    { slug: "orthopaedics", from: "coming_soon", to: "live" },
+    { slug: "urology", from: "coming_soon", to: "live" },
+  ],
+};
 
 /**
  * Every catalogue migration, oldest first. `pnpm catalogue:migrate` runs them all after the seed's
@@ -6,4 +94,4 @@ import type { CatalogueMigration } from "./migrate.ts";
  * reported as done. Add one when a change to `data/products.json` or `CATEGORY_LIST` must reach
  * databases that already hold the product or category; never remove one.
  */
-export const CATALOGUE_MIGRATIONS: readonly CatalogueMigration[] = [];
+export const CATALOGUE_MIGRATIONS: readonly CatalogueMigration[] = [XLSX_2026_12_17];

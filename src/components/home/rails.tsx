@@ -86,8 +86,8 @@ export function Rails({ model }: { model: HomeModel }) {
       ))}
       {model.allRx && (
         <p className="meds-note">
-          All {model.total} medicines need a valid prescription. Each price is the MRP printed on
-          the pack, less ₹20.
+          All {model.total} medicines need a valid prescription. Each price is the product’s MRP,
+          less ₹20.
         </p>
       )}
     </div>

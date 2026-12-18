@@ -16,6 +16,10 @@ used, because they are URLs (`/category/<slug>`).
 3. `src/server/catalogue/categories.ts`: add
    `{ slug, name, status, sortOrder }`. `status` is `live` (products visible), `coming_soon`
    (listed, no products) or `hidden` (resolves to nothing). Pick a `sortOrder` that places it.
+   A `live` category needs an active product (`catalogue-data.test.ts` checks the seed both ways:
+   every live category has one, and every category with one is live). On the home page a live
+   category beyond the four fixed bento cells gets an extra `tile-more` cell; give it art in
+   `BENTO_LAYOUT` (`src/lib/catalogue/home-model.ts`) if it should show a pack.
 4. Update the tests:
    - `src/server/catalogue/schema.test.ts` (the `CATEGORY_LIST` expectations);
    - `tests/int/seed.test.ts`: category counts (8 → 9 inserted / existing, and the document

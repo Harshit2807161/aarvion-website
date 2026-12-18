@@ -20,7 +20,7 @@ describe("CategoryView, a live category", () => {
     const c = setup("cardiology");
     expect(c.querySelector("h1")?.textContent).toBe("Heart care");
     expect(c.querySelector(".band-sub")?.textContent).toBe(
-      "Nine medicines. Each price is the MRP printed on the pack, less ₹20.",
+      "Nine medicines. Each price is the product’s MRP, less ₹20.",
     );
     expect(c.querySelector("a.band-back")).toHaveAttribute("href", "/#medicines");
     expect(c.querySelector("a.band-back")?.textContent).toBe("All medicines");

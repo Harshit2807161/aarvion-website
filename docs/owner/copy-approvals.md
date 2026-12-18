@@ -369,7 +369,6 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] Staff: "Only an administrator can open the staff list."; "Not yet" (never signed in); the footer count "N staff: a pharmacist(s), b operations, c admin" (the prototype always says "pharmacists"); the load and retry lines.
 - [ ] A refused load: "Your account can no longer open the staff list." (a 403), "The staff list was refused (<code>)." (any other 4xx, with no Try again), and "none", read aloud for an empty registration number.
 
-
 ## Phase D: approving only a file that was shown (D17 follow-up)
 
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.rx.review`).** Ruling from the D17 review: never approve before the pharmacist has seen the prescription.
@@ -419,3 +418,14 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] Page: "Payments, refunds, returns and cash that need a person. Each action is checked by the server, then its queue reloads."; "Your role can see these queues but not act on them."; "This queue could not be loaded. Check your connection and try again."; "Nothing waiting."; "Only the oldest are shown here."; "Open the full list in Orders"; "Only the oldest 500 are shown. Close these to see the rest."; the columns "Payment id", "Paid / order total", "Waiting", "Action"
 - [ ] Section titles "COD return cash to hand back", "Orders on a lapsed prescription", "Failed messages", and the link "See failed messages" (to the failed-messages page, D21)
 - [ ] The text under each section, which carries the payment runbook's rules: mismatches ("Refund each one in full in the Razorpay dashboard, then close it here. Never refund the payment an order is using."), blocked checks ("Before Cancel unpaid: a payment of a different amount, or partly refunded, must first be refunded in full in the Razorpay dashboard."), blocked refunds ("If a refused refund was partly refunded by hand, refund the rest by hand, so it is refunded in full, before you retry. A payment already refunded is never retried: mark it refunded with its Razorpay refund id."), COD, returns, return cash, the lapsed prescription ("Next step: put the order on hold with the reason Prescription query, so the customer is asked for a new prescription.") and failed messages
+
+## Catalogue: the owner's product list (C1, 2026-12-17)
+
+The price rule no longer says the MRP is "printed on the pack": MRPs now come from the owner's list
+too, and 19 products have no pack photo. Same sentence in all four places; see handoff row 32.
+
+**`src/components/home/rails.tsx`, `src/components/catalogue/category-view.tsx`, `src/app/(store)/category/[slug]/page.tsx` (meta description)**
+- [ ] "Each price is the product’s MRP, less ₹20." (was "Each price is the MRP printed on the pack, less ₹20.")
+
+**`src/app/(store)/legal/terms/page.tsx` (Prices; contractual: counsel to confirm, then bump `POLICY_VERSION`)**
+- [ ] "Each price is the product’s MRP, less ₹20." (was "The price of each pack is the MRP printed on it, less ₹20.")
