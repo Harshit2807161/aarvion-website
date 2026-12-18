@@ -46,8 +46,11 @@ export const MediaSrc = z
   .string()
   .regex(/^\/media\/products\/[a-z0-9-]+\/(cutout-)?[0-9a-f]{8}\.webp$/);
 
+/** The shared placeholder pack (`public/catalogue/placeholder/`, content-hashed, committed once). */
+const PlaceholderSrc = z.string().regex(/^\/catalogue\/placeholder\/(cutout-)?[0-9a-f]{8}\.webp$/);
+
 export const ProductImage = z.object({
-  src: z.union([SeedSrc, MediaSrc]),
+  src: z.union([SeedSrc, MediaSrc, PlaceholderSrc]),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   alt: z.string().min(1),

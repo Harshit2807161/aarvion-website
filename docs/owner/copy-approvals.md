@@ -338,6 +338,11 @@ From the prototype: "Add product", "Schedule", "Prescription required", "Schedul
 
 - [ ] "<n> photo(s) ready" (a screen-reader status line) and "Saved by someone else meanwhile. Saving your list replaces these." (shown after a stale save when another staff member saved photos meanwhile).
 
+## Phase D: products pages (D20 part D2: Add product without a photo)
+
+- [ ] **Default MRP.** The Add panel now requires an MRP unless staff tick "Printed MRP not available — use the default (₹404)"; the table marks such a product "₹404 (default)". Say if that wording, or a different default, is wanted.
+- [ ] "No photo needed: the shared placeholder pack is shown until you add photos in the photo editor." (when "Photos show" is Placeholder) and "The slug could not be checked. Check your connection and try again."
+
 ## Phase P: sign out
 
 ## Phase D: prescription queue (D17 part A)
