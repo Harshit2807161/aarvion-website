@@ -116,6 +116,7 @@ function esc(s: string): string {
 }
 
 const FOOTER = "This is a service message about your Aarvion order.";
+const ENQUIRY_FOOTER = "Sent by the bulk-order form on the Aarvion store.";
 
 type Body = { subject: string; sentences: string[] };
 
@@ -168,13 +169,17 @@ const STYLE = {
   footer: "margin:24px 0 0;font-size:14px;color:#4a4a4a",
 };
 
-/** One layout for every email: heading, paragraphs, links (each its own paragraph), footer. */
+/**
+ * One layout for every email: heading, paragraphs, links (each its own paragraph), footer. A line
+ * break in a paragraph becomes `<br>` after escaping.
+ */
 function layout(
   title: string,
   paragraphs: string[],
   links: { href: string; label: string }[],
+  footer = FOOTER,
 ): string {
-  const ps = paragraphs.map((p) => `<p style="${STYLE.p}">${esc(p)}</p>`);
+  const ps = paragraphs.map((p) => `<p style="${STYLE.p}">${esc(p).replaceAll("\n", "<br>")}</p>`);
   const ls = links.map(
     (l) =>
       `<p style="${STYLE.p}"><a href="${esc(l.href)}" style="${STYLE.a}">${esc(l.label)}</a></p>`,
@@ -192,7 +197,7 @@ function layout(
     `<h1 style="${STYLE.h1}">${esc(title)}</h1>`,
     ...ps,
     ...ls,
-    `<p style="${STYLE.footer}">${esc(FOOTER)}<br>${esc(SITE_CONFIG.legalName)}</p>`,
+    `<p style="${STYLE.footer}">${esc(footer)}<br>${esc(SITE_CONFIG.legalName)}</p>`,
     "</main>",
     "</body>",
     "</html>",
@@ -224,5 +229,51 @@ export function renderEmail(
     ...links.map((l) => `${l.label}: ${l.href}`),
     `${FOOTER}\n${SITE_CONFIG.legalName}`,
   ].join("\n\n");
+  return { subject, html, text };
+}
+
+/**
+ * Where an enquiry email goes when `ENQUIRY_INBOX` is unset and the email provider is the mock:
+ * the dev outbox (`/dev/outbox?to=`). The `.test` domain cannot receive mail.
+ */
+export const DEV_ENQUIRY_INBOX = "bulk-enquiries@aarvion.test";
+
+/** What the inbox email shows of an enquiry: the buyer's own words, so every value is escaped. */
+export type EnquiryEmailVars = {
+  name: string;
+  /** `+91` and ten digits, as stored. */
+  phone: string;
+  email: string;
+  request: string;
+  productSlug?: string;
+  createdAt: Date;
+};
+
+const IST = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+/** The email that tells the owner's inbox about a bulk-order enquiry (B1). */
+export function renderEnquiryEmail(e: EnquiryEmailVars): {
+  subject: string;
+  html: string;
+  text: string;
+} {
+  const subject = e.productSlug
+    ? `New bulk-order enquiry: ${e.productSlug}`
+    : "New bulk-order enquiry";
+  const phone = `+91 ${e.phone.slice(-10, -5)} ${e.phone.slice(-5)}`;
+  const details = [
+    `Name: ${e.name}`,
+    `Phone: ${phone}`,
+    `Email: ${e.email}`,
+    ...(e.productSlug ? [`Product: ${e.productSlug}`] : []),
+    `Sent: ${IST.format(e.createdAt)} IST`,
+  ];
+  const paragraphs = [...details, "Request:", e.request];
+  const html = layout(subject, paragraphs, [], ENQUIRY_FOOTER);
+  const text = [subject, details.join("\n"), `Request:\n${e.request}`, ENQUIRY_FOOTER].join("\n\n");
   return { subject, html, text };
 }

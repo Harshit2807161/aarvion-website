@@ -10,6 +10,7 @@ import { getDb } from "../db/client.ts";
 import { ORDERS_COLLECTION } from "../orders/orders.ts";
 import {
   NOTIFICATIONS_COLLECTION,
+  ORDER_MESSAGES,
   canResend,
   listForOrder,
   type NotificationDoc,
@@ -85,7 +86,8 @@ export async function listForStaff(f: {
   now: Date;
 }): Promise<{ rows: StaffNotificationRow[]; next: string | null }> {
   const limit = Math.min(Math.max(Math.trunc(f.limit ?? STAFF_PAGE), 1), STAFF_PAGE_MAX);
-  const filter: Filter<NotificationDoc> = { status: f.status };
+  // Order messages only: an enquiry email has no order and is not resent (B1).
+  const filter: Filter<NotificationDoc> = { status: f.status, ...ORDER_MESSAGES };
   if (f.after !== undefined) {
     if (!ObjectId.isValid(f.after)) return { rows: [], next: null };
     filter._id = { $lt: new ObjectId(f.after) };
