@@ -328,6 +328,10 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] Labels: "Change photos" (button), "Photos of <name>", "Photos", "Add photos", "Cutout (optional, transparent background)", "Add cutout", "Replace cutout", "Remove cutout", "Photo N", "Move photo N up", "Move photo N down", "Remove photo N", "Remove", "The first photo is the one shoppers see first.", "Photos show" (with Aarvion pack, Win2Age pack, Unbranded, Placeholder), "Save photos", "<name> photos saved.", "Uploading <file>…", "Try again", "A product holds up to 6 photos.", "Add at least one photo of the pack."
 - [ ] Refusals: "<file> is over 4 MB. Export a smaller image."; "<file> is not a JPG, PNG or WebP image."; "That image is over 25 megapixels. Export a smaller one."; "That is a moving image. Use a still one."; "That file could not be read as an image."; "That file is empty."; "That file clashes with a stored one. Try another export of it."; "The image service is busy. Try again in N seconds."; "A photo is no longer stored. Remove it and upload it again."; "A photo does not belong to this product. Remove it and upload it again."
 
+## Phase D: products pages (D20 part C2: photo editor follow-up)
+
+- [ ] "<n> photo(s) ready" (a screen-reader status line) and "Saved by someone else meanwhile. Saving your list replaces these." (shown after a stale save when another staff member saved photos meanwhile).
+
 ## Phase P: sign out
 
 ## Phase D: prescription queue (D17 part A)

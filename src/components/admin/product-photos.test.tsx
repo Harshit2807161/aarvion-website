@@ -306,6 +306,60 @@ describe("a stale save keeps the uploads", () => {
   });
 });
 
+describe("after a stale save", () => {
+  const OTHER = "/media/products/bemptor/0000000a.webp";
+  const fresh = (extra = {}) => ({
+    ...detail({ updatedAt: "2026-12-18T08:00:00.000Z" }),
+    images: [{ src: OTHER, width: 8, height: 8, alt: "theirs" }],
+    ...extra,
+  });
+
+  it("shows the photos someone else saved meanwhile, beside the kept uploads", async () => {
+    let stale = true;
+    api((c) => {
+      if (c.method === "PUT" && stale) {
+        stale = false;
+        return json(409, { error: "stale" });
+      }
+      if (c.method === "GET" && c.path === "/api/admin/products/bemptor" && !stale)
+        return json(200, { product: fresh() });
+      return undefined;
+    });
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save photos" }));
+    await flush();
+    expect(within(dlg).getByText(/Saved by someone else meanwhile/)).toBeInTheDocument();
+    expect(dlg.querySelector(`img[src='${OTHER}']`)).not.toBeNull();
+    expect(within(dlg).getByRole("img", { name: "Photo 1" })).toBeInTheDocument();
+  });
+
+  it("Try again after a failed re-read keeps the uploads", async () => {
+    let phase: "first" | "stale" | "reread-fails" | "ok" = "first";
+    api((c) => {
+      if (c.method === "PUT") {
+        phase = "reread-fails";
+        return json(409, { error: "stale" });
+      }
+      if (c.method === "GET" && c.path === "/api/admin/products/bemptor" && phase !== "first") {
+        if (phase === "reread-fails") return json(500, { error: "server" });
+        return json(200, { product: fresh({ images: [] }) });
+      }
+      return undefined;
+    });
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save photos" }));
+    await flush();
+    phase = "ok";
+    fireEvent.click(within(dlg).getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(within(dlg).getByRole("img", { name: "Photo 1" })).toBeInTheDocument();
+  });
+});
+
 describe("while a file is going up", () => {
   const slow = () => {
     let release!: (r: Response) => void;

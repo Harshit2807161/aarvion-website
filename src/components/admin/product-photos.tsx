@@ -61,14 +61,23 @@ export function ProductPhotos({
   const [asking, setAsking] = useState(false);
   const [changed, setChanged] = useState(false);
 
+  const keeping = useRef(false);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set()); // the stored photos it opened with
+  const [latest, setLatest] = useState<StaffProductDetail["images"]>([]); // after a stale save
   /** Reads the product; `keep` leaves the photos and cutout as they are (a rebase after `stale`). */
   const load = (keep = false) => {
+    keeping.current = keep; // a Try again after a failed re-read must not reset the list
     void adminFetch<{ product: StaffProductDetail }>(`/api/admin/products/${row.slug}`).then(
       (res) => {
         if (!res.ok) return setDetail("failed");
         const d = res.data.product;
         setDetail(d);
-        if (keep) return;
+        if (keep) {
+          // Photos another staff member saved meanwhile are shown, so Save does not replace them unseen.
+          setLatest(d.images);
+          return;
+        }
+        setOpened(new Set(d.images.filter((i) => isMedia(i.src)).map((i) => i.src)));
         const kept = (src: string, name: string): Item => ({
           id: nextId++,
           name,
@@ -148,6 +157,9 @@ export function ProductPhotos({
     });
   };
 
+  const theirs = latest.filter(
+    (i) => isMedia(i.src) && !opened.has(i.src) && !photos.some((p) => p.src === i.src),
+  );
   const done = photos.filter((p) => p.status === "done");
   const uploading = photos.some((p) => p.status === "uploading") || cutout?.status === "uploading";
   const canSave = detail !== null && detail !== "failed" && done.length > 0 && !uploading && !busy;
@@ -236,7 +248,7 @@ export function ProductPhotos({
               className="btn sm"
               onClick={() => {
                 setDetail(null);
-                load();
+                load(keeping.current);
               }}
             >
               {COPY.retry}
@@ -261,6 +273,17 @@ export function ProductPhotos({
         {failure && (
           <div className="signout-error" role="alert">
             <span>{failure.text}</span>
+          </div>
+        )}
+        {theirs.length > 0 && (
+          <div>
+            <p className="muted">{COPY.savedMeanwhile}</p>
+            <div className="pd-seed">
+              {theirs.map((i) => (
+                // eslint-disable-next-line @next/next/no-img-element -- a staff preview
+                <img key={i.src} className="thumb" src={i.src} alt="" width={36} height={36} />
+              ))}
+            </div>
           </div>
         )}
         {seed.length > 0 && (
