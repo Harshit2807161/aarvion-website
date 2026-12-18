@@ -318,6 +318,7 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 **`ADMIN_COPY.products`.** From the prototype, verbatim: "MRP (₹ per pack)", its hint, "Never stored. Always MRP − ₹20.", "Enter an MRP", "Cannot compute yet", the MRP errors, "Change MRP", "Was", "Now". New, waiting for your approval:
 - [ ] The MRP question: "Change MRP from ₹A to ₹B? That is more than 25%." (the plan) with the prototype's body; "(MRP − ₹20)" after the selling price; "MRP cannot be more than ₹1,00,000."
 - [ ] Therapy areas panel: "Therapy areas" (button and title), "Rename an area, or change whether shoppers can see it.", "Name", "Shown to shoppers" with "Live", "Coming soon", "Hidden", "Save", "<name> saved."
+- [ ] Therapy areas, taking a live area off the store (D24 Minor 4): "Take <area> off the store?", "Shoppers will no longer see or buy this area's products until it is live again.", "Go back" (prototype) and "Take it off the store".
 - [ ] Refusals: "The name must be 2 to 40 characters, with no hidden characters."; "The name makes a claim the store cannot make. Reword it and try again."; "An area cannot go live with no active product. Switch a product on in it first."; "Nothing was changed."; "This area is missing from the store. Reload the page."
 
 ## Phase D: products pages (D20 part C: the photo editor)

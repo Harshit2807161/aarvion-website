@@ -843,6 +843,10 @@ export const ADMIN_COPY = {
     areaStatuses: { live: "Live", coming_soon: "Coming soon", hidden: "Hidden" }, // awaiting owner approval
     areaSave: "Save", // awaiting owner approval
     areaSaved: (name: string) => `${name} saved.`, // awaiting owner approval
+    // D24 Minor 4: a live area set to Hidden or Coming soon asks first.
+    areaOffTitle: (name: string) => `Take ${name} off the store?`, // awaiting owner approval
+    areaOffBody: "Shoppers will no longer see or buy this area's products until it is live again.", // awaiting owner approval
+    areaOffOk: "Take it off the store", // awaiting owner approval
     areaEdit: (name: string) => `Edit ${name}`, // awaiting owner approval
     areaErrors: {
       invalid_request: "The name must be 2 to 40 characters, with no hidden characters.", // awaiting owner approval

@@ -343,6 +343,8 @@
 .admin-root .pd-head-acts { display: inline-flex; gap: 0.5rem; flex-wrap: wrap }
 .admin-root .pd-area { display: grid; grid-template-columns: minmax(0, 1fr) 9rem auto; gap: 0.75rem; align-items: end; padding-bottom: 1rem; border-bottom: 1px solid var(--adm-line) }
 .admin-root .pd-area-err { grid-column: 1 / -1; margin: 0; font-size: 0.75rem; color: var(--adm-danger); font-weight: 500 }
+.admin-root .pd-area-ask { grid-column: 1 / -1; padding: 0.75rem; border: 1px solid #e1b4ab; border-radius: var(--radius-xs); background: var(--adm-danger-bg) }
+.admin-root .pd-area-ask p { margin: 0 0 0.5rem; font-size: 0.8125rem }
 .admin-root .pd-dlg-foot { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem 1.25rem }
 .admin-root .pd-swap-on { background: var(--adm-warn-bg); border-color: var(--adm-warn-dot); color: var(--adm-warn-fg) }
 .admin-root .pd-note:empty { margin: 0 } /* present but visually empty: a live region must stay in the page */

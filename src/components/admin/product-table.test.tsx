@@ -232,6 +232,43 @@ describe("the therapy-area panel", () => {
     ).toBeInTheDocument();
   });
 
+  it("asks before a live area is hidden or set to coming soon, and sends nothing on Go back (D24 Minor 4)", async () => {
+    const { calls } = mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? json(200, {
+              category: { slug: "cardiology", name: "Heart care", status: "hidden", sortOrder: 1 },
+            })
+          : undefined,
+    });
+    await mountProducts();
+    fireEvent.click(screen.getByRole("button", { name: "Therapy areas" }));
+    await flush();
+    const dlg = screen.getByRole("dialog", { name: "Therapy areas" });
+    const form = within(dlg).getByRole("form", { name: "Edit Heart care" });
+    fireEvent.change(within(form).getByLabelText("Shown to shoppers"), {
+      target: { value: "hidden" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await flush();
+    const ask = within(form).getByRole("group", { name: "Take Heart care off the store?" });
+    expect(ask).toHaveTextContent(
+      "Shoppers will no longer see or buy this area's products until it is live again.",
+    );
+    expect(calls.filter((c) => c.method === "PATCH")).toEqual([]);
+    fireEvent.click(within(ask).getByRole("button", { name: "Go back" }));
+    expect(within(form).queryByRole("group", { name: /off the store/ })).toBeNull();
+    expect(within(form).getByLabelText("Shown to shoppers")).toHaveValue("hidden");
+    expect(calls.filter((c) => c.method === "PATCH")).toEqual([]);
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await flush();
+    fireEvent.click(within(form).getByRole("button", { name: "Take it off the store" }));
+    await flush();
+    expect(calls.filter((c) => c.method === "PATCH")).toEqual([
+      { method: "PATCH", path: "/api/admin/categories/cardiology", body: { status: "hidden" } },
+    ]);
+  });
+
   it("returns focus to the Therapy areas button when the panel closes", async () => {
     mockProductsApi();
     await mountProducts();
