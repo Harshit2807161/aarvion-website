@@ -38,6 +38,7 @@ export const ADMIN_COPY = {
       dashboard: "The dashboard",
       queue: "This queue",
       messages: "The messages",
+      enquiries: "The enquiries",
     },
   }, // awaiting owner approval
   roles: { pharmacist: "Pharmacist", operations: "Operations", admin: "Admin" } satisfies Record<
@@ -52,6 +53,7 @@ export const ADMIN_COPY = {
     products: "Products",
     staff: "Staff",
     messages: "Messages", // awaiting owner approval
+    enquiries: "Enquiries", // B1 plan
   }, // prototype and plan
   gate: {
     loading: "Loading the staff admin…", // awaiting owner approval
@@ -1189,5 +1191,56 @@ export const ADMIN_COPY = {
     more: "Load more", // awaiting owner approval
     refresh: "Refresh", // awaiting owner approval
     loading: "Loading the messages…", // awaiting owner approval
+  },
+  // Bulk-order enquiries (B1 part 2); all awaiting owner approval
+  enquiries: {
+    title: "Enquiries",
+    sub: "Bulk-order enquiries from the store's form. Reply by phone or email, then mark each one handled.",
+    statusLabel: "Show",
+    statuses: { new: "New", handled: "Handled" },
+    tableLabel: "Bulk-order enquiries",
+    cols: {
+      when: "Received",
+      buyer: "Buyer",
+      request: "Request",
+      email: "Inbox email",
+      action: "Action",
+    },
+    product: (slug: string) => `Product: ${slug}`,
+    removed: "removed (privacy request)",
+    emailStates: {
+      queued: "Waiting to send",
+      sent: "Sent",
+      failed: "Failed",
+      not_sent: "Not sent",
+    },
+    emailHint: {
+      failed: "The inbox email failed. Reply from this list.",
+      not_sent:
+        "No email went to the inbox (too many enquiries that hour, or no inbox set). Reply from this list.",
+    },
+    markHandled: "Mark handled",
+    markFor: (name: string) => `for ${name}`,
+    marking: "Marking…",
+    handledBy: (when: string, name: string) => `Handled ${when} by ${name}`,
+    handledDone: "Marked handled.",
+    actionFailed: {
+      stale:
+        "Someone changed this enquiry while you were looking at it. The row now shows its latest state.",
+      forbidden: "Your role cannot mark enquiries handled.",
+      not_found: "This enquiry no longer exists (it may have expired or been erased).",
+      rate_limited: "Too many changes in a short time. Wait a few minutes, then try again.",
+      server: "The server could not mark it handled. Try again in a moment.",
+      noAnswer:
+        "No answer from the server. Check your connection, then refresh to see whether it was marked.",
+      other: "The enquiry could not be marked handled. Try again.",
+    },
+    noAccess: "Your role cannot open enquiries.",
+    retry: "Try again",
+    empty: { new: "No new enquiries.", handled: "No handled enquiries." },
+    loading: "Loading the enquiries…",
+    count: (n: number) => `${n} ${n === 1 ? "enquiry" : "enquiries"}`,
+    more: "Load more",
+    refresh: "Refresh",
   },
 } as const;
