@@ -61,14 +61,23 @@ export function ProductPhotos({
   const [asking, setAsking] = useState(false);
   const [changed, setChanged] = useState(false);
 
+  const keeping = useRef(false);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set()); // the stored photos it opened with
+  const [latest, setLatest] = useState<StaffProductDetail["images"]>([]); // after a stale save
   /** Reads the product; `keep` leaves the photos and cutout as they are (a rebase after `stale`). */
   const load = (keep = false) => {
+    keeping.current = keep; // a Try again after a failed re-read must not reset the list
     void adminFetch<{ product: StaffProductDetail }>(`/api/admin/products/${row.slug}`).then(
       (res) => {
         if (!res.ok) return setDetail("failed");
         const d = res.data.product;
         setDetail(d);
-        if (keep) return;
+        if (keep) {
+          // Photos another staff member saved meanwhile are shown, so Save does not replace them unseen.
+          setLatest(d.images);
+          return;
+        }
+        setOpened(new Set(d.images.filter((i) => isMedia(i.src)).map((i) => i.src)));
         const kept = (src: string, name: string): Item => ({
           id: nextId++,
           name,
@@ -148,6 +157,9 @@ export function ProductPhotos({
     });
   };
 
+  const theirs = latest.filter(
+    (i) => isMedia(i.src) && !opened.has(i.src) && !photos.some((p) => p.src === i.src),
+  );
   const done = photos.filter((p) => p.status === "done");
   const uploading = photos.some((p) => p.status === "uploading") || cutout?.status === "uploading";
   const canSave = detail !== null && detail !== "failed" && done.length > 0 && !uploading && !busy;
@@ -228,7 +240,31 @@ export function ProductPhotos({
           </>
         }
       >
-        {detail === "failed" && <p role="alert">{COPY.loadFailed}</p>}
+        {detail === "failed" && (
+          <div className="signout-error" role="alert">
+            <span>{COPY.loadFailed}</span>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                setDetail(null);
+                load(keeping.current);
+              }}
+            >
+              {COPY.retry}
+            </button>
+          </div>
+        )}
+        <p className="sr-only" role="status">
+          {uploading
+            ? COPY.uploading(
+                [...photos, ...(cutout ? [cutout] : [])].find((i) => i.status === "uploading")!
+                  .name,
+              )
+            : done.length > 0
+              ? COPY.photosReady(done.length)
+              : ""}
+        </p>
         {row.needsPhotoSwap && (
           <p className="note-info">
             {COPY.swapBanner[row.imageSource as keyof typeof COPY.swapBanner]}
@@ -237,6 +273,17 @@ export function ProductPhotos({
         {failure && (
           <div className="signout-error" role="alert">
             <span>{failure.text}</span>
+          </div>
+        )}
+        {theirs.length > 0 && (
+          <div>
+            <p className="muted">{COPY.savedMeanwhile}</p>
+            <div className="pd-seed">
+              {theirs.map((i) => (
+                // eslint-disable-next-line @next/next/no-img-element -- a staff preview
+                <img key={i.src} className="thumb" src={i.src} alt="" width={36} height={36} />
+              ))}
+            </div>
           </div>
         )}
         {seed.length > 0 && (
@@ -304,7 +351,10 @@ export function ProductPhotos({
               {n}
             </span>
           ))}
-          <label className="btn sm pd-file" htmlFor="pp-add">
+          <label
+            className={`btn sm pd-file${photos.length >= MAX_PHOTOS ? " off" : ""}`}
+            htmlFor="pp-add"
+          >
             {COPY.addPhotos}
           </label>
           <input
@@ -351,7 +401,7 @@ export function ProductPhotos({
             type="file"
             className="sr-only"
             accept={TYPES.join(",")}
-            aria-label={COPY.addCutout}
+            aria-label={cutout ? COPY.replaceCutout : COPY.addCutout}
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) void upload(f, "cutout");
