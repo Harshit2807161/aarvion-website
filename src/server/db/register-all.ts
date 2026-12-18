@@ -13,5 +13,6 @@ import "../payments/webhook-events.ts";
 import "../notifications/outbox.ts";
 import "../files/sweep.ts";
 import "../privacy/requests.ts";
+import "../enquiries/enquiries.ts";
 import "../cart/carts.ts";
 import "../orders/order-number.ts";

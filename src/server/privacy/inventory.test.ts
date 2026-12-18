@@ -7,6 +7,8 @@ import "../db/register-all.ts";
 import {
   AUDIT_TTL_SEC,
   CART_TTL_SEC,
+  ENQUIRY_RETENTION_DAYS,
+  ENQUIRY_TTL_MS,
   PERSONAL_DATA,
   PRIVACY_REQUEST_TTL_SEC,
   RETENTION_NOTICE_APPROVED,
@@ -115,6 +117,11 @@ describe("PERSONAL_DATA", () => {
     expect(entry("users").retention).toEqual({ kind: "kept", why: "account" });
     expect(entry("orders").retention).toEqual({ kind: "kept", why: "legal_record" });
     expect(entry("products").retention).toEqual({ kind: "kept", why: "not_personal" });
+  });
+
+  it("states the enquiry retention the constant sets", () => {
+    expect(entry("enquiries").notice).toContain(`${ENQUIRY_RETENTION_DAYS} days`);
+    expect(ENQUIRY_TTL_MS).toBe(ENQUIRY_RETENTION_DAYS * 86_400_000);
   });
 
   it("gives every personal entry a plain notice", () => {

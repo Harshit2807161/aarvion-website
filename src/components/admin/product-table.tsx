@@ -315,7 +315,10 @@ function Products() {
                       {composition}
                     </td>
                     <td>{r.packLabel}</td>
-                    <td className="r">{formatRupees(r.mrpPaise)}</td>
+                    <td className="r">
+                      {formatRupees(r.mrpPaise)}
+                      {r.mrpSource === "default" && ` ${COPY.defaultMrp}`}
+                    </td>
                     <td className="r">
                       <strong style={{ fontWeight: 600 }}>
                         {formatRupees(sellingPricePaise(r.mrpPaise))}
@@ -402,6 +405,8 @@ function Products() {
           onClose={() => setAdding(false)}
           onAdded={(p, text) => {
             setRows((prev) => (prev ? [...prev, p] : prev));
+            // The new row is inactive: a filter on status, area or needs-swap could hide it.
+            if (area || status || swapOnly) router.replace("/admin/products", { scroll: false });
             setAdding(false);
             setNotice({ kind: "ok", text });
           }}

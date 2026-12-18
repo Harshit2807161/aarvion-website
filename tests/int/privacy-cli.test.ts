@@ -50,6 +50,7 @@ beforeEach(async () => {
     CARTS_COLLECTION,
     NOTIFICATIONS_COLLECTION,
     PRIVACY_REQUESTS_COLLECTION,
+    "enquiries",
     "audit_logs",
   );
 });
@@ -128,6 +129,48 @@ describe("pnpm privacy", () => {
     for (const out of [res.stdout, res.stderr]) expect(out).not.toContain(user.phone!);
     expect(await count(USERS_COLLECTION, { _id: user._id })).toBe(0);
     expect(await requestDoc(requestId)).toMatchObject({ status: "done" });
+  }, 60_000);
+
+  it("prints the ids of the enquiries it deleted or scrubbed, for the inbox clean-up", async () => {
+    const { user, requestId } = await seedCustomer();
+    const d = await db();
+    await d
+      .collection(USERS_COLLECTION)
+      .updateOne(
+        { _id: user._id },
+        { $set: { email: "asha@example.com", emailVerifiedAt: clock.now() } },
+      );
+    const base = {
+      kind: "bulk",
+      name: "Asha Verma",
+      request: "Forty packs a month.",
+      notified: true,
+    };
+    const dates = {
+      status: "new",
+      createdAt: clock.now(),
+      expiresAt: new Date(clock.now().getTime() + 86_400_000),
+    };
+    const own = await d
+      .collection("enquiries")
+      .insertOne({ ...base, ...dates, phone: user.phone, email: "asha@example.com" });
+    const shared = await d
+      .collection("enquiries")
+      .insertOne({ ...base, ...dates, phone: user.phone, email: "clinic@example.com" });
+    const res = await run(
+      "erase",
+      "--request",
+      requestId.toHexString(),
+      "--confirm",
+      user._id.toHexString(),
+    );
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout).toContain(`enquiries deleted: ${own.insertedId.toHexString()}`);
+    expect(res.stdout).toContain(`enquiries scrubbed: ${shared.insertedId.toHexString()}`);
+    for (const out of [res.stdout, res.stderr]) {
+      expect(out).not.toContain(user.phone!);
+      expect(out).not.toContain("asha@example.com");
+    }
   }, 60_000);
 
   it("a refusal exits 2 with its code", async () => {

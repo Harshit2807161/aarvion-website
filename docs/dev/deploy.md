@@ -49,6 +49,7 @@ refuses mocks whenever the database is `aarvion_prod`.
 | MSG91 (`MSG91_AUTH_KEY`, `MSG91_SENDER_ID`, `MSG91_TEMPLATES`; see [setup.md](setup.md)) | the live key, the DLT header and the registered template ids | unset with `SMS_PROVIDER=mock` |
 | Resend (`RESEND_API_KEY`, `EMAIL_FROM`, optional `EMAIL_REPLY_TO`) | the live key and a sender on the verified domain; `getDeps()` refuses an `@resend.dev` sender here | unset with `EMAIL_PROVIDER=mock`; with `resend`, a test key and the `onboarding@resend.dev` sender are allowed |
 | Razorpay (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) | live keys | test keys |
+| `ENQUIRY_INBOX` | the inbox that receives bulk-order enquiries (owner to choose, handoff row 36); required by the production gate | a team inbox, or unset: with `EMAIL_PROVIDER=mock` an enquiry email goes to the dev outbox (`bulk-enquiries@aarvion.test`), with `resend` it is skipped (`no_channel`) |
 
 `VERCEL_ENV` and `NODE_ENV` are set by the platform.
 
@@ -266,6 +267,7 @@ when it fails, in this order:
 | `MSG91_AUTH_KEY`, `MSG91_SENDER_ID`, `MSG91_TEMPLATES` | with `msg91`: unset, or refused by the env schema (the template map needs `otp` and 8–40 character ids) |
 | `RESEND_API_KEY` | with `resend`: unset or not `re_…` |
 | `EMAIL_FROM` | with `resend`: unset, not `Name <address>`, or at `resend.dev` |
+| `ENQUIRY_INBOX` | unset or not an email address (bulk-order enquiries would be stored and never seen) |
 | `FILE_STORE` | not `blob` (the build gate refuses this on every Vercel scope) |
 | `BLOB_READ_WRITE_TOKEN` | unset (every Vercel scope too) |
 | `DEBUG`, `NEXT_PUBLIC_DEBUG` | contains `blob` (the Blob SDK then logs its requests) |

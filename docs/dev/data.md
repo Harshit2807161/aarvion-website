@@ -9,6 +9,7 @@
 | `public/products/<slug>/` | served, content-hashed images | `pnpm images:sync` only |
 | `assets/products/original/` | source photos (WebP) | hand |
 | `assets/products/cutout/<slug>.webp` | transparent cutout of each hero photo | `scripts/make_cutouts.py` or hand |
+| `public/catalogue/placeholder/` | the same placeholder pack and cutout, committed once under their content-hash names for a product created in the staff admin with no photo (`src/server/catalogue/placeholder.ts`); `images:sync` never reads or deletes it (it only owns `public/products/`) | by hand, only if the placeholder pack changes (then new hashed names and the constants in `placeholder.ts`) |
 | `assets/products/placeholder/` | the one shared placeholder pack (`pack.webp`, 1500 × 1500) and its cutout, for products whose photo has not arrived | `pnpm images:placeholder` (`scripts/make-placeholder-pack.ts`) only |
 | `design/prototype/assets/banners/` | banner composites with `.json` sidecars | `scripts/composite_store_banners.py` |
 | `public/banners/`, `public/foil/` | served banner (1792 and phone `-m` crops, not the 1280) and foil rasters, with sidecars | copied unchanged from `design/prototype/assets/`; `scripts/public-provenance.test.ts` pins them |
