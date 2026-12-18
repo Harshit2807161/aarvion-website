@@ -122,6 +122,17 @@ export function envValueValid(key: keyof Env, value: string | undefined): boolea
   return schema.shape[key].safeParse(value).success;
 }
 
+/**
+ * The keys `getEnv()` would refuse in `env`, once each, in schema order. Keys only: never a value
+ * or a zod message, so the production gate can print them to a build log (H16 I1).
+ */
+export function envProblemKeys(env: Record<string, string | undefined>): string[] {
+  const result = schema.safeParse(env);
+  if (result.success) return [];
+  const keys = result.error.issues.map((i) => String(i.path[0] ?? "(root)"));
+  return [...new Set(keys)];
+}
+
 export class EnvError extends Error {
   constructor(message: string) {
     super(message);

@@ -277,6 +277,7 @@ when it fails, in this order:
 | `DEBUG`, `NEXT_PUBLIC_DEBUG` | contains `blob` (the Blob SDK then logs its requests) |
 | `SITE_CONFIG` | any `pendingLegalFields()` (drug licence numbers, pharmacist, grievance officer, GSTIN, customer care phone and email) |
 | `NODE_ENV` | `development` (`next.config.ts` would add `'unsafe-eval'` and `ws:` to the CSP) |
+| any other key | refused by the env schema in `src/server/env.ts` (`envProblemKeys()`), for example `EMAIL_REPLY_TO=support` (not an email), a `FAKE_PAYMENTS_SECRET` under 32 characters or an unknown `NODE_ENV`. Without this row such a deploy would pass the gate and then answer 500 on every `getEnv()` caller, and `/api/health` 503 `misconfigured`. The message names the key, never the value (H16 I1) |
 
 Today a production build fails on `SITE_CONFIG` whatever the env, by design (`PENDING_ROUTES` is empty since P9).
 
