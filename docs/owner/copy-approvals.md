@@ -459,4 +459,5 @@ shoppers.
 - [ ] Button: "Send enquiry"; privacy notice: "We use your name, mobile number and email only to reply to this enquiry. See our privacy policy."
 - [ ] Sent: "Thank you. We have your enquiry."; "We will contact you on the mobile number or email address you gave."; link "Back to the shop"
 - [ ] Refusals: "You have sent several enquiries in a short time. Try again in about <n> minutes." (or "in a minute"), "We couldn’t accept these details. Check them and try again.", "We couldn’t send your enquiry. Check your connection and try again."
+- [ ] A field the server refused: "We couldn’t accept this name / mobile number / email address / request. Check it and try again."
 - [ ] Links: footer "Bulk orders"; product page "Buying in bulk?" (after the pack limit); the request starts "Product: <name>" from a product page
