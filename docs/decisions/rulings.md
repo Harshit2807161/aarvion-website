@@ -811,6 +811,10 @@ Copied from the Phase P execution ledger ([phase-p-ledger.md](phase-p-ledger.md)
 - Ruling (controller, R7): where the list and the pack photo disagree, the photo decides form and pack and the list decides MRP (Mucohelp: controlled-release tablets, strip of 10; Qcerin-50: capsules), and each row is listed for the owner in `docs/catalogue.md` — cost: a wrong pack if the photo is not the product the owner meant.
 - Ruling (implementer, flagged for review): `products` and `categories` gain a third writer, the catalogue migrations (`src/server/catalogue/migrate.ts`, `pnpm catalogue:migrate`), beside the staff service and the insert-only seed (R20). Each write is a compare-and-set against the old seed values, so an admin edit is a conflict it leaves alone; it keeps the shelf guards and writes a system audit row naming the migration — cost: a migration that names a wrong old value reports a conflict instead of applying.
 
+## Phase H finish-review cleanups (H16, 2026-12-18)
+- Ruling (H16 m12, D carry): a product photo replaced or abandoned in the staff editor stays in Blob; the file sweep covers only `rx/` and `rx-staging/`. Storage cost only (each file at most 4 MiB, served only when a product names it), so the cleanup is a post-launch job: list `products/` keys that no product's `images` or `cutout` names and that are older than a day, and delete them with an audit line — cost if wrong: some megabytes of Blob storage until then.
+- Ruling (H16): `e2eDbName()` requires a database name ending in `_e2e` (it accepted any name containing `e2e`), and the zod store guards follow client modules into helpers without the directive.
+
 ## Phase D preflight rulings (R1–R20, accepted 2026-12-06)
 From the Phase D pre-flight conflict scan; the controller accepted all twenty as written, with the choices noted. Each line is "what — why — cost if wrong". The full scan stays in the execution ledger's local folder; [phase-d-ledger.md](phase-d-ledger.md) records the acceptance.
 
