@@ -27,6 +27,7 @@ const GOOD_PROD: Record<string, string> = {
   EMAIL_PROVIDER: "resend",
   RESEND_API_KEY: "re_not_a_secret_0123",
   EMAIL_FROM: "Aarvion <orders@aarvion.in>",
+  ENQUIRY_INBOX: "bulk@aarvion.in",
   PAYMENTS_PROVIDER: "none",
   FILE_STORE: "blob",
   BLOB_READ_WRITE_TOKEN: TOKEN,

@@ -7,6 +7,8 @@
  */
 import { findUserById } from "../auth/users.ts";
 import { getDeps } from "../deps.ts";
+import { findEnquiry } from "../enquiries/enquiries.ts";
+import { getEnv } from "../env.ts";
 import { log } from "../log.ts";
 import { ProviderError } from "../providers/provider-error.ts";
 import { maskEmail, maskPhone } from "../security/mask.ts";
@@ -16,12 +18,14 @@ import {
   originOf,
   recoverExpiredLeases,
   settle,
+  type EnquiryNotificationDoc,
   type NotificationDoc,
+  type OutboxDoc,
   type SettleOutcome,
 } from "./outbox.ts";
 import { NOTIFY_RATE, SEND_BATCH, STALE_AFTER_MS, retryAt, verifiedDestination } from "./rules.ts";
 import { assertSendable } from "./sendable.ts";
-import { renderEmail, renderSms } from "./templates.ts";
+import { DEV_ENQUIRY_INBOX, renderEmail, renderEnquiryEmail, renderSms } from "./templates.ts";
 
 /**
  * After this long a run claims no new message, so it ends inside the route's `maxDuration` (60 s)
@@ -55,7 +59,7 @@ type Decision = { outcome: SettleOutcome; label: string; error?: unknown };
  * - `permanent` `no_template`: `skipped` (that template is not registered yet);
  * - other `permanent`: `dead`.
  */
-function onFailure(msg: NotificationDoc, e: unknown, now: Date): Decision {
+function onFailure(msg: OutboxDoc, e: unknown, now: Date): Decision {
   const unknown = {
     outcome: { kind: "dead", error: "outcome_unknown" },
     label: "dead:outcome_unknown",
@@ -80,8 +84,38 @@ function onFailure(msg: NotificationDoc, e: unknown, now: Date): Decision {
     : { outcome: { kind: "dead", error: "retryable" }, label: "dead:retryable", error: e };
 }
 
+const SKIPPED_NO_CHANNEL: Decision = {
+  outcome: { kind: "skipped", reason: "no_channel" },
+  label: "skipped:no_channel",
+};
+
+/**
+ * An enquiry email (B1), after the stale and sendable checks: to `ENQUIRY_INBOX`, or the dev sink
+ * when that is unset and the email provider is the mock; `skipped` `no_channel` when there is no
+ * inbox or the enquiry is gone (erased, or past its TTL). No per-user rate limit: the route limits
+ * enquiries per IP and per phone.
+ */
+async function decideEnquiry(msg: EnquiryNotificationDoc, now: Date): Promise<Decision> {
+  const deps = getDeps();
+  const to = getEnv().ENQUIRY_INBOX ?? (deps.email.kind === "mock" ? DEV_ENQUIRY_INBOX : null);
+  const enquiry = to ? await findEnquiry(msg.enquiryId) : null;
+  if (!to || !enquiry) return SKIPPED_NO_CHANNEL;
+  const rendered = renderEnquiryEmail(enquiry);
+  let providerMessageId: string;
+  try {
+    ({ providerMessageId } = await deps.email.send({
+      to,
+      ...rendered,
+      idempotencyKey: msg.dedupeKey,
+    }));
+  } catch (e) {
+    return onFailure(msg, e, now);
+  }
+  return { outcome: { kind: "sent", providerMessageId, toMasked: maskEmail(to) }, label: "sent" };
+}
+
 /** Decides one claimed message, sending it when every check passes. */
-async function decide(msg: NotificationDoc, now: Date): Promise<Decision> {
+async function decide(msg: OutboxDoc, now: Date): Promise<Decision> {
   // A staff resend's copy counts from its original's creation (`originOf`), never its own.
   if (originOf(msg).getTime() <= now.getTime() - STALE_AFTER_MS) {
     return { outcome: { kind: "dead", error: "stale" }, label: "dead:stale" };
@@ -97,14 +131,19 @@ async function decide(msg: NotificationDoc, now: Date): Promise<Decision> {
       error: e,
     };
   }
+  if (msg.type === "bulk_enquiry") return decideEnquiry(msg, now);
+  return decideOrder(msg, deps, now);
+}
+
+/** An order message, after the stale and sendable checks. */
+async function decideOrder(
+  msg: NotificationDoc,
+  deps: ReturnType<typeof getDeps>,
+  now: Date,
+): Promise<Decision> {
   const user = await findUserById(msg.userId);
   const to = user ? verifiedDestination(user, msg.channel) : null;
-  if (!to) {
-    return {
-      outcome: { kind: "skipped", reason: "no_channel" },
-      label: "skipped:no_channel",
-    };
-  }
+  if (!to) return SKIPPED_NO_CHANNEL;
   // Render first: a template that cannot be rendered (a null courier, a link the rules refuse)
   // sent nothing, so it is `dead` `permanent`, never `outcome_unknown` (which asks staff to confirm).
   let call: () => Promise<{ providerMessageId: string }>;

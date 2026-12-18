@@ -20,6 +20,12 @@ export const CART_TTL_SEC = 180 * DAY_SEC; // 15,552,000
 export const PRIVACY_REQUEST_TTL_SEC = 3 * YEAR_SEC; // 94,672,800
 /** A reviewed prescription no order references is deleted 2 years after it was uploaded. */
 export const RX_RETENTION_MS = 2 * YEAR_SEC * 1000; // 63,115,200,000
+/**
+ * A bulk-order enquiry is deleted this many days after it was sent (owner to confirm; B1). Each
+ * enquiry stores its own `expiresAt`, so a change applies to new enquiries without a new index.
+ */
+export const ENQUIRY_RETENTION_DAYS = 180;
+export const ENQUIRY_TTL_MS = ENQUIRY_RETENTION_DAYS * DAY_SEC * 1000; // 15,552,000,000
 
 /**
  * Whether the privacy page may state the periods. False until the owner approves them (gate G8);
@@ -120,6 +126,13 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     retention: { kind: "ttl", index: "closedAt_ttl", seconds: PRIVACY_REQUEST_TTL_SEC },
     notice:
       "A request to delete your account is kept for 3 years after we close it, as proof that we handled it.",
+  },
+  {
+    collection: "enquiries",
+    personal: true,
+    retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
+    notice:
+      "A bulk-order enquiry (your name, phone number, email and message) is deleted 180 days after you send it.",
   },
   {
     // Event ids and names only, never a body: nothing about a person.
