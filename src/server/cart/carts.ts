@@ -1,4 +1,4 @@
-import type { ClientSession, ObjectId } from "mongodb";
+import { ObjectId, type ClientSession } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
 import { CART_TTL_SEC } from "../privacy/inventory.ts";
@@ -32,6 +32,13 @@ export type CartDoc = {
    * so the order it names can be long finished) and nothing ever reads it.
    */
   placing?: { orderId: ObjectId; at: Date };
+  /**
+   * Set by a staff `openReturn` (`fenceUserCart`): a fresh id per write, so the write always
+   * modifies the document. Like `placing`, a write-set marker that nothing reads: it puts the
+   * cart in the return's transaction, so a privacy erase running at the same time conflicts
+   * with it instead of both committing (H16 m13).
+   */
+  fence?: ObjectId;
 };
 
 /**
@@ -96,6 +103,28 @@ export async function markCartPlacing(
     await carts()
   ).updateOne({ _id: userId, rev }, { $set: { placing: { orderId, at: now } } }, { session });
   return res.modifiedCount === 1;
+}
+
+/**
+ * Writes the user's cart document in `session`'s transaction, creating an empty one (`rev` 1) if
+ * there is none, so the transaction conflicts with a concurrent erase, which upserts and deletes
+ * that same document. Nothing else changes: `lines`, `rev` and `updatedAt` of an existing cart stay.
+ */
+export async function fenceUserCart(
+  userId: ObjectId,
+  now: Date,
+  session: ClientSession,
+): Promise<void> {
+  await (
+    await carts()
+  ).updateOne(
+    { _id: userId },
+    {
+      $set: { fence: new ObjectId() },
+      $setOnInsert: { lines: [], rev: 1, createdAt: now, updatedAt: now },
+    },
+    { upsert: true, session },
+  );
 }
 
 export type CartMutation = {
