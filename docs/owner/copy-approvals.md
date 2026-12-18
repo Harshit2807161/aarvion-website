@@ -461,3 +461,12 @@ shoppers.
 - [ ] Refusals: "You have sent several enquiries in a short time. Try again in about <n> minutes." (or "in a minute"), "We couldn’t accept these details. Check them and try again.", "We couldn’t send your enquiry. Check your connection and try again."
 - [ ] A field the server refused: "We couldn’t accept this name / mobile number / email address / request. Check it and try again."
 - [ ] Links: footer "Bulk orders"; product page "Buying in bulk?" (after the pack limit); the request starts "Product: <name>" from a product page
+
+## B1: staff Enquiries page (`src/components/admin/admin-copy.ts`, `enquiries`)
+
+Staff-facing; listed for completeness.
+- [ ] Nav "Enquiries"; title "Enquiries"; "Bulk-order enquiries from the store's form. Reply by phone or email, then mark each one handled."
+- [ ] Tabs "New", "Handled"; columns "Received", "Buyer", "Request", "Inbox email", "Action"
+- [ ] Email states "Waiting to send", "Sent", "Failed", "Not sent", with the hints "The inbox email failed. Reply from this list." and "No email went to the inbox (too many enquiries that hour, or no inbox set). Reply from this list."
+- [ ] "Mark handled", "Handled <when> by <name>", "Marked handled.", and the refusals (changed meanwhile, role, not found, too many, server, no answer)
+- [ ] Audit labels "Bulk enquiries viewed", "Bulk enquiry marked handled"
