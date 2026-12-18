@@ -172,6 +172,9 @@ describe("GET /api/admin/products/[slug]", () => {
     expect(product).toMatchObject({ slug: "bemptor-r40", mrpPaise: 63000, updatedAt: SEEDED_AT });
     expect(product.composition.length).toBeGreaterThan(0);
     expect(typeof product.dosageForm).toBe("string");
+    // The photo editor needs the cutout too (null when the product has none).
+    expect(product).toHaveProperty("cutout");
+    expect(product.images.length).toBeGreaterThan(0);
     expect(
       (await GET_ONE(getReq("/api/admin/products/nope", { cookie: admin.cookie }), ctx("nope")))
         .status,

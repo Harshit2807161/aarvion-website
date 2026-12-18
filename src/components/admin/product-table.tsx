@@ -11,6 +11,7 @@ import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { CategoryEdit } from "./category-edit";
 import { ProductEdit } from "./product-edit";
+import { ProductPhotos } from "./product-photos";
 import { Confirm, failureText } from "./product-parts";
 
 const COPY = ADMIN_COPY.products;
@@ -58,6 +59,7 @@ function Products() {
   const [areasOpen, setAreasOpen] = useState(false);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set()); // switches in flight
   const [editing, setEditing] = useState<string | null>(null);
+  const [photosFor, setPhotosFor] = useState<string | null>(null);
   const [hiding, setHiding] = useState<StaffProductRow | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [cursor, setCursor] = useState(0);
@@ -124,14 +126,14 @@ function Products() {
   // after the dialog has closed (its own restore would run too early). If that element is gone
   // (a hidden product drops out of a Status filter), the row now under the cursor takes it.
   useEffect(() => {
-    if (hiding || editing || areasOpen || pending.size > 0) return; // a switch's answer is still to come
+    if (hiding || editing || photosFor || areasOpen || pending.size > 0) return; // a switch's answer is still to come
     const from = opener.current;
     opener.current = null;
     if (!from) return;
     const rows = body.current?.querySelectorAll<HTMLElement>("tr[tabindex]");
     (from.isConnected ? from : rows?.[Math.min(cursor, (rows?.length ?? 1) - 1)])?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a dialog ends
-  }, [hiding, editing, areasOpen, pending]);
+  }, [hiding, editing, photosFor, areasOpen, pending]);
   const open = (slug: string, from: HTMLElement) => {
     opener.current = from;
     setEditing(slug);
@@ -153,6 +155,7 @@ function Products() {
     e.preventDefault();
   };
 
+  const photosRow = photosFor ? all.find((r) => r.slug === photosFor) : undefined;
   const row = editing ? all.find((r) => r.slug === editing) : undefined;
 
   return (
@@ -314,6 +317,18 @@ function Products() {
                       {r.needsPhotoSwap && (
                         <span className="sub">{COPY.sources[r.imageSource]}</span>
                       )}
+                      <button
+                        type="button"
+                        className="btn sm ghost"
+                        aria-label={COPY.changePhotos(r.name)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          opener.current = e.currentTarget;
+                          setPhotosFor(r.slug);
+                        }}
+                      >
+                        {COPY.changePhotosShort}
+                      </button>
                     </td>
                     <td>
                       <button
@@ -365,6 +380,18 @@ function Products() {
             setNotice({ kind: "ok", text });
           }}
           onReload={reload}
+        />
+      )}
+      {photosRow && (
+        <ProductPhotos
+          key={`${photosRow.slug}:${photosRow.updatedAt}`}
+          row={photosRow}
+          onClose={() => setPhotosFor(null)}
+          onSaved={(p, text) => {
+            replace(p);
+            setPhotosFor(null);
+            setNotice({ kind: "ok", text });
+          }}
         />
       )}
       {areasOpen && (
