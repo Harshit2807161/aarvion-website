@@ -1,4 +1,4 @@
-import type { Filter, ObjectId, Sort } from "mongodb";
+import type { Filter, ObjectId } from "mongodb";
 import { getDb } from "./db/client.ts";
 import type { AuditEntry } from "./audit.ts";
 
@@ -96,17 +96,20 @@ export type AuditRowFilter = {
   action?: AuditEntry["action"];
   targetType?: string;
   targetId?: string;
-  /** Only rows strictly before this time. */
-  before?: Date;
+  /** Only rows older than this row in the page order (`at` desc, then `_id` desc). */
+  after?: { at: Date; id: ObjectId };
 };
 
 /**
- * One page of the audit trail, newest first (`at`, then `_id`), `limit` rows, and whether older
- * rows remain. Rows that share the last row's `at` all come on this page, so the cursor (`at` of
- * the last row, read with `before`) never skips one: a staff capture writes two rows at one
- * instant. Unfiltered it sorts on `at_id`; a filtered read sorts on `at` alone, which `action_at`
- * and `target_at` carry (a sort on `_id` too would block on the sort), and the rows of one
- * instant are put in `_id` order here.
+ * One page of the audit trail, newest first (`at`, then `_id`), at most `limit` rows, and whether
+ * older rows remain. The cursor is the last row's sort key (`after`), so rows of one instant may
+ * span pages without one lost or repeated, and every read is bounded by `limit`: reconcile writes
+ * a run's rows at one `now`, so one instant can hold hundreds (D24 Minor 8, D21 N2).
+ *
+ * Unfiltered it is one keyset read on `at_id`. A filtered read sorts on `at` alone, which
+ * `action_at`, `target_at` and `targetType_at` carry (a sort on `_id` too would block on the
+ * sort over every matching row), so it reads the instants in `at` order and the rows of the
+ * instant a page ends in by `_id`, each read limited to what the page still needs.
  */
 export async function listAuditRows(
   f: AuditRowFilter,
@@ -116,32 +119,51 @@ export async function listAuditRows(
   if (f.action) base.action = f.action;
   if (f.targetType) base["target.type"] = f.targetType;
   if (f.targetId) base["target.id"] = f.targetId;
-  const db = await getDb();
-  const filtered = Object.keys(base).length > 0;
-  const order: Sort = filtered ? { at: -1 } : { at: -1, _id: -1 };
-  const newest = (a: AuditRowDoc, b: AuditRowDoc) =>
-    b.at.getTime() - a.at.getTime() || (a._id.toHexString() < b._id.toHexString() ? 1 : -1);
-  const rows = await db
-    .collection<AuditRowDoc>("audit_logs")
-    .find(f.before ? { ...base, at: { $lt: f.before } } : base)
-    .sort(order)
-    .limit(limit + 1)
-    .toArray();
-  if (rows.length <= limit) return { rows: rows.sort(newest), more: false };
-  const edge = rows[limit - 1]!.at;
-  if (rows[limit]!.at.getTime() < edge.getTime())
-    return { rows: rows.slice(0, limit).sort(newest), more: true };
-  // The next row ties with the last: take every row at that instant.
-  const ties = await db
-    .collection<AuditRowDoc>("audit_logs")
-    .find({ ...base, at: edge })
-    .sort(order)
-    .toArray();
-  const newer = rows.filter((r) => r.at.getTime() > edge.getTime());
-  const older = await db
-    .collection<AuditRowDoc>("audit_logs")
-    .findOne({ ...base, at: { $lt: edge } }, { projection: { _id: 1 } });
-  return { rows: [...newer, ...ties].sort(newest), more: older !== null };
+  const col = (await getDb()).collection<AuditRowDoc>("audit_logs");
+  const want = limit + 1; // one more than the page, to know whether older rows remain
+  const done = (rows: AuditRowDoc[]) => ({ rows: rows.slice(0, limit), more: rows.length > limit });
+
+  if (Object.keys(base).length === 0) {
+    const older = f.after
+      ? { $or: [{ at: { $lt: f.after.at } }, { at: f.after.at, _id: { $lt: f.after.id } }] }
+      : {};
+    return done(await col.find(older).sort({ at: -1, _id: -1 }).limit(want).toArray());
+  }
+
+  const out: AuditRowDoc[] = [];
+  /** The rest of instant `at` (below `below` when given), newest `_id` first. */
+  const restOf = async (at: Date, below?: ObjectId) => {
+    const n = want - out.length;
+    const rows = await col
+      .find({ ...base, at, ...(below && { _id: { $lt: below } }) })
+      .sort({ _id: -1 })
+      .limit(n)
+      .toArray();
+    out.push(...rows);
+    return rows.length === n; // filled the page (the instant may have more)
+  };
+  let upper = f.after?.at;
+  if (f.after && (await restOf(f.after.at, f.after.id))) return done(out);
+  for (;;) {
+    const batch = await col
+      .find({ ...base, ...(upper && { at: { $lt: upper } }) })
+      .sort({ at: -1 })
+      .limit(want - out.length)
+      .toArray();
+    if (batch.length === 0) return done(out);
+    const edge = batch.at(-1)!.at;
+    // Every row of an instant newer than the edge is in the batch: sorted on `at`, they come first.
+    out.push(
+      ...batch
+        .filter((r) => r.at.getTime() > edge.getTime())
+        .sort(
+          (a, b) =>
+            b.at.getTime() - a.at.getTime() || (a._id.toHexString() < b._id.toHexString() ? 1 : -1),
+        ),
+    );
+    if (await restOf(edge)) return done(out);
+    upper = edge;
+  }
 }
 
 /**
