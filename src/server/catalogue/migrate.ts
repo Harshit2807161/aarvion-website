@@ -3,7 +3,11 @@ import type { Filter } from "mongodb";
 import { appendAudit } from "../audit.ts";
 import { getDb } from "../db/client.ts";
 import { withTransaction } from "../db/transaction.ts";
-import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "./collections.ts";
+import {
+  CATALOGUE_MIGRATIONS_COLLECTION,
+  CATEGORIES_COLLECTION,
+  PRODUCTS_COLLECTION,
+} from "./collections.ts";
 import type { Category, CategorySlug, CategoryStatus, Product } from "./schema.ts";
 
 /**
@@ -22,6 +26,12 @@ import type { Category, CategorySlug, CategoryStatus, Product } from "./schema.t
  * - a product that is not there is `missing` (run the seed first: it inserts new products).
  * Nothing is ever deleted. Deactivating keeps the admin's guard: the last active product of a live
  * category is not deactivated (`conflict`), and a category goes live only with an active product.
+ * Photos also need the product's name to be the seed's: a staff rename rewrote their alt text, so
+ * a renamed product's photos are a `conflict` too (and alt text is not compared for `done`).
+ *
+ * An operator who has reviewed a conflict accepts it (`accept: ["<slug>.<group>"]`, the CLI's
+ * `--accept`): it is recorded in `catalogue_migrations` under the migration's id and reported as
+ * `accepted` by this and every later run, so a known, decided difference does not fail the run.
  */
 export const FIELD_GROUPS = {
   active: ["active"],
@@ -41,7 +51,7 @@ export type CatalogueMigration = {
   categories: readonly CategoryChange[];
 };
 
-export type ChangeOutcome = "done" | "applied" | "pending" | "conflict" | "missing";
+export type ChangeOutcome = "done" | "applied" | "pending" | "conflict" | "missing" | "accepted";
 export type ChangeReport = {
   kind: "product" | "category";
   slug: string;
@@ -52,8 +62,19 @@ export type ChangeReport = {
 const get = (doc: unknown, path: string): unknown =>
   path.split(".").reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], doc);
 
+const noAlt = (img: Product["cutout"]) => (img ? { ...img, alt: "" } : img);
+/** The group's fields, alt text left out: a staff rename rewrites it and is not a photo change. */
 const pick = (doc: Product, group: FieldGroup) =>
-  Object.fromEntries(FIELD_GROUPS[group].map((k) => [k, doc[k]]));
+  Object.fromEntries(
+    FIELD_GROUPS[group].map((k) => [
+      k,
+      k === "images" ? doc.images.map(noAlt) : k === "cutout" ? noAlt(doc.cutout) : doc[k],
+    ]),
+  );
+
+/** The key an operator accepts a conflict by: `<slug>.<group>`, or `<slug>.status` for a category. */
+export const changeKey = (c: { slug: string; group?: FieldGroup }) =>
+  `${c.slug}.${c.group ?? "status"}`;
 
 async function applyProductChange(
   change: ProductChange,
@@ -67,9 +88,9 @@ async function applyProductChange(
   if (!current) return "missing";
   const want = pick(target, change.group);
   if (isDeepStrictEqual(pick(current, change.group), want)) return "done";
-  const holdsOld = Object.entries(change.when).every(([k, v]) =>
-    isDeepStrictEqual(get(current, k), v),
-  );
+  const holdsOld =
+    (change.group !== "photos" || current.name === target.name) &&
+    Object.entries(change.when).every(([k, v]) => isDeepStrictEqual(get(current, k), v));
   if (!holdsOld) return "conflict";
   if (o.check) return "pending";
 
@@ -93,9 +114,10 @@ async function applyProductChange(
       );
       if (cat?.status === "live" && others === 0) return false;
     }
+    const set = Object.fromEntries(FIELD_GROUPS[change.group].map((k) => [k, target[k]]));
     const res = await col.updateOne(
       { slug: change.slug, updatedAt: current.updatedAt, ...change.when } as Filter<Product>,
-      { $set: { ...want, updatedAt } },
+      { $set: { ...set, updatedAt } },
       { session },
     );
     if (res.matchedCount === 0) return false;
@@ -169,17 +191,25 @@ async function applyCategoryChange(
   return written ? "applied" : "conflict";
 }
 
+type MigrationRecord = { _id: string; accepted: { key: string; at: Date }[] };
+
 /**
  * Runs every change of `m` in order, products first (a category goes live only once its products
  * are active). `targets` are the seed's documents (`toProductDoc`), by slug. With `check`, writes
- * nothing and reports what a run would apply as `pending`.
+ * nothing and reports what a run would apply as `pending`. `accept` lists the conflicts the
+ * operator has reviewed (`<slug>.<group>`); a run records those that are in conflict. Every
+ * recorded one is reported as `accepted` from then on.
  */
 export async function applyCatalogueMigration(
   m: CatalogueMigration,
   targets: ReadonlyMap<string, Product>,
-  o: { now: Date; check?: boolean },
+  o: { now: Date; check?: boolean; accept?: readonly string[] },
 ): Promise<ChangeReport[]> {
   const opts = { now: o.now, check: o.check ?? false };
+  const records = (await getDb()).collection<MigrationRecord>(CATALOGUE_MIGRATIONS_COLLECTION);
+  const accepted = new Set(
+    ((await records.findOne({ _id: m.id }))?.accepted ?? []).map((a) => a.key),
+  );
   const out: ChangeReport[] = [];
   for (const c of m.products) {
     const target = targets.get(c.slug);
@@ -190,6 +220,23 @@ export async function applyCatalogueMigration(
   for (const c of m.categories) {
     const outcome = await applyCategoryChange(c, m, targets, opts);
     out.push({ kind: "category", slug: c.slug, group: "status", outcome });
+  }
+  const toRecord: string[] = [];
+  for (const r of out) {
+    if (r.outcome !== "conflict") continue;
+    const key = changeKey({ slug: r.slug, group: r.group === "status" ? undefined : r.group });
+    if (accepted.has(key)) r.outcome = "accepted";
+    else if (!opts.check && o.accept?.includes(key)) {
+      toRecord.push(key);
+      r.outcome = "accepted";
+    }
+  }
+  if (toRecord.length > 0) {
+    await records.updateOne(
+      { _id: m.id },
+      { $push: { accepted: { $each: toRecord.map((key) => ({ key, at: o.now })) } } },
+      { upsert: true },
+    );
   }
   return out;
 }

@@ -129,7 +129,11 @@ still hold; the new values come from the seed's own document. A document already
 values is `done`, one at the old values is updated (`updatedAt` moves on, a `product.update`
 audit row from the system actor names the migration), anything else is a `conflict` left for a
 person; a category status change likewise (`category.update`), and a category goes live only
-with an active product. Nothing is deleted. `--check` writes nothing. Otherwise apply it with a
+with an active product. Photos are a conflict too when the product's name differs from the seed's
+(a staff rename rewrote their alt text). Nothing is deleted. `--check` writes nothing. A reviewed
+conflict is accepted with `--accept <slug>.<group>` (recorded in `catalogue_migrations` under the
+migration's id); later runs report it as `accepted` and exit 0. The command prints the database
+name first and needs `--confirm-production` to write to `aarvion_prod`. Otherwise apply it with a
 targeted `updateOne` (the runbooks give each), or
 the staff admin API (`PATCH /api/admin/products/<slug>` for copy, price and availability; `PUT /api/admin/products/<slug>/images` for photos). Dropping data and seeding again is only for a fresh or local
 database with no admin edits, orders or carts, never Preview or Production.
