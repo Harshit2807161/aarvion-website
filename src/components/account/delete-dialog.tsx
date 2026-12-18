@@ -4,7 +4,8 @@
  * "Delete your account?" (prototype `#delete-dialog`) in the storefront's `Overlay` (a centred
  * dialog; a bottom sheet below 640px). Confirming only sends a REQUEST: the owner reviews it and
  * erases the account later, so nothing is deleted here and the dialog says so. A 429 or a failure
- * stays in the dialog (and Keep still closes it); a 401 hands the page over to its sign-in panel.
+ * stays in the dialog (and Keep still closes it); after a 429, Request deletion is held
+ * (`aria-disabled`) until `retryAfterSec` has passed; a 401 hands the page over to its sign-in panel.
  * A confirmed request closes the dialog after `onRequested` has put the status on the page, so
  * focus can return to that status (`returnFocusTo`). Everything after the request is dropped if
  * the dialog has gone (the session ended, or another user's page replaced this one).
@@ -33,6 +34,14 @@ export function DeleteDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // After a 429, Request deletion is held until the server's wait has passed (as the sign-in rows do).
+  const [heldMs, setHeldMs] = useState<number | null>(null);
+  const held = heldMs !== null;
+  useEffect(() => {
+    if (heldMs === null) return;
+    const t = setTimeout(() => setHeldMs(null), heldMs);
+    return () => clearTimeout(t);
+  }, [heldMs]);
   const sending = useRef(false);
   const alive = useRef(true);
   useEffect(() => {
@@ -49,7 +58,7 @@ export function DeleteDialog({
   }
 
   async function confirm() {
-    if (sending.current) return;
+    if (sending.current || held) return;
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -66,6 +75,9 @@ export function DeleteDialog({
     sending.current = false;
     setBusy(false);
     if (r.error === "unauthenticated") return onSignedOut();
+    if (r.error === "rate_limited") {
+      setHeldMs((r.retryAfterSec ?? 60) * 1000);
+    }
     setError(
       r.error === "rate_limited" ? C.deleteLimited(waitText(r.retryAfterSec)) : C.deleteFailed,
     );
@@ -92,7 +104,12 @@ export function DeleteDialog({
           </p>
         ) : null}
         <div className="cstep-actions">
-          <Button variant="danger" busy={busy ? C.deleting : false} onClick={() => void confirm()}>
+          <Button
+            variant="danger"
+            busy={busy ? C.deleting : false}
+            aria-disabled={held ? true : undefined}
+            onClick={() => void confirm()}
+          >
             {C.deleteGo}
           </Button>
           <Button variant="quiet" onClick={() => close(false)}>

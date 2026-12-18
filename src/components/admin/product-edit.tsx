@@ -141,6 +141,7 @@ export function ProductEdit({
     );
     setBusy(false);
     if (res.ok) {
+      mustConfirm.current = false;
       const p = res.data.product;
       const onlyActive = Object.keys(changes).join() === "active";
       onSaved(
@@ -389,7 +390,10 @@ export function ProductEdit({
                   inputMode="decimal"
                   autoComplete="off"
                   value={f.mrp}
-                  onChange={(e) => set("mrp", e.target.value)}
+                  onChange={(e) => {
+                    mustConfirm.current = false; // a new value is judged afresh
+                    set("mrp", e.target.value);
+                  }}
                   onBlur={() => setMrpSeen(true)}
                   aria-describedby="pe-mrp-h pe-mrp-e"
                   aria-invalid={mrpErr ? true : undefined}

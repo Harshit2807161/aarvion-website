@@ -548,7 +548,13 @@ describe("PrivacyPage: who, and failures (P12 M1, M2)", () => {
     await renderLoaded();
     mark.mockResolvedValue({
       ok: true,
-      profile: { ...PROFILE, consents: { ...PROFILE.consents!, marketing: { optedIn: true, at: PROFILE.consents!.termsAt } } },
+      profile: {
+        ...PROFILE,
+        consents: {
+          ...PROFILE.consents!,
+          marketing: { optedIn: true, at: PROFILE.consents!.termsAt },
+        },
+      },
     });
     await userEvent.click(switchEl());
     await waitFor(() => expect(document.querySelector(".toast")).not.toBeNull());
@@ -571,5 +577,58 @@ describe("PrivacyPage: who, and failures (P12 M1, M2)", () => {
     await waitFor(() => expect(live()).toHaveTextContent(C.failed));
     await userEvent.click(screen.getByRole("button", { name: C.retry }));
     await waitFor(() => expect(screen.getByText(C.failed).closest("p")).toHaveFocus());
+  });
+});
+
+describe("PrivacyPage: fix-wave carries (P12 PR 4)", () => {
+  it("a 429 in the dialog locks Request deletion until its wait has passed (P9 M4)", async () => {
+    await renderLoaded();
+    askDeletion.mockResolvedValue({ ok: false, error: "rate_limited", retryAfterSec: 1 });
+    await userEvent.click(deleteButton());
+    const dialog = await screen.findByRole("dialog");
+    const go = within(dialog).getByRole("button", { name: "Request deletion" });
+    await userEvent.click(go);
+    await within(dialog).findByText(C.deleteLimited("1 minute"));
+    expect(go).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(go);
+    expect(askDeletion).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(go).not.toHaveAttribute("aria-disabled"), { timeout: 3_000 });
+    await userEvent.click(go);
+    expect(askDeletion).toHaveBeenCalledTimes(2);
+  });
+
+  it("a 401 in the dialog puts focus on the panel's Sign in, not the page (P9 M6)", async () => {
+    await renderLoaded();
+    askDeletion.mockResolvedValue({ ok: false, error: "unauthenticated" });
+    await userEvent.click(deleteButton());
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Request deletion" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: C.signIn })).toHaveFocus());
+  });
+
+  it("when the status read after a request fails once, it reads again and shows the server's day (M7)", async () => {
+    await renderLoaded();
+    askDeletion.mockResolvedValue({ ok: true });
+    getDeletion
+      .mockResolvedValueOnce({ ok: false, error: "network" })
+      .mockResolvedValueOnce({ ok: true, request: OPEN });
+    await userEvent.click(deleteButton());
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Request deletion" }),
+    );
+    expect(await screen.findByText(C.deleteStatus("1 Dec 2026"))).toBeInTheDocument();
+  });
+
+  it("a download still being prepared is cancelled when the page leaves (P9 B N1)", async () => {
+    await renderLoaded();
+    exportFile.mockReturnValue(new Promise(() => {}));
+    await userEvent.click(screen.getByRole("button", { name: C.exportButton }));
+    const signal = exportFile.mock.calls[0]?.[0];
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal!.aborted).toBe(false);
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    await screen.findByRole("heading", { name: C.signedOutTitle });
+    expect(signal!.aborted).toBe(true);
   });
 });

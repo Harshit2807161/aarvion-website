@@ -83,7 +83,7 @@ async function deleteFile(key: string): Promise<number> {
     await getDeps().files.delete(key);
     return 1;
   } catch (e) {
-    log.warn("retention file delete failed", { err: e instanceof Error ? e.name : "unknown" });
+    log.error("retention file delete failed", e);
     return 0;
   }
 }
