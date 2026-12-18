@@ -15,8 +15,9 @@ dashboard steps below are **not verified here**.
 
 ## Find the open mismatches
 
-- Admin page: the dashboard's "Payment mismatches" count and its queue (the admin screens are a
-  later task); the API is `GET /api/admin/queues/mismatches`.
+- Admin page: the dashboard's "Payment mismatches" count links to `/admin/queues#mismatches`,
+  where each row has "I refunded it in Razorpay" and, for an admin, "No refund needed" (both ask
+  first); the API is `GET /api/admin/queues/mismatches`.
 - Each row names the order number, the gateway payment id (`pay_…`), the `reason`, the `source`
   that saw it (`checkout`, `webhook`, `reconcile`, `staff` (a staff "check again"), `customer_cancel` or
   `placement` (the gateway check before a customer's cancel or a supersede)), the amount the gateway captured and
