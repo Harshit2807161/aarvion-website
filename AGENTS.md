@@ -232,7 +232,8 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 
 - Triggers (`notifyTypeFor`, the only table; `rx_approved` only if the order has an Rx): to `placed` from nothing (COD) or `pending_payment` →
   `order_placed`; to `confirmed` → `rx_approved`; to `on_hold` → `rx_rejected`; to `shipped`,
-  `delivered` → the same name; to `cancelled` from anything but `pending_payment` → `cancelled`;
+  `delivered` → the same name; to `cancelled` from `packed` → `out_of_stock`, from `shipped` →
+  `returned_to_sender`, from anything else but `pending_payment` → `cancelled`;
   `payment.status` becoming `refunded` → `refunded` (not a status change). Nothing else notifies.
 - A message carries the order number, a status sentence, our order link and, for shipped, the courier
   and AWB (email adds an `https` tracking link). **No Rx content**: no medicine, quantity, amount,

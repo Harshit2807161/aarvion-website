@@ -1112,6 +1112,8 @@ export const ADMIN_COPY = {
       delivered: "Delivered",
       cancelled: "Cancelled",
       refunded: "Refunded",
+      out_of_stock: "Cancelled: out of stock", // NEW (D24 I2)
+      returned_to_sender: "Cancelled: returned to sender", // NEW (D24 I2)
     } satisfies Record<NotifyType, string>, // awaiting owner approval
     channels: { sms: "SMS", email: "Email" } satisfies Record<NotifyChannel, string>, // awaiting owner approval
     status: {

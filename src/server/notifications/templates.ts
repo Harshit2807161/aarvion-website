@@ -1,5 +1,5 @@
 /**
- * The words of every customer message: the eight DLT SMS texts and the seven order emails.
+ * The words of every customer message: the ten DLT SMS texts and the nine order emails.
  * Pure: no env, no clock, no I/O. Every text is pinned and awaits owner approval
  * (`docs/owner/copy-approvals.md`); the SMS texts are registered with DLT word for word, so a
  * change here is a re-registration (`docs/dev/runbooks/register-sms-templates.md`).
@@ -30,6 +30,11 @@ export const DLT_TEXT: Record<SmsTemplate, string> = {
   cancelled: "Aarvion: order {#var#} is cancelled. Details: {#var#}",
   refunded:
     "Aarvion: the refund for order {#var#} has been processed. It can take 5-7 working days to reach your account. Details: {#var#}",
+  // NEW (D24 I2), awaiting the owner and DLT registration.
+  out_of_stock:
+    "Aarvion: sorry, an item in order {#var#} is out of stock, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}",
+  returned_to_sender:
+    "Aarvion: the courier could not deliver order {#var#} and returned it to us, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}",
 };
 
 /** The variable names of each template, in the order its `{#var#}` slots appear. */
@@ -42,6 +47,8 @@ export const SMS_VAR_ORDER: Record<SmsTemplate, readonly string[]> = {
   delivered: ["number", "link"],
   cancelled: ["number", "link"],
   refunded: ["number", "link"],
+  out_of_stock: ["number", "link"],
+  returned_to_sender: ["number", "link"],
 };
 
 const ORDER_NUMBER = /^AAR-\d{4}-\d{5,}$/;
@@ -116,6 +123,9 @@ function esc(s: string): string {
 }
 
 const FOOTER = "This is a service message about your Aarvion order.";
+/** What a cancel after packing says about money: true for prepaid and COD alike (D24 I2). */
+const LATE_CANCEL_MONEY =
+  "If you paid online, we will refund the full amount to the account you paid from. If you chose cash on delivery, there is nothing to pay.";
 const ENQUIRY_FOOTER = "Sent by the bulk-order form on the Aarvion store.";
 
 type Body = { subject: string; sentences: string[] };
@@ -150,6 +160,20 @@ function bodyFor(type: NotifyType, number: string): Body {
       };
     case "cancelled":
       return { subject: `Order ${number} is cancelled`, sentences: ["Your order is cancelled."] };
+    case "out_of_stock":
+      return {
+        subject: `Order ${number} is cancelled`,
+        sentences: [
+          `We are sorry: an item in your order is out of stock, so the order is cancelled. ${LATE_CANCEL_MONEY}`,
+        ],
+      };
+    case "returned_to_sender":
+      return {
+        subject: `Order ${number} is cancelled`,
+        sentences: [
+          `The courier could not deliver your order and returned it to us, so the order is cancelled. ${LATE_CANCEL_MONEY}`,
+        ],
+      };
     case "refunded":
       return {
         subject: `Refund processed for order ${number}`,

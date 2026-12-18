@@ -29,6 +29,8 @@ describe("constants", () => {
       "delivered",
       "cancelled",
       "refunded",
+      "out_of_stock",
+      "returned_to_sender",
     ]);
     expect(NOTIFY_CHANNELS).toEqual(["sms", "email"]);
     expect(SMS_TEMPLATES).toEqual(["otp", ...NOTIFY_TYPES]);
@@ -56,6 +58,9 @@ describe("notifyTypeFor", () => {
     ["placed", "cancelled", "cancelled"],
     ["on_hold", "cancelled", "cancelled"],
     ["confirmed", "cancelled", "cancelled"],
+    // The two cancels after packing have their own words (D24 I2).
+    ["packed", "cancelled", "out_of_stock"],
+    ["shipped", "cancelled", "returned_to_sender"],
     ["pending_payment", "cancelled", null],
     ["confirmed", "packed", null],
     [null, "pending_payment", null],
