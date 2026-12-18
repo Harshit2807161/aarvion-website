@@ -8,6 +8,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { Rupees } from "@/components/base/rupees";
@@ -93,6 +94,21 @@ function useList<T>(id: Key, url: string): Loaded<T> {
   return { ...state, load };
 }
 
+const PHONE = "(max-width: 560px)"; // the width below which admin.css turns queue rows into cards
+const subscribePhone = (on: () => void) => {
+  const mq = window.matchMedia?.(PHONE);
+  mq?.addEventListener("change", on);
+  return () => mq?.removeEventListener("change", on);
+};
+/** Whether the queue rows are cards (a phone): `admin.css`'s breakpoint, read in the browser. */
+function usePhone(): boolean {
+  return useSyncExternalStore(
+    subscribePhone,
+    () => window.matchMedia?.(PHONE).matches ?? false,
+    () => false,
+  );
+}
+
 /** A queue section: its id is the dashboard's count key, so "Needs attention" lands on it. */
 function Section({
   id,
@@ -110,6 +126,7 @@ function Section({
   children: ReactNode;
 }) {
   const s = COPY.sections[id];
+  const phone = usePhone();
   // The dashboard's exact count; until it is read, the rows this page holds.
   const exact = useShared().counts?.[id];
   const n = exact ?? list.rows?.length;
@@ -135,9 +152,10 @@ function Section({
       {!!list.rows?.length && (
         <div
           className="tbl-wrap flush"
-          tabIndex={0}
-          role="region"
-          aria-label={`${s.title}, scrollable`}
+          // On a phone the rows are cards and nothing scrolls: no extra tab stop or region.
+          {...(phone
+            ? {}
+            : { tabIndex: 0, role: "region", "aria-label": `${s.title}, scrollable` })}
         >
           <table className="tbl narrow q-tbl" aria-busy={act?.busy || undefined}>
             <thead>
@@ -362,10 +380,24 @@ export function Queues() {
   // lists above it have no height yet and the scroll would stop short.
   const pending = useRef(new Set<Key>(keys));
   const landed = useRef(false);
+  // A slow list can finish long after the page opened: once the user has scrolled, clicked or
+  // typed, the page stays where they put it.
+  const moved = useRef(false);
+  useEffect(() => {
+    const mark = () => {
+      moved.current = true;
+    };
+    const events = ["wheel", "pointerdown", "keydown", "touchmove"] as const;
+    for (const e of events) window.addEventListener(e, mark, { passive: true });
+    return () => {
+      for (const e of events) window.removeEventListener(e, mark);
+    };
+  }, []);
   const settled = useCallback((id: Key) => {
     pending.current.delete(id);
     if (landed.current || pending.current.size > 0) return;
     landed.current = true;
+    if (moved.current) return;
     const target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
     if (target?.classList.contains("q-sec")) {
       target.scrollIntoView();
