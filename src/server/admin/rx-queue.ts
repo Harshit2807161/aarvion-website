@@ -6,6 +6,7 @@
  */
 import { ObjectId, type Filter, type Sort } from "mongodb";
 import { getDb } from "../db/client.ts";
+import { HttpError } from "../http.ts";
 import { RX_STATUS_AWAITING_CONFIRM } from "./rules.ts";
 import { ORDERS_COLLECTION, type OrderDoc } from "../orders/orders.ts";
 import type { OrderStatus, PaymentMethod } from "../orders/status.ts";
@@ -16,6 +17,14 @@ import { isRxValidOn, istDay } from "../prescriptions/validity.ts";
 
 export const RX_QUEUE_PAGE = 50;
 const RX_QUEUE_MAX = 100;
+
+const ID_CURSOR_RE = /^[0-9a-f]{24}$/;
+/** A decided tab's cursor: `<reviewAtMs>.<idHex>` (`n` for a decided Rx with no review). */
+const DECIDED_CURSOR_RE = /^(\d{1,15}|n)\.([0-9a-f]{24})$/;
+
+/** The decided-tab cursor of `rx`: its sort key, so the row itself is never looked up again. */
+export const rxDecidedCursor = (rx: Pick<RxDoc, "_id" | "review">): string =>
+  `${rx.review ? rx.review.at.getTime() : "n"}.${rx._id.toHexString()}`;
 
 export type RxQueueRow = {
   id: string;
@@ -96,8 +105,13 @@ const base = (rx: RxDoc) => ({
 /**
  * One page of the queue for `status`: pending oldest first (`status_createdAt`); approved and
  * rejected newest decision first (`review.at`, no index: a decided tab is read rarely and a page
- * is 50). `after` is the id of the last row of the previous page; an id that is gone gives an empty page
- * (the pending tab finds it by id alone: deciding the last row must not end the list). `next` is the last row's id while more remain, else null.
+ * is 50). `next` is the cursor of the following page while more remain, else null; `after` is it.
+ *
+ * The pending tab's cursor is the last row's id, found by id alone (deciding the last row must
+ * not end the list); an id that is gone gives an empty page. A decided tab's cursor carries the
+ * sort key itself, `<reviewAtMs>.<idHex>` (`rxDecidedCursor`), like the orders list: the row it
+ * came from may have moved tabs since (a revoke turns approved into rejected), and looking it up
+ * would end the list early (D24 I3). Anything else is 400 `invalid_cursor`.
  */
 export async function listRxQueue(i: {
   status: RxStatus;
@@ -108,25 +122,28 @@ export async function listRxQueue(i: {
   const col = await rxCol();
   const decided = i.status !== "pending";
   const filter: Filter<RxDoc> = { status: i.status };
-  if (i.after !== undefined) {
-    const cursor = ObjectId.isValid(i.after)
-      ? await col.findOne({ _id: new ObjectId(i.after), ...(decided ? { status: i.status } : {}) })
-      : null;
+  if (i.after !== undefined && !decided) {
+    if (!ID_CURSOR_RE.test(i.after)) throw new HttpError(400, "invalid_cursor");
+    const cursor = await col.findOne({ _id: new ObjectId(i.after) });
     if (!cursor) return { rows: [], next: null };
-    if (!decided) {
+    filter.$or = [
+      { createdAt: { $gt: cursor.createdAt } },
+      { createdAt: cursor.createdAt, _id: { $gt: cursor._id } },
+    ];
+  } else if (i.after !== undefined) {
+    const m = DECIDED_CURSOR_RE.exec(i.after);
+    if (!m) throw new HttpError(400, "invalid_cursor");
+    const id = new ObjectId(m[2]!);
+    if (m[1] === "n") {
+      filter.review = null;
+      filter._id = { $lt: id };
+    } else {
+      const at = new Date(Number(m[1]));
       filter.$or = [
-        { createdAt: { $gt: cursor.createdAt } },
-        { createdAt: cursor.createdAt, _id: { $gt: cursor._id } },
-      ];
-    } else if (cursor.review) {
-      filter.$or = [
-        { "review.at": { $lt: cursor.review.at } },
-        { "review.at": cursor.review.at, _id: { $lt: cursor._id } },
+        { "review.at": { $lt: at } },
+        { "review.at": at, _id: { $lt: id } },
         { review: null },
       ];
-    } else {
-      filter.review = null;
-      filter._id = { $lt: cursor._id };
     }
   }
   const sort: Sort = decided ? { "review.at": -1, _id: -1 } : { createdAt: 1, _id: 1 };
@@ -147,7 +164,10 @@ export async function listRxQueue(i: {
       needsConfirm: rx.status === RX_STATUS_AWAITING_CONFIRM && o.status === "placed",
     })),
   }));
-  return { rows, next: docs.length > limit ? page[page.length - 1]!._id.toHexString() : null };
+  const last = page.at(-1);
+  const next =
+    docs.length > limit && last ? (decided ? rxDecidedCursor(last) : last._id.toHexString()) : null;
+  return { rows, next };
 }
 
 /** The last valid day of a stored `validUntil` (the exclusive instant after it). */
