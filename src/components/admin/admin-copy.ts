@@ -215,6 +215,7 @@ export const ADMIN_COPY = {
         why: {
           no_edge: {
             pending_payment: "it is still waiting for payment.",
+            on_hold: "it was already on hold, and stays on hold.",
             shipped: "it has already shipped.",
             delivered: "it has already been delivered.",
           },
@@ -1090,6 +1091,7 @@ export const ADMIN_COPY = {
       "product.update": "Product edited",
       "product.photos": "Product photos changed",
       "category.update": "Category edited",
+      "catalogue.accept": "Catalogue difference accepted", // awaiting owner approval (D24)
       "notify.resend": "Message resent",
       "staff.role": "Staff role changed",
       "staff.status": "Staff status changed",

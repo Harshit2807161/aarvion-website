@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
-import { ADMIN_SIGNED_OUT_EVENT } from "./admin-api";
+import { ADMIN_SIGNED_OUT_EVENT, adminFetch } from "./admin-api";
 import { AdminGate } from "./admin-gate";
 import type { StaffCap } from "@/server/admin/permissions";
 
@@ -24,6 +24,12 @@ vi.mock("./activity-channel", () => ({
       close: () => bus.handlers.delete(onMessage),
     };
   },
+}));
+
+// jsdom's events are never `isTrusted`, so the gate tests count every fired event as the person's
+// except an auto-repeated key; `activity-event.test.ts` covers the real predicate.
+vi.mock("./activity-event", () => ({
+  isPersonActivity: (e: Event) => !(e as KeyboardEvent).repeat,
 }));
 
 const ALL_PAGES = [
@@ -575,5 +581,118 @@ describe("AdminGate: unknown role", () => {
     await mount();
     expect(screen.queryByText("page body")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /could not be loaded/i })).toBeInTheDocument();
+  });
+});
+
+// D24 I1: the server's idle window slides only on a request, and admin pages make none while
+// someone reads or types. Activity therefore sends one /me once the last answer is over five
+// minutes old, so the server's clock follows the person the client's clock follows.
+describe("AdminGate: activity keeps the server session alive", () => {
+  it("activity 26 minutes after the last request sends one /me, then none for five minutes", async () => {
+    const fn = mockApi(json(200, PHARMACIST));
+    await mount();
+    await tick(26 * MIN);
+    fireEvent.pointerDown(document.body);
+    await flush();
+    expect(callsTo(fn, "/api/admin/me")).toHaveLength(2);
+    fireEvent.keyDown(document.body, { key: "a" });
+    await tick(4 * MIN);
+    fireEvent.wheel(document.body);
+    await flush();
+    expect(callsTo(fn, "/api/admin/me")).toHaveLength(2);
+    await tick(MIN + 1000);
+    fireEvent.keyDown(document.body, { key: "a" });
+    await flush();
+    expect(callsTo(fn, "/api/admin/me")).toHaveLength(3);
+  });
+
+  it("sends nothing without activity, or within five minutes of the last request", async () => {
+    const fn = mockApi(json(200, PHARMACIST));
+    await mount();
+    await tick(4 * MIN);
+    fireEvent.keyDown(document.body, { key: "a" });
+    await flush();
+    expect(callsTo(fn, "/api/admin/me")).toHaveLength(1);
+    await tick(23 * MIN);
+    expect(callsTo(fn, "/api/admin/me")).toHaveLength(1);
+  });
+
+  it("any admin request counts as the last one", async () => {
+    const fn = mockApi(json(200, PHARMACIST));
+    await mount();
+    await tick(4 * MIN);
+    await act(async () => {
+      await adminFetch("/api/admin/orders"); // a page's own read (404 here: still an answer)
+    });
+    await tick(4 * MIN);
+    fireEvent.pointerDown(document.body);
+    await flush();
+    expect(callsTo(fn, "/api/admin/me")).toHaveLength(1);
+  });
+
+  it("sends one at a time, and none while the idle warning shows", async () => {
+    let release: (r: Response) => void = () => {};
+    let n = 0;
+    const fn = vi.fn(async (url: string) => {
+      if (url !== "/api/admin/me") return json(404, { error: "not_found" });
+      if (n++ === 0) return json(200, PHARMACIST);
+      return new Promise<Response>((r) => (release = r));
+    });
+    vi.stubGlobal("fetch", fn);
+    await mount();
+    await tick(6 * MIN);
+    fireEvent.pointerDown(document.body);
+    fireEvent.keyDown(document.body, { key: "a" });
+    await flush();
+    expect(fn.mock.calls.filter((c) => c[0] === "/api/admin/me")).toHaveLength(2);
+    release(json(200, PHARMACIST));
+    await flush();
+    await tick(28 * MIN);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    await flush();
+    expect(fn.mock.calls.filter((c) => c[0] === "/api/admin/me")).toHaveLength(2);
+  });
+
+  it("a held or stuck key (OS key repeat) is not activity: no /me, and the warning shows at 28 (re-review N1)", async () => {
+    const fn = mockApi(json(200, PHARMACIST));
+    await mount();
+    for (let m = 1; m < 28; m++) {
+      await tick(MIN);
+      fireEvent.keyDown(document.body, { key: "a", repeat: true });
+    }
+    await tick(MIN);
+    expect(callsTo(fn, "/api/admin/me")).toHaveLength(1);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+  });
+
+  it("a keep-alive that finds the session gone shows the sign-in panel", async () => {
+    let n = 0;
+    mockApi(() => (n++ === 0 ? json(200, PHARMACIST) : json(401, { error: "unauthenticated" })));
+    await mount();
+    await tick(10 * MIN);
+    fireEvent.keyDown(document.body, { key: "a" });
+    await flush();
+    expect(screen.getByRole("heading", { name: "Sign in to the staff admin" })).toBeInTheDocument();
+    expect(screen.queryByText("page body")).not.toBeInTheDocument();
+  });
+});
+
+// D14 C2 / D15 carry: a tab whose /me is still in flight when another tab signs out must not
+// show the admin when that /me answers.
+describe("AdminGate: a sign-out heard while loading", () => {
+  it("wins over a /me that answers afterwards", async () => {
+    let release: (r: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((r) => (release = r))),
+    );
+    await mount();
+    act(() => bus.emit("signedOut"));
+    release(json(200, PHARMACIST));
+    await flush();
+    expect(screen.queryByText("page body")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign in to the staff admin" })).toBeInTheDocument();
   });
 });
