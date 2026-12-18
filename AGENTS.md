@@ -45,12 +45,12 @@ Why each was chosen: [docs/decisions/stack.md](docs/decisions/stack.md).
 ## Repo map
 
 ```
-src/app/            Next.js routes: api/{health,products,auth/**,cart/**,prescriptions/**,account/{addresses{,/[id]{,/default}},profile,consents/marketing,channels/{send,verify},privacy/{export,delete-request}}}, dev/{outbox,styleguide,catalogue/revalidate}, layout, error and global-error, not-found, sitemap.ts and robots.ts, (store)/ route group (customer pages and the footer: the home, category/[slug], product/[slug], login, contact, legal/*, cart, order/[number], account (profile), account/{addresses,orders,prescriptions,privacy}; the staff admin is the separate `(admin)/` group); the home (`page.tsx`) is complete: banner, quick actions, trust strip, shop by category, rails, ordering steps, FAQ and the close;
+src/app/            Next.js routes: api/{health,products,auth/**,cart/**,prescriptions/**,account/{addresses{,/[id]{,/default}},profile,consents/marketing,channels/{send,verify},privacy/{export,delete-request}},enquiries/bulk}, dev/{outbox,styleguide,catalogue/revalidate}, layout, error and global-error, not-found, sitemap.ts and robots.ts, (store)/ route group (customer pages and the footer: the home, category/[slug], product/[slug], login, contact, bulk-orders (B1), legal/*, cart, order/[number], account (profile), account/{addresses,orders,prescriptions,privacy}; the staff admin is the separate `(admin)/` group); the home (`page.tsx`) is complete: banner, quick actions, trust strip, shop by category, rails, ordering steps, FAQ and the close;
                     globals.css (Tailwind 4 @theme tokens)
 src/styles/         ported prototype CSS, one file per area (31 stylesheets: base.css is one @layer base, the rest are imported by globals.css into layer(components); see docs/dev/architecture.md) and the token and CSS tests; no selector repeats across files (css-hygiene.test.ts)
 src/lib/            helpers: cn, format/, cart/ (the cart store: guest lines in sessionStorage, the server cart when signed in, the API client and the quote), catalogue/ (display.ts wording helpers and home-model.ts for the home bento and rails, client-safe; cached.ts reads, server only), next-url.ts, site-url.ts (server only), claims and price-source tests
 src/config/         site.ts (legal facts, "To be added" until supplied) and routes.ts (ROUTES, PENDING_ROUTES, PENDING_ANCHORS)
-src/components/     React components (base/, home/, film/, overlay/, form/, feedback/, shell/, legal/, cart/, catalogue/, product/, search/, auth/, rx/, checkout/, orders/)
+src/components/     React components (base/, home/, film/, overlay/, form/, feedback/, shell/, legal/, cart/, catalogue/, product/, search/, auth/, rx/, checkout/, orders/, enquiry/)
 src/components/ui/  shadcn primitives (generated, then edited; `// @generated shadcn` on line 1); see docs/dev/architecture.md
 src/components/overlay/  dialog and side sheet: `Overlay` (dialog and side sheet), the drag thresholds and `useDragDismiss`
 src/fonts/          committed font subsets (Host Grotesk, Geist, Geist Mono) for next/font/local
@@ -61,6 +61,7 @@ src/server/         framework-free business logic (the only place rules live)
   security/         rate-limit, client-ip, origin
   orders/           status (state machine), rules (client-safe), order-number
   account/          addresses (the address book), india (states), profile (name and marketing consent), respond (withAccountUser, the account route frame), channels (adding or changing a phone or email with a code)
+  enquiries/        rules (the bulk-order enquiry schema and limits), enquiries (the collection; store and queue the inbox email)
   payments/         paid (the one "this payment pays the order" rule)
   prescriptions/    validity (IST, 6 months), review (transitions, list view), file-check, pdf-scan and pdf-worker.mjs (the PDF parse), prescriptions (records and staging slots), upload (start and finish)
   providers/        mock SMS/email, the MSG91 and Resend adapters (provider-error), fake payments, Razorpay, file-store (lazy: memory-files, local-files, blob-files) and file-keys, the production guard

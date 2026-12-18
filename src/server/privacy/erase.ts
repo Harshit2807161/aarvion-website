@@ -8,6 +8,7 @@ import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
 import { log } from "../log.ts";
 import { deleteNotificationsForUser } from "../notifications/outbox.ts";
+import { eraseEnquiriesForContacts, verifiedContacts } from "../enquiries/enquiries.ts";
 import {
   PRESCRIPTIONS_COLLECTION,
   RX_STAGING_COLLECTION,
@@ -49,14 +50,21 @@ export type EraseCounts = {
   carts: number;
   prescriptions: number;
   notifications: number;
+  /** Bulk-order enquiries deleted: phone and email both the account's verified ones (B1). */
+  enquiries: number;
+  /** Enquiries that shared one verified contact: that contact removed, the rest kept. */
+  enquiriesScrubbed: number;
   files: number;
 };
 
 export type EraseError = "not_found" | "not_open" | "open_orders" | "staff_account";
-export type EraseResult = { ok: true; counts: EraseCounts } | { ok: false; error: EraseError };
+/** Hex ids of the enquiries the erase deleted or scrubbed: their inbox emails are cleaned by hand. */
+export type EnquiryIds = { deleted: string[]; scrubbed: string[] };
+export type EraseResult =
+  { ok: true; counts: EraseCounts; enquiryIds: EnquiryIds } | { ok: false; error: EraseError };
 
 type Outcome =
-  | { kind: "done"; counts: Omit<EraseCounts, "files">; keys: string[] }
+  | { kind: "done"; counts: Omit<EraseCounts, "files">; keys: string[]; enquiryIds: EnquiryIds }
   | { kind: "refused"; error: "open_orders" | "staff_account" }
   | { kind: "none"; error: "not_found" | "not_open" };
 
@@ -108,7 +116,13 @@ async function sweepUser(
   userId: ObjectId,
   now: Date,
   session: ClientSession,
-): Promise<{ counts: Omit<EraseCounts, "files">; keys: string[]; kept: number }> {
+  user: UserDoc | null,
+): Promise<{
+  counts: Omit<EraseCounts, "files">;
+  keys: string[];
+  kept: number;
+  enquiryIds: EnquiryIds;
+}> {
   const db = await getDb();
   const rx = await unreferencedRx(userId, session);
   const prescriptions =
@@ -135,8 +149,23 @@ async function sweepUser(
   const carts = marker.upsertedCount === 1 ? 0 : deleted;
   const sessions = await revokeUserSessions(userId, { session });
   const notifications = await deleteNotificationsForUser(userId, session);
+  // A user already gone has no phone or email left to match an enquiry on.
+  const e = user
+    ? await eraseEnquiriesForContacts(verifiedContacts(user), session)
+    : { deleted: [], scrubbed: [] };
   return {
-    counts: { sessions, carts, prescriptions, notifications },
+    counts: {
+      sessions,
+      carts,
+      prescriptions,
+      notifications,
+      enquiries: e.deleted.length,
+      enquiriesScrubbed: e.scrubbed.length,
+    },
+    enquiryIds: {
+      deleted: e.deleted.map((id) => id.toHexString()),
+      scrubbed: e.scrubbed.map((id) => id.toHexString()),
+    },
     keys: rx.keys,
     kept: rx.kept,
   };
@@ -163,7 +192,7 @@ export async function eraseUser(i: { requestId: ObjectId; now: Date }): Promise<
       .collection<UserDoc>(USERS_COLLECTION)
       .findOne({ _id: userId }, { session });
     if (!user) {
-      const swept = await sweepUser(userId, now, session);
+      const swept = await sweepUser(userId, now, session, null);
       await close(requestId, "done", null, now, session);
       await appendAudit(
         {
@@ -175,7 +204,12 @@ export async function eraseUser(i: { requestId: ObjectId; now: Date }): Promise<
         },
         { session },
       );
-      return { kind: "done", counts: swept.counts, keys: swept.keys };
+      return {
+        kind: "done",
+        counts: swept.counts,
+        keys: swept.keys,
+        enquiryIds: swept.enquiryIds,
+      };
     }
 
     const refusal =
@@ -199,7 +233,7 @@ export async function eraseUser(i: { requestId: ObjectId; now: Date }): Promise<
       return { kind: "refused", error: refusal };
     }
 
-    const swept = await sweepUser(userId, now, session);
+    const swept = await sweepUser(userId, now, session, user);
     await db.collection<UserDoc>(USERS_COLLECTION).deleteOne({ _id: userId }, { session });
     await close(requestId, "done", null, now, session);
     await appendAudit(
@@ -212,7 +246,12 @@ export async function eraseUser(i: { requestId: ObjectId; now: Date }): Promise<
       },
       { session },
     );
-    return { kind: "done", counts: swept.counts, keys: swept.keys };
+    return {
+      kind: "done",
+      counts: swept.counts,
+      keys: swept.keys,
+      enquiryIds: swept.enquiryIds,
+    };
   });
 
   if (outcome.kind !== "done") return { ok: false, error: outcome.error };
@@ -226,7 +265,7 @@ export async function eraseUser(i: { requestId: ObjectId; now: Date }): Promise<
       log.error("erase file delete failed", err);
     }
   }
-  return { ok: true, counts: { ...outcome.counts, files } };
+  return { ok: true, counts: { ...outcome.counts, files }, enquiryIds: outcome.enquiryIds };
 }
 
 /** The owner declines a request (`legal_hold` or `other`): it closes `refused` and is audited. */
