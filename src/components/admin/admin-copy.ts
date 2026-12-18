@@ -38,6 +38,7 @@ export const ADMIN_COPY = {
       dashboard: "The dashboard",
       queue: "This queue",
       messages: "The messages",
+      enquiries: "The enquiries",
     },
   }, // awaiting owner approval
   roles: { pharmacist: "Pharmacist", operations: "Operations", admin: "Admin" } satisfies Record<
@@ -1191,7 +1192,13 @@ export const ADMIN_COPY = {
     statusLabel: "Show",
     statuses: { new: "New", handled: "Handled" },
     tableLabel: "Bulk-order enquiries",
-    cols: { when: "Received", buyer: "Buyer", request: "Request", email: "Inbox email", action: "Action" },
+    cols: {
+      when: "Received",
+      buyer: "Buyer",
+      request: "Request",
+      email: "Inbox email",
+      action: "Action",
+    },
     product: (slug: string) => `Product: ${slug}`,
     removed: "removed (privacy request)",
     emailStates: {
@@ -1202,7 +1209,8 @@ export const ADMIN_COPY = {
     },
     emailHint: {
       failed: "The inbox email failed. Reply from this list.",
-      not_sent: "No email went to the inbox (too many enquiries that hour, or no inbox set). Reply from this list.",
+      not_sent:
+        "No email went to the inbox (too many enquiries that hour, or no inbox set). Reply from this list.",
     },
     markHandled: "Mark handled",
     markFor: (name: string) => `for ${name}`,
@@ -1210,19 +1218,17 @@ export const ADMIN_COPY = {
     handledBy: (when: string, name: string) => `Handled ${when} by ${name}`,
     handledDone: "Marked handled.",
     actionFailed: {
-      stale: "Someone changed this enquiry while you were looking at it. The row now shows its latest state.",
+      stale:
+        "Someone changed this enquiry while you were looking at it. The row now shows its latest state.",
       forbidden: "Your role cannot mark enquiries handled.",
       not_found: "This enquiry no longer exists (it may have expired or been erased).",
       rate_limited: "Too many changes in a short time. Wait a few minutes, then try again.",
       server: "The server could not mark it handled. Try again in a moment.",
-      noAnswer: "No answer from the server. Check your connection, then refresh to see whether it was marked.",
+      noAnswer:
+        "No answer from the server. Check your connection, then refresh to see whether it was marked.",
       other: "The enquiry could not be marked handled. Try again.",
     },
     noAccess: "Your role cannot open enquiries.",
-    forbidden: "Your role can no longer open enquiries.",
-    loadFailed: "The enquiries could not be loaded. Check your connection and try again.",
-    serverFailed: "The server could not load the enquiries. Try again in a moment.",
-    refused: (code: string) => `The enquiries could not be loaded (${code}).`,
     retry: "Try again",
     empty: { new: "No new enquiries.", handled: "No handled enquiries." },
     loading: "Loading the enquiries…",

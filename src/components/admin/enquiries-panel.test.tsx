@@ -128,8 +128,12 @@ describe("the enquiries list", () => {
   });
 
   it.each([
-    [403, "Your role can no longer open enquiries.", false],
-    [500, "The server could not load the enquiries. Try again in a moment.", true],
+    [403, "The enquiries could not be loaded: your account does not have access.", false],
+    [
+      500,
+      "The enquiries could not be loaded: something went wrong on our side. Try again in a moment.",
+      true,
+    ],
     [0, "The enquiries could not be loaded. Check your connection and try again.", true],
     [400, "The enquiries could not be loaded (invalid_request).", false],
   ] as const)("words a %i on the read distinctly", async (status, words, retry) => {

@@ -6,7 +6,7 @@ import { adminFetch } from "./admin-api";
 import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
-import { formatWhen } from "./rx-queue";
+import { formatWhen } from "./format";
 
 const COPY = ADMIN_COPY.messages;
 const STATUS_CHIP = {

@@ -5,12 +5,12 @@ import type { StaffEnquiryRow } from "@/server/admin/enquiries";
 import { adminFetch, type AdminResult } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
-import { formatWhen } from "./rx-queue";
+import { formatWhen } from "./format";
+import { readFailureText, type ReadFailure } from "./read-failure";
 
 const COPY = ADMIN_COPY.enquiries;
 type Status = "new" | "handled";
 type Page = { rows: StaffEnquiryRow[]; next: string | null };
-type Failed = "forbidden" | "server" | "retry" | { refused: string };
 const EMAIL_CHIP = { queued: "warn", sent: "ok", failed: "danger", not_sent: "danger" } as const;
 
 /**
@@ -27,15 +27,6 @@ export function EnquiriesPanel() {
   return <Panel canAct={hasCap(me, "enquiries.act")} />;
 }
 
-const loadFailure = (res: Extract<AdminResult<unknown>, { ok: false }>): Failed =>
-  res.status === 403
-    ? "forbidden"
-    : res.status >= 500
-      ? "server"
-      : res.status === 0
-        ? "retry"
-        : { refused: res.error === "network" ? String(res.status) : res.error };
-
 function actionFailure(res: Extract<AdminResult<unknown>, { ok: false }>): string {
   const f = COPY.actionFailed;
   if (res.status === 0) return f.noAnswer;
@@ -48,7 +39,7 @@ function Panel({ canAct }: { canAct: boolean }) {
   const [status, setStatus] = useState<Status>("new");
   const [rows, setRows] = useState<StaffEnquiryRow[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
-  const [failed, setFailed] = useState<Failed | null>(null);
+  const [failed, setFailed] = useState<ReadFailure | null>(null);
   const [busy, setBusy] = useState(false);
   const [marking, setMarking] = useState<string | null>(null);
   const [said, setSaid] = useState<{ tone: "status" | "alert"; text: string } | null>(null);
@@ -63,7 +54,7 @@ function Panel({ canAct }: { canAct: boolean }) {
       setBusy(false);
       if (!res.ok) {
         if (res.status === 403) setRows(null); // this account may no longer read them
-        setFailed(loadFailure(res));
+        setFailed({ status: res.status, error: res.error });
         return;
       }
       setFailed(null);
@@ -133,16 +124,8 @@ function Panel({ canAct }: { canAct: boolean }) {
       )}
       {failed && (
         <div className="signout-error" role="alert">
-          <span>
-            {failed === "forbidden"
-              ? COPY.forbidden
-              : failed === "server"
-                ? COPY.serverFailed
-                : typeof failed === "object"
-                  ? COPY.refused(failed.refused)
-                  : COPY.loadFailed}
-          </span>
-          {(failed === "retry" || failed === "server") && (
+          <span>{readFailureText(ADMIN_COPY.readFailure.subjects.enquiries, failed)}</span>
+          {(failed.status === 0 || failed.status === 429 || failed.status >= 500) && (
             <button type="button" className="btn sm" onClick={() => show(status)}>
               {COPY.retry}
             </button>
