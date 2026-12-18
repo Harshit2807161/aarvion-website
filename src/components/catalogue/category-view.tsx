@@ -27,7 +27,7 @@ export function CategoryView({
   const live = category.status === "live";
   const n = products.length;
   const sub = live
-    ? `${countWord(n)} ${n === 1 ? "medicine" : "medicines"}. Each price is the MRP printed on the pack, less ₹20.`
+    ? `${countWord(n)} ${n === 1 ? "medicine" : "medicines"}. Each price is the product’s MRP, less ₹20.`
     : "Coming soon";
   return (
     <OperateShell

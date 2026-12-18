@@ -389,3 +389,13 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] Resend: "Resending…", "Resent", "Cannot resend" (hint: "A message is not resent after 48 hours or after three resends."), "A copy was queued and will go out shortly."; and one sentence per refusal: no longer failed, too old, already resent, resent three times already, tick the box, not found, "We could not confirm the resend. Wait a minute and refresh before trying again.", "Too many resends in a short time. Wait a few minutes, then try again." (a 429) and "The message could not be resent. Try again."
 - [ ] Audit table (part B2 follow-ups): "Too many requests. Wait a minute, then try again." (a 429) and "Enter the category's slug, such as hair-care, in lower case."
 
+## Catalogue: the owner's product list (C1, 2026-12-17)
+
+The price rule no longer says the MRP is "printed on the pack": MRPs now come from the owner's list
+too, and 19 products have no pack photo. Same sentence in all four places; see handoff row 32.
+
+**`src/components/home/rails.tsx`, `src/components/catalogue/category-view.tsx`, `src/app/(store)/category/[slug]/page.tsx` (meta description)**
+- [ ] "Each price is the product’s MRP, less ₹20." (was "Each price is the MRP printed on the pack, less ₹20.")
+
+**`src/app/(store)/legal/terms/page.tsx` (Prices; contractual: counsel to confirm, then bump `POLICY_VERSION`)**
+- [ ] "Each price is the product’s MRP, less ₹20." (was "The price of each pack is the MRP printed on it, less ₹20.")

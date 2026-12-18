@@ -57,9 +57,9 @@ export default function TermsPage() {
 
       <LegalSection title="Prices">
         <p>
-          The price of each pack is the MRP printed on it, less ₹20. The MRP includes all taxes. The
-          price is worked out again on our server when you check out, so if a pack’s MRP changes,
-          our price changes with it.
+          Each price is the product’s MRP, less ₹20. The MRP includes all taxes. The price is worked
+          out again on our server when you check out, so if a pack’s MRP changes, our price changes
+          with it.
         </p>
       </LegalSection>
 
