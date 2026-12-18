@@ -182,6 +182,17 @@ describe("the order detail", () => {
     expect(await screen.findByText("No messages were sent for this order.")).toBeInTheDocument();
   });
 
+  it("reads the messages again once an action has moved the order (D24 Minor 3)", async () => {
+    const held = view({ status: "on_hold", actions: ["confirm", "cancel"], rev: 5 });
+    const fn = mockApi([view(), held], () => json(200, { order: brief(held), refund: null }));
+    await mount();
+    const reads = () => fn.mock.calls.filter((c) => String(c[0]).endsWith("/notifications")).length;
+    await waitFor(() => expect(reads()).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+    await waitFor(() => expect(screen.getAllByText("On hold").length).toBeGreaterThan(0));
+    await waitFor(() => expect(reads()).toBe(2));
+  });
+
   it("shows the timeline in words, the items, the totals, the address and the payment", async () => {
     mockApi([view()]);
     await mount();

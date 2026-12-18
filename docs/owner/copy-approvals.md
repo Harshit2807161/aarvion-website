@@ -211,7 +211,7 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 ## Phase D: prescription viewer (D16)
 
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.viewer`)**
-- [ ] `title`: "Prescription file" (the frame's and the image's accessible name; the plan's); `loading`: "Loading the prescription…"; `rendering`: "Drawing the pages…" (until the PDF frame has drawn)
+- [ ] `title`: "Prescription file" (the frame's and the image's accessible name; the plan's); `scrollLabel`: "Prescription file, scrolls when zoomed" (D24: the name of the image's scrolling box, a tab stop); `loading`: "Loading the prescription…"; `rendering`: "Drawing the pages…" (until the PDF frame has drawn)
 - [ ] `failed`: "The prescription file could not be loaded. Check your connection and try again."; `notFound`: "This prescription file was not found."; `rateLimited`: "Too many prescription files were opened this hour. Wait a few minutes, then try again."
 - [ ] `unshown`: "This file could not be shown. Ask the customer for a new upload." (the frame failed or took over 30 s; given in the D16 fix-round ruling); `truncated`: "Showing the first N of M pages." (given in the same ruling)
 - [ ] `zoomLabel`: "Zoom"; `fit`: "Fit"; `zoom100`: "100%"; `zoom200`: "200%" (the image zoom buttons)
@@ -318,6 +318,7 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 **`ADMIN_COPY.products`.** From the prototype, verbatim: "MRP (₹ per pack)", its hint, "Never stored. Always MRP − ₹20.", "Enter an MRP", "Cannot compute yet", the MRP errors, "Change MRP", "Was", "Now". New, waiting for your approval:
 - [ ] The MRP question: "Change MRP from ₹A to ₹B? That is more than 25%." (the plan) with the prototype's body; "(MRP − ₹20)" after the selling price; "MRP cannot be more than ₹1,00,000."
 - [ ] Therapy areas panel: "Therapy areas" (button and title), "Rename an area, or change whether shoppers can see it.", "Name", "Shown to shoppers" with "Live", "Coming soon", "Hidden", "Save", "<name> saved."
+- [ ] Therapy areas, taking a live area off the store (D24 Minor 4): "Take <area> off the store?", "Shoppers will no longer see or buy this area's products until it is live again.", "Go back" (prototype) and "Take it off the store".
 - [ ] Refusals: "The name must be 2 to 40 characters, with no hidden characters."; "The name makes a claim the store cannot make. Reword it and try again."; "An area cannot go live with no active product. Switch a product on in it first."; "Nothing was changed."; "This area is missing from the store. Reload the page."
 
 ## Phase D: products pages (D20 part C: the photo editor)
@@ -420,7 +421,7 @@ From the prototype: "Add product", "Schedule", "Prescription required", "Schedul
 **`src/components/admin/admin-copy.ts` (`ADMIN_COPY.messages`, staff-facing; nav item "Messages" for operations and admin, page `/admin/notifications`).** Wording the plan gives is used as given ("Dead notifications", "Messages", "Resend", and the R7 box sentence "I checked that the customer did not get this message."). The lines below are new and wait for your approval.
 - [ ] Page: "Customer messages that did not go out. Resend one only if the customer still needs it."; "Your role cannot open the messages."; the column names (Order, Status, Message, Channel, Problem, Sent to, Created, Action); "Refresh", "Load more", "N messages", "Loading the messages…", "The messages could not be loaded. Check your connection and try again.", "No failed messages." and "No messages were sent for this order."
 - [ ] Words for each message type, channel (SMS, Email) and status (Waiting, Sending, Sent, Not needed, Failed), and for each failure: Kept failing, Refused for good, No template, No phone or email to send to, Unknown whether it was sent, Too old to send, Test sender in use.
-- [ ] Resend: "Resending…", "Resent", "Cannot resend" (hint: "A message is not resent after 48 hours or after three resends."), "A copy was queued and will go out shortly."; and one sentence per refusal: no longer failed, too old, already resent, resent three times already, tick the box, not found, "We could not confirm the resend. Wait a minute and refresh before trying again.", "Too many resends in a short time. Wait a few minutes, then try again." (a 429) and "The message could not be resent. Try again."
+- [ ] Resend: "Resending…", "Resent", "Cannot resend" (hint: "A message is not resent after 48 hours or after three resends."), "A copy was queued and will go out shortly."; and one sentence per refusal: no longer failed, too old, already resent, resent three times already, tick the box, not found, "We could not confirm the resend. Wait a minute and refresh before trying again.", "Too many staff actions in a short time. Wait a few minutes, then try again." (a 429; it was "Too many resends…", but the limit is the shared staff one, D24), and by status (D24 Minor 2, replacing "The message could not be resent. Try again."): "Your role cannot resend messages." (403), "Something went wrong on our side. Refresh the list before you try again." (5xx), "The message could not be resent. Check your connection and try again." (no answer), "The message could not be resent (<code>)." (any other refusal)
 - [ ] Audit table (part B2 follow-ups): "Too many requests. Wait a minute, then try again." (a 429) and "Enter the category's slug, such as hair-care, in lower case."
 
 ## Phase D: queues page (D19 part C)
@@ -460,6 +461,15 @@ shoppers.
 - [ ] Sent: "Thank you. We have your enquiry."; "We will contact you on the mobile number or email address you gave."; link "Back to the shop"
 - [ ] Refusals: "You have sent several enquiries in a short time. Try again in about <n> minutes." (or "in a minute"), "We couldn’t accept these details. Check them and try again.", "We couldn’t send your enquiry. Check your connection and try again."
 - [ ] Links: footer "Bulk orders"; product page "Buying in bulk?" (after the pack limit); the request starts "Product: <name>" from a product page
+
+## Phase D: failed reads worded by what answered (D24 finish review, Minor 1)
+
+`ADMIN_COPY.readFailure` (`src/components/admin/read-failure.ts`). It replaces the single "… could not be loaded. Check your connection and try again." of the staff admin gate, the dashboard, the Rx queue and review page, the orders list, the queues page and the messages lists, which blamed the connection for every failure. `<What>` is one of "The staff admin", "The prescriptions", "This prescription", "The orders", "The products", "The dashboard", "This queue", "The messages".
+- [ ] Nothing answered: "<What> could not be loaded. Check your connection and try again." (unchanged)
+- [ ] 429: "<What> could not be loaded: too many requests in a short time. Wait a minute and try again."
+- [ ] 5xx: "<What> could not be loaded: something went wrong on our side. Try again in a moment."
+- [ ] 403: "<What> could not be loaded: your account does not have access."
+- [ ] Any other refusal: "<What> could not be loaded (<code>)."
 
 ## D24 I2: cancels after packing (out of stock, returned to sender)
 

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import type { RxQueueRow } from "@/server/admin/rx-queue";
 import type { RxStatus } from "@/server/prescriptions/review";
 import { adminFetch } from "./admin-api";
+import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { formatAge } from "./dashboard";
@@ -38,6 +39,7 @@ function Queue() {
   const [tab, setTab] = useState<RxStatus>("pending");
   const [data, setData] = useState<Loaded | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [failure, setFailure] = useState<ReadFailure>({ status: 0, error: "network" });
   const [more, setMore] = useState(false); // a "Load more" is in flight
   const [now, setNow] = useState(() => Date.now());
   const [cursor, setCursor] = useState(0); // the one row in the tab order
@@ -53,6 +55,7 @@ function Queue() {
       if (mine !== turn.current) return; // another tab or reload was asked for since
       setMore(false);
       if (!res.ok) {
+        setFailure(res);
         setState("failed");
         return;
       }
@@ -128,7 +131,7 @@ function Queue() {
       </div>
       {state === "failed" && (
         <div className="signout-error" role="alert">
-          <span>{COPY.loadFailed}</span>
+          <span>{readFailureText(ADMIN_COPY.readFailure.subjects.rxQueue, failure)}</span>
           <button type="button" className="btn sm" onClick={retry}>
             {COPY.retry}
           </button>

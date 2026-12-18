@@ -260,7 +260,10 @@ describe("Dashboard: Needs attention", () => {
       "/admin/queues#refundsBlocked",
       "/admin/queues#deadNotifications",
     ]);
-    expect(within(panel).queryByText(/Unpaid checks/)).not.toBeInTheDocument();
+    // The real label (D24 Minor 11: this asserted "Unpaid checks", a text the page never had).
+    expect(
+      within(panel).queryByText(/Unpaid orders that cannot be checked/),
+    ).not.toBeInTheDocument();
   });
 
   it("links every queue count, in the camelCase ids the queues page's sections carry", async () => {
@@ -336,7 +339,9 @@ describe("Dashboard refresh", () => {
     fn.mockImplementation(async () => json(500, { error: "server" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await flush();
-    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The dashboard could not be loaded: something went wrong on our side. Try again in a moment.",
+    );
     expect(screen.getByText("Rx awaiting review").closest("a")).toHaveTextContent("7");
   });
 

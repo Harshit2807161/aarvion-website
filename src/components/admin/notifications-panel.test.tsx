@@ -69,6 +69,22 @@ const msg = (n: number, over: Partial<StaffNotificationRow> = {}): StaffNotifica
   ...over,
 });
 
+describe("a failed read (D24 Minor 1)", () => {
+  it("is worded by what answered: a 403 is access, a 5xx the server", async () => {
+    mockApi(() => json(403, { error: "forbidden" }));
+    await mount(<NotificationsPanel kind="dead" />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The messages could not be loaded: your account does not have access.",
+    );
+    cleanup();
+    mockApi(() => json(500, { error: "server" }));
+    await mount(<NotificationsPanel kind="order" number="AAR-2611-00001" />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The messages could not be loaded: something went wrong on our side. Try again in a moment.",
+    );
+  });
+});
+
 describe("the messages", () => {
   const dead = (rows: StaffNotificationRow[]) =>
     mockApi((u, init) =>
@@ -151,18 +167,44 @@ describe("the messages, more", () => {
     await mount(<NotificationsPanel kind="dead" />);
     fireEvent.click(screen.getByRole("button", { name: /^Resend/ }));
     await flush();
-    expect(screen.getByRole("alert")).toHaveTextContent(/Too many resends/);
+    // The limiter is the shared 300-an-hour staff bucket, not a resend count (D24 Minor 2).
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Too many staff actions in a short time. Wait a few minutes, then try again.",
+    );
     expect(screen.getByRole("alert")).not.toHaveTextContent("could not be resent");
   });
 
-  it("an error code that is an Object.prototype key falls to the generic line", async () => {
+  it("an error code that is an Object.prototype key is named, not looked up", async () => {
     mockApi(post(409, { error: "constructor" }));
     await mount(<NotificationsPanel kind="dead" />);
     fireEvent.click(screen.getByRole("button", { name: /^Resend/ }));
     await flush();
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "The message could not be resent. Try again.",
+      "The message could not be resent (constructor).",
     );
+  });
+
+  it("words an unknown failure by status, like the order actions (D24 Minor 2)", async () => {
+    const cases: [Response | null, string][] = [
+      [json(403, { error: "forbidden" }), "Your role cannot resend messages."],
+      [
+        json(500, { error: "server" }),
+        "Something went wrong on our side. Refresh the list before you try again.",
+      ],
+      [null, "The message could not be resent. Check your connection and try again."],
+    ];
+    for (const [answer, text] of cases) {
+      mockApi((u, init) => {
+        if (init?.method !== "POST") return json(200, { rows: [msg(1)], next: null });
+        if (!answer) throw new TypeError("offline");
+        return answer.clone();
+      });
+      await mount(<NotificationsPanel kind="dead" />);
+      fireEvent.click(screen.getByRole("button", { name: /^Resend/ }));
+      await flush();
+      expect(screen.getByRole("alert")).toHaveTextContent(text);
+      cleanup();
+    }
   });
 
   it("holds one resend at a time: every other Resend is disabled while one is in flight", async () => {
