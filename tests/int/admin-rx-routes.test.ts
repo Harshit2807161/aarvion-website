@@ -154,6 +154,51 @@ describe("GET /api/admin/prescriptions", () => {
     expect(body.rows[0].orders[0]).toMatchObject({ status: "placed", needsConfirm: true });
   });
 
+  it("pages a decided tab by an opaque cursor, and a revoke before Load more ends nothing (D24 I3)", async () => {
+    const { cookie } = await seedStaff("pharmacist");
+    const t = clock.now().getTime();
+    const approved = (days: number) =>
+      seedRx(new ObjectId(), {
+        review: {
+          kind: "approved",
+          by: "u",
+          byName: "P",
+          pharmacistRegNo: "R1",
+          attested: true,
+          at: new Date(t - days * DAY),
+          doctorName: "Dr X",
+          doctorRegNo: "K1",
+        },
+      });
+    const [a, b, c] = [await approved(1), await approved(2), await approved(3)];
+    const page1 = await (await queueReq("?status=approved&limit=2", cookie)).json();
+    expect(page1.rows.map((r: { id: string }) => r.id)).toEqual([hex(a._id), hex(b._id)]);
+    expect(page1.next).toBe(`${t - 2 * DAY}.${hex(b._id)}`);
+    // The pharmacist revokes the last row they can see, then loads more.
+    const revoked = await decideReq(
+      hex(b._id),
+      { decision: "reject", from: "approved", reason: "unreadable" },
+      cookie,
+    );
+    expect(revoked.status).toBe(200);
+    const page2 = await (
+      await queueReq(`?status=approved&limit=2&after=${page1.next}`, cookie)
+    ).json();
+    expect(page2).toEqual({ rows: [expect.objectContaining({ id: hex(c._id) })], next: null });
+  });
+
+  it("refuses an id cursor on a decided tab, and a timed cursor on the pending tab, with 400 invalid_cursor", async () => {
+    const { cookie } = await seedStaff("pharmacist");
+    const bad = async (qs: string) => {
+      const res = await queueReq(qs, cookie);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_cursor" });
+    };
+    await bad(`?status=approved&after=${hex(new ObjectId())}`);
+    await bad(`?status=rejected&after=12x.${hex(new ObjectId())}`);
+    await bad(`?status=pending&after=1.${hex(new ObjectId())}`);
+  });
+
   it("keeps paging when the last row of a page was decided meanwhile", async () => {
     const { cookie } = await seedStaff("pharmacist");
     const [a, b] = [

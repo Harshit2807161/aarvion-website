@@ -6,6 +6,10 @@
  * can replace the shell with the sign-in panel from wherever the call was made.
  *
  * Nothing here logs and nothing is cached: bodies hold customer and staff data.
+ *
+ * It also notes when the server last answered this tab (`lastAdminAnswerAt`): every answer,
+ * whatever its status, was a request that slid the staff session's idle window, which is what
+ * the gate's keep-alive needs to know.
  */
 
 export const ADMIN_SIGNED_OUT_EVENT = "aarvion:admin-signed-out";
@@ -33,6 +37,13 @@ export type AdminInit = {
 
 const NETWORK = { ok: false, status: 0, error: "network" } as const;
 
+let lastAnswerAt = 0;
+
+/** When (ms since the epoch) the server last answered a request from this tab; 0 if never. */
+export function lastAdminAnswerAt(): number {
+  return lastAnswerAt;
+}
+
 export async function adminFetch<T>(path: string, init: AdminInit = {}): Promise<AdminResult<T>> {
   const method = init.method ?? "GET";
   const headers: Record<string, string> = {};
@@ -59,6 +70,7 @@ export async function adminFetch<T>(path: string, init: AdminInit = {}): Promise
       ...(Object.keys(headers).length > 0 && { headers }),
       ...(body !== undefined && { body }),
     });
+    lastAnswerAt = Date.now();
     const text = await res.text();
     if (res.status === 401 && typeof window !== "undefined")
       window.dispatchEvent(new Event(ADMIN_SIGNED_OUT_EVENT));
@@ -124,6 +136,7 @@ export async function adminFetchBytes(
       referrerPolicy: "no-referrer",
       signal: ctl.signal,
     });
+    lastAnswerAt = Date.now();
     if (res.status === 401 && typeof window !== "undefined")
       window.dispatchEvent(new Event(ADMIN_SIGNED_OUT_EVENT));
     if (!res.ok) return { ok: false, status: res.status, error: await errorCode(res) };

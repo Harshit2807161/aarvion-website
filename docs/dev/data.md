@@ -130,7 +130,9 @@ person; a category status change likewise (`category.update`), and a category go
 with an active product. Photos are a conflict too when the product's name differs from the seed's
 (a staff rename rewrote their alt text). Nothing is deleted. `--check` writes nothing. A reviewed
 conflict is accepted with `--accept <slug>.<group>` (recorded in `catalogue_migrations` under the
-migration's id); later runs report it as `accepted` and exit 0. The command prints the database
+migration's id with the value the database held, and audited as `catalogue.accept` from the
+system with `via: "cli"`); later runs report it as `accepted` and exit 0 while the field still holds
+that value, and as a `conflict` again once staff change it (D24). The command prints the database
 name first and needs `--confirm-production` to write to `aarvion_prod`. Otherwise apply it with a
 targeted `updateOne` (the runbooks give each), or
 the staff admin API (`PATCH /api/admin/products/<slug>` for copy, price and availability; `PUT /api/admin/products/<slug>/images` for photos). Dropping data and seeding again is only for a fresh or local
