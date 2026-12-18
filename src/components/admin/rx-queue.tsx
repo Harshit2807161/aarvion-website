@@ -10,20 +10,13 @@ import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { formatAge } from "./dashboard";
+import { formatWhen } from "./format";
 
 const COPY = ADMIN_COPY.rx;
 const TABS = ["pending", "approved", "rejected"] as const satisfies readonly RxStatus[];
 
 /** The Rx's short code on screen: the last six characters of its id (the dashboard's). */
 export const rxCode = (id: string) => id.slice(-6);
-
-/** "12 Dec, 2:25 pm" in India time, the prototype's short date. */
-export function formatWhen(iso: string): string {
-  const d = new Date(iso);
-  const part = (o: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat("en-IN", { ...o, timeZone: "Asia/Kolkata" }).format(d);
-  return `${part({ day: "numeric", month: "short" })}, ${part({ hour: "numeric", minute: "2-digit", hour12: true })}`;
-}
 
 export const reviewHref = (id: string) => `/admin/prescriptions/${id}`;
 
