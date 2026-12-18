@@ -10,12 +10,22 @@ async function scrollThrough(page: Page) {
   }
 }
 
+/**
+ * The film's layout is live: `.film` is on the server's markup, but the pinned heights and start
+ * states apply only once the engine adds `is-running` (film.css). Waiting for `film` alone measured
+ * the static layout when the script was slow (#525's first CI run: #how 966 px, not over 2.9 vh).
+ */
+async function filmRunning(page: Page) {
+  await expect(page.locator("#home")).toHaveClass(/(^|\s)film(\s|$)/);
+  await expect(page.locator("#home")).toHaveClass(/(^|\s)is-running(\s|$)/);
+}
+
 test.describe("film with motion at 1440", () => {
   test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
 
   test("pins the ordering act and runs its steps from ?p=3:0.5", async ({ page }) => {
-    await page.goto("/?p=3:0.5");
-    await expect(page.locator("#home")).toHaveClass(/(^|\s)film(\s|$)/);
+    await page.goto("/?p=3:0.5", { waitUntil: "commit" });
+    await filmRunning(page);
     const how = await page.locator("#how").boundingBox();
     const vh = await page.evaluate(() => innerHeight);
     expect(how!.height).toBeGreaterThan(2.9 * vh);
@@ -29,9 +39,25 @@ test.describe("film with motion at 1440", () => {
       .toBeGreaterThan(0.5);
   });
 
+  test("measures the pinned act only once the engine runs, even when its script is slow", async ({
+    page,
+  }) => {
+    // A loaded runner: hydration lags the page. Here every JS chunk (not the CSS, which the
+    // inline script waits for) arrives 1.5 s late, and the
+    // test starts at DOMContentLoaded, when the inline script has already added `.film`.
+    await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+    await page.goto("/?p=3:0.5", { waitUntil: "commit" });
+    await filmRunning(page);
+    const how = await page.locator("#how").boundingBox();
+    expect(how!.height).toBeGreaterThan(2.9 * (await page.evaluate(() => innerHeight)));
+  });
+
   test("raises the category tiles from ?p=4:0.3", async ({ page }) => {
     await page.goto("/?p=4:0.3");
-    await expect(page.locator("#home")).toHaveClass(/(^|\s)film(\s|$)/);
+    await filmRunning(page);
     const lowest = () =>
       page
         .locator(".tile")
@@ -41,7 +67,7 @@ test.describe("film with motion at 1440", () => {
 
   test("lands the logo and the call to action at ?p=5:1", async ({ page }) => {
     await page.goto("/?p=5:1");
-    await expect(page.locator("#home")).toHaveClass(/(^|\s)film(\s|$)/);
+    await filmRunning(page);
     await expect
       .poll(() =>
         page.locator(".close-copy").evaluate((el) => Number(getComputedStyle(el).opacity)),

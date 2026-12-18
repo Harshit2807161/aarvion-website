@@ -16,7 +16,11 @@ export default defineConfig({
   testDir: "./e2e",
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  // CI keeps one retry, and the flaky-summary reporter lists every test that needed it in the job
+  // summary without failing the run (H16 flake policy; docs/dev/testing.md).
+  reporter: process.env.CI
+    ? [["github"], ["html", { open: "never" }], ["./scripts/playwright-flaky-summary.ts"]]
+    : "list",
   use: { baseURL: `http://localhost:${PORT}`, trace: "on-first-retry" },
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },
