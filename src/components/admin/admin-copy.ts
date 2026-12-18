@@ -903,6 +903,46 @@ export const ADMIN_COPY = {
       image_missing: "A photo is no longer stored. Remove it and upload it again.",
       invalid_image: "A photo does not belong to this product. Remove it and upload it again.",
     }, // awaiting owner approval
+    // Add product
+    add: "Add product", // prototype
+    addSub: "Added inactive: switch it on from the table when it is ready.", // awaiting owner approval
+    addSave: "Add product", // prototype
+    slug: "Slug", // awaiting owner approval
+    slugHint:
+      "Its web address: lowercase letters, digits and hyphens. Fixed once a photo is added.", // awaiting owner approval
+    family: "Family slug", // awaiting owner approval
+    familyHint: "Joins other strengths of the same medicine. Keep the slug for a new medicine.", // awaiting owner approval
+    variant: "Variant label (optional)", // awaiting owner approval
+    variantHint: "For example 50/1000.", // awaiting owner approval
+    schedule: "Schedule", // prototype
+    schedules: { H: "Schedule H", H1: "Schedule H1", G: "Schedule G", OTC: "Over the counter" }, // prototype and the server's four
+    rx: "Prescription required", // prototype
+    rxForced: "Schedule H and H1 medicines always need a prescription.", // prototype
+    rxOptional: "Optional for other products.", // prototype
+    maker: "Manufacturer (optional)", // awaiting owner approval
+    marketer: "Marketer", // awaiting owner approval
+    mrpOptionalHint: "Leave empty when the printed MRP cannot be read: ₹404 is used.", // prototype ("Use ₹404 when...")
+    chooseArea: "Choose a therapy area", // prototype
+    errSlug: "Enter the slug: lowercase letters, digits and hyphens.", // awaiting owner approval
+    errArea: "Choose a therapy area.", // prototype
+    errMarketer: "Enter the marketer.", // awaiting owner approval
+    errPhoto: "Add at least one photo of the pack.", // awaiting owner approval
+    slugFirst: "Set a valid slug first: the photos are stored under it.", // awaiting owner approval
+    added: (name: string) =>
+      `${name} added. It is inactive: switch it on from the table when it is ready.`, // awaiting owner approval
+    createErrors: {
+      slug_taken: "That slug is already used by another product. Choose a different one.",
+      rx_rule: "Schedule H and H1 medicines always need a prescription.",
+      image_missing: "A photo is no longer stored. Remove it and upload it again.",
+      invalid_image: "A photo does not belong to this product. Remove it and upload it again.",
+    }, // awaiting owner approval
+    createFieldNames: {
+      slug: "The slug",
+      familySlug: "The family slug",
+      variantLabel: "The variant label",
+      manufacturer: "The manufacturer",
+      marketer: "The marketer",
+    }, // awaiting owner approval
     errors: {
       invalid_request:
         "Some values are not allowed. Remove any hidden characters and check that the MRP is between ₹21 and ₹1,00,000.", // awaiting owner approval
