@@ -1,14 +1,15 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { announce } from "@/components/feedback/live-region";
+import { fetchSessionState } from "@/components/auth/session-state";
+import { announce, clearAnnouncement } from "@/components/feedback/live-region";
 import { payOnline } from "@/components/checkout/pay-online";
 import { cartStore } from "@/lib/cart/store";
 import { findClaims } from "../../../tests/helpers/claims";
 import { mockParams } from "../../../tests/helpers/navigation-mocks";
 import { ORDER_NUMBER, orderViewOf } from "../../../tests/helpers/order-view";
 import { OrderDetail, POLL_MAX, POLL_MS } from "./order-detail";
-import { notifyClause } from "./order-copy";
+import { notifyClause, ORDER_COPY } from "./order-copy";
 import { cancelOrder, getOrder, payOrder, reorder } from "./orders-api";
 import { markConfirming } from "./pay-attempt";
 
@@ -20,7 +21,12 @@ vi.mock("./orders-api", () => ({
   listOrders: vi.fn(),
 }));
 vi.mock("@/components/checkout/pay-online", () => ({ payOnline: vi.fn() }));
-vi.mock("@/components/feedback/live-region", () => ({ announce: vi.fn() }));
+vi.mock("@/components/feedback/live-region", () => ({
+  announce: vi.fn(),
+  clearAnnouncement: vi.fn(),
+}));
+vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
+const session = vi.mocked(fetchSessionState);
 
 const get = vi.mocked(getOrder);
 const cancel = vi.mocked(cancelOrder);
@@ -39,6 +45,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
   mockParams.value = { number: ORDER_NUMBER };
+  session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
   vi.spyOn(cartStore, "signIn").mockResolvedValue({ trimmed: false, removed: [] });
 });
 
@@ -557,5 +564,57 @@ describe("an online order", () => {
   it("findClaims is empty for the online states", async () => {
     await show(prepaid("pending_payment"));
     expect(findClaims(text())).toEqual([]);
+  });
+});
+
+describe("the order page on a shared device (P12 review I1b)", () => {
+  const address = () => orderViewOf("placed").address.line1;
+  const wake = async () => {
+    await act(async () => {});
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+
+  it("a page restored from the back/forward cache drops the order at once and reloads", async () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    try {
+      await show();
+      expect(text()).toContain(address());
+      act(
+        () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })),
+      );
+      expect(text()).not.toContain(address());
+      expect(text()).not.toContain(ORDER_NUMBER);
+      expect(clearAnnouncement).toHaveBeenCalled();
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      reload.mockRestore();
+    }
+  });
+
+  it("a session that ended elsewhere, or another shopper, replaces the order with the sign-in message", async () => {
+    await show();
+    session.mockResolvedValue({ state: "in", name: "Bo", id: "bbb" });
+    await wake();
+    await waitFor(() => expect(text()).not.toContain(address()));
+    expect(screen.getByRole("link", { name: /sign in/i })).toBeInTheDocument();
+    document.body.innerHTML = "";
+    await show();
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    await waitFor(() => expect(text()).not.toContain(address()));
+  });
+
+  it("the same shopper waking the tab keeps the order", async () => {
+    await show();
+    await wake();
+    expect(text()).toContain(address());
+  });
+
+  it("a session without a user id fails closed: no order is shown", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha" });
+    get.mockResolvedValue({ ok: true, order: orderViewOf("placed") });
+    render(<OrderDetail />);
+    expect(await screen.findByText(ORDER_COPY.failed)).toBeInTheDocument();
+    expect(text()).not.toContain(address());
   });
 });
