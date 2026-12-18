@@ -460,3 +460,19 @@ shoppers.
 - [ ] Sent: "Thank you. We have your enquiry."; "We will contact you on the mobile number or email address you gave."; link "Back to the shop"
 - [ ] Refusals: "You have sent several enquiries in a short time. Try again in about <n> minutes." (or "in a minute"), "We couldn’t accept these details. Check them and try again.", "We couldn’t send your enquiry. Check your connection and try again."
 - [ ] Links: footer "Bulk orders"; product page "Buying in bulk?" (after the pack limit); the request starts "Product: <name>" from a product page
+
+## D24 I2: cancels after packing (out of stock, returned to sender)
+
+All NEW, on the controller's default rules (handoff row 41). The SMS texts need DLT registration
+after approval ([runbook](../dev/runbooks/register-sms-templates.md)).
+
+**SMS (`DLT_TEXT`, `src/server/notifications/templates.ts`)**
+- [ ] `out_of_stock`: "Aarvion: sorry, an item in order {#var#} is out of stock, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}"
+- [ ] `returned_to_sender`: "Aarvion: the courier could not deliver order {#var#} and returned it to us, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}"
+
+**Email (subject, then the sentence; then "View order <number>" and the footer)**
+- [ ] `out_of_stock`: "Order <number> is cancelled"; "We are sorry: an item in your order is out of stock, so the order is cancelled. If you paid online, we will refund the full amount to the account you paid from. If you chose cash on delivery, there is nothing to pay."
+- [ ] `returned_to_sender`: "Order <number> is cancelled"; "The courier could not deliver your order and returned it to us, so the order is cancelled. If you paid online, we will refund the full amount to the account you paid from. If you chose cash on delivery, there is nothing to pay."
+
+**Staff (`ADMIN_COPY`, `src/components/admin/admin-copy.ts`)**
+- [ ] Button "Returned to sender"; result "Order cancelled as returned to sender." (then the refund outcome); the reason in words "Returned to sender by the courier"; the Messages panel's types "Cancelled: out of stock" and "Cancelled: returned to sender"
