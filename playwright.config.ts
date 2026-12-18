@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { defineConfig } from "@playwright/test";
 
-const PORT = 3100;
+// 3100 unless E2E_PORT says otherwise: a second checkout can run its own server (and, with
+// MONGODB_DB, its own database) next to one that is already up, instead of reusing it.
+const PORT = Number(process.env.E2E_PORT ?? 3100);
 
 // Secrets are generated here, never committed. The spec process reads CRON_SECRET from process.env
 // (workers inherit the runner's env, so one value is shared); a value already in the shell wins,
@@ -39,7 +41,7 @@ export default defineConfig({
       MONGODB_URI:
         process.env.MONGODB_URI ??
         "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true",
-      MONGODB_DB: "aarvion_e2e",
+      MONGODB_DB: process.env.MONGODB_DB ?? "aarvion_e2e",
       APP_URL: `http://localhost:${PORT}`,
       OTP_PEPPER: randomBytes(32).toString("hex"),
       ALLOW_MOCKS_IN_PROD_BUILD: "1",

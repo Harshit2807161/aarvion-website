@@ -14,7 +14,7 @@ import { signInByApi } from "./helpers/rx-api";
  */
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
-const DB = "aarvion_e2e";
+const DB = process.env.MONGODB_DB ?? "aarvion_e2e";
 const SECTIONS = [
   ["mismatches", "Payment mismatches"],
   ["checkBlocked", "Payment checks blocked"],

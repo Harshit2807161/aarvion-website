@@ -14,7 +14,7 @@ import { signInByApi } from "./helpers/rx-api";
  */
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
-const DB = "aarvion_e2e";
+const DB = process.env.MONGODB_DB ?? "aarvion_e2e";
 
 /** An operations user in the store, signed in on a page of its own browser context. */
 async function signInOps(client: MongoClient, browser: Browser, baseURL: string | undefined) {

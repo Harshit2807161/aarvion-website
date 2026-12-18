@@ -26,7 +26,7 @@ import { ccittPdf, hostilePdf } from "./helpers/viewer-pdfs";
  */
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
-const DB = "aarvion_e2e";
+const DB = process.env.MONGODB_DB ?? "aarvion_e2e";
 const FILES = path.resolve(process.cwd(), ".data/e2e-files"); // playwright.config.ts FILE_STORE_LOCAL_DIR
 
 /** The viewer ruling's CSP for the frame, verbatim (docs/decisions/rulings.md, Phase D plan). */

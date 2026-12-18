@@ -26,7 +26,7 @@ import { MRP_DISCOUNT_PAISE, percentOff } from "../src/server/catalogue/pricing"
 const SLUG = "mucohelp";
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
-const DB = "aarvion_e2e";
+const DB = process.env.MONGODB_DB ?? "aarvion_e2e";
 
 const price = (page: Page) => page.locator(`#p-${SLUG} .stamp-price`);
 
