@@ -435,5 +435,6 @@ too, and 19 products have no pack photo. Same sentence in all four places; see h
 Pinned in `src/server/notifications/templates.ts` (`renderEnquiryEmail`); read by staff, not by
 shoppers. The page's own copy follows with the form (B1 page PR).
 - [ ] Subject: "New bulk-order enquiry" (with ": <product slug>" when the buyer came from a product page)
-- [ ] Lines: "Name: …", "Phone: +91 ….. …..", "Email: …", "Product: …" (when there is one), "Sent: <date, time> IST", "Request:" then the buyer's text
+- [ ] Lines: "Name: …", "Phone: +91 ….. …..", "Email: …", "Product: …" (when there is one), "Sent: <date, time> IST", "Ref: <enquiry id>" (the privacy erase finds the email by it), "Request:" then the buyer's text
+- [ ] A contact a privacy erase removed reads "removed at that person’s request"
 - [ ] Footer: "Sent by the bulk-order form on the Aarvion store." then "Aarvion Pharmaceuticals"

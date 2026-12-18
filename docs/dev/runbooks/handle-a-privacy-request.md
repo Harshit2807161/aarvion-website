@@ -32,7 +32,7 @@ account": send them to the account page.
 | the cart | the audit rows (ids and counts only) |
 | every notification sent to them | the `privacy_requests` row (ids and states), for 3 years after it closes |
 | every prescription **no** order references, and its file | |
-| every bulk-order enquiry whose phone **and** email are both the account's verified ones (B1) | an enquiry that shares only one of them: the erase removes that phone or email from it (set to null) and keeps the rest, another person's record |
+| every bulk-order enquiry whose phone **and** email are both the account's verified ones (B1); its copy in the `ENQUIRY_INBOX` mailbox is deleted by hand (step 4) | an enquiry that shares only one of them: the erase removes that phone or email from it (set to null) and keeps the rest, another person's record; its inbox copy still shows the contact, so it is deleted by hand too (step 4) |
 
 The same phone or email can sign up again afterwards; it is a new account with a new id.
 
@@ -48,13 +48,17 @@ comes from that email or phone (reply to it, or call the number back), then, in 
 as below:
 
 ```sh
-mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); printjson(d.enquiries.find({ $or: [{ email: "<email, lowercase>" }, { phone: "+91<10 digits>" }] }, { name: 1, email: 1, phone: 1, request: 1, createdAt: 1 }).toArray())'
+# The asker's own enquiries (both contacts), in full:
+mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); printjson(d.enquiries.find({ email: "<email, lowercase>", phone: "+91<10 digits>" }).toArray())'
+# Enquiries that share only one contact: ids and dates only, never another person's name or text:
+mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); printjson(d.enquiries.find({ $or: [{ email: "<email, lowercase>" }, { phone: "+91<10 digits>" }] }, { _id: 1, createdAt: 1 }).toArray())'
 ```
 
-Send only the enquiries where **both** the phone and the email are the asker's, and only to them.
-To erase, delete those (`deleteMany` with both fields), and set the asker's phone or email to
-`null` on the ones that share only one (`updateMany({ phone: "+91…" }, { $set: { phone: null } })`,
-likewise `email`), as the erase does. Enquiries also expire 180 days after they were sent.
+Send only the first list, and only to the asker. To erase, delete those (`deleteMany` with both
+fields), and set the asker's phone or email to `null` on the ones that share only one
+(`updateMany({ phone: "+91…" }, { $set: { phone: null } })`, likewise `email`), as the erase does.
+Then delete every one of those ids' emails from the inbox, as in step 4 below. Enquiries also
+expire 180 days after they were sent.
 
 ## Before you start
 
@@ -94,17 +98,27 @@ likewise `email`), as the erase does. Enquiries also expire 180 days after they 
 3. Erase: `pnpm -s privacy erase --request <requestId> --confirm <userId> [--confirm-production]`.
    `--confirm` must equal the user id printed by `list` for that request, or the command exits 1
    with `confirm_mismatch` and changes nothing. On success it prints
-   `erased <userId> sessions:n carts:n prescriptions:n notifications:n files:n` and writes one
-   `privacy.erase` audit row (counts only).
-4. If it refuses, the request is closed `refused` with the reason and a `privacy.refuse` row, and
+   `erased <userId> sessions:n carts:n prescriptions:n notifications:n enquiries:n enquiriesScrubbed:n files:n`
+   and writes one `privacy.erase` audit row (counts only). When it touched bulk-order enquiries it
+   also prints `enquiries deleted: <id> …` and `enquiries scrubbed: <id> …` (ids only).
+4. **Clean the inbox.** Every enquiry was also emailed to the `ENQUIRY_INBOX` mailbox, with a
+   `Ref: <id>` line. For each id printed in step 3, deleted or scrubbed, search the mailbox for
+   `Ref: <id>` and delete that email, then empty the mailbox's trash. A scrubbed enquiry's email
+   still shows the person's phone or email, so it goes too; the other person's record stays in the
+   database. The email provider (Resend) also keeps a copy of sent mail for its own retention
+   period (see its dashboard; delete it there if the dashboard allows). Note what you deleted, by
+   id, in the request's handling notes. If the erase is ever slow because a contact has a very
+   large number of enquiries on it (anyone can post with someone's details), run it again: it is
+   one transaction and either did everything or nothing.
+5. If it refuses, the request is closed `refused` with the reason and a `privacy.refuse` row, and
    the command exits 1 printing the code:
    - `open_orders`: tell the customer to ask again once their orders are delivered or cancelled
      (they can: a refused request does not block a new one; 3 requests a day).
    - `staff_account`: the person has a staff role. Demote them first (`pnpm staff grant --id … --role
      customer`, see [manage staff](manage-staff.md)), ask them to request again, then erase.
-5. To decline for another reason (a legal hold, or anything else): `pnpm -s privacy refuse
+6. To decline for another reason (a legal hold, or anything else): `pnpm -s privacy refuse
    --request <requestId> --reason legal_hold` (or `other`). Tell the customer why.
-6. Tell the customer. The account page shows the request's state (`open`, `done`, or `refused`
+7. Tell the customer. The account page shows the request's state (`open`, `done`, or `refused`
    with the reason); after an erase they are signed out and the page is gone, so email or message
    them yourself if they gave a contact, using only what you already hold outside the app.
 
