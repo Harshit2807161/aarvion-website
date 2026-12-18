@@ -22,6 +22,8 @@ import type { Category, CategorySlug, CategoryStatus, Product } from "./schema.t
  * - a product that is not there is `missing` (run the seed first: it inserts new products).
  * Nothing is ever deleted. Deactivating keeps the admin's guard: the last active product of a live
  * category is not deactivated (`conflict`), and a category goes live only with an active product.
+ * Photos also need the product's name to be the seed's: a staff rename rewrote their alt text, so
+ * a renamed product's photos are a `conflict` too (and alt text is not compared for `done`).
  */
 export const FIELD_GROUPS = {
   active: ["active"],
@@ -52,8 +54,15 @@ export type ChangeReport = {
 const get = (doc: unknown, path: string): unknown =>
   path.split(".").reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], doc);
 
+const noAlt = (img: Product["cutout"]) => (img ? { ...img, alt: "" } : img);
+/** The group's fields, alt text left out: a staff rename rewrites it and is not a photo change. */
 const pick = (doc: Product, group: FieldGroup) =>
-  Object.fromEntries(FIELD_GROUPS[group].map((k) => [k, doc[k]]));
+  Object.fromEntries(
+    FIELD_GROUPS[group].map((k) => [
+      k,
+      k === "images" ? doc.images.map(noAlt) : k === "cutout" ? noAlt(doc.cutout) : doc[k],
+    ]),
+  );
 
 async function applyProductChange(
   change: ProductChange,
@@ -67,9 +76,9 @@ async function applyProductChange(
   if (!current) return "missing";
   const want = pick(target, change.group);
   if (isDeepStrictEqual(pick(current, change.group), want)) return "done";
-  const holdsOld = Object.entries(change.when).every(([k, v]) =>
-    isDeepStrictEqual(get(current, k), v),
-  );
+  const holdsOld =
+    (change.group !== "photos" || current.name === target.name) &&
+    Object.entries(change.when).every(([k, v]) => isDeepStrictEqual(get(current, k), v));
   if (!holdsOld) return "conflict";
   if (o.check) return "pending";
 
@@ -93,9 +102,10 @@ async function applyProductChange(
       );
       if (cat?.status === "live" && others === 0) return false;
     }
+    const set = Object.fromEntries(FIELD_GROUPS[change.group].map((k) => [k, target[k]]));
     const res = await col.updateOne(
       { slug: change.slug, updatedAt: current.updatedAt, ...change.when } as Filter<Product>,
-      { $set: { ...want, updatedAt } },
+      { $set: { ...set, updatedAt } },
       { session },
     );
     if (res.matchedCount === 0) return false;

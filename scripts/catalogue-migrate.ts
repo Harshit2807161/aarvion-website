@@ -5,11 +5,14 @@
 //                                    src/server/catalogue/migrate.ts)
 //   pnpm catalogue:migrate --check   write nothing; list what a run would insert or change and any
 //                                    conflict, and exit 1 if there is anything to do
-// A conflict (a field staff changed since) is left alone and printed; the run exits 1 so a person
-// decides. Safe to re-run. SEED_DATA_DIR overrides the data directory, as for pnpm seed.
+//   --confirm-production             required for any write to the production database
+// It prints the database name first (never the URI). A conflict (a field staff changed since) is
+// left alone and printed; the run exits 1 so a person decides. Safe to re-run. SEED_DATA_DIR
+// overrides the data directory, as for pnpm seed.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { CATEGORY_LIST } from "../src/server/catalogue/categories.ts";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "../src/server/catalogue/collections.ts";
 import { applyCatalogueMigration } from "../src/server/catalogue/migrate.ts";
@@ -17,19 +20,39 @@ import { CATALOGUE_MIGRATIONS } from "../src/server/catalogue/migrations.ts";
 import { CatalogueJson } from "../src/server/catalogue/schema.ts";
 import { seedCatalogue, toProductDoc } from "../src/server/catalogue/seed.ts";
 import { closeMongo, getDb } from "../src/server/db/client.ts";
+import { getEnv } from "../src/server/env.ts";
+import { isMockForbidden } from "../src/server/providers/guard.ts";
 import type { ImageManifest } from "./sync-product-images.ts";
 
-const args = process.argv.slice(2);
-const check = args.includes("--check");
-const unknown = args.filter((a) => a !== "--check");
 const dataDir =
   process.env.SEED_DATA_DIR ?? resolve(fileURLToPath(import.meta.url), "../../data");
 const readJson = (name: string): unknown => JSON.parse(readFileSync(resolve(dataDir, name), "utf8"));
 
-async function main() {
-  if (unknown.length > 0) {
-    console.error(`Unknown argument: ${unknown.join(" ")} (only --check is supported)`);
+function parse() {
+  try {
+    return parseArgs({
+      args: process.argv.slice(2),
+      options: {
+        check: { type: "boolean" },
+        "confirm-production": { type: "boolean" },
+      },
+      strict: true,
+    }).values;
+  } catch (e) {
+    console.error(`${e instanceof Error ? e.message : e} (see the header of scripts/catalogue-migrate.ts)`);
     process.exit(2);
+  }
+}
+
+async function main() {
+  const args = parse();
+  const check = args.check ?? false;
+  // The database name only (never the URI), so a forgotten MONGODB_DB is visible before a write.
+  console.error(`database: ${getEnv().MONGODB_DB}`);
+  // Production (`aarvion_prod`, or any scope that refuses mocks) needs an explicit flag to write.
+  if (!check && isMockForbidden() && !args["confirm-production"]) {
+    console.error("production_confirm_required: add --confirm-production to write to production");
+    process.exit(1);
   }
   const catalogue = CatalogueJson.parse(readJson("products.json"));
   const manifest = readJson("product-images.json") as ImageManifest;
