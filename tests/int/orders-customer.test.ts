@@ -393,6 +393,37 @@ describe("POST /api/orders/[number]/cancel on an unpaid order whose payment chec
     expect(after.cancel).toBeNull();
   });
 
+  it("a captured payment that does not pay the order (another amount) is a mismatch: 409 payment_check_unavailable, not placed, not cancelled", async () => {
+    const { order, gatewayOrderId } = await blockedUnpaid();
+    await simulateFakePayment({ gatewayOrderId, outcome: "captured", amountPaise: 100 });
+    const res = await cancelAs(order.number);
+    expect(res.status).toBe(409);
+    expect((await body(res)).error).toBe("payment_check_unavailable");
+    const after = await stored(order);
+    expect(after).toMatchObject({ status: "pending_payment", cancel: null });
+    expect(after.payment.status).toBe("pending");
+    const rows = await (
+      await getDb()
+    )
+      .collection<AuditEntry>(AUDIT)
+      .find({ action: "payment.mismatch", "target.id": order._id.toHexString() })
+      .toArray();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.meta).toMatchObject({ reason: "amount", source: "customer_cancel" });
+  });
+
+  it("names the customer's cancel as the source of a payment it applies", async () => {
+    const { order, gatewayOrderId } = await blockedUnpaid();
+    await simulateFakePayment({ gatewayOrderId, outcome: "captured" });
+    await cancelAs(order.number);
+    const paid = await (
+      await getDb()
+    )
+      .collection<AuditEntry>(AUDIT)
+      .findOne({ action: "payment.paid", "target.id": order._id.toHexString() });
+    expect(paid?.meta).toMatchObject({ source: "customer_cancel" });
+  });
+
   it("does not cancel blind when the gateway cannot answer: 409 payment_check_unavailable, nothing written", async () => {
     const { order } = await blockedUnpaid();
     const fake = createFakePayments();

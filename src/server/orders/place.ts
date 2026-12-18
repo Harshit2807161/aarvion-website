@@ -52,14 +52,22 @@ export type PlaceError =
   | "rx_rejected"
   | "rx_expired"
   | "cod_limit"
-  | "online_payments_disabled";
+  | "online_payments_disabled"
+  | "earlier_order_paid";
 
 /**
  * A refusal. `cart_changed` and `price_changed` carry the fresh cart and the `rev` of exactly that
  * cart (`getCartWithRev`, after any prune of retired lines), so a resubmit with `cartRev` set to
  * it and the shown payable is accepted without another checkout read.
  */
-export type PlaceRefusal = { ok: false; error: PlaceError; cart?: CartView; cartRev?: number };
+export type PlaceRefusal = {
+  ok: false;
+  error: PlaceError;
+  cart?: CartView;
+  cartRev?: number;
+  /** `earlier_order_paid`: the order a gateway check just found paid (it took the cart). */
+  orderNumber?: string;
+};
 
 /** A 409 with the fresh cart and its `rev`. */
 export async function cartRefusal(
@@ -277,11 +285,16 @@ export async function placeOrder(i: {
 
   // An earlier unpaid placement of this cart whose payment checks are blocked is asked about at
   // the gateway before it may be superseded (outside the transaction: it is a network call). A
-  // captured payment is applied, so that order is placed and takes the cart (the checks below
-  // then refuse); one the gateway cannot answer for is left for the sweep and staff.
+  // payment that pays it places it and takes the cart (`earlier_order_paid`); a mismatch (now in
+  // the staff queue) or no answer leaves it in place, so two unpaid orders of this cart revision
+  // can coexist until staff or the webhook settle the older one.
   const cleared = new Set<string>();
   for (const earlier of await listUnpaidForCartRev(userId, input.cartRev)) {
-    if ((await checkBeforeCancel(earlier, now)) === "clear") cleared.add(earlier._id.toHexString());
+    const check = await checkBeforeCancel(earlier, now, "placement");
+    if (check === "clear") cleared.add(earlier._id.toHexString());
+    // That order just went through and took the cart: say so, so nobody pays twice.
+    if (check === "paid")
+      return { ok: false, error: "earlier_order_paid", orderNumber: earlier.number };
   }
 
   const checked = await preparePlacement({ user, input, now });

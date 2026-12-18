@@ -23,7 +23,12 @@ import { log } from "../log.ts";
  */
 
 /** `staff` is a staff member's "check again" on a blocked unpaid order (D8); it carries an `actor`. */
-export type CaptureSource = "checkout" | "webhook" | "reconcile" | "staff";
+/**
+ * Who reported a capture. `customer_cancel` and `placement` are the gateway check before a
+ * customer's cancel or a supersede of a blocked unpaid order (`checkBeforeCancel`).
+ */
+export type CaptureSource =
+  "checkout" | "webhook" | "reconcile" | "staff" | "customer_cancel" | "placement";
 export type CaptureOutcome = "placed" | "already" | "refunding" | "mismatch" | "not_captured";
 
 const SYSTEM: AuditEntry["actor"] = { type: "system" };
@@ -303,8 +308,12 @@ export async function capturedPayments(order: OrderDoc): Promise<GatewayPayment[
   ];
 }
 
-/** What a cancel by the customer, or the system's supersede, may do after `checkBeforeCancel`. */
-export type CancelCheck = "clear" | "captured" | "unavailable";
+/**
+ * What a cancel by the customer, or the system's supersede, may do after `checkBeforeCancel`:
+ * `clear` (cancel), `paid` (a payment placed the order: do not cancel), `mismatch` (a captured
+ * payment the order cannot take, now in the staff mismatch queue: do not cancel) or `unavailable`.
+ */
+export type CancelCheck = "clear" | "paid" | "mismatch" | "unavailable";
 
 /**
  * Asks the gateway before an unpaid order whose payment checks the cron stopped (`checkBlocked`)
@@ -315,13 +324,18 @@ export type CancelCheck = "clear" | "captured" | "unavailable";
  *
  * - Any other order is `clear` at once: no gateway call.
  * - With no captured payment the cancel may go ahead: `clear`.
- * - Each captured payment is applied as the cron would (`capturePayment`, source `reconcile`): the
- *   one that pays the order places it, the rest become mismatch rows. The order is paid, not to be
- *   cancelled: `captured`. If the gateway fails after something was applied, every payment left is
+ * - Each captured payment is applied as the cron would (`capturePayment`, with `source` naming
+ *   who asked): the one that pays the order places it (`paid`), the rest become mismatch rows. If
+ *   none paid it but one was captured (another amount, partly refunded), the order stays unpaid and
+ *   blocked with a mismatch row for staff: `mismatch`. If the gateway fails after something was applied, every payment left is
  *   recorded from the listing (as staff's check again does).
  * - A gateway error before anything was applied: `unavailable`, nothing written, never cancel blind.
  */
-export async function checkBeforeCancel(order: OrderDoc, now: Date): Promise<CancelCheck> {
+export async function checkBeforeCancel(
+  order: OrderDoc,
+  now: Date,
+  source: "customer_cancel" | "placement",
+): Promise<CancelCheck> {
   if (order.status !== "pending_payment" || order.payment.checkBlocked !== true) return "clear";
   const orderId = order._id.toHexString();
   let captured: GatewayPayment[];
@@ -333,25 +347,21 @@ export async function checkBeforeCancel(order: OrderDoc, now: Date): Promise<Can
     return "unavailable";
   }
   if (captured.length === 0) return "clear";
-  let applied = false;
+  const outcomes: CaptureOutcome[] = [];
+  const applied = () => outcomes.some((o) => o !== "not_captured");
   for (const [n, payment] of captured.entries()) {
     try {
-      const outcome = await capturePayment({
-        order,
-        paymentId: payment.id,
-        source: "reconcile",
-        now,
-      });
-      if (outcome !== "not_captured") applied = true;
+      outcomes.push(await capturePayment({ order, paymentId: payment.id, source, now }));
     } catch (e) {
       if (!(e instanceof GatewayError)) throw e;
       log.error("cancel payment capture", e, { orderId });
-      if (!applied) return "unavailable";
+      if (!applied()) return "unavailable";
       for (const left of captured.slice(n)) {
-        await recordListedPaymentMismatch({ order, payment: left, source: "reconcile", now });
+        await recordListedPaymentMismatch({ order, payment: left, source, now });
       }
       break;
     }
   }
-  return applied ? "captured" : "clear";
+  if (outcomes.some((o) => o === "placed" || o === "already")) return "paid";
+  return applied() ? "mismatch" : "clear";
 }

@@ -416,14 +416,37 @@ describe("placeOrder: at most one unpaid order per cart revision (I1)", () => {
       gatewayOrderId: a.payment.gatewayOrderId!,
       outcome: "captured",
     });
-    // The paid order took the cart: there is nothing left to place again.
-    expect(await place(stale)).toMatchObject({ ok: false });
+    // The paid order took the cart: the shopper is told it went through, with its number.
+    expect(await place(stale)).toEqual({
+      ok: false,
+      error: "earlier_order_paid",
+      orderNumber: a.number,
+    });
     expect(await orderCount()).toBe(1);
     expect(await reread(a)).toMatchObject({
       status: "placed",
       cancel: null,
       payment: { status: "paid", paymentId, checkBlocked: false },
     });
+  });
+
+  it("a captured payment of another amount on a blocked earlier order is a mismatch: that order is left, the new one places", async () => {
+    const a = await first();
+    await blockChecks(a);
+    await simulateFakePayment({
+      gatewayOrderId: a.payment.gatewayOrderId!,
+      outcome: "captured",
+      amountPaise: 100,
+    });
+    const res = await place(await input({ method: "cod" }));
+    expect(res).toMatchObject({ ok: true, order: { status: "placed" } });
+    expect(await reread(a)).toMatchObject({ status: "pending_payment", cancel: null });
+    const mismatch = await (
+      await getDb()
+    )
+      .collection(AUDIT)
+      .findOne({ action: "payment.mismatch", "target.id": a._id.toHexString() });
+    expect(mismatch?.meta).toMatchObject({ reason: "amount", source: "placement" });
   });
 
   it("when the gateway cannot answer, the blocked earlier order is left for the sweep and staff; the new order still places", async () => {

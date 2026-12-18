@@ -43,8 +43,9 @@ const CANCEL_ATTEMPTS = 3;
  * are left to the cron, so the cancel still succeeds. Losing a race re-reads and decides again.
  * An unpaid order whose payment checks are blocked is asked about at the gateway first
  * (`checkBeforeCancel`): a captured payment is applied instead (`payment_received`: the order is
- * placed and paid, and can still be cancelled for a refund), and a gateway that cannot answer is
- * `payment_check_unavailable` (nothing written: never cancel blind).
+ * placed and paid, and can still be cancelled for a refund); a gateway that cannot answer, or a
+ * captured payment the order cannot take (a mismatch, now with staff), is
+ * `payment_check_unavailable` (the order is not cancelled blind).
  */
 export async function cancelOrderByCustomer(i: {
   user: UserDoc;
@@ -58,9 +59,12 @@ export async function cancelOrderByCustomer(i: {
     if (!order) return { ok: false, error: "not_found" };
     // A retry of a cancel that already committed (a lost response) is the same answer, not a 409.
     if (order.status === "cancelled" && order.cancel?.by === "customer") return { ok: true, order };
-    const check = await checkBeforeCancel(order, now);
-    if (check === "unavailable") return { ok: false, error: "payment_check_unavailable" };
-    if (check === "captured") return { ok: false, error: "payment_received" };
+    const check = await checkBeforeCancel(order, now, "customer_cancel");
+    // A mismatch (another amount, partly refunded) is with staff now: the order is not placed.
+    if (check === "unavailable" || check === "mismatch") {
+      return { ok: false, error: "payment_check_unavailable" };
+    }
+    if (check === "paid") return { ok: false, error: "payment_received" };
     const res = await applyTransition({
       order,
       event: { type: "cancel", reason: body.reason, note: body.note || undefined },

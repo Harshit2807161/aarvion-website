@@ -28,6 +28,8 @@ export type CheckoutFailure = {
   cart?: CartView;
   cartRev?: number;
   retryAfterSec?: number;
+  /** `earlier_order_paid`: the order that was just found paid. */
+  orderNumber?: string;
 };
 export type VerifyBody = {
   number: string;
@@ -38,6 +40,7 @@ export type VerifyBody = {
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const CODE = /^[a-z][a-z_]{0,39}$/;
+const ORDER_NUMBER = /^AAR-\d{4}-\d{5,}$/;
 const NETWORK: CheckoutFailure = { ok: false, error: "network" };
 
 type Reply = { status: number; body: Record<string, unknown> | null } | null;
@@ -101,6 +104,9 @@ function failure(r: NonNullable<Reply>): CheckoutFailure {
     ...(cart ? { cart } : {}),
     ...(cart && typeof b?.cartRev === "number" ? { cartRev: b.cartRev } : {}),
     ...(typeof b?.retryAfterSec === "number" ? { retryAfterSec: b.retryAfterSec } : {}),
+    ...(typeof b?.orderNumber === "string" && ORDER_NUMBER.test(b.orderNumber)
+      ? { orderNumber: b.orderNumber }
+      : {}),
   };
 }
 
