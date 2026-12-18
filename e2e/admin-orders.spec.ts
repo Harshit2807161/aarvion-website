@@ -1,7 +1,14 @@
 import { MongoClient } from "mongodb";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 import { collectConsoleErrors } from "./helpers/console";
-import { newShopper, placeCodOrder, randomIp } from "./helpers/checkout";
+import {
+  newShopper,
+  placeCodOrder,
+  pressOnFakeGateway,
+  randomIp,
+  reachReview,
+  seedCart,
+} from "./helpers/checkout";
 import { signInByApi } from "./helpers/rx-api";
 import { e2eDbName } from "./helpers/db";
 
@@ -11,7 +18,8 @@ import { e2eDbName } from "./helpers/db";
  * pages and the real `POST .../actions` route (its `strictObject` body, the Origin check, the
  * audited detail re-read), under the admin CSP. Component tests mock `fetch`; this is the one
  * place the page's request bodies meet the server's schema. Also: a stale order, and the refusal
- * of a confirm on an order whose Rx is not approved yet, and a real cancel with its note.
+ * of a confirm on an order whose Rx is not approved yet, a real cancel with its note, and a
+ * shipped prepaid order the courier returned to sender (D24 I2), refunded through the fake gateway.
  */
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
@@ -156,6 +164,78 @@ test("operations: cancel a placed order with a reason and a note", async ({
       status: "cancelled",
       cancel: { reason: "out_of_stock", note: "Sold out at the warehouse", by: "staff" },
     });
+    expect(session.errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+  } finally {
+    await ctx?.close();
+    await client.close();
+  }
+});
+
+test("operations: a shipped prepaid order returned to sender is cancelled and refunded", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const shopper = await newShopper(page, baseURL);
+  await seedCart(page, shopper, 2);
+  await reachReview(page, "online");
+  await page.getByRole("button", { name: "Place order" }).click();
+  await pressOnFakeGateway(page, "Pay");
+  await page.waitForURL(/\/order\/AAR-\d{4}-\d{5,}$/);
+  const number = /AAR-\d{4}-\d{5,}/.exec(page.url())![0];
+  await expect(page.getByText("Paid online", { exact: true }).first()).toBeVisible();
+
+  const client = new MongoClient(URI, { serverSelectionTimeoutMS: 5_000 });
+  const orders = client.db(DB).collection("orders");
+  let ctx: BrowserContext | undefined;
+  try {
+    // Seed it shipped: confirm, pack and ship through the screens are the first test's job.
+    const at = new Date();
+    const step = (from: string, to: string) => ({ from, to, at, by: "staff" });
+    const typed = client.db(DB).collection<{ number: string; statusHistory: object[] }>("orders");
+    const moved = await typed.updateOne(
+      { number, status: "placed", "payment.status": "paid" },
+      {
+        $set: {
+          status: "shipped",
+          shipment: { courier: "Blue Dart", awb: "77432209187", trackingUrl: null },
+          updatedAt: at,
+        },
+        $push: {
+          statusHistory: {
+            $each: [
+              step("placed", "confirmed"),
+              step("confirmed", "packed"),
+              step("packed", "shipped"),
+            ],
+          },
+        },
+        $inc: { rev: 1 },
+      },
+    );
+    expect(moved.modifiedCount).toBe(1);
+
+    const session = await signInOps(client, browser, baseURL);
+    ctx = session.ctx;
+    const ops = session.page;
+    await ops.goto(`/admin/orders/${number}`);
+    await ops.getByRole("button", { name: "Returned to sender" }).click();
+    await expect(ops.getByText(/^The courier brought this order back\./)).toBeVisible();
+    await ops.getByRole("button", { name: /^Mark returned to sender — refunds ₹[\d,]+$/ }).click();
+    await expect(ops.getByText(/^Order cancelled as returned to sender\. Refund/)).toBeVisible();
+    await expect(ops.getByText("Nothing more to do on this order.")).toBeVisible();
+    const order = await orders.findOne({ number });
+    expect(order).toMatchObject({ status: "cancelled", cancel: { reason: "rto", by: "staff" } });
+    expect(["refund_pending", "refunded"]).toContain(order!.payment.status);
+
+    // The customer's page says why, and that the money is coming back.
+    await page.goto(`/order/${number}`);
+    await expect(page.getByRole("heading", { name: "Order cancelled" })).toBeVisible();
+    await expect(
+      page.getByText("The courier could not deliver the order and returned it to us."),
+    ).toBeVisible();
+    await expect(page.getByText(/^(Refund in progress|Refunded)$/).first()).toBeVisible();
     expect(session.errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
   } finally {
     await ctx?.close();
