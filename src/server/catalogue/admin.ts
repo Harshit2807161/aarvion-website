@@ -16,6 +16,7 @@ import { getDb } from "../db/client.ts";
 import { withTransaction } from "../db/transaction.ts";
 import type { FileStore } from "../providers/types.ts";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "./collections.ts";
+import { placeholderImages } from "./placeholder.ts";
 import { storedPhotoSize } from "./photos.ts";
 import { DEFAULT_MRP_PAISE, MIN_MRP_PAISE, sellingPricePaise } from "./pricing.ts";
 import {
@@ -455,32 +456,36 @@ export async function setProductImages(i: {
 /**
  * A new product, always created inactive: staff review it, then switch it on with `PATCH
  * active: true` (so a public page never appears half-checked). The photos come from
- * `POST .../photos` under the same slug first. `mrpPaise: null` means "unknown": the default
+ * `POST .../photos` under the same slug first, or none at all on `imageSource: "placeholder"`,
+ * which shows the shared placeholder pack (`placeholder.ts`). `mrpPaise: null` means "unknown": the default
  * (₹404, `mrpSource: "default"`); a number is `mrpSource: "admin"`. Strict: `active`,
  * `sortOrder` and `internalNotes` are not the client's to set.
  */
-export const ProductCreateBody = z.strictObject({
-  slug: Slug,
-  name: text(80),
-  familySlug: Slug,
-  variantLabel: z.string().trim().min(1).max(20).refine(plain).nullable(),
-  category: z.enum(CATEGORY_SLUGS),
-  composition: z.array(StaffCompositionItem).min(1).max(6),
-  dosageForm: text(40),
-  packLabel: text(40),
-  mrpPaise: z.int().min(MIN_MRP_PAISE).max(MAX_MRP_PAISE).nullable(),
-  schedule: Schedule,
-  rxRequired: z.boolean(),
-  manufacturer: z.string().trim().min(1).max(120).refine(plain).nullable(),
-  marketer: text(120),
-  images: z
-    .array(MediaSrc)
-    .min(1)
-    .max(6)
-    .refine((a) => new Set(a).size === a.length),
-  cutout: MediaSrc.nullable(),
-  imageSource: ImageSource,
-});
+export const ProductCreateBody = z
+  .strictObject({
+    slug: Slug,
+    name: text(80),
+    familySlug: Slug,
+    variantLabel: z.string().trim().min(1).max(20).refine(plain).nullable(),
+    category: z.enum(CATEGORY_SLUGS),
+    composition: z.array(StaffCompositionItem).min(1).max(6),
+    dosageForm: text(40),
+    packLabel: text(40),
+    mrpPaise: z.int().min(MIN_MRP_PAISE).max(MAX_MRP_PAISE).nullable(),
+    schedule: Schedule,
+    rxRequired: z.boolean(),
+    manufacturer: z.string().trim().min(1).max(120).refine(plain).nullable(),
+    marketer: text(120),
+    images: z
+      .array(MediaSrc)
+      .max(6)
+      .refine((a) => new Set(a).size === a.length),
+    cutout: MediaSrc.nullable(),
+    imageSource: ImageSource,
+  })
+  .refine((b) => b.images.length > 0 || (b.imageSource === "placeholder" && b.cutout === null), {
+    path: ["images"],
+  });
 export type ProductCreateBody = z.infer<typeof ProductCreateBody>;
 
 export type CreateProductResult =
@@ -530,13 +535,20 @@ export async function createProduct(i: {
   if (await col.findOne({ slug: body.slug }, { projection: { _id: 1 } })) {
     return { ok: false, error: "slug_taken" };
   }
-  const resolved = await resolveImages({
-    files: i.files,
-    slug: body.slug,
-    name: body.name,
-    photos: body.images,
-    cutout: body.cutout,
-  });
+  // No photo is allowed only on the shared placeholder pack (the schema checks that).
+  const photoless = placeholderImages(body.name);
+  const resolved =
+    body.images.length > 0
+      ? await resolveImages({
+          files: i.files,
+          slug: body.slug,
+          name: body.name,
+          photos: body.images,
+          cutout: body.cutout,
+        })
+      : photoless
+        ? ({ ok: true, ...photoless } as const)
+        : ({ ok: false, error: "image_missing" } as const);
   if (!resolved.ok) return resolved;
 
   const mrpSource = body.mrpPaise === null ? "default" : "admin";

@@ -105,6 +105,36 @@ const body = (images: string[], over: Record<string, unknown> = {}) => ({
 const create = (b: unknown, cookie = admin.cookie, origin: string | null = TEST_ORIGIN) =>
   CREATE(jsonReq("POST", "/api/admin/products", b, { cookie, origin }));
 
+describe("POST /api/admin/products without a photo", () => {
+  it("on the shared placeholder pack: the product gets the placeholder photo and cutout", async () => {
+    const res = await create(body([], { imageSource: "placeholder" }));
+    expect(res.status).toBe(201);
+    const { product } = await res.json();
+    expect(product).toMatchObject({ slug: SLUG, active: false, imageSource: "placeholder", needsPhotoSwap: true });
+    const doc = (await productDoc(SLUG))!;
+    expect(doc.images).toHaveLength(1);
+    expect(doc.images[0]).toMatchObject({
+      src: expect.stringMatching(/^\/products\/[a-z0-9-]+\/[0-9a-f]{8}\.webp$/),
+      alt: "Vildage-M 50/850 pack, photo 1 of 1",
+    });
+    expect(doc.cutout).toMatchObject({ alt: "Vildage-M 50/850 pack" });
+    expect(await auditOf("product.create")).toHaveLength(1);
+  });
+
+  it("any other image source needs a photo (400 invalid_request), and so does a cutout with none", async () => {
+    for (const over of [
+      { imageSource: "aarvion" },
+      { imageSource: "win2age" },
+      { imageSource: "placeholder", cutout: "/media/products/vildage-m-50-1000/cutout-0a1b2c3d.webp" },
+    ]) {
+      const res = await create(body([], over));
+      expect(res.status, JSON.stringify(over)).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+    }
+    expect(await productDoc(SLUG)).toBeNull();
+  });
+});
+
 describe("POST /api/admin/products", () => {
   it("creates an inactive product that is not public, and a PATCH to active makes it public", async () => {
     const src = await uploadPhoto();
