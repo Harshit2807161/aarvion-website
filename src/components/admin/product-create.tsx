@@ -27,6 +27,23 @@ const slugOf = (name: string) =>
     .replace(/^-+|-+$/g, "")
     .slice(0, 64);
 
+/** A new product starts empty: Schedule H (so Rx), the Aarvion pack photos. */
+const INITIAL = {
+  name: "",
+  slug: "",
+  family: "",
+  variant: "",
+  category: "",
+  dosageForm: "",
+  packLabel: "",
+  mrp: "",
+  schedule: "H" as (typeof SCHEDULES)[number],
+  rx: true,
+  maker: "",
+  marketer: "",
+  source: "aarvion" as ImageSource,
+};
+
 type Photo = {
   id: number;
   name: string;
@@ -52,21 +69,7 @@ export function ProductCreate({
   onClose: () => void;
   onAdded: (row: StaffProductRow, message: string) => void;
 }) {
-  const [f, setF] = useState({
-    name: "",
-    slug: "",
-    family: "",
-    variant: "",
-    category: "",
-    dosageForm: "",
-    packLabel: "",
-    mrp: "",
-    schedule: "H" as (typeof SCHEDULES)[number],
-    rx: true,
-    maker: "",
-    marketer: "",
-    source: "aarvion" as ImageSource,
-  });
+  const [f, setF] = useState(INITIAL);
   const [composition, setComposition] = useState([{ ingredient: "", strength: "" }]);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [cutout, setCutout] = useState<Photo | null>(null);
@@ -83,7 +86,7 @@ export function ProductCreate({
   const slugOk = SLUG_RE.test(f.slug) && f.slug.length <= 64;
   const slugLocked = photos.length > 0 || cutout !== null;
   const dirty =
-    Object.values(f).some((v, i) => v !== Object.values(INITIAL)[i]) ||
+    JSON.stringify(f) !== JSON.stringify(INITIAL) ||
     composition.some((c) => c.ingredient || c.strength) ||
     slugLocked;
   const requestClose = () => (dirty ? setAsking(true) : onClose());
@@ -600,19 +603,3 @@ export function ProductCreate({
     </>
   );
 }
-
-const INITIAL = {
-  name: "",
-  slug: "",
-  family: "",
-  variant: "",
-  category: "",
-  dosageForm: "",
-  packLabel: "",
-  mrp: "",
-  schedule: "H",
-  rx: true,
-  maker: "",
-  marketer: "",
-  source: "aarvion",
-};
