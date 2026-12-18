@@ -338,6 +338,7 @@
 .admin-root .pd-file:has(+ input:focus-visible) { outline: 2px solid var(--color-focus-light); outline-offset: 2px }
 .admin-root .pd-file.off { opacity: 0.5; cursor: not-allowed }
 .admin-root .tbl td .btn.ghost { margin-top: 0.125rem }
+.admin-root .pd-head-acts { display: inline-flex; gap: 0.5rem; flex-wrap: wrap }
 .admin-root .pd-area { display: grid; grid-template-columns: minmax(0, 1fr) 9rem auto; gap: 0.75rem; align-items: end; padding-bottom: 1rem; border-bottom: 1px solid var(--adm-line) }
 .admin-root .pd-area-err { grid-column: 1 / -1; margin: 0; font-size: 0.75rem; color: var(--adm-danger); font-weight: 500 }
 .admin-root .pd-dlg-foot { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem 1.25rem }
