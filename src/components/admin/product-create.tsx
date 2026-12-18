@@ -27,7 +27,6 @@ const slugOf = (name: string) =>
     .replace(/^-+|-+$/g, "")
     .slice(0, 64);
 
-/** A new product starts empty: Schedule H (so Rx), the Aarvion pack photos. */
 const INITIAL = {
   name: "",
   slug: "",
@@ -54,11 +53,10 @@ type Photo = {
 let nextId = 1;
 
 /**
- * The Add product panel: everything `POST /api/admin/products` wants (a product is created
- * inactive; staff switch it on from the table). The slug follows the name until it is edited and
- * is fixed once a photo is up, because the photos are stored under it. At least one photo is
- * required. An empty MRP is sent as `null` (the server's default price), and the 25% MRP question
- * does not apply: there is no earlier price. Schedule H and H1 force "Prescription required".
+ * The Add product panel over `POST /api/admin/products` (the product starts inactive). The slug
+ * follows the name until edited and is fixed once a photo is up (photos are stored under it); one
+ * photo is required; an empty MRP is sent as `null` (the server's default) and the 25% question
+ * does not apply to a new product; Schedule H and H1 force Prescription required.
  */
 export function ProductCreate({
   categories,
