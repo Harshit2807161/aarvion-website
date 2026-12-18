@@ -150,6 +150,11 @@ Helpers in `tests/helpers/`:
     page's loading state has the same `h1` as the loaded page, so `order-detail.test.tsx`'s `show()`
     returned before a slow answer drew the order and a later `getByRole` found no button (H16). It
     now waits for `aria-busy` to clear, then flushes effects; its own test answers 50 ms late.
+  - **Wait for the state the assertion measures.** `e2e/film.spec.ts` waited for `.film`, which
+    an inline script adds before hydration, then measured the pinned act, whose height applies
+    only with `.is-running` (added by the engine after hydration): on a slow runner it measured
+    966 px (#525's first CI run, found by the flaky summary). It now waits for `is-running`; a
+    test delays the JS chunks by 1.5 s to prove it.
   - **A real `sharp` decode or resize gets 20 s on its own test** (`file-check.test.ts`,
     `catalogue/photos.test.ts`): one took 5.6–6.5 s on a loaded machine against the 5 s default.
     Never raise the global timeout for it.
