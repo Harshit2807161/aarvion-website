@@ -13,7 +13,8 @@ import type { RxRejectReason } from "@/server/prescriptions/review";
 export const ADMIN_COPY = {
   skip: "Skip to content", // prototype
   brandRole: "Staff admin", // prototype
-  homeLabel: "Aarvion Pharmaceuticals admin, dashboard", // prototype
+  // H16 m10: starts with the visible "Staff admin" (WCAG 2.5.3 label in name). NEW wording.
+  homeLabel: "Staff admin, Aarvion Pharmaceuticals dashboard", // awaiting owner approval
   railLabel: "Aarvion admin", // prototype
   navLabel: "Primary", // prototype
   signOut: "Sign out", // plan

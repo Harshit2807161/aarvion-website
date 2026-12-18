@@ -1,3 +1,4 @@
+import { ADMIN_COPY } from "./admin-copy";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
@@ -99,6 +100,15 @@ describe("AdminShell", () => {
     expect(screen.getByText("Pharmacist")).toBeInTheDocument();
     expect(screen.queryByText(/example data/i)).not.toBeInTheDocument();
     expect(document.querySelectorAll("main#main")).toHaveLength(1);
+  });
+
+  it("names the brand link with its visible text first (WCAG 2.5.3 label in name, H16 m10)", () => {
+    shell(PHARMACIST);
+    const link = document.querySelector<HTMLAnchorElement>("a.brand")!;
+    expect(link).toHaveAttribute("href", "/admin");
+    const name = link.getAttribute("aria-label") ?? "";
+    expect(name.startsWith(ADMIN_COPY.brandRole)).toBe(true);
+    expect(link).toHaveTextContent(ADMIN_COPY.brandRole);
   });
 
   it("calls onSignOut from the Sign out button", () => {
