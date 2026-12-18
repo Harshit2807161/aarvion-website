@@ -55,7 +55,16 @@ test("every pending anchor is still linked from the home page", async ({ page })
 
 test("the rails create the category anchors, each once", async ({ page }) => {
   await page.goto("/");
-  for (const id of ["medicines", "heart-care", "eye-care", "diabetes-care", "respiratory-care"]) {
+  for (const id of [
+    "medicines",
+    "heart-care",
+    "eye-care",
+    "diabetes-care",
+    "respiratory-care",
+    "digestive-care",
+    "bone-and-joint-care",
+    "urinary-care",
+  ]) {
     await expect(page.locator(`[id="${id}"]`), `#${id}`).toHaveCount(1);
   }
 });

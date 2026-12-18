@@ -58,13 +58,15 @@ preflight R2): P5 builds the Sign out action, under the account rail.
 ### C1: catalogue from the owner's product list
 
 The owner's product list (51 products, 8 therapy segments, MRPs) and 31 Aarvion pack photos replace
-the doctor-card catalogue. Listed = in the list and has a photo (32 products); the other 19 are kept
-inactive until a photo arrives; Bemptor-180 (not in the list) becomes inactive. MRPs follow the list.
-Gastroenterology, Orthopaedics and Urology go live. Runs in the admin lane's place for the catalogue
-files (`data/`, `assets/products/`, `public/products/`); split data and images at the natural seam.
-Done when: the active set and MRPs match the list, every active product has an Aarvion photo, and
-`docs/catalogue.md` and `docs/missing-products.md` list what is waiting and the rows that disagree
-with their photo (MUCOHELP pack, QCERIN-50 form).
+the doctor-card catalogue. **Owner, 2026-12-17 (replaces "listed = has a photo"):** all 51 are
+listed; the 19 without a photo show one shared, neutral Aarvion placeholder pack
+(`imageSource: "placeholder"`, "Needs photo swap") until their photo arrives; Bemptor-180 (not in
+the list) becomes inactive. MRPs follow the list. Gastroenterology, Orthopaedics and Urology go
+live. Existing databases get the changes through `pnpm catalogue:migrate`. Three PRs: groundwork
+and the migration engine (#490), data and photos, then the migration and docs. Done when: the active set and MRPs match the
+list, every active product has a photo or the placeholder, and `docs/catalogue.md` and
+`docs/missing-products.md` list what is waiting and the rows that disagree with their photo
+(MUCOHELP pack, QCERIN-50 form).
 
 ### B1: bulk-order enquiry form
 
