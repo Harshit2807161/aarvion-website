@@ -72,7 +72,6 @@ export function ProductCreate({
   const [f, setF] = useState(INITIAL);
   const [composition, setComposition] = useState([{ ingredient: "", strength: "" }]);
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [cutout, setCutout] = useState<Photo | null>(null);
   const slugTouched = useRef(false);
   const familyTouched = useRef(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -84,7 +83,7 @@ export function ProductCreate({
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
   const rxForced = f.schedule === "H" || f.schedule === "H1";
   const slugOk = SLUG_RE.test(f.slug) && f.slug.length <= 64;
-  const slugLocked = photos.length > 0 || cutout !== null;
+  const slugLocked = photos.length > 0;
   const dirty =
     JSON.stringify(f) !== JSON.stringify(INITIAL) ||
     composition.some((c) => c.ingredient || c.strength) ||
@@ -97,14 +96,12 @@ export function ProductCreate({
       return { ...p, name, slug, family: familyTouched.current ? p.family : slug };
     });
 
-  const upload = async (file: File, kind: "photo" | "cutout") => {
+  const upload = async (file: File) => {
     const id = nextId++;
     const put = (it: Photo) =>
-      kind === "photo"
-        ? setPhotos((p) =>
-            p.some((x) => x.id === id) ? p.map((x) => (x.id === id ? it : x)) : [...p, it],
-          )
-        : setCutout(it);
+      setPhotos((p) =>
+        p.some((x) => x.id === id) ? p.map((x) => (x.id === id ? it : x)) : [...p, it],
+      );
     const base = { id, name: file.name, src: null };
     if (!TYPES.includes(file.type))
       return put({ ...base, status: "failed", error: COPY.badType(file.name) });
@@ -112,7 +109,7 @@ export function ProductCreate({
       return put({ ...base, status: "failed", error: COPY.tooBig(file.name) });
     put({ ...base, status: "uploading" });
     const res = await adminFetch<{ image: { src: string } }>(
-      `/api/admin/products/${f.slug}/photos?kind=${kind}`,
+      `/api/admin/products/${f.slug}/photos?kind=photo`,
       { method: "POST", raw: file },
     );
     if (res.ok) return put({ ...base, status: "done", src: res.data.image.src });
@@ -130,7 +127,7 @@ export function ProductCreate({
   };
 
   const done = photos.filter((p) => p.status === "done");
-  const uploading = photos.some((p) => p.status === "uploading") || cutout?.status === "uploading";
+  const uploading = photos.some((p) => p.status === "uploading");
   const mrp = f.mrp.trim() === "" ? null : parseMrp(f.mrp);
 
   const check = (): boolean => {
@@ -174,7 +171,7 @@ export function ProductCreate({
     manufacturer: tidy(f.maker) || null,
     marketer: tidy(f.marketer),
     images: done.map((p) => p.src!),
-    cutout: cutout?.status === "done" ? cutout.src : null,
+    cutout: null, // added later in the photo editor
     imageSource: f.source,
   });
 
@@ -533,38 +530,8 @@ export function ProductCreate({
                 const files = [...(e.target.files ?? [])].slice(0, 6 - photos.length);
                 e.target.value = "";
                 void (async () => {
-                  for (const file of files) await upload(file, "photo");
+                  for (const file of files) await upload(file);
                 })();
-              }}
-            />
-            <span className="lbl">{COPY.cutoutHeading}</span>
-            {cutout && (
-              <div className="pd-cutout">
-                <span className="pd-photo-name">{cutout.name}</span>
-                {cutout.status === "failed" && (
-                  <span className="pd-photo-err" role="alert">
-                    {cutout.error}
-                  </span>
-                )}
-                <button type="button" className="btn sm ghost" onClick={() => setCutout(null)}>
-                  {COPY.removeCutout}
-                </button>
-              </div>
-            )}
-            <label className="btn sm pd-file" htmlFor="pc-cut">
-              {cutout ? COPY.replaceCutout : COPY.addCutout}
-            </label>
-            <input
-              id="pc-cut"
-              type="file"
-              className="sr-only"
-              accept={TYPES.join(",")}
-              aria-label={cutout ? COPY.replaceCutout : COPY.addCutout}
-              disabled={!slugOk}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) void upload(file, "cutout");
               }}
             />
             {err("photos")}
