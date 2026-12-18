@@ -37,7 +37,11 @@ const IN = { state: "in", name: "Asha", id: "aaa" } as const;
 const text = () => document.body.textContent!.replace(/\s+/g, " ");
 const field = () => screen.getByRole("textbox", { name: "Full name" });
 const live = () => document.getElementById("live")!;
-const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+/** Effects flushed first, so the watch's listener is attached before the event (docs/dev/testing.md). */
+const wake = async () => {
+  await act(async () => {});
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+};
 const signedIn = (profile: ProfileView = PROFILE) => {
   session.mockResolvedValue(IN);
   get.mockResolvedValue({ ok: true, profile });
@@ -438,5 +442,24 @@ describe("ProfilePage copy", () => {
           .join(" "),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("ProfilePage failures (P12 M2, P6 m3)", () => {
+  it("a failure is spoken, and Try again puts focus on the result, not the page", async () => {
+    session.mockResolvedValue({ state: "unknown" });
+    render(
+      <>
+        <ProfilePage />
+        <LiveRegion />
+      </>,
+    );
+    await screen.findByText(C.failed);
+    await waitFor(() => expect(live()).toHaveTextContent(C.failed));
+    await userEvent.click(screen.getByRole("button", { name: C.retry }));
+    await waitFor(() => expect(screen.getByText(C.failed).closest("p")).toHaveFocus());
+    signedIn();
+    await userEvent.click(screen.getByRole("button", { name: C.retry }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Profile" })).toHaveFocus());
   });
 });

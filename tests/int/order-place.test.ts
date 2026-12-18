@@ -395,6 +395,77 @@ describe("placeOrder: at most one unpaid order per cart revision (I1)", () => {
     expect((await reread(a)).status).toBe("placed");
   });
 
+  const blockChecks = async (o: OrderDoc) =>
+    (await getDb())
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .updateOne({ _id: o._id }, { $set: { "payment.checkBlocked": true } });
+
+  it("an earlier order whose payment checks are blocked is asked about first: none captured, it is superseded", async () => {
+    const a = await first();
+    await blockChecks(a);
+    const res = await place(await input({ method: "cod" }));
+    expect(res).toMatchObject({ ok: true, order: { status: "placed" } });
+    expect((await reread(a)).cancel?.reason).toBe("superseded");
+  });
+
+  it("a captured payment on a blocked earlier order is applied, not cancelled: that order is placed and paid", async () => {
+    const a = await first();
+    await blockChecks(a);
+    const stale = await input({ method: "cod" });
+    const { paymentId } = await simulateFakePayment({
+      gatewayOrderId: a.payment.gatewayOrderId!,
+      outcome: "captured",
+    });
+    // The paid order took the cart: the shopper is told it went through, with its number.
+    expect(await place(stale)).toEqual({
+      ok: false,
+      error: "earlier_order_paid",
+      orderNumber: a.number,
+    });
+    expect(await orderCount()).toBe(1);
+    expect(await reread(a)).toMatchObject({
+      status: "placed",
+      cancel: null,
+      payment: { status: "paid", paymentId, checkBlocked: false },
+    });
+  });
+
+  it("a captured payment of another amount on a blocked earlier order is a mismatch: that order is left, the new one places", async () => {
+    const a = await first();
+    await blockChecks(a);
+    await simulateFakePayment({
+      gatewayOrderId: a.payment.gatewayOrderId!,
+      outcome: "captured",
+      amountPaise: 100,
+    });
+    const res = await place(await input({ method: "cod" }));
+    expect(res).toMatchObject({ ok: true, order: { status: "placed" } });
+    expect(await reread(a)).toMatchObject({ status: "pending_payment", cancel: null });
+    const mismatch = await (
+      await getDb()
+    )
+      .collection(AUDIT)
+      .findOne({ action: "payment.mismatch", "target.id": a._id.toHexString() });
+    expect(mismatch?.meta).toMatchObject({ reason: "amount", source: "placement" });
+  });
+
+  it("when the gateway cannot answer, the blocked earlier order is left for the sweep and staff; the new order still places", async () => {
+    const a = await first();
+    await blockChecks(a);
+    const fake = createFakePayments();
+    setDepsForTests({
+      payments: {
+        ...fake,
+        fetchOrderPayments: async () => {
+          throw new GatewayError("unavailable");
+        },
+      },
+    });
+    const res = await place(await input({ method: "cod" }));
+    expect(res).toMatchObject({ ok: true, order: { status: "placed" } });
+    expect(await reread(a)).toMatchObject({ status: "pending_payment", cancel: null });
+  });
+
   it("a different cart revision leaves the earlier unpaid order alone", async () => {
     const a = await first();
     await addToCart(s.user._id, "sacuwin-100", 1, clock.now());
