@@ -135,8 +135,8 @@ const PATHS = {
     "/api/prescriptions/x1/file/",
   ],
 } as const;
-// The static table serves admin the nonce-less fallback; src/proxy.ts overrides it per request.
-const CSP_BY_CLASS = { store: STORE, admin: ADMIN_FALLBACK, adminViewer: VIEWER, api: API };
+// The static table gives admin no CSP (H16 I2): src/proxy.ts sends the only one, with a nonce.
+const CSP_BY_CLASS = { store: STORE, admin: undefined, adminViewer: VIEWER, api: API };
 
 describe("securityHeaderRules", () => {
   const rules = securityHeaderRules({ dev: false, onVercel: false });
@@ -198,11 +198,11 @@ describe("securityHeaderRules", () => {
       expect(headerValues(rules, path).has("x-robots-tag")).toBe(false);
   });
 
-  it("the admin class always has a static CSP, with no 'unsafe-inline' in script-src", () => {
+  it("the admin class has no static CSP: the proxy's nonce policy is the only one (H16 I2)", () => {
+    // On Vercel a static admin CSP could ship beside the proxy's; the browser would enforce both,
+    // and the fallback's nonce-less script-src would stop the admin from hydrating.
     for (const path of ["/admin", "/admin/", "/ADMIN/orders", "/admin/orders/AAR-2611-00042"]) {
-      const csp = headerValues(rules, path).get("content-security-policy");
-      expect(csp).toEqual([ADMIN_FALLBACK]);
-      expect(directive(csp![0]!, "script-src")).not.toContain("unsafe-inline");
+      expect(headerValues(rules, path).has("content-security-policy")).toBe(false);
     }
   });
 

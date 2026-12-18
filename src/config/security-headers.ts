@@ -54,8 +54,8 @@ function documentCsp(
     ? ["'self'", inline, dev && "'unsafe-eval'", RAZORPAY_SCRIPT]
     : nonce
       ? ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", dev && "'unsafe-eval'"]
-      : // The static fallback: no nonce, so no inline script runs. Only reachable if a request
-        // somehow skips src/proxy.ts (which overrides this with the nonce policy).
+      : // Without a nonce no inline script runs. Not served: the header table gives admin no
+        // static CSP (H16 I2); src/proxy.ts always passes a nonce.
         ["'self'", dev && "'unsafe-eval'"];
   const connect = ["'self'", store && BLOB_UPLOAD, dev && "ws:"];
   const frame = ["'self'", store && RAZORPAY_FRAME];
@@ -133,11 +133,12 @@ export function securityHeaderRules(opts: { dev: boolean; onVercel: boolean }): 
         h("Referrer-Policy", "strict-origin-when-cross-origin"),
       ],
     },
-    // (4)–(7) Exactly one CSP per class; none on the file routes. Admin gets the strict static
-    // fallback (no nonce, no inline script); src/proxy.ts replaces it with the nonce policy on
-    // every request it matches, so an admin page never goes out without a CSP. Never indexed (D14).
+    // (4)–(7) Exactly one CSP per class; none on the file routes. Admin has no static CSP
+    // (H16 I2): src/proxy.ts sets the nonce policy on every /admin path in any letter case, and on
+    // Vercel a static one could ship beside it, which the browser would enforce too, stopping the
+    // admin from hydrating. Never indexed (D14).
     { source: SOURCE.store, headers: [csp("store")] },
-    { source: SOURCE.admin, headers: [csp("admin"), h("X-Robots-Tag", "noindex, nofollow")] },
+    { source: SOURCE.admin, headers: [h("X-Robots-Tag", "noindex, nofollow")] },
     { source: SOURCE.apiAdmin, headers: [h("X-Robots-Tag", "noindex, nofollow")] },
     {
       source: SOURCE.adminViewer,

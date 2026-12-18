@@ -20,6 +20,7 @@ function setEnv(vars: Record<string, string>) {
   Object.assign(process.env, { NODE_ENV: "test", ...vars });
   resetEnvForTests();
 }
+const ADMIN_ANY_CASE = "/([aA][dD][mM][iI][nN](?:/.*)?)";
 const req = (path: string) => new NextRequest(new URL(path, "http://localhost:3000"));
 
 afterEach(() => {
@@ -28,8 +29,8 @@ afterEach(() => {
 });
 
 describe("proxy (dev routes)", () => {
-  it("matches /dev/* and /admin/*", () => {
-    expect(config.matcher).toEqual(["/dev/:path*", "/admin", "/admin/:path*"]);
+  it("matches /dev/* and /admin/* in any letter case", () => {
+    expect(config.matcher).toEqual(["/dev/:path*", ADMIN_ANY_CASE]);
   });
 
   it("answers 404 for /dev pages when mocks are forbidden (production build)", () => {
@@ -105,9 +106,9 @@ describe("proxy (admin CSP)", () => {
   });
 
   // Next's middleware matcher is case-sensitive (a built server confirmed it: /ADMIN reaches the
-  // app without the proxy), so a case variant is NOT matched here and relies on the static
-  // fallback CSP in the header table (security-headers.test.ts pins that).
-  it("matches /admin and everything under it, and not case variants, /admin-viewer or the storefront", async () => {
+  // app without a lowercase-only proxy), so the matcher spells out every case. With no static admin
+  // CSP in the header table (H16 I2), the proxy's nonce policy is the only one an admin path gets.
+  it("matches /admin and everything under it in any case, and not /admin-viewer or the storefront", async () => {
     const { getPathMatch } = await import("next/dist/shared/lib/router/utils/path-match");
     const matches = (path: string) =>
       (config.matcher as string[]).some(
@@ -115,8 +116,8 @@ describe("proxy (admin CSP)", () => {
       );
     for (const path of ["/admin", "/admin/orders", "/admin/orders/AAR-2611-00042", "/dev/outbox"])
       expect(matches(path), path).toBe(true);
-    for (const path of ["/ADMIN", "/Admin/orders", "/aDmIn"])
-      expect(matches(path), path).toBe(false);
+    for (const path of ["/ADMIN", "/Admin/orders", "/aDmIn", "/ADMIN/"])
+      expect(matches(path), path).toBe(true);
     for (const path of ["/", "/admin-viewer/pdf.html", "/administrator", "/api/admin/me"])
       expect(matches(path), path).toBe(false);
   });

@@ -43,4 +43,6 @@ function withAdminCsp(req: NextRequest): NextResponse {
   return res;
 }
 
-export const config = { matcher: ["/dev/:path*", "/admin", "/admin/:path*"] };
+// Next's matcher is case-sensitive, so the admin entry spells out every case: with no static admin
+// CSP in the header table (H16 I2), /ADMIN must get the nonce policy too, never no CSP at all.
+export const config = { matcher: ["/dev/:path*", "/([aA][dD][mM][iI][nN](?:/.*)?)"] };

@@ -211,7 +211,7 @@ statically by `next.config.ts` `headers()` (`poweredByHeader: false`, so no `X-P
 | Paths | Class | CSP | Framing |
 |---|---|---|---|
 | every page outside `/admin`, `/admin-viewer`, `/api`, `/media` (404s and `/_next/*` included) | `store` | the customer-document policy: Razorpay Checkout.js and its frame, the Blob upload API | `frame-ancestors 'none'`, `X-Frame-Options: DENY` |
-| `/admin`, `/admin/**` | `admin` | the store policy without Razorpay or Blob, `frame-src 'self'`, and `script-src 'self' 'nonce-<per request>' 'strict-dynamic'` with no `'unsafe-inline'`; set by `src/proxy.ts`; the static table serves the nonce-less fallback `script-src 'self'` that the proxy replaces | as store |
+| `/admin`, `/admin/**` | `admin` | the store policy without Razorpay or Blob, `frame-src 'self'`, and `script-src 'self' 'nonce-<per request>' 'strict-dynamic'` with no `'unsafe-inline'`; set by `src/proxy.ts` only, on every letter case of `/admin` (the static table sets no admin CSP, H16 I2, so Vercel cannot ship two) | as store |
 | `/admin-viewer/**` | `adminViewer` | D16's pdf.js policy, plus ACAO `*` and CORP `cross-origin` | `frame-ancestors 'self'`, `SAMEORIGIN` |
 | `/api/**` (but the file routes), `/media/**` | `api` | `default-src 'none'` | `frame-ancestors 'none'`, `DENY` |
 | `/api/prescriptions/:id/file`, `/api/admin/prescriptions/:id/file` | `rxFile` | the route's own (`sandbox`), with its own `nosniff`, `no-referrer` and CORP | `DENY` |

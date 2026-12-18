@@ -73,7 +73,7 @@ const ROUTE_ROWS: Row[] = [
     cls: "admin",
     needs: { file: "src/app/(admin)/admin", reason: "D14 (the admin shell) is not on main yet" },
     extra: { "x-robots-tag": "noindex, nofollow" },
-    // D14: src/proxy.ts sends a fresh-nonce CSP per request, replacing the static one.
+    // D14, H16 I2: src/proxy.ts sends the only CSP, with a fresh nonce per request.
     csp: adminNonceCsp(),
   },
 ];
@@ -101,6 +101,23 @@ test("/admin gets a new nonce on every request", async ({ request }) => {
   expect(a).toBeTruthy();
   expect(b).toBeTruthy();
   expect(a).not.toBe(b);
+});
+
+test("/ADMIN (a case variant) gets the proxy's nonce CSP once, never none (H16 I2)", async ({
+  request,
+}) => {
+  test.skip(
+    !existsSync(join(ROOT, "src/app/(admin)/admin")),
+    "D14 (the admin shell) is not on main yet",
+  );
+  for (const path of ["/ADMIN", "/Admin/orders"]) {
+    const res = await request.get(path, { maxRedirects: 0 });
+    const csp = res
+      .headersArray()
+      .filter((x) => x.name.toLowerCase() === "content-security-policy");
+    expect(csp, path).toHaveLength(1);
+    expect(csp[0]!.value, path).toMatch(adminNonceCsp());
+  }
 });
 
 test("a prescription file carries only its own CSP, no-referrer and nosniff, plus the common set", async ({
