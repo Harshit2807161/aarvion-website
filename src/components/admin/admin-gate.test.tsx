@@ -655,3 +655,22 @@ describe("AdminGate: activity keeps the server session alive", () => {
     expect(screen.queryByText("page body")).not.toBeInTheDocument();
   });
 });
+
+// D14 C2 / D15 carry: a tab whose /me is still in flight when another tab signs out must not
+// show the admin when that /me answers.
+describe("AdminGate: a sign-out heard while loading", () => {
+  it("wins over a /me that answers afterwards", async () => {
+    let release: (r: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((r) => (release = r))),
+    );
+    await mount();
+    act(() => bus.emit("signedOut"));
+    release(json(200, PHARMACIST));
+    await flush();
+    expect(screen.queryByText("page body")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign in to the staff admin" })).toBeInTheDocument();
+  });
+});

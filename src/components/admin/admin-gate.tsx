@@ -112,12 +112,30 @@ export function AdminGate({
     announcedOut.current = true;
     announce("signedOut");
   }, []);
+  // Counts sign-outs heard from other tabs, so a `/me` that was in flight when one arrived is
+  // dropped: it may have been answered before the session ended.
+  const outHeard = useRef(0);
   const keepAliveInFlight = useRef(false);
+
+  // Another tab ended the session: nothing of the admin may stay on this screen. This listens
+  // from mount, not only once `/me` has answered, so a tab that is still loading hears it too.
+  useEffect(() => {
+    const channel = createActivityChannel((kind) => {
+      if (kind !== "signedOut") return;
+      outHeard.current += 1;
+      announcedOut.current = true; // it told the rest already
+      setWarnUntil(null);
+      // Keep this tab's own idle sign-out (its message reaches this listener too).
+      setPhase((p) => (p.kind === "signedOut" ? p : { kind: "signedOut", idle: false }));
+    });
+    return () => channel.close();
+  }, []);
 
   useEffect(() => {
     let live = true;
+    const heard = outHeard.current;
     void adminFetch<unknown>("/api/admin/me").then((r) => {
-      if (!live) return;
+      if (!live || outHeard.current !== heard) return;
       if (r.ok) {
         if (isMe(r.data)) {
           announcedOut.current = false;
@@ -180,12 +198,8 @@ export function AdminGate({
     // Activity in another tab counts here too, and a tab that is showing the warning closes it
     // (someone is working) and starts a fresh clock. We sign out only if no tab saw activity.
     const channel = createActivityChannel((kind) => {
-      if (kind === "signedOut") {
-        // Another tab ended the session: nothing of the admin may stay on this screen.
-        announcedOut.current = true; // it told the rest already
-        setWarnUntil(null);
-        setPhase({ kind: "signedOut", idle: false });
-      } else if (warnRef.current !== null) {
+      if (kind === "signedOut") return; // the gate's own listener above
+      if (warnRef.current !== null) {
         setWarnUntil(null);
         setEpoch((n) => n + 1);
       } else timer.activity();
