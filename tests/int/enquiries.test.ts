@@ -90,6 +90,7 @@ describe("POST /api/enquiries/bulk", () => {
       email: "asha.verma@example.com",
       request: REQUEST,
       productSlug: "sacuwin-100",
+      notified: true,
       status: "new",
       createdAt: clock.now(),
       expiresAt: new Date(clock.now().getTime() + ENQUIRY_TTL_MS),
@@ -151,29 +152,25 @@ describe("POST /api/enquiries/bulk", () => {
     expect((await post(BODY, { ip: "198.51.100.7" })).status).toBe(201);
   });
 
-  it("limits each email to 3 enquiries a day, from any IP and phone", async () => {
-    for (let i = 0; i < 3; i++) {
-      const res = await post({ ...BODY, phone: `98765 4321${i}` }, { ip: `198.51.100.${i + 1}` });
-      expect(res.status).toBe(201);
+  it("never refuses a buyer for someone else's posts: one phone and email from many IPs", async () => {
+    for (let i = 0; i < 8; i++) {
+      expect((await post(BODY, { ip: `198.51.100.${i + 1}` })).status).toBe(201);
     }
-    const res = await post(
-      { ...BODY, phone: "9123456789", email: "ASHA.VERMA@example.com" },
-      { ip: "198.51.100.9" },
-    );
-    expect(res.status).toBe(429);
-    expect(await enquiries()).toHaveLength(3);
+    expect(await enquiries()).toHaveLength(8);
   });
 
-  it("limits each phone to 3 enquiries a day, from any IP", async () => {
-    for (let i = 0; i < 3; i++) {
-      const body = { ...BODY, email: `buyer${i}@example.com` };
-      expect((await post(body, { ip: `198.51.100.${i + 1}` })).status).toBe(201);
+  it("past 20 inbox emails an hour, stores the enquiry with notified: false and queues no email", async () => {
+    for (let i = 0; i < 21; i++) {
+      expect((await post(BODY, { ip: `198.51.100.${i + 1}` })).status).toBe(201);
     }
-    const res = await post({ ...BODY, phone: "+919876543210" }, { ip: "198.51.100.9" });
-    expect(res.status).toBe(429);
-    expect(await enquiries()).toHaveLength(3);
-    clock.advance(86_400_000);
-    expect((await post(BODY, { ip: "198.51.100.9" })).status).toBe(201);
+    const docs = await enquiries();
+    expect(docs).toHaveLength(21);
+    expect(docs.filter((d) => d.notified)).toHaveLength(20);
+    expect(docs.at(-1)!.notified).toBe(false);
+    expect(await messages()).toHaveLength(20);
+    clock.advance(3_600_000);
+    expect((await post(BODY, { ip: "198.51.100.99" })).status).toBe(201);
+    expect(await messages()).toHaveLength(21);
   });
 });
 

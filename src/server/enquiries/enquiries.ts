@@ -32,6 +32,8 @@ export type EnquiryDoc = {
   email: string;
   request: string;
   productSlug?: string;
+  /** False when the inbox cap was reached: no email was queued; the staff list still shows it. */
+  notified: boolean;
   /** `handled` is set by staff (B1 part 2). */
   status: "new" | "handled";
   createdAt: Date;
@@ -42,12 +44,13 @@ export type EnquiryDoc = {
 const enquiries = async () => (await getDb()).collection<EnquiryDoc>(ENQUIRIES_COLLECTION);
 
 /**
- * Stores an enquiry and queues its email to the inbox in one transaction, so there is a message
- * if and only if the enquiry committed. Returns the new id.
+ * Stores an enquiry and, with `notify`, queues its email to the inbox in the same transaction, so
+ * there is a message only if the enquiry committed. Returns the new id.
  */
 export async function createBulkEnquiry(
   input: Omit<BulkEnquiryInput, "website">,
   now: Date,
+  opts: { notify: boolean } = { notify: true },
 ): Promise<ObjectId> {
   const col = await enquiries();
   return withTransaction(async (session) => {
@@ -58,12 +61,13 @@ export async function createBulkEnquiry(
       email: input.email,
       request: input.request,
       ...(input.productSlug ? { productSlug: input.productSlug } : {}),
+      notified: opts.notify,
       status: "new",
       createdAt: now,
       expiresAt: new Date(now.getTime() + ENQUIRY_TTL_MS),
     };
     const { insertedId } = await col.insertOne(doc as EnquiryDoc, { session });
-    await enqueueEnquiryEmail({ enquiryId: insertedId, now, session });
+    if (opts.notify) await enqueueEnquiryEmail({ enquiryId: insertedId, now, session });
     return insertedId;
   });
 }

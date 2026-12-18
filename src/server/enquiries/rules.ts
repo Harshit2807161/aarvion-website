@@ -18,11 +18,13 @@ export const ENQUIRY_LIMITS = {
 
 /** Per client IP (`ipBucket`), every post counts, the honeypot's included. */
 export const ENQUIRY_IP_LIMIT = { limit: 5, windowMs: 3_600_000 } as const;
-/** Per phone number, counted only for posts that would be stored. */
-export const ENQUIRY_PHONE_LIMIT = { limit: 3, windowMs: 86_400_000 } as const;
-
-/** Per email, counted like the phone's, so nobody floods a shopper's export or inbox. */
-export const ENQUIRY_EMAIL_LIMIT = { limit: 3, windowMs: 86_400_000 } as const;
+/**
+ * Inbox emails across all enquiries (`enquiry:inbox`), so a flood cannot bury the owner's inbox.
+ * An enquiry past it is still stored, with `notified: false`, and left for the staff list. There
+ * is deliberately no per-phone or per-email limit: a 429 on a contact would let anyone lock a
+ * real buyer out by posting with their details.
+ */
+export const ENQUIRY_INBOX_CAP = { limit: 20, windowMs: 3_600_000 } as const;
 
 /** Control, format, separator, surrogate and private-use characters, line feed excepted. */
 const HIDDEN_BUT_LF = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}]/u;
