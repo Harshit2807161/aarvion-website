@@ -122,7 +122,11 @@ function Step({
         ? S.notPaid
         : reason === "superseded"
           ? S.superseded
-          : null;
+          : reason === "out_of_stock"
+            ? S.outOfStock
+            : reason === "rto"
+              ? S.returnedToSender
+              : null;
   } else if (key === "confirmed" && state === "bad") {
     cls = "is-hold";
     icon = "hold";
