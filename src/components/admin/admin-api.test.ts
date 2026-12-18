@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ADMIN_SIGNED_OUT_EVENT, adminFetch, adminFetchBytes } from "./admin-api.ts";
+import {
+  ADMIN_SIGNED_OUT_EVENT,
+  adminFetch,
+  adminFetchBytes,
+  lastAdminAnswerAt,
+} from "./admin-api.ts";
 
 function reply(status: number, body: unknown): Response {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), {
@@ -208,5 +213,24 @@ describe("adminFetchBytes", () => {
   it("turns a transport failure into network", async () => {
     mockFetch(async () => Promise.reject(new TypeError("offline")));
     expect(await adminFetchBytes("/x")).toEqual({ ok: false, status: 0, error: "network" });
+  });
+});
+
+describe("lastAdminAnswerAt: when the server last heard from this tab", () => {
+  it("moves on every answer, failures included, and not when nothing answered", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-12T09:00:00Z") });
+    mockFetch(async () => reply(404, { error: "not_found" }));
+    await adminFetch("/api/admin/x");
+    expect(lastAdminAnswerAt()).toBe(Date.parse("2026-12-12T09:00:00Z"));
+    vi.setSystemTime(new Date("2026-12-12T09:10:00Z"));
+    mockFetch(async () => {
+      throw new TypeError("offline");
+    });
+    await adminFetch("/api/admin/x");
+    await adminFetchBytes("/api/admin/prescriptions/x/file");
+    expect(lastAdminAnswerAt()).toBe(Date.parse("2026-12-12T09:00:00Z"));
+    mockFetch(async () => new Response(new Uint8Array([1]), { status: 200 }));
+    await adminFetchBytes("/api/admin/prescriptions/x/file");
+    expect(lastAdminAnswerAt()).toBe(Date.parse("2026-12-12T09:10:00Z"));
   });
 });
