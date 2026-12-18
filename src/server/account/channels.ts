@@ -229,5 +229,3 @@ export async function verifyChannelCode(i: {
   if (!profile) throw new Error("verifyChannelCode: user vanished after the change");
   return { ok: true, change, profile };
 }
-
-export type { Identifier };

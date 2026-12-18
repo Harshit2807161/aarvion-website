@@ -14,7 +14,10 @@ import {
 import { getDb } from "@/server/db/client";
 import "@/server/db/register-all";
 import { resetDepsForTests } from "@/server/deps";
+import { updateName } from "@/server/account/profile";
+import { HttpError } from "@/server/http";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
+import { ObjectId } from "mongodb";
 import { installClock } from "../helpers/clock";
 import { getReq, jsonReq } from "../helpers/http";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
@@ -271,5 +274,14 @@ describe("an audit row that fails to write", () => {
     expect(retry.status).toBe(200);
     expect((await json(retry)).profile.consents.marketing.optedIn).toBe(true);
     expect(await auditRows("account.marketing")).toHaveLength(1);
+  });
+});
+
+describe("updateName for a user erased after the session check (P12 M9)", () => {
+  it("answers 401 unauthenticated, not a 500, and writes no audit row", async () => {
+    const err = await updateName(new ObjectId(), "Asha Rao", clock.now()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err).toMatchObject({ status: 401, code: "unauthenticated" });
+    expect(await auditRows("account.profile")).toHaveLength(0);
   });
 });

@@ -187,6 +187,12 @@ describe("runRetention", () => {
     const res = await runRetention(clock.now());
     expect(res).toMatchObject({ deleted: 1, files: 0 });
     expect(await exists(old._id)).toBe(false);
+    // The error's class reaches the line (P12 M3: `err` is a reserved key the logger drops).
+    const line = vi
+      .mocked(console.error)
+      .mock.calls.map((c) => String(c[0]))
+      .find((t) => t.includes("retention file"));
+    expect(JSON.parse(line!)).toMatchObject({ err: "Error" });
     expect(await fileExists(old.file.key)).toBe(true); // N8's sweep removes the orphan later
   });
 

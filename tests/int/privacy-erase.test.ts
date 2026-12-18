@@ -358,6 +358,16 @@ describe("eraseUser", () => {
     const res = await erase(requestId);
     expect(res).toMatchObject({ ok: true, counts: { prescriptions: 1, files: 0 } });
     expect(await requestDoc(requestId)).toMatchObject({ status: "done" });
+    // The error's class reaches the line (P12 M3: `err` is a reserved key the logger drops).
+    const line = vi
+      .mocked(console.error)
+      .mock.calls.map((c) => String(c[0]))
+      .find((t) => t.includes("erase file"));
+    expect(JSON.parse(line!)).toMatchObject({
+      event: "erase file delete failed",
+      err: "TypeError",
+    });
+    expect(line).not.toContain(rxB.file.key);
   });
 });
 
