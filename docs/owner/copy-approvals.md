@@ -172,6 +172,11 @@ Staff-facing, not customer-facing; listed here so the owner approves them with t
 - [ ] `rx.none`: "No prescription needed" (the Prescription box of an order with none to show)
 - [ ] `notFound`: "We couldn’t find this order." with "See your orders" (to `/account/orders`, built in O19); `signIn`: "Sign in to see your order."; `failed`: "We couldn’t load your order. Check your connection and try again."
 
+- [ ] NEW `cancel.checkingPayment`: "We’re checking your payment. Please try again in a few minutes." (the ruling's wording: a cancel of an unpaid order whose payment Razorpay could not be asked about; nothing changed)
+- [ ] NEW `cancel.paymentReceived`: "Your payment has just come through, so your order is placed. You can still cancel it for a full refund." (the cancel found the payment captured: the order is placed, not cancelled)
+
+- [ ] NEW (checkout review, `CHECKOUT_COPY.review.earlierPaid`): "Your earlier order for this cart has just been paid, so there is nothing to pay again." with the link "See order <number>" (placing the cart again found the earlier unpaid order paid)
+
 ## Phase O: the order list (O19)
 
 **`src/components/orders/order-copy.ts` (`ORDER_COPY.list`)**; the rows are the prototype's (`account.html?state=account-orders`: the number, the items, "Placed <d MMM yyyy>", the total, and the tags "Pharmacist check", "Delivered", "Cancelled"). Not in the prototype:
@@ -396,3 +401,9 @@ From the prototype (account.html `#panel-addresses`, flows.js), verbatim: "Addre
 - [ ] Resend: "Resending…", "Resent", "Cannot resend" (hint: "A message is not resent after 48 hours or after three resends."), "A copy was queued and will go out shortly."; and one sentence per refusal: no longer failed, too old, already resent, resent three times already, tick the box, not found, "We could not confirm the resend. Wait a minute and refresh before trying again.", "Too many resends in a short time. Wait a few minutes, then try again." (a 429) and "The message could not be resent. Try again."
 - [ ] Audit table (part B2 follow-ups): "Too many requests. Wait a minute, then try again." (a 429) and "Enter the category's slug, such as hair-care, in lower case."
 
+## Phase D: queues page (D19 part C)
+
+**`src/components/admin/admin-copy.ts` (`ADMIN_COPY.queues`, staff-facing).** The section titles "Payment mismatches", "Payment checks blocked", "Refunds blocked", "COD to collect", "Returns" and the mismatch reasons "Paid against another order", "Different amount", "Partly refunded", "Second payment on this order" are the brief's; "Queues" is the prototype's nav label. These are mine:
+- [ ] Page: "Payments, refunds, returns and cash that need a person. Each action is checked by the server, then its queue reloads."; "Your role can see these queues but not act on them."; "This queue could not be loaded. Check your connection and try again."; "Nothing waiting."; "Only the oldest are shown here."; "Open the full list in Orders"; "Only the oldest 500 are shown. Close these to see the rest."; the columns "Payment id", "Paid / order total", "Waiting", "Action"
+- [ ] Section titles "COD return cash to hand back", "Orders on a lapsed prescription", "Failed messages", and the link "See failed messages" (to the failed-messages page, D21)
+- [ ] The text under each section, which carries the payment runbook's rules: mismatches ("Refund each one in full in the Razorpay dashboard, then close it here. Never refund the payment an order is using."), blocked checks ("Before Cancel unpaid: a payment of a different amount, or partly refunded, must first be refunded in full in the Razorpay dashboard."), blocked refunds ("If a refused refund was partly refunded by hand, refund the rest by hand, so it is refunded in full, before you retry. A payment already refunded is never retried: mark it refunded with its Razorpay refund id."), COD, returns, return cash, the lapsed prescription ("Next step: put the order on hold with the reason Prescription query, so the customer is asked for a new prescription.") and failed messages

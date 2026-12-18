@@ -202,6 +202,21 @@ describe("ReviewStep", () => {
     expect(onRefused).toHaveBeenCalledWith({ kind: "reload" });
   });
 
+  it("earlier_order_paid says the earlier order went through and links to it, without reloading", async () => {
+    place.mockResolvedValue({
+      ok: false,
+      error: "earlier_order_paid",
+      orderNumber: "AAR-2026-00041",
+    });
+    const { onRefused } = review();
+    await userEvent.click(placeBtn());
+    const note = await screen.findByText(/Your earlier order for this cart has just been paid/);
+    const link = screen.getByRole("link", { name: "See order AAR-2026-00041" });
+    expect(link).toHaveAttribute("href", "/order/AAR-2026-00041");
+    expect(note.closest("p")).toContainElement(link);
+    expect(onRefused).not.toHaveBeenCalled();
+  });
+
   it.each(["rx_required", "rx_not_found", "rx_rejected", "rx_expired"])(
     "%s sends the customer back to the prescription step",
     async (error) => {

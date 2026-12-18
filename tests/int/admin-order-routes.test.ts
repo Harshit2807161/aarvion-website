@@ -262,6 +262,8 @@ describe("the return queues' index", () => {
   it.each(["return_open", "returns_cash_due"] as const)(
     "%s is read through it, in the list's keyset order",
     async (queue) => {
+      // Two delivered orders without a return: the status index would have rows to offer.
+      await mk("delivered");
       await mk("delivered");
       const explained = (await (
         await db()

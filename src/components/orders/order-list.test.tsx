@@ -298,3 +298,24 @@ describe("the order list: who (P12 M1)", () => {
     expect(document.getElementById("live")).toHaveTextContent("");
   });
 });
+
+describe("the order list: a back/forward-cache restore (P12 I1)", () => {
+  it("drops the rows for the loading line at once and reloads", async () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    try {
+      list.mockResolvedValue({ ok: true, orders: THREE, more: false });
+      render(<OrderList />);
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      await act(async () => {}); // effects flushed: the watch knows the list shows
+      act(
+        () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })),
+      );
+      expect(rows()).toHaveLength(0);
+      expect(screen.getByText(C_LIST.loading)).toBeInTheDocument();
+      expect(screen.queryByText(C_LIST.signInTitle)).toBeNull();
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      reload.mockRestore();
+    }
+  });
+});

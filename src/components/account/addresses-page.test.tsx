@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addressView } from "../../../tests/helpers/address";
 import { findClaims } from "../../../tests/helpers/claims";
+import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { Toaster } from "@/components/feedback/toast";
 import type { AddressView } from "@/server/account/addresses";
@@ -52,7 +53,11 @@ const RAVI = addressView({
 });
 const IN = { state: "in", name: "Priya", id: "u1" } as const;
 const text = () => document.body.textContent!.replace(/\s+/g, " ");
-const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+/** Effects flushed first, so the watch's listener is attached before the event (docs/dev/testing.md). */
+const wake = async () => {
+  await act(async () => {});
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+};
 const card = (name: string) =>
   screen.getByText(name, { selector: ".card-title" }).closest("li") as HTMLElement;
 const toastEl = () => document.querySelector(".toast") as HTMLElement | null;
@@ -554,5 +559,34 @@ describe("AddressesPage: copy", () => {
           .join(" "),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("AddressesPage: who, and failures (P12 M1, M2)", () => {
+  it("a session without a user id is a failure: no book is asked for or shown", async () => {
+    session.mockResolvedValue({ state: "in", name: "Priya" });
+    render(<AddressesPage />);
+    expect(await screen.findByText(C.failed)).toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("another user signing in in place clears what the live region said", async () => {
+    await renderPage();
+    clearAnnouncement.mockClear();
+    session.mockResolvedValue({ state: "in", name: "Ravi", id: "u2" });
+    list.mockResolvedValue({ ok: true, addresses: [RAVI] });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    await waitFor(() => expect(screen.queryByText("Priya Sharma")).toBeNull());
+    expect(clearAnnouncement).toHaveBeenCalled();
+  });
+
+  it("a failure is spoken every time, and Try again puts focus on the result", async () => {
+    session.mockResolvedValue({ state: "unknown" });
+    render(<AddressesPage />);
+    await screen.findByText(C.failed);
+    expect(announce).toHaveBeenCalledWith(C.failed);
+    await userEvent.click(screen.getByRole("button", { name: C.retry }));
+    await waitFor(() => expect(screen.getByText(C.failed).closest("p")).toHaveFocus());
+    expect(announce).toHaveBeenCalledTimes(2);
   });
 });
