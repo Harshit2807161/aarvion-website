@@ -5,12 +5,18 @@ import { expect, it } from "vitest";
 
 /**
  * `products` and `categories` are written only by the staff service (`catalogue/admin.ts`, which
- * audits every edit and revalidates through its route) and by the insert-only seed
- * (`catalogue/seed.ts`, `$setOnInsert`, so it never overwrites an admin edit; ruling R20). Any
+ * audits every edit and revalidates through its route), by the insert-only seed
+ * (`catalogue/seed.ts`, `$setOnInsert`, so it never overwrites an admin edit; ruling R20), and by
+ * the catalogue migrations (`catalogue/migrate.ts`: compare-and-set against the old seed values,
+ * so an admin edit is a conflict it leaves alone, with a system audit row per write). Any
  * other file in `src/` or `scripts/` that names either collection and calls a write method fails
  * here: write through `admin.ts` instead. Tests are not scanned: they stage raw documents.
  */
-const ALLOWED = ["src/server/catalogue/admin.ts", "src/server/catalogue/seed.ts"];
+const ALLOWED = [
+  "src/server/catalogue/admin.ts",
+  "src/server/catalogue/seed.ts",
+  "src/server/catalogue/migrate.ts",
+];
 
 const root = resolve(fileURLToPath(import.meta.url), "../../../..");
 const NAMES_CATALOGUE =

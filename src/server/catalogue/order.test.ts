@@ -33,6 +33,18 @@ describe("compareVariants", () => {
     expect(slugs(family("bemptor").sort(compareVariants))).toEqual(["bemptor-180", "bemptor-r40"]);
   });
 
+  it("compares every number of the label in turn, decimals included", () => {
+    const order = (labels: string[]) =>
+      labels
+        .map((variantLabel, i) => ({ variantLabel, name: String.fromCharCode(65 + i) }))
+        .sort(compareVariants)
+        .map((p) => p.variantLabel);
+    expect(order(["50/1000", "50", "50/500"])).toEqual(["50", "50/500", "50/1000"]);
+    expect(order(["12.5/850", "12.5/500"])).toEqual(["12.5/500", "12.5/850"]);
+    expect(order(["0.3", "0.2"])).toEqual(["0.2", "0.3"]);
+    expect(order(["2.5/500", "5"])).toEqual(["2.5/500", "5"]);
+  });
+
   it("puts NaN and null labels last, then orders by name", () => {
     const ps = [
       { variantLabel: null, name: "B" },

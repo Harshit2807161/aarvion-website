@@ -7,16 +7,26 @@ type Variant = Pick<PublicProduct, "variantLabel" | "name">;
 
 const byNumber = (x: number, y: number) => (x === y ? 0 : x < y ? -1 : 1);
 
-function variantNumber(p: Variant): number {
-  return p.variantLabel === null ? Number.NaN : Number.parseInt(p.variantLabel, 10);
+/** The numbers of a variant label in order: "50/1000" gives [50, 1000], "0.3" [0.3], "R40" []. */
+function variantNumbers(p: Variant): number[] {
+  return p.variantLabel === null || !/^\d/.test(p.variantLabel)
+    ? []
+    : (p.variantLabel.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
 }
 
-/** Variants by the leading number of their label (50 < 100 < 200); NaN and null last; then by name. */
+/**
+ * Variants by the numbers of their label, compared in turn (50 < 100 < 200; 50/500 < 50/1000;
+ * a shorter label first when the rest ties); a label that does not start with a number, or none,
+ * last; then by name.
+ */
 export function compareVariants(a: Variant, b: Variant): number {
-  const x = variantNumber(a);
-  const y = variantNumber(b);
-  if (Number.isNaN(x) !== Number.isNaN(y)) return Number.isNaN(x) ? 1 : -1;
-  if (!Number.isNaN(x) && x !== y) return x - y;
+  const x = variantNumbers(a);
+  const y = variantNumbers(b);
+  if ((x.length === 0) !== (y.length === 0)) return x.length === 0 ? 1 : -1;
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    if (x[i] !== y[i]) return x[i]! - y[i]!;
+  }
+  if (x.length !== y.length) return x.length - y.length;
   return a.name.localeCompare(b.name);
 }
 

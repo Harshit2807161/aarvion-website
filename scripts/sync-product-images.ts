@@ -25,6 +25,14 @@ export type ImageManifest = Record<
   { photos: ManifestImage[]; cutout: ManifestImage | null }
 >;
 
+/**
+ * The one shared placeholder pack (Aarvion-branded, no product text) and its cutout, for a
+ * product whose own photo has not arrived (`imageSource: "placeholder"`). Each product still gets
+ * its own copy under `public/products/<slug>/` and its own alt text from the seed.
+ */
+export const PLACEHOLDER_PHOTO = "assets/products/placeholder/pack.webp";
+export const PLACEHOLDER_CUTOUT = "assets/products/placeholder/cutout.webp";
+
 async function describeImage(
   root: string,
   slug: string,
@@ -56,7 +64,10 @@ export async function planImageSync(
       photos.push(img);
       add(img);
     }
-    const cutoutFrom = `assets/products/cutout/${p.slug}.webp`;
+    const cutoutFrom =
+      p.heroImage === PLACEHOLDER_PHOTO
+        ? PLACEHOLDER_CUTOUT
+        : `assets/products/cutout/${p.slug}.webp`;
     let cutout: ManifestImage | null = null;
     if (existsSync(resolve(repoRoot, cutoutFrom))) {
       cutout = await describeImage(repoRoot, p.slug, cutoutFrom, "cutout-");

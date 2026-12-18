@@ -22,11 +22,13 @@
     "check:rx-trace": "node --experimental-strip-types --no-warnings scripts/check-rx-trace-run.ts",
     "fonts:subset": "tsx scripts/subset-fonts.ts",
     "images:sync": "tsx scripts/sync-product-images.ts",
+    "images:placeholder": "tsx scripts/make-placeholder-pack.ts",
     "format": "prettier --write .",
     "db:up": "docker compose up -d --wait mongo",
     "db:down": "docker compose down",
     "db:indexes": "tsx --env-file-if-exists=.env.local scripts/db-indexes.ts",
     "seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
+    "catalogue:migrate": "tsx --env-file-if-exists=.env.local scripts/catalogue-migrate.ts",
     "staff": "tsx --env-file-if-exists=.env.local scripts/staff.ts",
     "privacy": "tsx --env-file-if-exists=.env.local scripts/privacy.ts",
     "smoke:prod": "tsx scripts/prod-smoke.ts"
