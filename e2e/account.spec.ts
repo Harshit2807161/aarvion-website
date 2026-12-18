@@ -23,9 +23,14 @@ test.describe.configure({ timeout: 90_000 });
 const AD = CHECKOUT_COPY.address;
 const rail = (page: Page) => page.getByRole("navigation", { name: C.rail });
 
-/** The 401 Chrome logs when a page asks the session of a tab that has just signed out. */
-const isEndedSession = (text: string) =>
-  /^Failed to load resource: the server responded with a status of 401 /.test(text);
+/**
+ * The one 401 a page may log here: the cart re-reads itself (`GET /api/cart`) when a tab whose
+ * session ended elsewhere is shown again, and says "You've been signed out". The session endpoint
+ * never answers 401, and a 401 from any other route is a real failure, so only that URL is let through.
+ */
+const isEndedSession = (text: string, url: string) =>
+  /^Failed to load resource: the server responded with a status of 401 /.test(text) &&
+  new URL(url).pathname === "/api/cart";
 
 /** The newest 6-digit code sent to `to` after the first `after` messages (the outbox is oldest first). */
 async function codeFor(page: Page, to: string, after = 0): Promise<string> {
@@ -258,19 +263,23 @@ for (const { how, event } of ENDINGS) {
     context,
     baseURL,
   }) => {
-    // The toast lasts 4.6 s on its own. With the clock paused once it shows, the only thing that
-    // can take it away (and clear the live region) before the clock runs again is the page's own
-    // `dismissToast()` and `clearAnnouncement()` on the sign-out.
+    // The toast lasts 4.6 s on its own. With the clock paused before Save, the only thing that can
+    // take it away (and clear the live region) before the clock runs again is the page's own
+    // `dismissToast()` and `clearAnnouncement()` on the sign-out. The clock belongs to the context,
+    // so the `other` page below runs on the same paused clock (nothing there waits on a timer).
     await page.clock.install();
     const errors = collectConsoleErrors(page, isEndedSession);
     const shopper = await newShopper(page, baseURL);
     await page.goto(ACCOUNT_ROUTES.profile);
     await page.getByLabel(C.nameLabel).fill("Meera Kulkarni");
+    // Paused before Save, so the toast's 4.6 s never starts running on its own (P11 N2).
+    await page.clock.pauseAt(new Date(Date.now() + 1_000));
     await page.getByRole("button", { name: C.saveChanges }).click();
     const saved = page.locator(".toast").getByText(C.saved);
     await expect(saved).toBeVisible();
+    // The live region writes 50 ms after it is asked to (live-region.tsx): run just that much.
+    await page.clock.runFor(100);
     await expect(page.locator("#live")).toContainText(C.saved);
-    await page.clock.pauseAt(new Date(Date.now() + 1_000));
 
     const other = await context.newPage();
     await other.goto(ACCOUNT_ROUTES.addresses);

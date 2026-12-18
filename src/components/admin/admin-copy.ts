@@ -278,6 +278,67 @@ export const ADMIN_COPY = {
   },
   // Queues page and return form (D19). Labels from the brief are marked; the rest await owner approval.
   queues: {
+    title: "Queues", // prototype (nav)
+    sub: "Payments, refunds, returns and cash that need a person. Each action is checked by the server, then its queue reloads.",
+    viewOnly: "Your role can see these queues but not act on them.",
+    loadFailed: "This queue could not be loaded. Check your connection and try again.",
+    empty: "Nothing waiting.",
+    more: "Only the oldest are shown here.",
+    seeAll: "Open the full list in Orders",
+    seeMessages: "See failed messages",
+    truncated: "Only the oldest 500 are shown. Close these to see the rest.",
+    cols: {
+      order: "Order",
+      customer: "Customer",
+      payment: "Payment",
+      paymentId: "Payment id",
+      reason: "Reason",
+      amounts: "Paid / order total",
+      rx: "Rx",
+      status: "Status",
+      waiting: "Waiting",
+      action: "Action",
+    },
+    sections: {
+      mismatches: {
+        title: "Payment mismatches", // brief
+        hint: "Payments Razorpay captured that no order could take. Refund each one in full in the Razorpay dashboard, then close it here. Never refund the payment an order is using.",
+      },
+      checkBlocked: {
+        title: "Payment checks blocked", // brief
+        hint: "Unpaid online orders the system stopped checking. Check again asks Razorpay and applies a captured payment. Before Cancel unpaid: a payment of a different amount, or partly refunded, must first be refunded in full in the Razorpay dashboard.",
+      },
+      refundsBlocked: {
+        title: "Refunds blocked", // brief
+        hint: "Fix the cause in Razorpay before you retry. If a refused refund was partly refunded by hand, refund the rest by hand, so it is refunded in full, before you retry. A payment already refunded is never retried: mark it refunded with its Razorpay refund id.",
+      },
+      codToCollect: {
+        title: "COD to collect", // brief
+        hint: "Delivered cash on delivery orders whose cash is not recorded yet. Mark one when the courier has paid the cash in.",
+      },
+      returnsOpen: {
+        title: "Returns", // brief
+        hint: "Open returns waiting for a decision. Approving an online order refunds it in full through Razorpay. Approving a COD order means you hand the cash back yourself.",
+      },
+      returnsCashDue: {
+        title: "COD return cash to hand back",
+        hint: "Approved COD returns. Mark one when the customer has the cash back.",
+      },
+      rxLapsed: {
+        title: "Orders on a lapsed prescription",
+        hint: "The approved prescription on these orders is no longer valid, so they cannot be confirmed, packed or shipped. Next step: put the order on hold with the reason Prescription query, so the customer is asked for a new prescription.",
+      },
+      deadNotifications: {
+        title: "Failed messages",
+        hint: "Messages to customers that could not be sent. Read and resend them on the failed messages page.",
+      },
+    },
+    mismatchReasons: {
+      order: "Paid against another order",
+      amount: "Different amount",
+      refunded: "Partly refunded",
+      state: "Second payment on this order",
+    }, // brief
     errors: {
       stale:
         "This order changed while you were looking at it. It has been read again: check it and try again.",
@@ -651,7 +712,6 @@ export const ADMIN_COPY = {
       not_cod: "Cash can only be collected on a cash on delivery order.",
       already_collected: "The cash for this order is already recorded.",
       rx_not_required: "This order has no prescription to query.",
-      // Staged: answered once the server refuses this cancel (D19's next part); the page hides it now.
       use_cancel_unpaid:
         "This order's payment is being checked. Use Cancel unpaid, which checks the payment first.",
       forbidden: "You do not have access to change orders.",
@@ -755,6 +815,94 @@ export const ADMIN_COPY = {
     claims: (field: string, word: string) =>
       `${field} makes a claim the store cannot make ("${word}"). Reword it and try again.`, // awaiting owner approval
     claimsUnknown: "The text makes a claim the store cannot make. Reword it and try again.", // awaiting owner approval
+    areasButton: "Therapy areas", // awaiting owner approval
+    mrp: "MRP (₹ per pack)", // prototype
+    mrpHint: "Must be ₹21 or more. Use ₹404 when the printed MRP cannot be read.", // prototype
+    selling: "Selling price", // prototype
+    sellingFormula: "(MRP − ₹20)", // plan
+    sellingNote: "Never stored. Always MRP − ₹20.", // prototype
+    enterMrp: "Enter an MRP", // prototype
+    cannotCompute: "Cannot compute yet", // prototype
+    errMrpEmpty: "Enter the MRP.", // prototype
+    errMrpNumber: "MRP must be a number, like 380 or 404.50.", // prototype
+    errMrpLow: "MRP must be ₹21 or more, so the selling price (MRP − ₹20) stays above ₹0.", // prototype
+    errMrpHigh: "MRP cannot be more than ₹1,00,000.", // awaiting owner approval
+    confirmMrpTitle: (from: string, to: string) =>
+      `Change MRP from ${from} to ${to}? That is more than 25%.`, // plan
+    confirmMrpBody: "Check it is not a typo. It goes live on the store as soon as you save.", // prototype
+    confirmMrpOk: "Change MRP", // prototype
+    was: "Was", // prototype
+    now: "Now", // prototype
+    wasNow: (mrp: string, price: string) => `${mrp}, price ${price}`, // prototype
+    // The therapy-area panel
+    areasTitle: "Therapy areas", // awaiting owner approval
+    areasSub: "Rename an area, or change whether shoppers can see it.", // awaiting owner approval
+    areaName: "Name", // awaiting owner approval
+    areaStatus: "Shown to shoppers", // awaiting owner approval
+    areaStatuses: { live: "Live", coming_soon: "Coming soon", hidden: "Hidden" }, // awaiting owner approval
+    areaSave: "Save", // awaiting owner approval
+    areaSaved: (name: string) => `${name} saved.`, // awaiting owner approval
+    areaEdit: (name: string) => `Edit ${name}`, // awaiting owner approval
+    areaErrors: {
+      invalid_request: "The name must be 2 to 40 characters, with no hidden characters.", // awaiting owner approval
+      claims_not_allowed: "The name makes a claim the store cannot make. Reword it and try again.", // awaiting owner approval
+      no_active_products:
+        "An area cannot go live with no active product. Switch a product on in it first.", // awaiting owner approval
+      no_change: "Nothing was changed.", // awaiting owner approval
+      not_found: "This area is missing from the store. Reload the page.", // awaiting owner approval
+    },
+    // The photo editor
+    changePhotos: (name: string) => `Change photos of ${name}`, // awaiting owner approval
+    changePhotosShort: "Change photos", // awaiting owner approval
+    photosTitle: (name: string) => `Photos of ${name}`, // awaiting owner approval
+    photosSub: "JPG, PNG or WebP up to 4 MB each. Front of the pack on a plain background.", // prototype (4 MB, not 5)
+    swapBanner: {
+      placeholder:
+        "This product shows a placeholder image. Add photos of Aarvion's own pack, then save.",
+      win2age: "These photos show a Win2Age pack. Replace them with photos of Aarvion's own pack.",
+      unbranded:
+        "These photos show an unbranded pack. Replace them with photos of Aarvion's own pack.",
+    }, // awaiting owner approval (saving marks the pack as Aarvion's and clears Needs photo swap)
+    staleKept:
+      "This product changed while you were working. Your uploaded photos are kept: check them and save again.", // awaiting owner approval
+    seedNote:
+      "The current photos and cutout come with the catalogue and are replaced when you save new ones.", // awaiting owner approval
+    photosHeading: "Photos", // awaiting owner approval
+    addPhotos: "Add photos", // awaiting owner approval
+    cutoutHeading: "Cutout (optional, transparent background)", // awaiting owner approval
+    addCutout: "Add cutout", // awaiting owner approval
+    replaceCutout: "Replace cutout", // awaiting owner approval
+    removeCutout: "Remove cutout", // awaiting owner approval
+    photoN: (n: number) => `Photo ${n}`, // awaiting owner approval
+    moveUp: (n: number) => `Move photo ${n} up`, // awaiting owner approval
+    moveDown: (n: number) => `Move photo ${n} down`, // awaiting owner approval
+    removePhoto: (n: number) => `Remove photo ${n}`, // awaiting owner approval
+    firstIsMain: "The first photo is the one shoppers see first.", // awaiting owner approval
+    sourceLabel: "Photos show", // awaiting owner approval
+    savePhotos: "Save photos", // awaiting owner approval
+    photosSaved: (name: string) => `${name} photos saved.`, // awaiting owner approval
+    uploading: (name: string) => `Uploading ${name}…`, // awaiting owner approval
+    tryAgain: "Try again", // awaiting owner approval
+    remove: "Remove", // awaiting owner approval
+    maxPhotos: "A product holds up to 6 photos.", // awaiting owner approval
+    needPhoto: "Add at least one photo of the pack.", // awaiting owner approval
+    tooBig: (name: string) => `${name} is over 4 MB. Export a smaller image.`, // prototype (4 MB)
+    badType: (name: string) => `${name} is not a JPG, PNG or WebP image.`, // prototype
+    uploadErrors: {
+      payload_too_large: "That file is over 4 MB. Export a smaller image.",
+      unsupported_type: "That file is not a JPG, PNG or WebP image.",
+      too_many_pixels: "That image is over 25 megapixels. Export a smaller one.",
+      animated: "That is a moving image. Use a still one.",
+      corrupt: "That file could not be read as an image.",
+      invalid_file: "That file is empty.",
+      conflict: "That file clashes with a stored one. Try another export of it.",
+    }, // awaiting owner approval
+    busy: (sec: number | undefined) =>
+      `The image service is busy. Try again${sec === undefined ? " in a moment" : ` in ${sec} seconds`}.`, // awaiting owner approval
+    photoSaveErrors: {
+      image_missing: "A photo is no longer stored. Remove it and upload it again.",
+      invalid_image: "A photo does not belong to this product. Remove it and upload it again.",
+    }, // awaiting owner approval
     errors: {
       invalid_request:
         "Some values are not allowed. Remove any hidden characters and check that the MRP is between ₹21 and ₹1,00,000.", // awaiting owner approval

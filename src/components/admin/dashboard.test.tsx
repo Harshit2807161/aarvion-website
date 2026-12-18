@@ -280,12 +280,11 @@ describe("Dashboard: Needs attention", () => {
     expect(within(panel).getByRole("link", { name: /lapsed prescription/ })).toBeVisible();
   });
 
-  it("links to /admin/queues even though that page is not live yet (the nav hides it)", async () => {
+  it("the queues page is live: the nav shows it to operations", async () => {
     mockApi();
     await mount(OPERATIONS);
-    expect(ADMIN_LIVE_PAGES).not.toContain("/admin/queues");
-    expect(screen.getByRole("navigation", { name: "Primary" })).not.toHaveTextContent("Queues");
-    expect(screen.getByRole("link", { name: /Payment mismatches/ })).toBeInTheDocument();
+    expect(ADMIN_LIVE_PAGES).toContain("/admin/queues");
+    expect(screen.getByRole("navigation", { name: "Primary" })).toHaveTextContent("Queues");
   });
 
   it("says nothing needs attention when every queue is zero", async () => {

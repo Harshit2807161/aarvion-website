@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb";
 import { z } from "zod";
 import { appendAudit } from "../audit.ts";
+import { HttpError } from "../http.ts";
 import { PersonName } from "../auth/login.ts";
 import { USERS_COLLECTION, getUserById, type UserDoc } from "../auth/users.ts";
 import { getDb } from "../db/client.ts";
@@ -70,7 +71,8 @@ export async function updateName(userId: ObjectId, name: string, now: Date): Pro
       { $set: { name, updatedAt: now } },
       { returnDocument: "after", session },
     );
-    if (!user) throw new Error("updateName: user not found");
+    // Erased between the session check and this write: the session is gone with the user.
+    if (!user) throw new HttpError(401, "unauthenticated");
     await appendAudit(
       {
         at: now,

@@ -141,6 +141,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Installs the full Chromium as well as the headless shell. Never add --only-shell:
+      # e2e/account-bfcache.spec.ts runs `channel: "chromium"`, because the shell refuses the
+      # back/forward cache and that spec needs a real restore.
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm db:up
       - run: pnpm db:indexes

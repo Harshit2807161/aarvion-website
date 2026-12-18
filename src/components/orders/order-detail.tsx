@@ -19,6 +19,12 @@
  * and a cancelled order replaces the page's order and moves focus to the headline. Re-order puts
  * the lines in the cart and says what did not fit. The notes under the actions are spoken through
  * `announce()` once; none of them is a live region (live-region.tsx owns the page's one).
+ *
+ * The page shows a delivery name, address, phone and a patient name, so it follows the account
+ * pages' privacy rules: the session is read with the order and its user id is required (none:
+ * the failure note), `useSignedOutWatch` replaces the order with the sign-in message when the session
+ * ends elsewhere or another shopper signs in, and a page restored from the back/forward cache (Back
+ * after Sign out) drops the order at once and reloads.
  */
 import Image from "next/image";
 import Link from "next/link";
@@ -29,13 +35,15 @@ import { buttonClass } from "@/components/base/button-class";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
 import { Rupees } from "@/components/base/rupees";
+import { useSignedOutWatch } from "@/components/account/use-signed-out-watch";
 import { formatMobile } from "@/components/auth/phone";
+import { fetchSessionState } from "@/components/auth/session-state";
 import { CartSummary } from "@/components/cart/cart-summary";
 import { PinIcon } from "@/components/checkout/checkout-glyphs";
 import { payOnline } from "@/components/checkout/pay-online";
 import { RxTag } from "@/components/checkout/rx-option";
 import { CART_COPY } from "@/components/cart/cart-copy";
-import { announce } from "@/components/feedback/live-region";
+import { announce, clearAnnouncement } from "@/components/feedback/live-region";
 import { RX_REJECT_REASONS } from "@/components/rx/rx-page-copy";
 import { ROUTES } from "@/config/routes";
 import { cartStore } from "@/lib/cart/store";
@@ -237,6 +245,11 @@ export function OrderDetail() {
   const raw = params?.number;
   const number = Array.isArray(raw) ? raw[0] : raw;
   const [load, setLoad] = useState<Load>({ kind: "loading" });
+  /** What is on screen now, for answers that arrive later (a cancel after a sign-out). */
+  const shownLoad = useRef(load);
+  useEffect(() => {
+    shownLoad.current = load;
+  });
   const [polls, setPolls] = useState(0);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [busy, setBusy] = useState<"pay" | "reorder" | null>(null);
@@ -257,6 +270,8 @@ export function OrderDetail() {
   );
 
   const reading = useRef({ n: 0 });
+  /** Whose order is on screen: the session's user id read with it. */
+  const [owner, setOwner] = useState<string | null>(null);
   // Try again unmounts its own button: focus lands in the result (the headline, or the failure
   // message), and every failure is spoken, a second one included.
   const focusResult = useRef(false);
@@ -272,16 +287,25 @@ export function OrderDetail() {
       if (!number) return;
       const gen = reading.current;
       const mine = ++gen.n;
-      void getOrder(number).then((r) => {
+      void Promise.all([fetchSessionState(), getOrder(number)]).then(([s, r]) => {
         if (mine !== gen.n) return; // a newer read, or the page is gone
-        if (r.ok) {
-          const confirming =
-            r.order.status === "pending_payment" && prepaid(r.order) && isConfirming(number);
-          if (r.order.status !== "pending_payment") clearConfirming(number);
-          setLoad({ kind: "ready", order: r.order, confirming });
-        } else if (r.error === "not_found") setLoad({ kind: "not_found" });
-        else if (r.error === "unauthenticated") setLoad({ kind: "signed_out" });
-        else if (!quiet) setLoad({ kind: "failed" });
+        if (s.state === "out") return setLoad({ kind: "signed_out" });
+        if (!r.ok) {
+          if (r.error === "not_found") setLoad({ kind: "not_found" });
+          else if (r.error === "unauthenticated") setLoad({ kind: "signed_out" });
+          else if (!quiet) setLoad({ kind: "failed" });
+          return;
+        }
+        // Without the user's id the watch could not tell another shopper: show nothing (fail closed).
+        if (s.state !== "in" || !s.id) {
+          if (!quiet) setLoad({ kind: "failed" });
+          return;
+        }
+        setOwner(s.id);
+        const confirming =
+          r.order.status === "pending_payment" && prepaid(r.order) && isConfirming(number);
+        if (r.order.status !== "pending_payment") clearConfirming(number);
+        setLoad({ kind: "ready", order: r.order, confirming });
       });
     },
     [number],
@@ -294,6 +318,22 @@ export function OrderDetail() {
       gen.n++;
     };
   }, [fetchOrder]);
+
+  // The session ended elsewhere or someone else signed in: no address or patient name may stay.
+  const onSignedOut = useCallback(() => {
+    reading.current.n++;
+    setCancelOpen(false);
+    clearAnnouncement();
+    setOwner(null);
+    setLoad({ kind: "signed_out" });
+  }, []);
+  const onRestore = useCallback(() => {
+    reading.current.n++;
+    setCancelOpen(false);
+    clearAnnouncement();
+    setLoad({ kind: "loading" });
+  }, []);
+  useSignedOutWatch(onSignedOut, load.kind === "ready", owner, onRestore);
 
   // A payment that is being confirmed: look again every few seconds, for a while. A hidden tab does
   // not look (and does not use up the tries); it looks once as soon as it is visible again.
@@ -624,6 +664,9 @@ export function OrderDetail() {
           onOpenChange={setCancelOpen}
           returnFocusTo={afterDialog}
           onCancelled={(o) => {
+            // Only over the order still on screen: never after the page signed out or was hidden.
+            const l = shownLoad.current;
+            if (l.kind !== "ready" || l.order.number !== o.number) return;
             setLoad({ kind: "ready", order: o, confirming: false });
             clearConfirming(o.number);
             announce(

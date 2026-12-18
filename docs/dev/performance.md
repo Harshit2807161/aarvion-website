@@ -73,4 +73,4 @@ chunks the two HTML files reference for `/api/admin`, `/api/account`, the staff 
   bytes plus 600 B) when a change shrinks it, and say so in the CHANGELOG.
 - Class names that are the project's own (`btn`, `is-current`) use `cx`. Use `cn` only where two
   Tailwind utilities can meet, and not in code reachable from the shell, header, home or product page.
-- Admin and account code stays out of store chunks (`src/components/admin/boundary.test.ts`).
+- Admin and account code stays out of store chunks: `src/components/admin/boundary.test.ts` guards the admin imports, `src/components/account/account-isolation.test.ts` the account ones, and the two first-load tests in `e2e/budgets.spec.ts` check the shipped chunks for account text.

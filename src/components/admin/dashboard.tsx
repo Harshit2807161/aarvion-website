@@ -354,7 +354,6 @@ export function Dashboard() {
               ) : (
                 <ul className="attn">
                   {attention.map((k) => (
-                    // The queues page (D19 part C) is not live yet: staff reach the admin 404 until it lands.
                     <li key={k}>
                       <Link href={`/admin/queues#${k}`} prefetch={false}>
                         <span>{COPY.queues[k]}</span>

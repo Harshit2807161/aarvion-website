@@ -14,7 +14,8 @@ export const ADMIN_SIGNED_OUT_EVENT = "aarvion:admin-signed-out";
 export const ADMIN_REQUEST_TIMEOUT_MS = 15_000;
 
 export type AdminResult<T> =
-  { ok: true; data: T } | { ok: false; status: number; error: string; data?: unknown };
+  | { ok: true; data: T }
+  | { ok: false; status: number; error: string; data?: unknown; retryAfterSec?: number };
 
 export type AdminInit = {
   method?: "GET" | "POST" | "PATCH" | "PUT";
@@ -65,7 +66,16 @@ export async function adminFetch<T>(path: string, init: AdminInit = {}): Promise
       typeof (parsed as { error?: unknown }).error === "string"
         ? (parsed as { error: string }).error
         : "network";
-    return { ok: false, status: res.status, error, ...(parsed !== null && { data: parsed }) };
+    const wait = Number(res.headers.get("Retry-After"));
+    return {
+      ok: false,
+      status: res.status,
+      error,
+      ...(parsed !== null && { data: parsed }),
+      ...(Number.isFinite(wait) &&
+        wait >= 0 &&
+        res.headers.get("Retry-After") && { retryAfterSec: wait }),
+    };
   } catch {
     return NETWORK;
   } finally {

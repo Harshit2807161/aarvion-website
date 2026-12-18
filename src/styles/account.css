@@ -53,7 +53,8 @@
 .inline-otp .resend-line { font-size: var(--text-sm); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) { .inline-otp { padding: 16px; } }
 
-/* The privacy section (P9): .privacy (flows.css 764 to 767), .switch-row and .switch (255 to 260), and .field-ok (240 to 241, the deletion status). .box is orders.css's. */
+/* The privacy section (P9): .privacy (flows.css 764 to 767; its 24px padding holds at every width,
+   because flows.css's 720px `.box { padding: 18px }` is less specific than `.privacy .box`), .switch-row and .switch (255 to 260), and .field-ok (240 to 241, the deletion status). .box is orders.css's. */
 .privacy { display: grid; gap: 14px; }
 .privacy .box { gap: 12px; padding: 24px; }
 .privacy .box > p { max-width: 60ch; }
@@ -68,6 +69,5 @@
 .switch[aria-disabled="true"] { opacity: 0.6; }
 .field-ok { display: flex; align-items: flex-start; gap: 6px; color: var(--color-forest-700); font-size: var(--text-sm); font-weight: 500; }
 .field-ok .i { flex: none; width: 18px; height: 18px; margin-top: 2px; }
-@media (max-width: 720px) { .privacy .box { padding: 18px; } }
 @media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition-duration: 0ms; } }
 @media (forced-colors: active) { .switch { box-shadow: inset 0 0 0 1.5px CanvasText; } .switch[aria-checked="true"] { background: Highlight; } }

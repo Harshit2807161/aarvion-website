@@ -53,15 +53,18 @@ test("the products page: filters, the hide question, the edit panel, Escape and 
   await expect(page.getByRole("heading", { level: 1, name: "Products" })).toBeVisible();
   const rows = page.getByRole("row");
   await expect(rows.nth(1)).toBeVisible(); // the header, then the loaded products
-  const total = (await rows.count()) - 1;
+  // Product rows are the focusable ones; the "No products match" row is not a product.
+  const products = page.locator("tbody tr[tabindex]");
+  const total = await products.count();
 
   // "Needs photo swap" narrows the list and says how many.
   const swap = page.getByRole("button", { name: /Needs photo swap/ });
   const count = Number((await swap.textContent())!.replace(/\D/g, ""));
   await swap.click();
-  await expect(rows).toHaveCount(count + 1);
+  await expect(products).toHaveCount(count);
+  await expect(page).toHaveURL(/[?&]swap=1/);
   await swap.click();
-  await expect(rows).toHaveCount(total + 1);
+  await expect(products).toHaveCount(total);
 
   // The rest uses one stable, active product (the catalogue's contents change; its slug stays),
   // and never changes it: the e2e database is shared with the storefront specs.
@@ -81,9 +84,22 @@ test("the products page: filters, the hide question, the edit panel, Escape and 
   await expect(sw).toHaveAttribute("aria-checked", "true");
 
   // The edit panel is a real modal: the real route refuses a claim and names the field.
-  await target.click();
+  await target.getByText("Sacuwin 100").first().click();
   const panel = page.getByRole("dialog").first();
   await expect(panel).toBeVisible();
+  // An MRP change over 25% asks first, naming both prices; Go back sends nothing.
+  const mrp = panel.getByLabel("MRP (₹ per pack)");
+  const original = await mrp.inputValue();
+  await mrp.fill("99999");
+  await panel.getByRole("button", { name: "Save changes" }).click();
+  const confirm = page.getByRole("dialog", {
+    name: /^Change MRP from .* That is more than 25%\.$/,
+  });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Go back" }).click();
+  await expect(confirm).toBeHidden();
+  await mrp.fill(original);
+
   await panel.getByLabel("Name").fill("Sugar cure tablets");
   await panel.getByRole("button", { name: "Save changes" }).click();
   await expect(panel.getByRole("alert")).toContainText("The name makes a claim");
@@ -110,6 +126,39 @@ test("the products page: filters, the hide question, the edit panel, Escape and 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(target).toBeFocused();
 
+  expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+});
+
+// A 1x1 PNG: the real upload route re-encodes it and stores the file, which nothing references.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test("the photo editor uploads through the real route and saves nothing", async ({
+  page,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(browserName === "webkit", "no staff session on WebKit over http");
+  await signInAdmin(page, baseURL!);
+  const errors = collectConsoleErrors(page);
+  await page.goto("/admin/products");
+  const target = page.getByRole("row").filter({ hasText: "Sacuwin 100" }).first();
+  await target.getByRole("button", { name: /^Change photos of/ }).click();
+  const panel = page.getByRole("dialog", { name: /^Photos of/ });
+  await panel
+    .getByLabel("Add photos")
+    .setInputFiles({ name: "front.png", mimeType: "image/png", buffer: PNG });
+  await expect(panel.getByRole("button", { name: "Save photos" })).toBeEnabled();
+  await expect(panel.getByRole("img", { name: "Photo 1" })).toBeVisible();
+  // Closing asks, and nothing was saved.
+  await panel.getByRole("button", { name: "Cancel" }).click();
+  await page
+    .getByRole("dialog", { name: "Discard your changes?" })
+    .getByRole("button", { name: "Discard changes" })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
 });
 

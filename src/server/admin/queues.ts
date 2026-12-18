@@ -11,7 +11,6 @@ import { appendAudit, type AuditEntry } from "../audit.ts";
 import { auditKeyExists, countOpenMismatchGroups, listOpenMismatchGroups } from "../audit-read.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
-import { isPaid } from "../payments/paid.ts";
 import {
   applyTransition,
   clearPaymentCheckBlock,
@@ -22,6 +21,7 @@ import {
   type OrderDoc,
 } from "../orders/orders.ts";
 import {
+  capturedPayments,
   capturePayment,
   recordListedPaymentMismatch,
   type CaptureOutcome,
@@ -185,29 +185,6 @@ async function lost(read: OrderDoc): Promise<{ ok: false; error: QueueError; ord
   const fresh = await findOrderByNumber(read.number);
   if (!fresh) return { ok: false, error: "not_found" };
   return { ok: false, error: fresh.rev === read.rev ? "conflict" : "stale", order: fresh };
-}
-
-/**
- * The captured payments of the order's gateway order, the one that pays it first, then oldest
- * first (the cron reports them in that order too). An unknown gateway order, or none stored,
- * holds no payment. Any other gateway error is thrown as a `GatewayError`.
- */
-async function capturedPayments(order: OrderDoc): Promise<GatewayPayment[]> {
-  const gatewayOrderId = order.payment.gatewayOrderId;
-  if (!gatewayOrderId) return [];
-  let payments: GatewayPayment[];
-  try {
-    payments = await getDeps().payments.fetchOrderPayments(gatewayOrderId);
-  } catch (e) {
-    if (e instanceof GatewayError && e.code === "not_found") return [];
-    throw e;
-  }
-  const captured = payments.filter((p) => p.status === "captured");
-  const payable = order.totals.payablePaise;
-  return [
-    ...captured.filter((p) => isPaid(p, payable)),
-    ...captured.filter((p) => !isPaid(p, payable)),
-  ];
 }
 
 /**

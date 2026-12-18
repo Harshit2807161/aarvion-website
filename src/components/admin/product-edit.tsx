@@ -1,11 +1,22 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { formatRupees } from "@/lib/format/rupees";
+import { mrpNeedsConfirm } from "@/server/admin/rules";
 import type { ProductEditBody, StaffProductRow } from "@/server/catalogue/admin";
+import { sellingPricePaise } from "@/server/catalogue/pricing";
 import type { Category } from "@/server/catalogue/schema";
 import { adminFetch, type AdminResult } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
-import { Confirm, Panel, claimsFailure, failureText } from "./product-parts";
+import {
+  Confirm,
+  Panel,
+  claimsFailure,
+  failureText,
+  mrpText,
+  parseMrp,
+  tidy,
+} from "./product-parts";
 
 const COPY = ADMIN_COPY.products;
 const MAX_INGREDIENTS = 6; // ProductEditBody.composition
@@ -17,16 +28,11 @@ type Form = {
   dosageForm: string;
   category: string;
   composition: Line[];
+  mrp: string;
   active: boolean;
 };
-type Ask = "hide" | "discard";
-
-/**
- * Pasted text often carries no-break or thin spaces, which the server refuses (staff text may hold
- * no space but U+0020). They become a normal space, and the ends are trimmed, before the text is
- * checked or sent.
- */
-const tidy = (t: string) => t.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, " ").trim();
+type Ask = "mrp" | "hide" | "discard";
+const price = (paise: number) => formatRupees(sellingPricePaise(paise));
 
 const formOf = (r: StaffProductRow): Form => ({
   name: r.name,
@@ -34,11 +40,12 @@ const formOf = (r: StaffProductRow): Form => ({
   dosageForm: r.dosageForm,
   category: r.category,
   composition: r.composition.map((c) => ({ ...c })),
+  mrp: mrpText(r.mrpPaise),
   active: r.active,
 });
 
 /**
- * The edit panel of one product: name, pack, dosage form, therapy area, composition and whether
+ * The edit panel of one product: name, pack, dosage form, therapy area, composition, MRP and whether
  * it is active. It sends only the fields that changed (`PATCH`), with the `updatedAt` the
  * row had when it was opened. A 409 `stale` keeps the typed edits and offers "Discard my edits
  * and reload" (which remounts the panel on the new row: the parent keys it by `updatedAt`) or
@@ -63,6 +70,7 @@ export function ProductEdit({
   const [failure, setFailure] = useState<{ text: string; stale: boolean } | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [busy, setBusy] = useState(false);
+  const mustConfirm = useRef(false); // the server wants the confirm flag the client did not think needed
   const form = useRef<HTMLFormElement>(null);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((p) => ({ ...p, [k]: v }));
@@ -72,6 +80,9 @@ export function ProductEdit({
       f.composition.map((c, j) => (j === i ? { ...c, [k]: v } : c)),
     );
 
+  const mrp = parseMrp(f.mrp);
+  const [mrpSeen, setMrpSeen] = useState(false); // the MRP error shows after the first blur or Save
+  const mrpErr = mrpSeen && !mrp.ok ? mrp.error : "";
   /** The fields that differ from the row, as the request carries them. */
   const diff = (): Omit<ProductEditBody, "expectedUpdatedAt" | "confirmLargeMrpChange"> => {
     const trimmed = f.composition.map((c) => ({
@@ -84,11 +95,14 @@ export function ProductEdit({
       ...(tidy(f.dosageForm) !== row.dosageForm && { dosageForm: tidy(f.dosageForm) }),
       ...(f.category !== row.category && { category: f.category as Category["slug"] }),
       ...(JSON.stringify(trimmed) !== JSON.stringify(row.composition) && { composition: trimmed }),
+      ...(mrp.ok && mrp.paise !== row.mrpPaise && { mrpPaise: mrp.paise }),
       ...(f.active !== row.active && { active: f.active }),
     };
   };
   const changes = diff();
-  const dirty = Object.keys(changes).length > 0; // after tidying: spaces alone are not an edit
+  // After tidying, spaces alone are not an edit, nor is another spelling of the same MRP; an MRP
+  // typed but not valid is, so Save can say what is wrong.
+  const dirty = Object.keys(changes).length > 0 || !mrp.ok;
 
   const requestClose = () => (dirty ? setAsk("discard") : onClose());
 
@@ -102,21 +116,23 @@ export function ProductEdit({
       if (tidy(c.ingredient) === "") e[`ingredient${i}`] = COPY.errIngredient;
       if (tidy(c.strength) === "") e[`strength${i}`] = COPY.errStrength;
     });
+    setMrpSeen(true);
     setErrs(e);
-    if (Object.keys(e).length > 0) {
+    if (Object.keys(e).length > 0 || !mrp.ok) {
       queueMicrotask(() =>
         form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
       );
     }
-    return Object.keys(e).length === 0;
+    return Object.keys(e).length === 0 && mrp.ok;
   };
 
-  const send = async () => {
+  const send = async (confirmedMrp: boolean) => {
     setBusy(true);
     setFailure(null);
     const body: ProductEditBody = {
       expectedUpdatedAt: row.updatedAt,
       ...changes,
+      ...((confirmedMrp || mustConfirm.current) && { confirmLargeMrpChange: true }),
     };
     const res: AdminResult<{ product: StaffProductRow }> = await adminFetch(
       `/api/admin/products/${row.slug}`,
@@ -124,6 +140,7 @@ export function ProductEdit({
     );
     setBusy(false);
     if (res.ok) {
+      mustConfirm.current = false;
       const p = res.data.product;
       const onlyActive = Object.keys(changes).join() === "active";
       onSaved(
@@ -134,6 +151,11 @@ export function ProductEdit({
             : COPY.nowHidden(p.name)
           : COPY.saved(p.name),
       );
+      return;
+    }
+    if (res.error === "confirm_required" && changes.mrpPaise !== undefined) {
+      mustConfirm.current = true;
+      setAsk("mrp");
       return;
     }
     if (res.error === "claims_not_allowed") {
@@ -153,14 +175,20 @@ export function ProductEdit({
     });
   };
 
-  /** Save: check, then the question before hiding, then send. */
-  const submit = (answered: { hide?: boolean } = {}) => {
+  /** Save: check, then the two questions (a big MRP change, hiding), then send. */
+  const submit = (answered: { mrp?: boolean; hide?: boolean } = {}) => {
     if (busy || !check() || Object.keys(changes).length === 0) return;
+    const bigMrp =
+      changes.mrpPaise !== undefined && mrpNeedsConfirm(row.mrpPaise, changes.mrpPaise);
+    if (!answered.mrp && bigMrp) {
+      setAsk("mrp");
+      return;
+    }
     if (!answered.hide && changes.active === false) {
       setAsk("hide");
       return;
     }
-    void send();
+    void send(bigMrp);
   };
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -169,7 +197,7 @@ export function ProductEdit({
   const yes = (kind: Ask) => {
     setAsk(null);
     if (kind === "discard") onClose();
-    else submit({ hide: true });
+    else submit({ mrp: true, hide: kind === "hide" });
   };
 
   const area = categories.find((c) => c.slug === row.category)?.name ?? row.category;
@@ -350,6 +378,50 @@ export function ProductEdit({
             </button>
           </div>
 
+          <div className="form-grid">
+            <div className={`field${mrpErr ? " invalid" : ""}`}>
+              <label htmlFor="pe-mrp">{COPY.mrp}</label>
+              <div className="input-affix">
+                <span aria-hidden="true">₹</span>
+                <input
+                  id="pe-mrp"
+                  className="input"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={f.mrp}
+                  onChange={(e) => {
+                    mustConfirm.current = false; // a new value is judged afresh
+                    set("mrp", e.target.value);
+                  }}
+                  onBlur={() => setMrpSeen(true)}
+                  aria-describedby="pe-mrp-h pe-mrp-e"
+                  aria-invalid={mrpErr ? true : undefined}
+                />
+              </div>
+              <span className="hint" id="pe-mrp-h">
+                {COPY.mrpHint}
+              </span>
+              <span className="err" id="pe-mrp-e">
+                {mrpErr}
+              </span>
+            </div>
+            <div className="field">
+              <span className="lbl">{COPY.selling}</span>
+              <div className={`price-preview${!mrp.ok && f.mrp.trim() ? " bad" : ""}`}>
+                {mrp.ok ? (
+                  <>
+                    <span>{COPY.selling}</span>
+                    <b>{price(mrp.paise)}</b>
+                    <span>{COPY.sellingFormula}</span>
+                  </>
+                ) : (
+                  <span className="muted">{f.mrp.trim() ? COPY.cannotCompute : COPY.enterMrp}</span>
+                )}
+              </div>
+              <span className="hint">{COPY.sellingNote}</span>
+            </div>
+          </div>
+
           <div className="field">
             <span className="lbl" id="pe-active-l">
               {COPY.activeLabel}
@@ -366,6 +438,20 @@ export function ProductEdit({
           <p className="note-info">{COPY.auditNote}</p>
         </form>
       </Panel>
+      {ask === "mrp" && mrp.ok && (
+        <Confirm
+          title={COPY.confirmMrpTitle(formatRupees(row.mrpPaise), formatRupees(mrp.paise))}
+          body={COPY.confirmMrpBody}
+          rows={[
+            [COPY.was, COPY.wasNow(formatRupees(row.mrpPaise), price(row.mrpPaise))],
+            [COPY.now, COPY.wasNow(formatRupees(mrp.paise), price(mrp.paise))],
+          ]}
+          ok={COPY.confirmMrpOk}
+          danger
+          onYes={() => yes("mrp")}
+          onNo={() => setAsk(null)}
+        />
+      )}
       {ask === "hide" && (
         <Confirm
           title={COPY.hideTitle(row.name)}

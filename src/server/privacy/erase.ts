@@ -223,7 +223,7 @@ export async function eraseUser(i: { requestId: ObjectId; now: Date }): Promise<
       await getDeps().files.delete(key);
       files++;
     } catch (err) {
-      log.warn("erase file delete failed", { err: err instanceof Error ? err.name : "unknown" });
+      log.error("erase file delete failed", err);
     }
   }
   return { ok: true, counts: { ...outcome.counts, files } };

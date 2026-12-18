@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
+import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { LiveRegion } from "@/components/feedback/live-region";
 import { Toaster } from "@/components/feedback/toast";
@@ -55,7 +56,11 @@ const OPEN: DeletionRequestView = {
 const IN = { state: "in", name: "Asha", id: "aaa" } as const;
 const text = () => document.body.textContent!.replace(/\s+/g, " ");
 const live = () => document.getElementById("live")!;
-const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+/** Effects flushed first, so the watch's listener is attached before the event (docs/dev/testing.md). */
+const wake = async () => {
+  await act(async () => {});
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+};
 const switchEl = () => screen.getByRole("switch", { name: C.newsLabel });
 const deleteButton = () => screen.getByRole("button", { name: C.deleteButton });
 
@@ -527,5 +532,103 @@ describe("PrivacyPage: copy", () => {
   it("says nothing that findClaims flags", async () => {
     const { container } = await renderLoaded();
     expect(findClaims(container.textContent ?? "")).toEqual([]);
+  });
+});
+
+describe("PrivacyPage: who, and failures (P12 M1, M2)", () => {
+  it("a session without a user id is a failure: nothing personal is asked for or shown", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha" });
+    render(<PrivacyPage />);
+    expect(await screen.findByText(C.failed)).toBeInTheDocument();
+    expect(getProfile).not.toHaveBeenCalled();
+    expect(getDeletion).not.toHaveBeenCalled();
+  });
+
+  it("another user signing in in place clears the live region and the toast", async () => {
+    await renderLoaded();
+    mark.mockResolvedValue({
+      ok: true,
+      profile: {
+        ...PROFILE,
+        consents: {
+          ...PROFILE.consents!,
+          marketing: { optedIn: true, at: PROFILE.consents!.termsAt },
+        },
+      },
+    });
+    await userEvent.click(switchEl());
+    await waitFor(() => expect(document.querySelector(".toast")).not.toBeNull());
+    session.mockResolvedValue({ state: "in", name: "Ravi", id: "bbb" });
+    getProfile.mockResolvedValue({ ok: true, profile: { ...PROFILE, name: "Ravi Kumar" } });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    await waitFor(() => expect(document.querySelector(".toast")).toBeNull());
+    expect(live()).toHaveTextContent("");
+  });
+
+  it("a failure is spoken, and Try again puts focus on the result", async () => {
+    session.mockResolvedValue({ state: "unknown" });
+    render(
+      <>
+        <PrivacyPage />
+        <LiveRegion />
+      </>,
+    );
+    await screen.findByText(C.failed);
+    await waitFor(() => expect(live()).toHaveTextContent(C.failed));
+    await userEvent.click(screen.getByRole("button", { name: C.retry }));
+    await waitFor(() => expect(screen.getByText(C.failed).closest("p")).toHaveFocus());
+  });
+});
+
+describe("PrivacyPage: fix-wave carries (P12 PR 4)", () => {
+  it("a 429 in the dialog locks Request deletion until its wait has passed (P9 M4)", async () => {
+    await renderLoaded();
+    askDeletion.mockResolvedValue({ ok: false, error: "rate_limited", retryAfterSec: 1 });
+    await userEvent.click(deleteButton());
+    const dialog = await screen.findByRole("dialog");
+    const go = within(dialog).getByRole("button", { name: "Request deletion" });
+    await userEvent.click(go);
+    await within(dialog).findByText(C.deleteLimited("1 minute"));
+    expect(go).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(go);
+    expect(askDeletion).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(go).not.toHaveAttribute("aria-disabled"), { timeout: 3_000 });
+    await userEvent.click(go);
+    expect(askDeletion).toHaveBeenCalledTimes(2);
+  });
+
+  it("a 401 in the dialog puts focus on the panel's Sign in, not the page (P9 M6)", async () => {
+    await renderLoaded();
+    askDeletion.mockResolvedValue({ ok: false, error: "unauthenticated" });
+    await userEvent.click(deleteButton());
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Request deletion" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: C.signIn })).toHaveFocus());
+  });
+
+  it("when the status read after a request fails once, it reads again and shows the server's day (M7)", async () => {
+    await renderLoaded();
+    askDeletion.mockResolvedValue({ ok: true });
+    getDeletion
+      .mockResolvedValueOnce({ ok: false, error: "network" })
+      .mockResolvedValueOnce({ ok: true, request: OPEN });
+    await userEvent.click(deleteButton());
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Request deletion" }),
+    );
+    expect(await screen.findByText(C.deleteStatus("1 Dec 2026"))).toBeInTheDocument();
+  });
+
+  it("a download still being prepared is cancelled when the page leaves (P9 B N1)", async () => {
+    await renderLoaded();
+    exportFile.mockReturnValue(new Promise(() => {}));
+    await userEvent.click(screen.getByRole("button", { name: C.exportButton }));
+    const signal = exportFile.mock.calls[0]?.[0];
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal!.aborted).toBe(false);
+    session.mockResolvedValue({ state: "out" });
+    await wake();
+    await screen.findByRole("heading", { name: C.signedOutTitle });
+    expect(signal!.aborted).toBe(true);
   });
 });

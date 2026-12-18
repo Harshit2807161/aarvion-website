@@ -168,6 +168,10 @@ export const CHECKOUT_COPY = {
     tooOften: "You’ve tried to place an order too many times. Try again in an hour.",
     signedOut: "You’re signed out. Sign in again, then place the order.",
     failed: "We couldn’t place your order. Check your connection and try again.",
+    // NEW: an earlier unpaid order of this cart turned out to be paid (it took the cart).
+    earlierPaid:
+      "Your earlier order for this cart has just been paid, so there is nothing to pay again.",
+    earlierPaidLink: (number: string) => `See order ${number}`,
     /** Same words as the cart's notice (cart-sync.tsx), already listed for approval. */
     removed: "A medicine in your cart is no longer available, so it was removed.",
   },
