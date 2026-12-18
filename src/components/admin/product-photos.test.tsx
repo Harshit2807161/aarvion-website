@@ -338,6 +338,49 @@ describe("while a file is going up", () => {
   });
 });
 
+describe("progress and recovery", () => {
+  it("says what is uploading in a status line, then how many photos are ready", async () => {
+    let release!: (r: Response) => void;
+    const wait = new Promise<Response>((r) => (release = r));
+    api((c) => (c.method === "POST" ? (wait as unknown as Response) : undefined));
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    expect(within(dlg).getByRole("status")).toHaveTextContent("Uploading front.png…");
+    await act(async () => release(json(201, { image: { src: media(1), width: 8, height: 8 } })));
+    expect(within(dlg).getByRole("status")).toHaveTextContent("1 photo ready");
+  });
+
+  it("a failed read of the product offers Try again", async () => {
+    let fail = true;
+    api((c) =>
+      c.method === "GET" && c.path === "/api/admin/products/bemptor" && fail
+        ? json(500, { error: "server" })
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/could not be loaded/);
+    fail = false;
+    fireEvent.click(within(dlg).getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(within(dlg).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("the cutout input is named for what it does, and the label dims at the limit", async () => {
+    api();
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("cut.png")], "Add cutout");
+    expect(within(dlg).getByLabelText("Replace cutout")).toBeInTheDocument();
+    await add(
+      dlg,
+      Array.from({ length: 6 }, (_, i) => file(`p${i}.png`)),
+    );
+    expect(dlg.querySelector("label[for='pp-add']")).toHaveClass("off");
+  });
+});
+
 describe("saving", () => {
   it.each([
     [409, "stale", /changed while you were working/],
