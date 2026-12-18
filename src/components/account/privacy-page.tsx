@@ -5,10 +5,10 @@
  * out are `AccountShell`'s): the marketing switch, what the customer agreed to, the data download
  * and the deletion request. It loads behind `PrivacyLoader`'s leaf Suspense.
  *
- * Privacy rules, as on /account: it asks the session first and the profile and the deletion
- * request only when someone is signed in; a 401 from any call shows the sign-in panel;
- * `useSignedOutWatch` replaces the page (and clears the live region) when the session ends or
- * another user signs in. The body is keyed by the user id, and every box drops an answer that
+ * Privacy rules, as on /account (`useAccountView`): the session first, and the profile and the
+ * deletion request only when someone is signed in; a 401 from any call shows the sign-in panel; the
+ * watch replaces the page (and clears the live region and the toast) when the session ends or
+ * another user signs in, and hides it on a back/forward-cache restore. The body is keyed by the user id, and every box drops an answer that
  * arrives after it unmounted, so a late switch change, a late file or a late deletion request
  * never shows, toasts or saves anything for the person who left.
  *
@@ -19,13 +19,10 @@
  */
 import Link from "next/link";
 import { Fragment, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { LOGIN_COPY, waitText } from "@/components/auth/login-copy";
-import { fetchSessionState } from "@/components/auth/session-state";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
-import { clearAnnouncement } from "@/components/feedback/live-region";
-import { dismissToast, toast } from "@/components/feedback/toast";
+import { toast } from "@/components/feedback/toast";
 import { ROUTES } from "@/config/routes";
 import { formatIstDay, istDayOf } from "@/components/rx/rx-page-copy";
 import {
@@ -41,18 +38,7 @@ import { ACCOUNT_ROUTES } from "./account-routes";
 import { DeleteDialog } from "./delete-dialog";
 import { ProfileLoading } from "./profile-loading";
 import { SignInPanel } from "./sign-in-panel";
-import { useSignedOutWatch } from "./use-signed-out-watch";
-
-type View =
-  | { kind: "loading" }
-  | { kind: "out" }
-  | { kind: "failed" }
-  | {
-      kind: "in";
-      profile: ProfileView;
-      request: DeletionRequestView | null;
-      userId: string | null;
-    };
+import { AccountFailed, type AccountRead, useAccountView } from "./use-account-view";
 
 // The prototype's download and trash glyphs, drawn here and not in `Icon`: that set is first-load code
 // (the home and product budgets), and these two are used only on this lazy page.
@@ -81,18 +67,15 @@ function BoxIcon({ d }: { d: string[] }) {
 const HEADING_ID = "privacy-heading";
 const NEXT = ACCOUNT_ROUTES.privacy;
 
-/** The session first, then (signed in only) the profile and the deletion request together. */
-async function readView(signal: AbortSignal): Promise<View> {
-  const session = await fetchSessionState();
-  if (session.state !== "in") return { kind: session.state === "out" ? "out" : "failed" };
-  if (signal.aborted) return { kind: "loading" };
+type Privacy = { profile: ProfileView; request: DeletionRequestView | null };
+const IDS = { heading: HEADING_ID, failed: "privacy-failed" };
+
+/** The profile and the deletion request together (after `useAccountView`'s session read). */
+async function readPrivacy(signal: AbortSignal): Promise<AccountRead<Privacy>> {
   const [p, d] = await Promise.all([fetchProfile(signal), getDeletionRequest(signal)]);
-  if (!p.ok || !d.ok) {
-    const out =
-      (!p.ok && p.error === "unauthenticated") || (!d.ok && d.error === "unauthenticated");
-    return { kind: out ? "out" : "failed" };
-  }
-  return { kind: "in", profile: p.profile, request: d.request, userId: session.id ?? null };
+  if (p.ok && d.ok) return { ok: true, data: { profile: p.profile, request: d.request } };
+  const out = (!p.ok && p.error === "unauthenticated") || (!d.ok && d.error === "unauthenticated");
+  return { ok: false, error: out ? "unauthenticated" : "failed" };
 }
 
 /** An ISO instant as the store words a day: "1 Dec 2026". */
@@ -373,97 +356,29 @@ function DeleteBox({
 }
 
 export function PrivacyPage() {
-  const [view, setView] = useState<View>({ kind: "loading" });
-  const reading = useRef<AbortController | null>(null);
-  const shown = useRef<View["kind"]>("loading");
-  const focusHeading = useRef(false);
-  useEffect(() => {
-    shown.current = view.kind;
-  }, [view.kind]);
-
-  // After a sign-in that brings the page in place of the panel, focus goes to its heading.
-  useEffect(() => {
-    if (view.kind !== "in" || !focusHeading.current) return;
-    focusHeading.current = false;
-    document.getElementById(HEADING_ID)?.focus();
-  }, [view.kind]);
-
-  /** Reads again; a newer read replaces one in flight, and an unmount drops the answer. */
-  const load = useCallback((afterSignIn = false) => {
-    reading.current?.abort();
-    const ctrl = new AbortController();
-    reading.current = ctrl;
-    void readView(ctrl.signal).then((v) => {
-      if (ctrl.signal.aborted) return;
-      // A failed re-read after a sign-in event keeps what is showing.
-      if (v.kind === "failed" && shown.current === "in") return;
-      if (afterSignIn && shown.current === "out" && v.kind === "in") focusHeading.current = true;
-      setView(v);
-    });
-  }, []);
-
-  const onSignedOut = useCallback(() => {
-    reading.current?.abort();
-    // A toast may still be in the live region: no account text may stay after sign-out.
-    clearAnnouncement();
-    dismissToast();
-    setView({ kind: "out" });
-  }, []);
-  useSignedOutWatch(onSignedOut, view.kind === "in", view.kind === "in" ? view.userId : null);
-
-  useEffect(() => {
-    load();
-    const onSignedIn = () => load(true);
-    window.addEventListener(SIGNED_IN_EVENT, onSignedIn);
-    return () => {
-      window.removeEventListener(SIGNED_IN_EVENT, onSignedIn);
-      reading.current?.abort();
-    };
-  }, [load]);
+  const { view, update, retry, signedOut } = useAccountView(readPrivacy, IDS);
 
   const userId = view.kind === "in" ? view.userId : null;
   // Only the user these boxes belong to: a stale closure must not bring data back for another.
   const onProfile = useCallback(
-    (profile: ProfileView) =>
-      setView((v) => (v.kind === "in" && v.userId === userId ? { ...v, profile } : v)),
-    [userId],
+    (profile: ProfileView) => {
+      if (userId) update(userId, (d) => ({ ...d, profile }));
+    },
+    [update, userId],
   );
   const onRequest = useCallback(
-    (request: DeletionRequestView) =>
-      setView((v) => (v.kind === "in" && v.userId === userId ? { ...v, request } : v)),
-    [userId],
+    (request: DeletionRequestView) => {
+      if (userId) update(userId, (d) => ({ ...d, request }));
+    },
+    [update, userId],
   );
 
   if (view.kind === "loading") return <ProfileLoading />;
-
-  if (view.kind === "out") {
-    return <SignInPanel next={NEXT} count="In" returnFocusId={HEADING_ID} />;
-  }
-
-  if (view.kind === "failed") {
-    return (
-      <div className="acct-msg">
-        <p className="note note--bad">
-          <Icon name="alert" size={22} />
-          <span>{C.failed}</span>
-        </p>
-        <div>
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setView({ kind: "loading" });
-              load();
-            }}
-          >
-            {C.retry}
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  if (view.kind === "out") return <SignInPanel next={NEXT} count="In" returnFocusId={HEADING_ID} />;
+  if (view.kind === "failed") return <AccountFailed id={IDS.failed} onRetry={retry} />;
 
   return (
-    <Fragment key={view.userId ?? "user"}>
+    <Fragment key={view.userId}>
       <div className="tab-head">
         <h2 id={HEADING_ID} tabIndex={-1}>
           {C.privacyTitle}
@@ -471,10 +386,10 @@ export function PrivacyPage() {
         <p>{C.privacySub}</p>
       </div>
       <div className="privacy">
-        <MessagesBox profile={view.profile} onProfile={onProfile} onSignedOut={onSignedOut} />
-        <ConsentsBox profile={view.profile} />
-        <ExportBox onSignedOut={onSignedOut} />
-        <DeleteBox request={view.request} onRequest={onRequest} onSignedOut={onSignedOut} />
+        <MessagesBox profile={view.data.profile} onProfile={onProfile} onSignedOut={signedOut} />
+        <ConsentsBox profile={view.data.profile} />
+        <ExportBox onSignedOut={signedOut} />
+        <DeleteBox request={view.data.request} onRequest={onRequest} onSignedOut={signedOut} />
       </div>
     </Fragment>
   );

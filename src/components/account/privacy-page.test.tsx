@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
+import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { LiveRegion } from "@/components/feedback/live-region";
 import { Toaster } from "@/components/feedback/toast";
@@ -55,7 +56,11 @@ const OPEN: DeletionRequestView = {
 const IN = { state: "in", name: "Asha", id: "aaa" } as const;
 const text = () => document.body.textContent!.replace(/\s+/g, " ");
 const live = () => document.getElementById("live")!;
-const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+/** Effects flushed first, so the watch's listener is attached before the event (docs/dev/testing.md). */
+const wake = async () => {
+  await act(async () => {});
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+};
 const switchEl = () => screen.getByRole("switch", { name: C.newsLabel });
 const deleteButton = () => screen.getByRole("button", { name: C.deleteButton });
 
@@ -527,5 +532,44 @@ describe("PrivacyPage: copy", () => {
   it("says nothing that findClaims flags", async () => {
     const { container } = await renderLoaded();
     expect(findClaims(container.textContent ?? "")).toEqual([]);
+  });
+});
+
+describe("PrivacyPage: who, and failures (P12 M1, M2)", () => {
+  it("a session without a user id is a failure: nothing personal is asked for or shown", async () => {
+    session.mockResolvedValue({ state: "in", name: "Asha" });
+    render(<PrivacyPage />);
+    expect(await screen.findByText(C.failed)).toBeInTheDocument();
+    expect(getProfile).not.toHaveBeenCalled();
+    expect(getDeletion).not.toHaveBeenCalled();
+  });
+
+  it("another user signing in in place clears the live region and the toast", async () => {
+    await renderLoaded();
+    mark.mockResolvedValue({
+      ok: true,
+      profile: { ...PROFILE, consents: { ...PROFILE.consents!, marketing: { optedIn: true, at: PROFILE.consents!.termsAt } } },
+    });
+    await userEvent.click(switchEl());
+    await waitFor(() => expect(document.querySelector(".toast")).not.toBeNull());
+    session.mockResolvedValue({ state: "in", name: "Ravi", id: "bbb" });
+    getProfile.mockResolvedValue({ ok: true, profile: { ...PROFILE, name: "Ravi Kumar" } });
+    await act(async () => void window.dispatchEvent(new Event(SIGNED_IN_EVENT)));
+    await waitFor(() => expect(document.querySelector(".toast")).toBeNull());
+    expect(live()).toHaveTextContent("");
+  });
+
+  it("a failure is spoken, and Try again puts focus on the result", async () => {
+    session.mockResolvedValue({ state: "unknown" });
+    render(
+      <>
+        <PrivacyPage />
+        <LiveRegion />
+      </>,
+    );
+    await screen.findByText(C.failed);
+    await waitFor(() => expect(live()).toHaveTextContent(C.failed));
+    await userEvent.click(screen.getByRole("button", { name: C.retry }));
+    await waitFor(() => expect(screen.getByText(C.failed).closest("p")).toHaveFocus());
   });
 });

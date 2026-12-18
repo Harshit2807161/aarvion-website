@@ -49,9 +49,13 @@ async function expectNoAccountCode(page: Page, path: string) {
   const line = `first-load chunks ${path} (${urls.length}): ${urls.map((u) => new URL(u).pathname).join(", ")}`;
   console.log(line);
   test.info().annotations.push({ type: "first-load chunks", description: line });
+  // A check that read nothing must not pass: at least one chunk, and every one fetched.
+  expect(urls.length).toBeGreaterThan(0);
   const hits: string[] = [];
   for (const url of urls) {
-    const body = await (await page.request.get(url)).text();
+    const res = await page.request.get(url);
+    expect(res.ok(), `${new URL(url).pathname} answered ${res.status()}`).toBe(true);
+    const body = await res.text();
     for (const marker of ACCOUNT_MARKERS) {
       if (body.includes(marker)) hits.push(`${new URL(url).pathname} holds "${marker}"`);
     }

@@ -6,10 +6,9 @@
  * Undo). It loads behind `AddressesLoader`'s leaf Suspense, so none of it is in any page's
  * first-load JS.
  *
- * It follows `ProfilePage`: the session first and the book only when someone is signed in; a 401
- * from any call shows the sign-in panel; `useSignedOutWatch` (compared on the loaded user id)
- * replaces the page, the live region and the toast with the panel when the session ends or another
- * user signs in. `Book` is keyed by that user id, so a different user never inherits an open form,
+ * Loading, the session watch, a user switch, a back/forward-cache restore and failures are
+ * `useAccountView`'s, as on `ProfilePage`; a 401 from any call shows the sign-in panel. `Book` is
+ * keyed by the loaded user id, so a different user never inherits an open form,
  * and an answer that arrives after it left the screen (sign-out, user switch, navigation) changes
  * nothing and says nothing: no toast, no announcement, no data.
  *
@@ -19,15 +18,11 @@
  * form focuses its title; saved, updated and set as default focus that card's Edit; Remove and
  * Cancel focus Add address.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { SIGNED_IN_EVENT } from "@/components/auth/events";
+import { useEffect, useRef, useState } from "react";
 import { waitText } from "@/components/auth/login-copy";
 import { formatMobile } from "@/components/auth/phone";
-import { fetchSessionState } from "@/components/auth/session-state";
 import { Button } from "@/components/base/button.client";
-import { Icon } from "@/components/base/icon";
 import { AddressForm } from "@/components/checkout/address-form";
-import { clearAnnouncement } from "@/components/feedback/live-region";
 import { dismissToast, toast } from "@/components/feedback/toast";
 import type { AddressView } from "@/server/account/addresses";
 import {
@@ -41,13 +36,7 @@ import { ACCOUNT_COPY as C } from "./account-copy";
 import { ACCOUNT_ROUTES } from "./account-routes";
 import { ProfileLoading } from "./profile-loading";
 import { SignInPanel } from "./sign-in-panel";
-import { useSignedOutWatch } from "./use-signed-out-watch";
-
-type View =
-  | { kind: "loading" }
-  | { kind: "out" }
-  | { kind: "failed" }
-  | { kind: "in"; addresses: AddressView[]; userId: string | null };
+import { AccountFailed, type AccountRead, useAccountView } from "./use-account-view";
 
 const HEADING_ID = "addresses-heading";
 const ADD_ID = "addr-add";
@@ -56,15 +45,12 @@ const FORM_ID = "co-form";
 const MAX = 10;
 const editId = (id: string) => `addr-edit-${id}`;
 
-/** The session first, then (signed in only) the book: a signed-out visitor never asks for it. */
-async function readView(signal: AbortSignal): Promise<View> {
-  const session = await fetchSessionState();
-  if (session.state !== "in") return { kind: session.state === "out" ? "out" : "failed" };
-  if (signal.aborted) return { kind: "loading" };
+const IDS = { heading: HEADING_ID, failed: "addresses-failed" };
+
+const readBook = async (signal: AbortSignal): Promise<AccountRead<AddressView[]>> => {
   const r = await listAddresses(signal);
-  if (r.ok) return { kind: "in", addresses: r.addresses, userId: session.id ?? null };
-  return { kind: r.error === "unauthenticated" ? "out" : "failed" };
-}
+  return r.ok ? { ok: true, data: r.addresses } : r;
+};
 
 /** `null` is closed; `edit` is the address being edited, `null` for a new one. */
 type FormState = { key: number; edit: AddressView | null } | null;
@@ -322,93 +308,21 @@ function Book({
 }
 
 export function AddressesPage() {
-  const [view, setView] = useState<View>({ kind: "loading" });
-  const reading = useRef<AbortController | null>(null);
-  const shown = useRef<View["kind"]>("loading");
-  const focusHeading = useRef(false);
-  useEffect(() => {
-    shown.current = view.kind;
-  }, [view.kind]);
-
-  // After a sign-in that brings the book in place of the panel, focus goes to its heading: the
-  // panel's Sign in is gone, so the dialog would otherwise return focus to the header pill.
-  useEffect(() => {
-    if (view.kind !== "in" || !focusHeading.current) return;
-    focusHeading.current = false;
-    document.getElementById(HEADING_ID)?.focus();
-  }, [view.kind]);
-
-  /** Reads again; a newer read replaces one in flight, and an unmount drops the answer. */
-  const load = useCallback((afterSignIn = false) => {
-    reading.current?.abort();
-    const ctrl = new AbortController();
-    reading.current = ctrl;
-    void readView(ctrl.signal).then((v) => {
-      if (ctrl.signal.aborted) return;
-      // A failed re-read after a sign-in event keeps what is showing.
-      if (v.kind === "failed" && shown.current === "in") return;
-      if (afterSignIn && shown.current === "out" && v.kind === "in") focusHeading.current = true;
-      setView(v);
-    });
-  }, []);
-
-  const onSignedOut = useCallback(() => {
-    reading.current?.abort();
-    // An announcement may still hold a name or an address: none may stay. (The toast leaves with
-    // `Book`, which unmounts here.)
-    clearAnnouncement();
-    setView({ kind: "out" });
-  }, []);
-  useSignedOutWatch(onSignedOut, view.kind === "in", view.kind === "in" ? view.userId : null);
-
-  useEffect(() => {
-    load();
-    const onSignedIn = () => load(true);
-    window.addEventListener(SIGNED_IN_EVENT, onSignedIn);
-    return () => {
-      window.removeEventListener(SIGNED_IN_EVENT, onSignedIn);
-      reading.current?.abort();
-    };
-  }, [load]);
+  const { view, update, retry, signedOut } = useAccountView(readBook, IDS);
 
   if (view.kind === "loading") return <ProfileLoading />;
-
   if (view.kind === "out") {
     return <SignInPanel next={ACCOUNT_ROUTES.addresses} count="In" returnFocusId={HEADING_ID} />;
   }
-
-  if (view.kind === "failed") {
-    return (
-      <div className="acct-msg">
-        <p className="note note--bad">
-          <Icon name="alert" size={22} />
-          <span>{C.failed}</span>
-        </p>
-        <div>
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setView({ kind: "loading" });
-              load();
-            }}
-          >
-            {C.retry}
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  if (view.kind === "failed") return <AccountFailed id={IDS.failed} onRetry={retry} />;
 
   const loadedFor = view.userId;
   return (
     <Book
-      key={loadedFor ?? "user"}
-      addresses={view.addresses}
-      onBook={(addresses) =>
-        // Only the user this book belongs to: a stale closure must not bring addresses back.
-        setView((v) => (v.kind === "in" && v.userId === loadedFor ? { ...v, addresses } : v))
-      }
-      onSignedOut={onSignedOut}
+      key={loadedFor}
+      addresses={view.data}
+      onBook={(addresses) => update(loadedFor, () => addresses)}
+      onSignedOut={signedOut}
     />
   );
 }
