@@ -18,7 +18,8 @@ dashboard steps below are **not verified here**.
 - Admin page: the dashboard's "Payment mismatches" count and its queue (the admin screens are a
   later task); the API is `GET /api/admin/queues/mismatches`.
 - Each row names the order number, the gateway payment id (`pay_…`), the `reason`, the `source`
-  that saw it (`checkout`, `webhook`, `reconcile` or `staff`, a staff "check again"), the amount the gateway captured and
+  that saw it (`checkout`, `webhook`, `reconcile`, `staff` (a staff "check again"), `customer_cancel` or
+  `placement` (the gateway check before a customer's cancel or a supersede)), the amount the gateway captured and
   the amount the order expected, both in paise. A payment is listed once however many times it was
   reported.
 
@@ -55,7 +56,16 @@ After six failed gateway checks in a row the cron stops asking about a prepaid o
 the dashboard's "Check blocked" count and `GET /api/admin/orders?queue=check_blocked`. On the
 order's admin page, operations and admin get the buttons "Check again" and "Cancel unpaid" (it asks
 first). The order's plain "Cancel" is not offered on such an order and the server refuses it
-(`use_cancel_unpaid`, 409): it would not ask the gateway. Underneath, staff act with `POST /api/admin/orders/<number>/payment-check` `{ action, expectedRev }` (`expectedRev` is the
+(`use_cancel_unpaid`, 409): it would not ask the gateway. The customer's own cancel and the
+supersede of an earlier unpaid order (the customer places the same cart again) ask the gateway
+first, as Cancel unpaid does: a payment that pays the order places it (not cancelled; at checkout
+the shopper is told their earlier order went through, with a link to it). A captured payment the
+order cannot take (another amount, partly refunded) becomes a mismatch row here (source
+`customer_cancel` or `placement`) and the order stays unpaid and blocked; if the gateway cannot
+answer, nothing is cancelled. In both cases the customer's cancel answers 409
+`payment_check_unavailable` ("We're checking your payment…") and the supersede leaves the older order
+in place, so **two unpaid orders of one cart can coexist**: the older one stays in "Payment checks
+blocked" (the cron no longer checks it) until you settle it, or the webhook reports a payment. Underneath, staff act with `POST /api/admin/orders/<number>/payment-check` `{ action, expectedRev }` (`expectedRev` is the
 order's `rev` as the screen showed it; a different one is `stale`):
 
 - **recheck** ("Check again"): the server lists the gateway order's payments and applies every

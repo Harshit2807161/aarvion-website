@@ -247,6 +247,11 @@ export const ORDER_COPY = {
     // NEW
     notCancellable:
       "This order is already being packed, so it can’t be cancelled here. Contact us for help.",
+    // NEW: an unpaid order whose payment the gateway could not be asked about (nothing changed).
+    checkingPayment: "We’re checking your payment. Please try again in a few minutes.",
+    // NEW: the payment came through as the customer cancelled: the order is placed, not cancelled.
+    paymentReceived:
+      "Your payment has just come through, so your order is placed. You can still cancel it for a full refund.",
     failed: "We couldn’t cancel the order. Try again.",
     done: "Order cancelled.",
     doneRefund: " Your refund has started.",

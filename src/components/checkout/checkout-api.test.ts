@@ -62,7 +62,25 @@ describe("checkout api", () => {
 
   it("a 409 price_changed carries the fresh cart", async () => {
     fetchMock.mockResolvedValue(reply(409, { error: "price_changed", cart, cartRev: 4 }));
-    expect(await placeOrder(PLACE)).toEqual({ ok: false, error: "price_changed", cart, cartRev: 4 });
+    expect(await placeOrder(PLACE)).toEqual({
+      ok: false,
+      error: "price_changed",
+      cart,
+      cartRev: 4,
+    });
+  });
+
+  it("a 409 earlier_order_paid carries the order number, and only a well-formed one", async () => {
+    fetchMock.mockResolvedValue(
+      reply(409, { error: "earlier_order_paid", orderNumber: "AAR-2026-00041" }),
+    );
+    expect(await placeOrder(PLACE)).toEqual({
+      ok: false,
+      error: "earlier_order_paid",
+      orderNumber: "AAR-2026-00041",
+    });
+    fetchMock.mockResolvedValue(reply(409, { error: "earlier_order_paid", orderNumber: "../x" }));
+    expect(await placeOrder(PLACE)).toEqual({ ok: false, error: "earlier_order_paid" });
   });
 
   it("posts the placement as JSON and reports a replay", async () => {
