@@ -12,11 +12,11 @@ PRs ([project plan](plan/project-plan.md), Context, point 3); every ruling made 
 
 ## Current state
 
-**As of 2026-12-18, `main` is at `a0fac055` (#520). Every planned phase is built; nothing is
+**As of 2026-12-18, `main` is at `ba4da32b` (#521). Every planned phase is built; nothing is
 deployed.** The UI phase, K+R, O (orders and payments), N (notifications), D (admin), P (customer
 account), B1 (bulk-order enquiries) and H (hardening) are complete, each with its finish-review
 gate; the execution ledgers are in [decisions/](decisions/) (`phase-<x>-ledger.md`). The courier-return
-and out-of-stock flow (D24 I2) landed in #520 and waits for the owner's confirmation (row 41).
+and out-of-stock flow (D24 I2) landed in #520 and #521 and waits for the owner's confirmation (row 41).
 
 Phase H's finish review (H16: 0 Critical, 3 Important, 21 Minor) passed every check and is being
 fixed in six PRs: the production gate now runs the whole env schema (#522), the launch-operations
@@ -282,7 +282,7 @@ what each phase carried.
 1. Read [AGENTS.md](../AGENTS.md), this page, [dev/README.md](dev/README.md) and the
    [project plan](plan/project-plan.md).
 2. See what changed since "Current state" was written:
-   `git fetch origin && git log --oneline a0fac055..origin/main` (the `main` commit this page was last refreshed at), `gh pr list --state open`, and
+   `git fetch origin && git log --oneline ba4da32b..origin/main` (the `main` commit this page was last refreshed at), `gh pr list --state open`, and
    the `[Unreleased]` section of the CHANGELOG. Update "Current state" first if it is stale.
 3. Find each task's status by matching merged and open PR branch names against the task table
    (the plan names every branch), and read new rulings in `docs/decisions/rulings.md`. If you
