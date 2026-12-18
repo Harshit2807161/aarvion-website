@@ -8,6 +8,15 @@ import { CATEGORY_LIST } from "@/server/catalogue/categories";
 import { Rails } from "./rails";
 
 const products = publicCatalogue();
+/** Heart and eye care whole, one diabetes and one respiratory product: two own rails and a shared one. */
+const firstOf = (cat: string) => products.find((p) => p.category === cat)!;
+const shared = products.filter(
+  (p) =>
+    p.category === "cardiology" ||
+    p.category === "ophthalmology" ||
+    p === firstOf("diabetology") ||
+    p === firstOf("respiratory"),
+);
 
 function setup(list = products) {
   const { container } = render(<Rails model={homeModel(list, CATEGORY_LIST)} />);
@@ -15,8 +24,22 @@ function setup(list = products) {
 }
 
 describe("Rails", () => {
+  it("is the #medicines block of a rail per live area, in category order", () => {
+    const rails = [...setup().querySelectorAll("section.rail")];
+    expect(rails.map((r) => r.id)).toEqual([
+      "heart-care",
+      "diabetes-care",
+      "eye-care",
+      "respiratory-care",
+      "digestive-care",
+      "bone-and-joint-care",
+      "urinary-care",
+    ]);
+    expect(setup().querySelectorAll("aside.rail-aside")).toHaveLength(0);
+  });
+
   it("is the #medicines block of three rails, each titled by its heading", () => {
-    const c = setup();
+    const c = setup(shared);
     expect(c.querySelector("div.meds.wrap#medicines")).not.toBeNull();
     const rails = [...c.querySelectorAll("section.rail")];
     expect(rails.map((r) => r.id)).toEqual(["heart-care", "eye-care", "diabetes-care"]);
@@ -38,7 +61,7 @@ describe("Rails", () => {
   });
 
   it("marks each rail for the scroll film and gives it its rise", () => {
-    const rails = [...setup().querySelectorAll("section.rail")] as HTMLElement[];
+    const rails = [...setup(shared).querySelectorAll("section.rail")] as HTMLElement[];
     expect(rails.map((r) => r.dataset.act)).toEqual(["pass", "pass", "pass"]);
     expect(rails.map((r) => r.getAttribute("data-in"))).toEqual([
       "0 .4 out",
@@ -48,28 +71,32 @@ describe("Rails", () => {
     expect(rails.map((r) => r.style.getPropertyValue("--rise"))).toEqual(["80px", "110px", "90px"]);
   });
 
-  it("lists the heart pockets in shelf order, 11 in all, each pocket row sized by --n", () => {
+  it("lists the heart pockets in shelf order, 51 in all, each pocket row sized by --n", () => {
     const c = setup();
     const heart = c.querySelector("#heart-care")!;
     expect([...heart.querySelectorAll("li.pocket")].map((li) => li.id)).toEqual([
       "p-sacuwin-50",
       "p-sacuwin-100",
       "p-sacuwin-200",
-      "p-bemptor-180",
       "p-bemptor-r40",
+      "p-pitatab-2",
+      "p-pitatab-4",
+      "p-pitatab-f",
+      "p-irbepex-am",
+      "p-telmineo-ct",
     ]);
-    expect(c.querySelectorAll("li.pocket")).toHaveLength(11);
+    expect(c.querySelectorAll("li.pocket")).toHaveLength(51);
     const row = heart.querySelector(".rail-body > .rail-strip > ul.rail-row") as HTMLElement;
     expect(row.id).toBe("row-heart-care");
-    expect(row.style.getPropertyValue("--n")).toBe("5");
+    expect(row.style.getPropertyValue("--n")).toBe("9");
     expect(heart.querySelector("li.pocket h3.pocket-name")).not.toBeNull();
   });
 
   it("counts the medicines; View all links to each single-category rail, not the shared one", () => {
-    const rails = [...setup().querySelectorAll("section.rail")];
+    const rails = [...setup(shared).querySelectorAll("section.rail")];
     expect(rails.map((r) => r.querySelector("p.rail-count")?.textContent)).toEqual([
+      "9 medicines",
       "5 medicines",
-      "4 medicines",
       "2 medicines",
     ]);
     expect(rails.every((r) => r.querySelector(".rail-head > [data-rail-controls]"))).toBe(true);
@@ -81,7 +108,7 @@ describe("Rails", () => {
   });
 
   it("keeps an anchor for the second category on the shared rail", () => {
-    const c = setup();
+    const c = setup(shared);
     const anchor = c.querySelector("section#diabetes-care > span.anchor#respiratory-care");
     expect(anchor?.childElementCount).toBe(0);
     expect(c.querySelectorAll("#respiratory-care")).toHaveLength(1);
@@ -89,7 +116,7 @@ describe("Rails", () => {
   });
 
   it("puts the aside beside the shared rail only", () => {
-    const c = setup();
+    const c = setup(shared);
     expect(c.querySelectorAll("aside.rail-aside")).toHaveLength(1);
     const aside = c.querySelector("#diabetes-care .rail-body > aside.rail-aside")!;
     expect(aside.querySelector("h3")?.textContent).toBe("Looking for another Aarvion medicine?");
@@ -108,7 +135,7 @@ describe("Rails", () => {
 
   it("loads every pocket image lazily", () => {
     const imgs = [...setup().querySelectorAll("li.pocket img")];
-    expect(imgs).toHaveLength(11);
+    expect(imgs).toHaveLength(51);
     for (const img of imgs) {
       expect(img.getAttribute("loading")).toBe("lazy");
       expect(img.getAttribute("fetchpriority")).toBeNull();
@@ -118,7 +145,7 @@ describe("Rails", () => {
   it("states the prescription note when every medicine needs one", () => {
     const note = setup().querySelector("p.meds-note");
     expect(note?.textContent).toBe(
-      "All 11 medicines need a valid prescription. Each price is the MRP printed on the pack, less ₹20.",
+      "All 51 medicines need a valid prescription. Each price is the product’s MRP, less ₹20.",
     );
   });
 

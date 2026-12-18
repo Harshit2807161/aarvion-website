@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { MongoClient } from "mongodb";
 import { MRP_DISCOUNT_PAISE, percentOff } from "../src/server/catalogue/pricing";
+import { e2eDbName } from "./helpers/db";
 
 /**
  * [P55] Catalogue freshness: after an MRP changes in the database and the catalogue is expired
@@ -26,7 +27,7 @@ import { MRP_DISCOUNT_PAISE, percentOff } from "../src/server/catalogue/pricing"
 const SLUG = "mucohelp";
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
-const DB = "aarvion_e2e";
+const DB = e2eDbName();
 
 const price = (page: Page) => page.locator(`#p-${SLUG} .stamp-price`);
 

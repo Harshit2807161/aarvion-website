@@ -26,3 +26,29 @@ describe("price source", () => {
     },
   );
 });
+
+/**
+ * Review I2 (2026-12-17): MRPs now come from the owner's product list as well as from packs, and
+ * 19 products have no pack photo, so no copy may say the MRP is the one printed on the pack. The
+ * price rule reads the same everywhere (wording to be approved by the owner; terms by counsel).
+ */
+describe("the price rule's wording", () => {
+  const PRICE_RULE = "Each price is the product’s MRP, less ₹20.";
+  const source = (f: string) => readFileSync(path.join(root, f), "utf8").replace(/\s+/g, " ");
+
+  it("never says the MRP is printed on the pack", () => {
+    const hits = files.filter((f) =>
+      /MRP printed on|printed on (?:the pack|it), less/.test(source(f)),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it.each([
+    ["src/components/home/rails.tsx"],
+    ["src/components/catalogue/category-view.tsx"],
+    ["src/app/(store)/category/[slug]/page.tsx"],
+    ["src/app/(store)/legal/terms/page.tsx"],
+  ])("%s states it as the one sentence", (f) => {
+    expect(source(f)).toContain(PRICE_RULE);
+  });
+});

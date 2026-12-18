@@ -4,7 +4,7 @@
 
 | File | Role | Edited by |
 | --- | --- | --- |
-| `data/products.json` | the seed source: 11 listed products | hand, through a PR (see the runbooks) |
+| `data/products.json` | the seed source: the 51 products of the owner's list (2026-12-17), all listed, plus Bemptor-180 (inactive) | hand, through a PR (see the runbooks) |
 | `data/product-images.json` | manifest of served images | `pnpm images:sync` only |
 | `public/products/<slug>/` | served, content-hashed images | `pnpm images:sync` only |
 | `assets/products/original/` | source photos (WebP) | hand |
@@ -14,7 +14,7 @@
 | `public/banners/`, `public/foil/` | served banner (1792 and phone `-m` crops, not the 1280) and foil rasters, with sidecars | copied unchanged from `design/prototype/assets/`; `scripts/public-provenance.test.ts` pins them |
 | `src/server/catalogue/categories.ts` | the 8 categories (`CATEGORY_LIST`) | code change |
 | `data/source/` | the Drive-folder analysis (file list, OCR, mapping) | not edited |
-| `docs/catalogue.md`, `docs/missing-products.md` | the full 32-line catalogue and the 20 products without photos | hand |
+| `docs/catalogue.md`, `docs/missing-products.md` | the owner's 51-product list (the catalogue source since 2026-12-17) and the 19 products on the placeholder | hand |
 
 Do **not** re-run `scripts/build_stage0_docs.py`. It was the Stage 0 generator and rewrites
 `data/products.json`, `docs/catalogue.md` and `docs/missing-products.md` from its own hard-coded
@@ -43,33 +43,30 @@ Top level (zod `CatalogueJson`, strict): `_comment` (optional), `defaultMrpPaise
 | `marketer` | string | |
 | `images` | string[] | repo-relative WebP paths under `assets/products/original/`, in display order; `["assets/products/placeholder/pack.webp"]` for a product on the placeholder |
 | `heroImage` | string | one of `images`; it becomes the first image |
-| `imageSource` | `"aarvion"` \| `"win2age"` \| `"unbranded"` \| `"placeholder"` | what the photo shows; drives the Win2Age caption and the planned "needs photo swap" filter |
+| `imageSource` | `"aarvion"` \| `"win2age"` \| `"unbranded"` \| `"placeholder"` | what the photo shows; drives the Win2Age caption and the staff "Needs photo swap" filter (everything but `aarvion`); `placeholder` exactly when the product shows the shared placeholder pack |
 | `active` | boolean | inactive products are never public |
 | `sortOrder` | int | shelf order within the catalogue |
 | `notes` | string \| null | internal; stored as `internalNotes`, never public |
 
-Current products (price = MRP − ₹20):
+Current products: the per-product list, with MRP, pack and photo, is [docs/catalogue.md](../catalogue.md);
+`src/server/catalogue/catalogue-data.test.ts` pins `products.json` to the owner's list (the 51
+slugs, every MRP and therapy area, the 19 on the placeholder, Bemptor-180 inactive, every string
+through the claims screens). Price = MRP − ₹20.
 
-| Slug | Category | MRP | Price | Photos | `sortOrder` |
-| --- | --- | --- | --- | --- | --- |
-| `sacuwin-50` | cardiology | ₹281 | ₹261 | aarvion | 0 |
-| `sacuwin-100` | cardiology | ₹407 | ₹387 | aarvion | 1 |
-| `sacuwin-200` | cardiology | ₹290 | ₹270 | aarvion | 2 |
-| `bemptor-r40` | cardiology | ₹630 | ₹610 | win2age | 3 |
-| `bemptor-180` | cardiology | ₹380 | ₹360 | win2age | 4 |
-| `vildage-m-50-500` | diabetology | ₹185 | ₹165 | win2age | 20 |
-| `hyloage` | ophthalmology | ₹425 | ₹405 | win2age | 25 |
-| `sysnet-ultra` | ophthalmology | ₹416 | ₹396 | win2age | 26 |
-| `caftop` | ophthalmology | ₹263 | ₹243 | unbranded | 27 |
-| `oloage-kt` | ophthalmology | ₹209 | ₹189 | win2age | 28 |
-| `mucohelp` | respiratory | ₹209 | ₹189 | win2age | 29 |
+`sortOrder` within each category: the products listed before 2026-12-17 keep theirs (Sacuwin 0–2
+then Bemptor-R40 3 in cardiology, Vildage-M 50/500 20, the eye drops 25–28, Mucohelp 29); those
+added from the owner's list follow, **photographed packs before those on the placeholder**
+(cardiology 10–14, diabetology 30–55, Hyloage-PG 25, respiratory 30–31, orthopaedics 40–42,
+gastroenterology 50–51, urology 60–61). A family ranks by its lowest `sortOrder`, so Vildage-M
+50/1000 (placeholder) sits beside 50/500.
 
-Open data questions live in each product's `notes` and in [handoff.md](../handoff.md): the
-Bemptor-R40 MRP (read as ₹630, OCR said ₹650), the Hyloage and Sysnet Ultra manufacturers, and
-whether Mucohelp is the right product. Since #51 the Sacuwin family has the lowest `sortOrder`
-in Heart care (0–2) so Aarvion-printed packs lead the first rail (controller ruling in
-`docs/decisions/rulings.md`); give a new product a `sortOrder` after its category's existing
-ones, and never below Sacuwin in cardiology.
+Open data questions live in each product's `notes`: the flagged rows of the owner's list
+([catalogue.md](../catalogue.md#flagged-rows-the-list-and-the-pack-photo-disagree)), the
+manufacturers (the owner's photos show only pack fronts, so `manufacturer` is `null` for every
+product added on 2026-12-17), and the Hyloage and Sysnet Ultra manufacturers. Since #51 the
+Sacuwin family has the lowest `sortOrder` in Heart care (0–2) so Aarvion-printed packs lead the
+first rail (controller ruling in `docs/decisions/rulings.md`); give a new product a `sortOrder`
+after its category's existing ones, and never below Sacuwin in cardiology.
 
 ## Images
 
@@ -91,7 +88,7 @@ The content hash changes the URL whenever a photo changes, so the CDN can cache 
 and a Win2Age → Aarvion swap busts every cache. `scripts/sync-product-images.test.ts` (in
 `pnpm test:unit`) fails if the manifest drifts from the sources, a target file is missing, or a
 product has no cutout. Running `pnpm images:sync` on an unchanged tree changes nothing (verified
-2026-11-18: 43 images for 11 products).
+2026-12-17: 116 images for 52 products).
 
 **Placeholder pack.** `pnpm images:placeholder` (`scripts/make-placeholder-pack.ts`) draws the
 one placeholder: a plain carton with the official Aarvion logo, unaltered, and no product name,
@@ -130,7 +127,9 @@ values is `done`, one at the old values is updated (`updatedAt` moves on, a `pro
 audit row from the system actor names the migration), anything else is a `conflict` left for a
 person; a category status change likewise (`category.update`), and a category goes live only
 with an active product. Photos are a conflict too when the product's name differs from the seed's
-(a staff rename rewrote their alt text). Nothing is deleted. `--check` writes nothing. The command prints the database
+(a staff rename rewrote their alt text). Nothing is deleted. `--check` writes nothing. A reviewed
+conflict is accepted with `--accept <slug>.<group>` (recorded in `catalogue_migrations` under the
+migration's id); later runs report it as `accepted` and exit 0. The command prints the database
 name first and needs `--confirm-production` to write to `aarvion_prod`. Otherwise apply it with a
 targeted `updateOne` (the runbooks give each), or
 the staff admin API (`PATCH /api/admin/products/<slug>` for copy, price and availability; `PUT /api/admin/products/<slug>/images` for photos). Dropping data and seeding again is only for a fresh or local
@@ -147,9 +146,9 @@ categories with `status` and `sortOrder`:
 | `diabetology` | Diabetes care | live | 2 |
 | `ophthalmology` | Eye care | live | 3 |
 | `respiratory` | Respiratory care | live | 4 |
-| `gastroenterology` | Digestive care | coming_soon | 5 |
-| `orthopaedics` | Bone and joint care | coming_soon | 6 |
-| `urology` | Urinary care | coming_soon | 7 |
+| `gastroenterology` | Digestive care | live (since 2026-12-17) | 5 |
+| `orthopaedics` | Bone and joint care | live (since 2026-12-17) | 6 |
+| `urology` | Urinary care | live (since 2026-12-17) | 7 |
 | `pain-management` | Pain Management | hidden | 8 |
 
 - Only products in **live** categories are public: lists, search, slug lookups and families.

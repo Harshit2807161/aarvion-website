@@ -28,8 +28,10 @@ describe("planImageSync", () => {
   it("hashes names, counts photos and records dimensions", async () => {
     const { manifest } = await planImageSync(catalogue, root);
     expect(manifest["sacuwin-50"]!.photos).toHaveLength(3);
-    expect(manifest["mucohelp"]!.photos).toHaveLength(2);
-    expect(manifest["sacuwin-50"]!.photos[0]).toMatchObject({ width: 1000, height: 1000 });
+    expect(manifest["mucohelp"]!.photos).toHaveLength(1);
+    // The owner's pack photos (2026-12-17) are 1500 × 1500; the older back panels 1000 × 1000.
+    expect(manifest["sacuwin-50"]!.photos[0]).toMatchObject({ width: 1500, height: 1500 });
+    expect(manifest["sacuwin-50"]!.photos[1]).toMatchObject({ width: 1000, height: 1000 });
     for (const [slug, entry] of Object.entries(manifest)) {
       for (const p of entry.photos) {
         expect(p.src).toMatch(new RegExp(`^/products/${slug}/[0-9a-f]{8}\\.webp$`));

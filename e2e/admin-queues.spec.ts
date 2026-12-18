@@ -3,6 +3,7 @@ import { MongoClient } from "mongodb";
 import { collectConsoleErrors } from "./helpers/console";
 import { newShopper, placeCodOrder } from "./helpers/checkout";
 import { signInByApi } from "./helpers/rx-api";
+import { e2eDbName } from "./helpers/db";
 
 /**
  * The staff queues page (D19) under its real headers: signed out it shows only the sign-in panel;
@@ -14,7 +15,7 @@ import { signInByApi } from "./helpers/rx-api";
  */
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
-const DB = "aarvion_e2e";
+const DB = e2eDbName();
 const SECTIONS = [
   ["mismatches", "Payment mismatches"],
   ["checkBlocked", "Payment checks blocked"],

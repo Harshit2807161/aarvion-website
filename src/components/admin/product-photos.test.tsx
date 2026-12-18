@@ -306,6 +306,60 @@ describe("a stale save keeps the uploads", () => {
   });
 });
 
+describe("after a stale save", () => {
+  const OTHER = "/media/products/bemptor/0000000a.webp";
+  const fresh = (extra = {}) => ({
+    ...detail({ updatedAt: "2026-12-18T08:00:00.000Z" }),
+    images: [{ src: OTHER, width: 8, height: 8, alt: "theirs" }],
+    ...extra,
+  });
+
+  it("shows the photos someone else saved meanwhile, beside the kept uploads", async () => {
+    let stale = true;
+    api((c) => {
+      if (c.method === "PUT" && stale) {
+        stale = false;
+        return json(409, { error: "stale" });
+      }
+      if (c.method === "GET" && c.path === "/api/admin/products/bemptor" && !stale)
+        return json(200, { product: fresh() });
+      return undefined;
+    });
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save photos" }));
+    await flush();
+    expect(within(dlg).getByText(/Saved by someone else meanwhile/)).toBeInTheDocument();
+    expect(dlg.querySelector(`img[src='${OTHER}']`)).not.toBeNull();
+    expect(within(dlg).getByRole("img", { name: "Photo 1" })).toBeInTheDocument();
+  });
+
+  it("Try again after a failed re-read keeps the uploads", async () => {
+    let phase: "first" | "stale" | "reread-fails" | "ok" = "first";
+    api((c) => {
+      if (c.method === "PUT") {
+        phase = "reread-fails";
+        return json(409, { error: "stale" });
+      }
+      if (c.method === "GET" && c.path === "/api/admin/products/bemptor" && phase !== "first") {
+        if (phase === "reread-fails") return json(500, { error: "server" });
+        return json(200, { product: fresh({ images: [] }) });
+      }
+      return undefined;
+    });
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save photos" }));
+    await flush();
+    phase = "ok";
+    fireEvent.click(within(dlg).getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(within(dlg).getByRole("img", { name: "Photo 1" })).toBeInTheDocument();
+  });
+});
+
 describe("while a file is going up", () => {
   const slow = () => {
     let release!: (r: Response) => void;
@@ -335,6 +389,49 @@ describe("while a file is going up", () => {
     await add(dlg, [file("front.png")]);
     fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("dialog", { name: "Discard your changes?" })).toBeInTheDocument();
+  });
+});
+
+describe("progress and recovery", () => {
+  it("says what is uploading in a status line, then how many photos are ready", async () => {
+    let release!: (r: Response) => void;
+    const wait = new Promise<Response>((r) => (release = r));
+    api((c) => (c.method === "POST" ? (wait as unknown as Response) : undefined));
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("front.png")]);
+    expect(within(dlg).getByRole("status")).toHaveTextContent("Uploading front.png…");
+    await act(async () => release(json(201, { image: { src: media(1), width: 8, height: 8 } })));
+    expect(within(dlg).getByRole("status")).toHaveTextContent("1 photo ready");
+  });
+
+  it("a failed read of the product offers Try again", async () => {
+    let fail = true;
+    api((c) =>
+      c.method === "GET" && c.path === "/api/admin/products/bemptor" && fail
+        ? json(500, { error: "server" })
+        : undefined,
+    );
+    await mountProducts();
+    const dlg = await open();
+    expect(within(dlg).getByRole("alert")).toHaveTextContent(/could not be loaded/);
+    fail = false;
+    fireEvent.click(within(dlg).getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(within(dlg).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("the cutout input is named for what it does, and the label dims at the limit", async () => {
+    api();
+    await mountProducts();
+    const dlg = await open();
+    await add(dlg, [file("cut.png")], "Add cutout");
+    expect(within(dlg).getByLabelText("Replace cutout")).toBeInTheDocument();
+    await add(
+      dlg,
+      Array.from({ length: 6 }, (_, i) => file(`p${i}.png`)),
+    );
+    expect(dlg.querySelector("label[for='pp-add']")).toHaveClass("off");
   });
 });
 

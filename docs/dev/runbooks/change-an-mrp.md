@@ -11,7 +11,8 @@ database that already has the product.
 
 1. Branch: `git switch -c fix/<slug>-mrp origin/main` (after `git fetch origin`).
 2. In `data/products.json`, set `mrpPaise` (integer paise, at least 2100) and set
-   `mrpSource: "pack-back-panel"`. If the product had `mrpPaise: null` with `"default"`, change
+   `mrpSource: "pack-back-panel"` (read off the pack) or `"price-list"` (from the owner's product
+   list). If the product had `mrpPaise: null` with `"default"`, change
    both: the schema requires `null` exactly when the source is `"default"`. Update or clear
    `notes` if it held the open question (for example Bemptor-R40's "Confirm.").
 3. In `src/server/catalogue/pricing.test.ts`, set the expected price to the new MRP − 2000.
@@ -33,6 +34,11 @@ The design prototype (`design/prototype/`) reads `products.json` through its own
 a reference artefact and does not need regenerating for a price change.
 
 ## B. Change the MRP in a database
+
+- **A catalogue migration** with the code PR (`src/server/catalogue/migrations.ts`: an `mrp`
+  change whose `when` is the old `mrpPaise` and `mrpSource`), run with `pnpm catalogue:migrate`
+  (`--check` first). It changes only a database still at the old MRP; an admin's edit is left as
+  a conflict.
 
 - **Admin API (use this first):** `PATCH /api/admin/products/<slug>` as a staff user with
   `products.edit` (the admin role), same-origin, body

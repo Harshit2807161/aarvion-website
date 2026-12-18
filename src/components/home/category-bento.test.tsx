@@ -7,8 +7,8 @@ import { homeModel } from "@/lib/catalogue/home-model";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
 import { CategoryBento } from "./category-bento";
 
-function setup() {
-  return render(<CategoryBento model={homeModel(publicCatalogue(), CATEGORY_LIST)} />).container;
+function setup(categories = CATEGORY_LIST) {
+  return render(<CategoryBento model={homeModel(publicCatalogue(), categories)} />).container;
 }
 
 describe("CategoryBento (static composition, C3)", () => {
@@ -27,31 +27,45 @@ describe("CategoryBento (static composition, C3)", () => {
       "Eye care",
       "Diabetes care",
       "Respiratory care",
+      "Digestive care",
+      "Bone and joint care",
+      "Urinary care",
     ]);
-    expect(tiles.map((a) => a.getAttribute("href"))).toEqual([
-      ROUTES.category("cardiology"),
-      ROUTES.category("ophthalmology"),
-      ROUTES.category("diabetology"),
-      ROUTES.category("respiratory"),
-    ]);
+    expect(tiles.map((a) => a.getAttribute("href"))).toEqual(
+      [
+        "cardiology",
+        "ophthalmology",
+        "diabetology",
+        "respiratory",
+        "gastroenterology",
+        "orthopaedics",
+        "urology",
+      ].map((slug) => ROUTES.category(slug)),
+    );
     expect(tiles.map((a) => a.className)).toEqual([
       "tile tile-cardio",
       "tile tile-eye",
       "tile tile-diab",
       "tile tile-resp",
+      "tile tile-more tile-span-1",
+      "tile tile-more tile-span-1",
+      "tile tile-more tile-span-2",
     ]);
   });
 
   it("counts the medicines from the data and lists them", () => {
     const tiles = [...setup().querySelectorAll("a.tile")];
     expect(tiles.map((a) => a.querySelector(".tile-count")?.textContent)).toEqual([
+      "9 medicines",
       "5 medicines",
-      "4 medicines",
-      "1 medicine",
-      "1 medicine",
+      "27 medicines",
+      "3 medicines",
+      "2 medicines",
+      "3 medicines",
+      "2 medicines",
     ]);
     expect(tiles[0]!.querySelector(".tile-list")?.textContent).toBe(
-      "Sacuwin 50, 100 and 200, Bemptor-180, Bemptor-R40",
+      "Sacuwin 50, 100 and 200, Bemptor-R40, Pitatab 2 and 4, Pitatab-F and 2 more",
     );
   });
 
@@ -64,7 +78,7 @@ describe("CategoryBento (static composition, C3)", () => {
   });
 
   it("has the arrow glyph on every link tile", () => {
-    expect(setup().querySelectorAll("a.tile .tile-go svg").length).toBe(4);
+    expect(setup().querySelectorAll("a.tile .tile-go svg").length).toBe(7);
   });
 
   it("carries the film ranges the engine reads", () => {
@@ -74,19 +88,26 @@ describe("CategoryBento (static composition, C3)", () => {
       ".06 .29 out",
       ".1 .32 out",
       ".13 .35 out",
+      ".13 .35 out",
+      ".13 .35 out",
+      ".13 .35 out",
     ]);
-    expect(c.querySelector(".tile-soon")?.getAttribute("data-in")).toBe(".16 .37 out");
   });
 
-  it("lists the coming-soon categories in a non-link tile", () => {
-    const soon = setup().querySelector(".tile-soon");
+  it("draws an extra area's art from its own pack", () => {
+    const more = [...setup().querySelectorAll("a.tile-more .tile-art img")];
+    expect(more).toHaveLength(3);
+  });
+
+  it("has no coming-soon tile while every area is live, and lists them in a non-link tile otherwise", () => {
+    expect(setup().querySelector(".tile-soon")).toBeNull();
+    const soon = setup(
+      CATEGORY_LIST.map((c) => (c.slug === "urology" ? { ...c, status: "coming_soon" as const } : c)),
+    ).querySelector(".tile-soon");
     expect(soon?.tagName).toBe("DIV");
+    expect(soon?.getAttribute("data-in")).toBe(".16 .37 out");
     expect(soon?.querySelector(".tile-count")?.textContent).toBe("Coming soon");
-    expect([...soon!.querySelectorAll("li")].map((l) => l.textContent)).toEqual([
-      "Digestive care",
-      "Bone and joint care",
-      "Urinary care",
-    ]);
+    expect([...soon!.querySelectorAll("li")].map((l) => l.textContent)).toEqual(["Urinary care"]);
   });
 
   it("makes no invented claims and never says therapy", () => {

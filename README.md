@@ -2,13 +2,13 @@
 
 Pre-build workspace (Stages 0–3) plus the Next.js app (Stage 5).
 
-- `docs/catalogue.md`: all 32 catalogue lines, listed vs missing
-- `docs/missing-products.md`: 20 products with no photo, and how to add them later
+- `docs/catalogue.md`: the owner's 51-product list (2026-12-17), with MRP, pack and photo per product
+- `docs/missing-products.md`: the 19 products on the placeholder photo, and how to swap it
 - `docs/requirements.md`: requirements v0.1 (approval gate 1)
 - `docs/review/`: published review pages (requirements, style round 1)
-- `data/products.json`: seed data for the 11 listed products
+- `data/products.json`: seed data for the 51 listed products (and Bemptor-180, inactive)
 - `data/source/`: Drive-folder analysis (file list, OCR, catalogue mapping)
-- `assets/products/original/`: 32 product photos from Drive
+- `assets/products/original/`: product photos (the owner's pack photos of 2026-12-17 and earlier Drive photos); `assets/products/placeholder/`: the shared placeholder pack
 - `assets/brand/`: logo drafts (SVG)
 - `assets/banners/round1/`: AI banner scenes (Figma: Gemini 3.1 Flash Image and GPT Image 2.5) and pack composites
 - `scripts/`: rebuild docs and seed data (`build_stage0_docs.py`) and banner composites (`composite_banners.py`)

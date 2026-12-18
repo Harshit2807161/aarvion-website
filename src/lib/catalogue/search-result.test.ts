@@ -47,10 +47,21 @@ describe("searchProducts", () => {
 
   it("matches a strength as a whole number: 5 does not match 50", () => {
     const all = publicCatalogue();
-    expect(searchProducts(all, "", "5")).toEqual([]);
+    // Not Lobemed-0.5 or Empamed-M 12.5/500: a decimal is one strength.
+    expect(searchProducts(all, "", "5").map((r) => r.slug)).toEqual([
+      "empamed-l-10-5",
+      "empamed-l-25-5",
+      "linasure-5",
+    ]);
     expect(searchProducts(all, "", "50").map((r) => r.slug)).toEqual([
       "sacuwin-50",
       "vildage-m-50-500",
+      "vildage-m-50-1000",
+      "istaglip-50",
+      "istaglip-m-50-500",
+      "istaglip-m-50-1000",
+      "vildage-50",
+      "qcerin-50",
     ]);
   });
 

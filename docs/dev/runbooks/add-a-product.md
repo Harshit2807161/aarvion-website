@@ -1,7 +1,10 @@
 # Runbook: add a product
 
-The 20 catalogue products without photos are listed in
-[docs/missing-products.md](../../missing-products.md).
+Every product in the owner's list (2026-12-17) is already in `data/products.json` and listed;
+19 of them show the shared placeholder pack until their photo arrives
+([docs/missing-products.md](../../missing-products.md)): for those, **swap the photo**
+([swap-a-product-photo.md](swap-a-product-photo.md)), do not add them again. This runbook is for
+a product that is not in the catalogue at all.
 
 ## Admin path (preferred)
 
@@ -57,8 +60,13 @@ fresh database.
 - The product's category must be **live** for it to show; in a `coming_soon` category it stays
   hidden ([data.md](../data.md#categories)). To make a category live, see
   [add-a-category.md](add-a-category.md).
-- Confirm the photos print Aarvion's name. A Win2Age-era pack is allowed as a placeholder with
+- Confirm the photos print Aarvion's name. A Win2Age-era pack is allowed as a stand-in with
   `imageSource: "win2age"`; another company's brand is never used.
+- No photo yet: the product may be listed on the shared placeholder pack. Set `images` and
+  `heroImage` to `assets/products/placeholder/pack.webp` and `imageSource: "placeholder"`, and make
+  no cutout of your own (the sync gives it the shared placeholder cutout). Say so in `notes`, add
+  it to `docs/missing-products.md`, and swap it later with
+  [swap-a-product-photo.md](swap-a-product-photo.md).
 
 ## Steps
 
@@ -72,9 +80,9 @@ fresh database.
    `git status` and confirm only `assets/products/cutout/<slug>.webp` changed before the next
    step; otherwise every product's hash and URL churns.
 4. Add the product to `data/products.json` with all 20 fields ([data.md](../data.md#productsjson)):
-   - `mrpPaise` in paise from the back panel with `mrpSource: "pack-back-panel"`; if the MRP
-     cannot be read, `mrpPaise: null` and `mrpSource: "default"` (the seed stores ₹404, price
-     ₹384);
+   - `mrpPaise` in paise from the back panel with `mrpSource: "pack-back-panel"`, or from the
+     owner's price list with `mrpSource: "price-list"`; if the MRP is unknown, `mrpPaise: null`
+     and `mrpSource: "default"` (the seed stores ₹404, price ₹384);
    - `schedule` from the pack; `rxRequired: true` for `H` and `H1`;
    - `familySlug` and `variantLabel` to join an existing family (e.g. another Sacuwin strength);
    - `sortOrder` after the category's existing products. In cardiology never go below the Sacuwin
@@ -89,12 +97,14 @@ fresh database.
      MRP, so for an unknown-MRP product make the loop use
      `sellingPricePaise(p.mrpPaise ?? DEFAULT_MRP_PAISE)` and expect `38400`;
    - `src/server/catalogue/schema.test.ts` and `src/server/catalogue/seed.test.ts`: the product
-     count (`toHaveLength(11)`, "all 11 products");
+     count (`toHaveLength(52)`, "all 52 products");
+   - `src/server/catalogue/catalogue-data.test.ts`: it pins the catalogue to the owner's list of
+     2026-12-17; add the row (slug, MRP, area, photo or not) when the owner adds the product;
    - `tests/int/seed.test.ts`: the inserted and existing counts and the document count;
    - `tests/int/catalogue-queries.test.ts`: the count, the first and last slugs in order, and
      the family or category lists the product joins.
-7. Update `docs/catalogue.md` (status → Listed), remove the row from
-   `docs/missing-products.md`, and add the product to the table in `docs/dev/data.md`.
+7. Update `docs/catalogue.md` (add the row to its area's table) and, for a placeholder product,
+   `docs/missing-products.md`.
 8. Check:
 
    ```sh

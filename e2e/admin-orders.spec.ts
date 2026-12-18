@@ -3,6 +3,7 @@ import { expect, test, type Browser, type BrowserContext } from "@playwright/tes
 import { collectConsoleErrors } from "./helpers/console";
 import { newShopper, placeCodOrder, randomIp } from "./helpers/checkout";
 import { signInByApi } from "./helpers/rx-api";
+import { e2eDbName } from "./helpers/db";
 
 /**
  * The staff order screens against the real server (D18 parts C and D): an operations session takes a
@@ -14,7 +15,7 @@ import { signInByApi } from "./helpers/rx-api";
  */
 const URI =
   process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true";
-const DB = "aarvion_e2e";
+const DB = e2eDbName();
 
 /** An operations user in the store, signed in on a page of its own browser context. */
 async function signInOps(client: MongoClient, browser: Browser, baseURL: string | undefined) {

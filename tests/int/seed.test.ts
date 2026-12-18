@@ -38,23 +38,23 @@ describe("seedCatalogue", () => {
     const input = { categories: CATEGORY_LIST, products: products() };
     expect(await seedCatalogue(db, input, now)).toEqual({
       categories: { inserted: 8, existing: 0 },
-      products: { inserted: 11, existing: 0 },
+      products: { inserted: 52, existing: 0 },
     });
     expect(
       await seedCatalogue(db, { categories: CATEGORY_LIST, products: products() }, now),
     ).toEqual({
       categories: { inserted: 0, existing: 8 },
-      products: { inserted: 0, existing: 11 },
+      products: { inserted: 0, existing: 52 },
     });
     expect(await db.collection(CATEGORIES_COLLECTION).countDocuments()).toBe(8);
-    expect(await db.collection(PRODUCTS_COLLECTION).countDocuments()).toBe(11);
+    expect(await db.collection(PRODUCTS_COLLECTION).countDocuments()).toBe(52);
   });
 
   it("stores only Product keys", async () => {
     const db = await getDb();
     await seedCatalogue(db, { categories: CATEGORY_LIST, products: products() }, now);
     const docs = await db.collection(PRODUCTS_COLLECTION).find().toArray();
-    expect(docs).toHaveLength(11);
+    expect(docs).toHaveLength(52);
     for (const { _id, ...doc } of docs) {
       expect(_id).toBeDefined();
       expect(Object.keys(doc).sort()).toEqual(Object.keys(Product.shape).sort());
@@ -92,10 +92,10 @@ describe("pnpm seed", () => {
     const env = { MONGODB_DB: "seed_script_test" };
     const first = await runSeed(env);
     expect(first.status, first.stderr).toBe(0);
-    expect(first.stdout).toContain("products: 11 inserted");
+    expect(first.stdout).toContain("products: 52 inserted");
     const second = await runSeed(env);
     expect(second.status, second.stderr).toBe(0);
-    expect(second.stdout).toContain("products: 0 inserted, 11 existing");
+    expect(second.stdout).toContain("products: 0 inserted, 52 existing");
   });
 
   it("exits 1 and names the slug when the manifest lacks a product", async () => {

@@ -863,6 +863,8 @@ export const ADMIN_COPY = {
       unbranded:
         "These photos show an unbranded pack. Replace them with photos of Aarvion's own pack.",
     }, // awaiting owner approval (saving marks the pack as Aarvion's and clears Needs photo swap)
+    photosReady: (n: number) => `${n} ${n === 1 ? "photo" : "photos"} ready`, // awaiting owner approval
+    savedMeanwhile: "Saved by someone else meanwhile. Saving your list replaces these.", // awaiting owner approval
     staleKept:
       "This product changed while you were working. Your uploaded photos are kept: check them and save again.", // awaiting owner approval
     seedNote:
