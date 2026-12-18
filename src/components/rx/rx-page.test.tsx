@@ -291,3 +291,25 @@ describe("RxPage: who (P12 M1)", () => {
     expect(clearAnnouncement).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("RxPage: a back/forward-cache restore (P12 I1)", () => {
+  it("drops the list for the loading state at once, clears the live region and reloads", async () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    try {
+      signedIn(ITEMS.slice(0, 1));
+      render(<RxPage />);
+      await screen.findAllByRole("listitem");
+      await act(async () => {}); // effects flushed: the watch knows the list shows
+      act(
+        () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })),
+      );
+      expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+      expect(document.querySelector("[aria-busy=true]")).toHaveTextContent(C.loading);
+      expect(screen.queryByRole("heading", { name: C.signInTitle })).toBeNull();
+      expect(clearAnnouncement).toHaveBeenCalled();
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      reload.mockRestore();
+    }
+  });
+});

@@ -7,19 +7,21 @@ const root = path.resolve(import.meta.dirname, "../../..");
 /**
  * The account shell is for the account pages. Nothing else may import it, so it never reaches a
  * first-load chunk (budgets) or couples another feature to it. The two lazy client bodies that
- * live outside the folder because they belong to their own feature (the prescriptions page and
- * the order list) may use the sign-in panel and the signed-out watch only (the list, the watch).
- * Those two bodies may in turn be imported only by their loader or their /account page: a static
+ * live outside the folder because they belong to their own feature (the prescriptions page, the
+ * order list and the order page) may use the sign-in panel and the signed-out watch only.
+ * Those bodies may in turn be imported only by their loader or their own page: a static
  * import anywhere else would put the watch in that page's first load, and the watch holds no text
  * that the first-load content check in e2e/budgets.spec.ts could find.
  */
 const LAZY_BODIES = new Map([
   ["src/components/rx/rx-page.tsx", ["sign-in-panel", "use-signed-out-watch"]],
   ["src/components/orders/order-list.tsx", ["use-signed-out-watch"]],
+  ["src/components/orders/order-detail.tsx", ["use-signed-out-watch"]],
 ]);
 const BODY_IMPORTERS = new Map([
   ["src/components/rx/rx-page", ["src/components/rx/rx-page-loader.tsx"]],
   ["src/components/orders/order-list", ["src/app/(store)/account/orders/page.tsx"]],
+  ["src/components/orders/order-detail", ["src/app/(store)/order/[number]/page.tsx"]],
 ]);
 const INSIDE = /^src\/(components\/account|app\/\(store\)\/account)\//;
 const IS_TEST = /\.test\.tsx?$/;
