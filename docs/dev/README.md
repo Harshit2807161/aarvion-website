@@ -25,6 +25,7 @@ Each runbook gives exact steps, commands, files touched, tests to run and the CH
 - [Register the SMS templates (DLT)](runbooks/register-sms-templates.md)
 - [Deploy to production: gates, env, database, smoke, rollback, launch checklist](runbooks/deploy-to-production.md)
 - [Handle a failed deploy](runbooks/handle-a-failed-deploy.md)
+- [Back up, restore and alert: Atlas backups, the restore drill, error alerts](runbooks/back-up-and-restore.md)
 - [Manage staff (first admin, grant, suspend): `pnpm staff`](runbooks/manage-staff.md)
 - [Resolve a payment mismatch](runbooks/resolve-a-payment-mismatch.md)
 - [An order out of stock after packing, or returned by the courier](runbooks/cancel-after-packing.md)
