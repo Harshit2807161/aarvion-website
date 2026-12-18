@@ -101,7 +101,10 @@ describe("useAccountView", () => {
       await screen.findByRole("heading", { name: "Asha" });
       act(() => toast("Saved for Asha"));
       await waitFor(() => expect(live()).toHaveTextContent("Saved for Asha"));
-      act(() => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
+      await act(async () => {}); // effects flushed: the watch knows the data shows
+      act(
+        () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })),
+      );
       // Synchronously: no answer from the network is awaited before the data goes.
       expect(screen.queryByText("Asha")).toBeNull();
       expect(screen.getByText("loading")).toBeInTheDocument();
