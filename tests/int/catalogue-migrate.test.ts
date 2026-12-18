@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
-import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/collections";
+import {
+  CATALOGUE_MIGRATIONS_COLLECTION,
+  CATEGORIES_COLLECTION,
+  PRODUCTS_COLLECTION,
+} from "@/server/catalogue/collections";
 import {
   applyCatalogueMigration,
   FIELD_GROUPS,
@@ -65,7 +69,12 @@ const M: CatalogueMigration = {
 
 beforeEach(async () => {
   const db = await getDb();
-  for (const c of [PRODUCTS_COLLECTION, CATEGORIES_COLLECTION, "audit_logs"]) {
+  for (const c of [
+    PRODUCTS_COLLECTION,
+    CATEGORIES_COLLECTION,
+    CATALOGUE_MIGRATIONS_COLLECTION,
+    "audit_logs",
+  ]) {
     await db.collection(c).deleteMany({});
   }
   await seedCatalogue(db, { categories: CATEGORY_LIST, products: catalogueDocs(SEEDED) }, SEEDED);
@@ -226,6 +235,37 @@ describe("applyCatalogueMigration", () => {
     expect(report[1]).toMatchObject({ group: "photos", outcome: "done" });
   });
 
+  it("records an accepted conflict, which later runs report as accepted, not as work", async () => {
+    await (
+      await products()
+    ).updateOne({ slug: "bemptor-r40" }, { $set: { mrpPaise: 64000, mrpSource: "admin" } });
+    const first = await applyCatalogueMigration(M, next, { now: NOW, accept: ["bemptor-r40.mrp"] });
+    expect(first[0]).toMatchObject({ group: "mrp", outcome: "accepted" });
+    const record = await (
+      await getDb()
+    )
+      .collection(CATALOGUE_MIGRATIONS_COLLECTION)
+      .findOne({ _id: "test-migration" as never });
+    expect(record).toMatchObject({ accepted: [{ key: "bemptor-r40.mrp", at: NOW }] });
+    const later = await applyCatalogueMigration(M, next, { now: NOW });
+    expect(later[0]).toMatchObject({ group: "mrp", outcome: "accepted" });
+    expect((await doc("bemptor-r40"))!).toMatchObject({ mrpPaise: 64000, mrpSource: "admin" });
+  });
+
+  it("accepts only a change that is in conflict, and writes no record on --check", async () => {
+    const check = await applyCatalogueMigration(M, next, {
+      now: NOW,
+      check: true,
+      accept: ["bemptor-r40.mrp"],
+    });
+    expect(check[0]).toMatchObject({ group: "mrp", outcome: "pending" });
+    const run = await applyCatalogueMigration(M, next, { now: NOW, accept: ["bemptor-r40.mrp"] });
+    expect(run[0]).toMatchObject({ group: "mrp", outcome: "applied" });
+    expect(await (await getDb()).collection(CATALOGUE_MIGRATIONS_COLLECTION).countDocuments()).toBe(
+      0,
+    );
+  });
+
   it("reports a product the database lacks as missing, and refuses one the data lacks", async () => {
     await (await products()).deleteOne({ slug: "bemptor-180" });
     const report = await applyCatalogueMigration(M, next, { now: NOW });
@@ -253,6 +293,9 @@ describe("pnpm catalogue:migrate", () => {
     expect(after.stdout).toContain("Catalogue matches the committed data.");
     const bad = await runPnpm(["-s", "catalogue:migrate", "--nope"], env);
     expect(bad.status).toBe(2);
+    const unknownKey = await runPnpm(["-s", "catalogue:migrate", "--accept", "nope.mrp"], env);
+    expect(unknownKey.status).toBe(2);
+    expect(unknownKey.stderr).toContain("unknown_change");
   });
 
   it("names the database on stderr, and refuses a production write without --confirm-production", async () => {
@@ -310,6 +353,31 @@ describe("the owner's list of 2026-12-17 (XLSX_2026_12_17)", () => {
     expect((await doc("bemptor-r40"))!).toMatchObject({ mrpPaise: 65000, mrpSource: "price-list" });
     const again = await applyCatalogueMigration(XLSX_2026_12_17, current, { now: NOW });
     expect(again.every((r) => r.outcome === "done")).toBe(true);
+  });
+
+  it("exits 1 on a conflict until the operator accepts it, then 0 on every later run", async () => {
+    const env = { ...process.env, MONGODB_URI: uri, MONGODB_DB: "catalogue_migrate_accept" };
+    expect((await runPnpm(["-s", "catalogue:migrate"], env)).status).toBe(0);
+    const db = (await getMongoClient()).db("catalogue_migrate_accept");
+    // Staff set Bemptor-R40's MRP themselves: neither the old nor the new seed value.
+    await db
+      .collection(PRODUCTS_COLLECTION)
+      .updateOne({ slug: "bemptor-r40" }, { $set: { mrpPaise: 64000, mrpSource: "admin" } });
+    const conflict = await runPnpm(["-s", "catalogue:migrate"], env);
+    expect(conflict.status).toBe(1);
+    expect(conflict.stdout).toContain("product bemptor-r40 mrp: conflict");
+    const accept = await runPnpm(["-s", "catalogue:migrate", "--accept", "bemptor-r40.mrp"], env);
+    expect(accept.status, accept.stderr).toBe(0);
+    const later = await runPnpm(["-s", "catalogue:migrate", "--check"], env);
+    expect(later.status, later.stderr).toBe(0);
+    expect(later.stdout).toContain("product bemptor-r40 mrp: accepted");
+    expect(await db.collection(PRODUCTS_COLLECTION).findOne({ slug: "bemptor-r40" })).toMatchObject(
+      {
+        mrpPaise: 64000,
+        mrpSource: "admin",
+      },
+    );
+    await db.dropDatabase();
   });
 
   it("names changes that are not no-ops: each old value differs from the seed's", () => {
