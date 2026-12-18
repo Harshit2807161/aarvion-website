@@ -128,11 +128,14 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
       "A request to delete your account is kept for 3 years after we close it, as proof that we handled it.",
   },
   {
+    // B1: an enquiry belongs to an account only when both its phone and its email are the account's
+    // verified ones (export in full, erase deletes); one sharing a single contact is only counted in
+    // the export, and the erase sets that contact to null (`enquiries/enquiries.ts`).
     collection: "enquiries",
     personal: true,
     retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
     notice:
-      "A bulk-order enquiry (your name, phone number, email and message) is deleted 180 days after you send it.",
+      "A bulk-order enquiry (your name, phone number, email and message) is deleted 180 days after you send it. If you delete your account, we delete the enquiries sent with both its phone number and its email, and remove your phone number or email from any other enquiry that used it.",
   },
   {
     // Event ids and names only, never a body: nothing about a person.
