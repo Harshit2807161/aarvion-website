@@ -73,7 +73,9 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await ownIp(page);
     await page.goto("/bulk-orders");
-    await expect(page.getByRole("button", { name: "Send enquiry" })).toBeVisible();
+    // Send is disabled until hydration; axe runs once it is enabled and its colour has settled.
+    await expect(page.getByRole("button", { name: "Send enquiry" })).toBeEnabled();
+    await page.waitForFunction(() => document.getAnimations().length === 0);
     expect(await axe(page)).toEqual([]);
 
     await page.getByRole("button", { name: "Send enquiry" }).click();
