@@ -159,6 +159,8 @@ add or change a file, edit only its own bullet.
 
 React components, added task by task. The folders below exist today:
 
+- `enquiry/` (B1): the `/bulk-orders` form. `enquiry-input.ts` (pure: `checkEnquiryField`, `readEnquiry`, mirroring the route's `BulkEnquiryInput` without Zod; `enquiry-input.test.ts` pins them together), `enquiry-copy.ts` (`ENQUIRY_COPY`, awaiting owner approval), `enquiry-api.ts` (`postEnquiry`, never throws), `bulk-enquiry-form.tsx` (client: the address form's error rules, a focused note for a refusal, a focused thank-you heading, the hidden `website` honeypot), `bulk-enquiry-loader.tsx` (client: reads `?product=` behind the page's leaf Suspense). The product page links it with `prefetch={false}`, so no form code reaches its first load
+
 - `account/`: the account shell (Phase P), imported only by the account pages and, for two pieces, the lazy section bodies (`account-isolation.test.ts` fails on any other import)
   - `account-routes.ts`: `ACCOUNT_ROUTES`, `AccountSection`, `ACCOUNT_SECTIONS` (profile, addresses, prescriptions, orders, privacy; the test pins two to `ROUTES`)
   - `account-copy.ts`: `ACCOUNT_COPY` (title, rail, the five labels, sign-in and failure strings; NEW ones await owner approval)

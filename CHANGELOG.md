@@ -17,6 +17,7 @@ bottom use commit SHAs.
 ## [Unreleased]
 
 ### Added
+- The bulk-order enquiry page `/bulk-orders` (B1 part 1c): name, mobile number, email and request, checked in the page like the route (no Zod in store client code) with the address form's error rules, a focused thank-you heading, a hidden honeypot and a privacy notice; linked from the footer and from each product page ("Buying in bulk?", which starts the request with the product, `prefetch={false}` so the product page's first load is unchanged). `e2e/bulk-orders.spec.ts` submits it end to end and runs axe at 390 and 1440. Copy awaits the owner (`copy-approvals.md`, "B1").
 - Bulk-order enquiries, server side (B1 part 1a): `POST /api/enquiries/bulk` (Origin, the shared `BulkEnquiryInput` schema, a `website` honeypot answered with the same 201, 5 posts an hour per IP, no per-contact limit) stores each enquiry in the new `enquiries` collection (TTL 180 days, `ENQUIRY_RETENTION_DAYS`, owner to confirm; in the data inventory) and emails it to `ENQUIRY_INBOX` through the notifications outbox, which holds only the enquiry id (dev sink when unset with the mock provider; at most 20 inbox emails an hour, the rest stored with `notified: false`). The production gate requires `ENQUIRY_INBOX`. No buyer acknowledgement email (owner, handoff row 36). The page and the privacy export and erase follow. (#506)
 
 ### Changed

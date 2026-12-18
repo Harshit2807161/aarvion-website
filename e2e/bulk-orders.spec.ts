@@ -1,0 +1,91 @@
+import AxeBuilder from "@axe-core/playwright";
+import { type Page, expect, test } from "@playwright/test";
+import { collectConsoleErrors } from "./helpers/console";
+import { watchCspViolations } from "./helpers/csp";
+import { cronUntilDelivered } from "./helpers/outbox";
+
+/**
+ * The bulk-order enquiry form (B1) against the built server: from a product page's "Buying in
+ * bulk?" link through the real route to the inbox email in the dev outbox (no `ENQUIRY_INBOX` in
+ * the e2e build, mock email: the dev sink), plus axe at 390 and 1440 on the empty, invalid and sent
+ * states. Each test posts from its own `x-real-ip` (5 posts an hour per IP).
+ */
+/** `DEV_ENQUIRY_INBOX` in `src/server/notifications/templates.ts`. */
+const DEV_ENQUIRY_INBOX = "bulk-enquiries@aarvion.test";
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+async function axe(page: Page): Promise<string[]> {
+  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
+}
+
+async function ownIp(page: Page) {
+  await page.setExtraHTTPHeaders({
+    "x-real-ip": `203.0.113.${1 + Math.floor(Math.random() * 254)}`,
+  });
+}
+
+async function fill(page: Page, email: string) {
+  await page.getByLabel("Your name").fill("Asha Verma");
+  await page.getByLabel("Mobile number").fill("+91 98765 43210");
+  await page.getByLabel("Email address").fill(email);
+}
+
+test.describe.configure({ timeout: 90_000 });
+
+test("an enquiry from a product page reaches the inbox", async ({ page, request }) => {
+  const errors = collectConsoleErrors(page);
+  const csp = await watchCspViolations(page);
+  await ownIp(page);
+  const email = `bulk-${Date.now()}@example.com`;
+
+  await page.goto("/product/sacuwin-100");
+  await page.getByRole("link", { name: "Buying in bulk?" }).click();
+  await expect(page).toHaveURL(/\/bulk-orders\?product=sacuwin-100$/);
+  const box = page.getByLabel("What do you need?");
+  await expect(box).toHaveValue(/^Product: Sacuwin 100\n/);
+  await fill(page, email);
+  await box.press("End");
+  await box.pressSequentially("Forty packs a month for our clinic.");
+  await page.getByRole("button", { name: "Send enquiry" }).click();
+
+  await expect(
+    page.getByRole("heading", { name: "Thank you. We have your enquiry." }),
+  ).toBeFocused();
+  const sent = await cronUntilDelivered(
+    request,
+    DEV_ENQUIRY_INBOX,
+    (m) => m.channel === "email" && (m.payload.text ?? "").includes(email),
+  );
+  expect(sent.payload.subject).toBe("New bulk-order enquiry: sacuwin-100");
+  expect(sent.payload.text).toContain("Forty packs a month for our clinic.");
+  expect(errors()).toEqual([]);
+  expect(csp()).toEqual([]);
+});
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`axe finds nothing on the empty, invalid and sent form at ${viewport.width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await ownIp(page);
+    await page.goto("/bulk-orders");
+    await expect(page.getByRole("button", { name: "Send enquiry" })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+
+    await page.getByRole("button", { name: "Send enquiry" }).click();
+    await expect(page.getByRole("group", { name: "There are 4 problems" })).toBeFocused();
+    expect(await axe(page)).toEqual([]);
+
+    await fill(page, `axe-${viewport.width}-${Date.now()}@example.com`);
+    await page.getByLabel("What do you need?").fill("Twenty packs a month.");
+    await page.getByRole("button", { name: "Send enquiry" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Thank you. We have your enquiry." }),
+    ).toBeFocused();
+    expect(await axe(page)).toEqual([]);
+  });
+}
