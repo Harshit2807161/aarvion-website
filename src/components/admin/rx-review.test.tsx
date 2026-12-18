@@ -469,7 +469,11 @@ describe("one decision at a time", () => {
     await screen.findByTestId("viewer");
     fillApprove();
     fireEvent.click(approveButton());
-    expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "This prescription could not be loaded: something went wrong on our side. Try again in a moment.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText("Confirmed AAR-2026-00041")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();

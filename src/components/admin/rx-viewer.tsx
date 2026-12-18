@@ -197,7 +197,14 @@ function Viewer({
           </button>
         ))}
       </div>
-      <div style={{ overflow: "auto", maxHeight: "75vh", marginTop: 8 }}>
+      {/* Chrome makes a scrolling box a tab stop anyway: name it, so a screen reader announces
+          more than an empty group, and a keyboard can pan a zoomed file from it. */}
+      <div
+        role="group"
+        aria-label={V.scrollLabel}
+        tabIndex={0}
+        style={{ overflow: "auto", maxHeight: "75vh", marginTop: 8 }}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL of a private file */}
         <img
           src={state.url}

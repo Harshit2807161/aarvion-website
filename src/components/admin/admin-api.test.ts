@@ -121,6 +121,24 @@ describe("adminFetch", () => {
     expect(await pending).toEqual({ ok: false, status: 0, error: "network" });
   });
 
+  it("gives a photo upload (a raw body) 60 s, not 15 (D24 Minor 5)", async () => {
+    vi.useFakeTimers();
+    mockFetch(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal!.addEventListener("abort", () => reject(new DOMException("t", "AbortError")));
+        }),
+    );
+    const photo = new Blob([new Uint8Array(8)], { type: "image/jpeg" });
+    const pending = adminFetch("/api/admin/products/x/photos", { method: "POST", raw: photo });
+    let settled = false;
+    void pending.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toEqual({ ok: false, status: 0, error: "network" });
+  });
+
   it("a 401 dispatches ADMIN_SIGNED_OUT_EVENT once and still answers", async () => {
     const target = new EventTarget();
     vi.stubGlobal("window", target);

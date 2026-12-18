@@ -79,7 +79,7 @@ it("the read-only audit module only reads: no write, drop, rename, index, comman
     "find",
     "find",
     "find",
-    "findOne",
+    "find",
     "findOne",
   ]);
   expect(calls.every((c) => c === "aggregate" || c === "find" || c === "findOne")).toBe(true);

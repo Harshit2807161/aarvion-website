@@ -7,6 +7,7 @@ import { Rupees } from "@/components/base/rupees";
 import type { StaffOrderRow } from "@/server/admin/orders";
 import type { OrderStatus } from "@/server/orders/status";
 import { adminFetch } from "./admin-api";
+import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { formatAge } from "./dashboard";
 import { PayChip, RxChip, StatusChip } from "./order-parts";
@@ -83,7 +84,7 @@ export function OrderTable() {
     key: string;
     rows: StaffOrderRow[] | null;
     next: string | null;
-    failed: boolean;
+    failed: ReadFailure | null;
   } | null>(null);
   const [busy, setBusy] = useState(false); // a refresh or "Load more" is under way
   const [searchError, setSearchError] = useState(false);
@@ -103,7 +104,7 @@ export function OrderTable() {
             key,
             rows: after && prev?.key === key ? prev.rows : null,
             next: after && prev?.key === key ? prev.next : null,
-            failed: true,
+            failed: res,
           }));
           return;
         }
@@ -111,7 +112,7 @@ export function OrderTable() {
           const earlier = after && prev?.key === key ? (prev.rows ?? []) : [];
           const seen = new Set(earlier.map((r) => r.number));
           const rows = [...earlier, ...res.data.rows.filter((r) => !seen.has(r.number))];
-          return { key, rows, next: res.data.next, failed: false };
+          return { key, rows, next: res.data.next, failed: null };
         });
       });
     },
@@ -126,7 +127,7 @@ export function OrderTable() {
   const current = data?.key === key ? data : null;
   const rows = current?.rows ?? null;
   const next = current?.next ?? null;
-  const failed = current?.failed ?? false;
+  const failed = current?.failed ?? null;
   const loading = current === null || busy;
 
   const go = (f: Filters) => router.replace(`/admin/orders${queryOf(f)}`, { scroll: false });
@@ -257,7 +258,7 @@ export function OrderTable() {
       </div>
       {failed && (
         <div className="signout-error" role="alert">
-          <span>{COPY.loadFailed}</span>
+          <span>{readFailureText(ADMIN_COPY.readFailure.subjects.orders, failed)}</span>
         </div>
       )}
       <div className="tbl-wrap" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
