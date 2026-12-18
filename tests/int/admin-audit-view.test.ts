@@ -160,42 +160,63 @@ describe("listAudit", () => {
     expect(by("on_hold").actor).toBe("system");
   });
 
-  it("keeps rows that share the boundary instant on one page, so a `before` cursor drops none", async () => {
-    // 49 distinct instants, then 3 rows at one instant (rows 50 to 52: the page boundary falls
-    // inside it), then 8 older ones. A plain `at < last` cursor would lose two rows.
+  // D24 Minor 8 (D21 N2): the cursor is `<atMs>.<idHex>`, the sort key of the last row, so a page
+  // is always 50 rows and an instant shared by many rows (reconcile writes a run's rows at one
+  // `now`) is split across pages without a row lost or repeated.
+  const cursorOf = (row: { at: string; id: string }) => `${Date.parse(row.at)}.${row.id}`;
+  const readAll = async (f: Parameters<typeof listAudit>[0]) => {
+    const pages = [await listAudit(f)];
+    while (pages.at(-1)!.next) pages.push(await listAudit({ ...f, before: pages.at(-1)!.next! }));
+    return pages;
+  };
+
+  it("splits an instant that straddles the boundary by `_id`, so a cursor drops none", async () => {
+    // 49 distinct instants, then 3 rows at one instant (rows 50 to 52), then 8 older ones.
     for (let i = 0; i < 49; i++)
       await add({ at: at(100 - i), action: "auth.login", actor: SYSTEM });
     for (let i = 0; i < 3; i++) await add({ at: at(10), action: "auth.login", actor: SYSTEM });
     for (let i = 0; i < 8; i++) await add({ at: at(i), action: "auth.login", actor: SYSTEM });
     const first = await listAudit({});
-    expect(first.rows).toHaveLength(52);
-    expect(first.next).toBe(at(10).toISOString());
+    expect(first.rows).toHaveLength(50);
+    expect(first.next).toBe(cursorOf(first.rows.at(-1)!));
     const second = await listAudit({ before: first.next! });
-    expect(second.rows).toHaveLength(8);
+    expect(second.rows).toHaveLength(10);
     expect(second.next).toBeNull();
     expect(new Set([...first.rows, ...second.rows].map((r) => r.id)).size).toBe(60);
   });
 
-  it("keeps tied rows whole across the boundary of a filtered read too", async () => {
-    // Other actions interleave, so the filtered read (action_at, sorted on `at` alone) is the one under test.
+  it("splits a tied instant across pages of a filtered read too, newest `_id` first", async () => {
+    // Other actions interleave, so the filtered read (on `action_at`) is the one under test.
     for (let i = 0; i < 49; i++) {
       await add({ at: at(100 - i), action: "auth.login", actor: SYSTEM });
       await add({ at: at(100 - i), action: "auth.logout", actor: SYSTEM });
     }
     for (let i = 0; i < 3; i++) await add({ at: at(10), action: "auth.login", actor: SYSTEM });
     for (let i = 0; i < 8; i++) await add({ at: at(i), action: "auth.login", actor: SYSTEM });
-    const first = await listAudit({ action: "auth.login" });
-    expect(first.rows).toHaveLength(52);
-    expect(first.rows.every((r) => r.action === "auth.login")).toBe(true);
-    // The three rows of the tied instant sit at the end of the page, newest `_id` first.
-    const tied = first.rows.slice(-3).map((r) => r.id);
+    const pages = await readAll({ action: "auth.login" });
+    expect(pages.map((p) => p.rows.length)).toEqual([50, 10]);
+    const rows = pages.flatMap((p) => p.rows);
+    expect(rows.every((r) => r.action === "auth.login")).toBe(true);
+    const tied = rows.filter((r) => r.at === at(10).toISOString()).map((r) => r.id);
+    expect(tied).toHaveLength(3);
     expect(tied).toEqual([...tied].sort().reverse());
-    expect(first.rows.slice(-3).every((r) => r.at === at(10).toISOString())).toBe(true);
-    const second = await listAudit({ action: "auth.login", before: first.next! });
-    expect(second.rows).toHaveLength(8);
-    expect(second.next).toBeNull();
-    expect(new Set([...first.rows, ...second.rows].map((r) => r.id)).size).toBe(60);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(60);
   });
+
+  it.each([{}, { action: "order.status" as const }, { targetType: "order" as const }])(
+    "keeps every page at 50 rows when 130 rows share one instant (%o)",
+    async (f) => {
+      const target = { type: "order", id: new ObjectId().toHexString() };
+      for (let i = 0; i < 130; i++)
+        await add({ at: at(5), action: "order.status", actor: SYSTEM, target, meta: { i } });
+      for (let i = 0; i < 4; i++)
+        await add({ at: at(i), action: "order.status", actor: SYSTEM, target, meta: { i } });
+      const pages = await readAll(f);
+      expect(pages.map((p) => p.rows.length)).toEqual([50, 50, 34]);
+      const ids = pages.flatMap((p) => p.rows.map((r) => r.id));
+      expect(new Set(ids).size).toBe(134);
+    },
+  );
 
   it("pairs each order's capture with its own staff member when two are captured at one instant", async () => {
     const [a, b] = [await seedStaff("operations"), await seedStaff("admin")];
@@ -299,6 +320,7 @@ describe("GET /api/admin/audit", () => {
       "action=nope",
       "targetType=nope",
       "before=yesterday",
+      "before=2026-12-01T00:00:00.000Z", // a time alone is no longer a cursor
       "extra=1",
       "targetId=" + "a".repeat(24), // an id without a record type
       "targetType=user&targetId=nope", // not an ObjectId

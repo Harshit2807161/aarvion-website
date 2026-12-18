@@ -48,8 +48,8 @@ export type EnquiryDoc = {
   /** Bumped by every staff change; Mark handled sends the one it saw. Absent on older enquiries (0). */
   rev?: number;
   handledAt?: Date;
-  /** The staff member's id and the name shown then. */
-  handledBy?: { userId: ObjectId; name: string };
+  /** The staff member's id; the list resolves the name, so none is copied onto the buyer's record. */
+  handledBy?: ObjectId;
   createdAt: Date;
   /** TTL: `createdAt` + `ENQUIRY_TTL_MS`. */
   expiresAt: Date;
@@ -98,7 +98,14 @@ export async function recordEnquiryEmail(
   outcome: NonNullable<EnquiryDoc["emailOutcome"]>,
 ): Promise<void> {
   if (ids.length === 0) return;
-  await (await enquiries()).updateMany({ _id: { $in: ids } }, { $set: { emailOutcome: outcome } });
+  // The first outcome stands: a late or racing write (a recovered lease after a slow "sent")
+  // never overwrites it.
+  await (
+    await enquiries()
+  ).updateMany(
+    { _id: { $in: ids }, emailOutcome: { $exists: false } },
+    { $set: { emailOutcome: outcome } },
+  );
 }
 
 export async function findEnquiry(id: ObjectId): Promise<EnquiryDoc | null> {

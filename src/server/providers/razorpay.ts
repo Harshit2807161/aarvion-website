@@ -23,6 +23,9 @@ const paymentSchema = z.object({
 });
 const refundSchema = z.object({
   id: z.string(),
+  // Read and compared, not trusted to the URL's scoping (D24 Minor 7): a refund of another
+  // payment must never settle this one.
+  payment_id: z.string(),
   receipt: z.string().nullish(),
   status: z.enum(["pending", "processed", "failed"]),
 });
@@ -176,7 +179,9 @@ export function createRazorpay(env: RazorpayEnv): PaymentGateway {
       const existing = await call("GET", `${path}/refunds?count=100`, collection(refundSchema));
       for (let attempt = 1; ; attempt++) {
         const candidate = attempt === 1 ? receipt : `${receipt}_${attempt}`;
-        const found = existing.items.find((r) => r.receipt === candidate);
+        const found = existing.items.find(
+          (r) => r.receipt === candidate && r.payment_id === paymentId,
+        );
         if (found && found.status !== "failed") return toRefund(found);
         if (!found) {
           return toRefund(
@@ -191,9 +196,13 @@ export function createRazorpay(env: RazorpayEnv): PaymentGateway {
     },
 
     async fetchRefund(paymentId, refundId) {
-      return toRefund(
-        await call("GET", `/payments/${id(paymentId)}/refunds/${id(refundId)}`, refundSchema),
+      const refund = await call(
+        "GET",
+        `/payments/${id(paymentId)}/refunds/${id(refundId)}`,
+        refundSchema,
       );
+      if (refund.payment_id !== paymentId) throw new GatewayError("not_found");
+      return toRefund(refund);
     },
   };
 }

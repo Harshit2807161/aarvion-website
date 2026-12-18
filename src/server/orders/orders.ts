@@ -61,6 +61,26 @@ registerIndexes(ORDERS_COLLECTION, [
     name: "return_status_updatedAt_id",
     partialFilterExpression: { "return.status": { $type: "string" } },
   },
+  // Partial, one per payment queue the dashboard counts on every load (D24 Minor 9): each holds
+  // only the orders in its queue, in the staff list's keyset order. `QUEUE_FILTER` implies each
+  // `partialFilterExpression`, so the planner can use it.
+  {
+    key: { updatedAt: 1, _id: 1 },
+    name: "refund_blocked_updatedAt_id",
+    partialFilterExpression: { "payment.refund.blocked": { $type: "string" } },
+  },
+  {
+    key: { updatedAt: 1, _id: 1 },
+    name: "refund_pending_updatedAt_id",
+    partialFilterExpression: { "payment.status": "refund_pending" },
+  },
+  // Delivered COD orders, collected or not; the queue's `codCollectedAt: null` is the leading
+  // key's equality, so only the uncollected ones are scanned, already in keyset order.
+  {
+    key: { "payment.codCollectedAt": 1, updatedAt: 1, _id: 1 },
+    name: "cod_to_collect_updatedAt_id",
+    partialFilterExpression: { status: "delivered", "payment.method": "cod" },
+  },
 ]);
 
 export type OrderRefund = {
