@@ -23,7 +23,7 @@ afterEach(async () => {
   for (const [collection, name] of [
     ["sessions", "foo_1"],
     ["notifications", "expiresAt_ttl"],
-    ["audit_logs", "at_desc"],
+    ["audit_logs", "at_id"],
   ] as const) {
     const live = await db.collection(collection).indexes();
     if (live.some((i) => i.name === name)) await db.collection(collection).dropIndex(name);
@@ -38,9 +38,9 @@ describe("findIndexDrift", () => {
 
   it("reports a dropped index as missing", async () => {
     const db = await getDb();
-    await db.collection("audit_logs").dropIndex("at_desc");
+    await db.collection("audit_logs").dropIndex("at_id");
     expect(await findIndexDrift(db)).toEqual([
-      expect.objectContaining({ collection: "audit_logs", name: "at_desc", problem: "missing" }),
+      expect.objectContaining({ collection: "audit_logs", name: "at_id", problem: "missing" }),
     ]);
   });
 

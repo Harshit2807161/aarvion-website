@@ -316,6 +316,37 @@ test("an admin opens every admin page: each loads its data with no failed list, 
   }
 });
 
+test("no admin page scrolls sideways on a 390 px phone (D24 visual pass)", async ({
+  browser,
+  baseURL,
+}) => {
+  const admin = await staffSession(browser, baseURL, "admin");
+  try {
+    const { page } = admin;
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const path of [
+      "/admin",
+      "/admin/prescriptions",
+      "/admin/orders",
+      "/admin/queues",
+      "/admin/products",
+      "/admin/staff",
+      "/admin/notifications",
+    ]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 }).first(), path).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      // Wide tables scroll inside their own region; the page itself never does.
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, path).toBeLessThanOrEqual(0);
+    }
+  } finally {
+    await admin.ctx.close();
+  }
+});
+
 test("/admin is noindex in its header and in its page", async ({ browser, baseURL }) => {
   const admin = await staffSession(browser, baseURL, "admin");
   try {

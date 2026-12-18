@@ -212,7 +212,9 @@ describe("the orders table", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(screen.getByRole("alert")).toHaveTextContent("The orders could not be loaded.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The orders could not be loaded: something went wrong on our side. Try again in a moment.",
+    );
     expect(screen.queryByText("No orders match.")).toBeNull();
   });
 
