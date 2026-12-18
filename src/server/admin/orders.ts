@@ -36,6 +36,7 @@ import { isRxValidOn, type RxSnapshot } from "../prescriptions/validity.ts";
 import type { RxListItem } from "../prescriptions/review.ts";
 import type { OrderLine } from "../orders/rules.ts";
 import {
+  LATE_CANCEL_REASON,
   ORDER_STATUSES,
   type OrderStatus,
   type PaymentMethod,
@@ -75,6 +76,8 @@ export const StaffOrderAction = z.discriminatedUnion("action", [
     note: plainText(1, 500).optional(),
     expectedRev,
   }),
+  /** A shipped order the courier brought back: cancelled `rto` (D24 I2). */
+  z.strictObject({ action: z.literal("return_to_sender"), expectedRev }),
   z.strictObject({ action: z.literal("cod_collected"), expectedRev }),
 ]);
 export type StaffOrderAction = z.infer<typeof StaffOrderAction>;
@@ -157,6 +160,8 @@ function eventFor(
         reason: body.reason,
         ...(body.note === undefined ? {} : { note: body.note }),
       };
+    case "return_to_sender":
+      return { type: "cancel", reason: LATE_CANCEL_REASON.shipped };
   }
 }
 
@@ -168,7 +173,9 @@ function eventFor(
  *    `cod_collected` on an order already collected is `already_collected` first, whatever the rev;
  * 3. the action becomes an order store event (`deliver` with cash on a COD order stamps
  *    `codCollectedAt`; on a prepaid order it is `not_cod`; `hold` on an order with no Rx is
- *    `rx_not_required`; `cancel` on an unpaid order whose checks are blocked is `use_cancel_unpaid`) and goes through `applyTransition` as `by: "staff"`, which writes the
+ *    `rx_not_required`; `cancel` on an unpaid order whose checks are blocked is `use_cancel_unpaid`;
+ *    `return_to_sender` is a cancel with reason `rto`, which only a shipped order takes, as a
+ *    packed one takes only `out_of_stock`) and goes through `applyTransition` as `by: "staff"`, which writes the
  *    status, the history, the audit row and the customer message in one transaction. A lost race
  *    (`conflict`) is re-read: `stale` with the fresh order if the order moved;
  * 4. `cod_collected` is `recordCodCollected`;

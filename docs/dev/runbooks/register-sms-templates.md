@@ -22,7 +22,7 @@ template (it can take days) and then change `DLT_TEXT` and this page in one PR.
    number. If the portal wants short links, see MSG91's docs (not verified).
 3. Connect the DLT entity and header to the MSG91 account (MSG91's DLT page; not verified).
 
-## 2. Register the 8 templates
+## 2. Register the 10 templates
 
 Register each as a **service / transactional** template (the `otp` one as OTP, if the portal has
 that type), in English, with the header from step 1. Copy the text exactly; every `{#var#}` is a
@@ -39,6 +39,13 @@ variable. Sample values to give the portal are in the last column. Names are the
 | `delivered` | `Aarvion: order {#var#} has been delivered. Details: {#var#}` | number, link |
 | `cancelled` | `Aarvion: order {#var#} is cancelled. Details: {#var#}` | number, link |
 | `refunded` | `Aarvion: the refund for order {#var#} has been processed. It can take 5-7 working days to reach your account. Details: {#var#}` | number, link |
+| `out_of_stock` | `Aarvion: sorry, an item in order {#var#} is out of stock, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}` | number, link |
+| `returned_to_sender` | `Aarvion: the courier could not deliver order {#var#} and returned it to us, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}` | number, link |
+
+`out_of_stock` and `returned_to_sender` (D24 I2: a packed order cancelled out of stock, and a
+shipped order the courier returned) are NEW copy awaiting the owner (`copy-approvals.md`, "D24 I2").
+Register them once the owner approves the words; until then their SMS is skipped (`no_template`)
+and the email still goes.
 
 The link is the order page: `<APP_URL origin>/order/<number>`. `NotifyVars` refuses a link over 60
 characters, so the portal's link variable must allow 60 (`https://aarvion.in/order/AAR-2611-00042`
@@ -47,7 +54,7 @@ allow more), courier 30, awb 30.
 
 Parts, with the longest values (a 60-character link, 30-character courier and AWB): `otp`,
 `order_placed`, `rx_rejected`, `delivered` and `cancelled` fit one 160-character SMS; `rx_approved`,
-`shipped` and `refunded` take two parts, so two credits each (`templates.test.ts` pins this). A
+`shipped`, `refunded`, `out_of_stock` and `returned_to_sender` take two parts, so two credits each (`templates.test.ts` pins this). A
 shorter link may bring one of them down to one part; it never takes a one-part text to two.
 
 ## 3. Wire the template ids
@@ -57,7 +64,7 @@ variable, `MSG91_TEMPLATES`, in the Vercel project for the scope (Production, Pr
 `.env.local` for a real-key smoke test:
 
 ```
-MSG91_TEMPLATES={"otp":"<id>","order_placed":"<id>","rx_approved":"<id>","rx_rejected":"<id>","shipped":"<id>","delivered":"<id>","cancelled":"<id>","refunded":"<id>"}
+MSG91_TEMPLATES={"otp":"<id>","order_placed":"<id>","rx_approved":"<id>","rx_rejected":"<id>","shipped":"<id>","delivered":"<id>","cancelled":"<id>","refunded":"<id>","out_of_stock":"<id>","returned_to_sender":"<id>"}
 MSG91_SENDER_ID=<the six-letter header>
 ```
 

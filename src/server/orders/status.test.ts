@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  LATE_CANCEL_REASON,
   ORDER_EDGES,
   ORDER_STATUSES,
   initialStatus,
@@ -41,8 +42,8 @@ describe("ORDER_EDGES", () => {
       placed: ["confirmed", "on_hold", "cancelled"],
       on_hold: ["confirmed", "cancelled"],
       confirmed: ["packed", "on_hold", "cancelled"],
-      packed: ["shipped", "on_hold"],
-      shipped: ["delivered"],
+      packed: ["shipped", "on_hold", "cancelled"],
+      shipped: ["delivered", "cancelled"],
       delivered: [],
       cancelled: [],
     });
@@ -66,7 +67,11 @@ describe("all 64 from/to pairs", () => {
   const pairs = ORDER_STATUSES.flatMap((from) => ORDER_STATUSES.map((to) => [from, to] as const));
   it.each(pairs)("%s -> %s", (from, to) => {
     const allowed = ORDER_EDGES[from].includes(to);
-    const event = EVENT_FOR[to];
+    // A cancel after packing takes its one reason (D24 I2).
+    const late = to === "cancelled" && Object.hasOwn(LATE_CANCEL_REASON, from);
+    const event: OrderEvent | undefined = late
+      ? { type: "cancel", reason: LATE_CANCEL_REASON[from as keyof typeof LATE_CANCEL_REASON] }
+      : EVENT_FOR[to];
     if (!event) {
       // pending_payment is only ever an initial status.
       expect(to).toBe("pending_payment");
@@ -197,6 +202,71 @@ describe("reason guards", () => {
       ok: false,
       error: "invalid_transition",
     });
+  });
+});
+
+describe("cancels after packing (D24 I2)", () => {
+  const cod = (status: OrderStatus): OrderForTransition => ({
+    ...happy(status),
+    paymentMethod: "cod",
+    paymentStatus: "pending",
+  });
+  it("names one reason for each: out_of_stock from packed, rto from shipped", () => {
+    expect(LATE_CANCEL_REASON).toEqual({ packed: "out_of_stock", shipped: "rto" });
+    expect(Object.isFrozen(LATE_CANCEL_REASON)).toBe(true);
+  });
+  it("lets staff cancel a packed order out_of_stock and a shipped one rto, refunding a paid one", () => {
+    for (const [from, reason] of [
+      ["packed", "out_of_stock"],
+      ["shipped", "rto"],
+    ] as const) {
+      const paid = transition(happy(from), { type: "cancel", reason }, ctx);
+      expect(paid).toEqual({
+        ok: true,
+        to: "cancelled",
+        entry: { from, to: "cancelled", at, by: "staff", reason },
+        effects: ["refund"],
+      });
+      const r = transition(cod(from), { type: "cancel", reason }, ctx);
+      expect(r.ok && r.effects).toEqual([]);
+    }
+  });
+  it("refuses any other reason, and the customer and the system, with invalid_transition", () => {
+    for (const [from, reason, other] of [
+      ["packed", "out_of_stock", "rto"],
+      ["shipped", "rto", "out_of_stock"],
+    ] as const) {
+      for (const r of [other, "other", "customer_request", "x"]) {
+        expect(transition(happy(from), { type: "cancel", reason: r }, ctx)).toEqual({
+          ok: false,
+          error: "invalid_transition",
+        });
+      }
+      for (const by of ["customer", "system"] as const) {
+        expect(transition(happy(from), { type: "cancel", reason }, { at, by })).toEqual({
+          ok: false,
+          error: "invalid_transition",
+        });
+      }
+    }
+  });
+  it("refuses rto before shipping: only a shipped order comes back from the courier", () => {
+    for (const from of ["pending_payment", "placed", "on_hold", "confirmed"] as const) {
+      expect(transition(happy(from), { type: "cancel", reason: "rto" }, ctx)).toEqual({
+        ok: false,
+        error: "invalid_transition",
+      });
+      expect(transition(happy(from), { type: "cancel", reason: "out_of_stock" }, ctx).ok).toBe(
+        true,
+      );
+    }
+  });
+  it("judges neither the Rx nor the payment: a lapsed Rx does not keep a parcel from coming back", () => {
+    const lapsed = {
+      ...happy("shipped"),
+      rx: { status: "approved" as const, rxDate: d("2025-01-01T00:00:00Z"), validUntil: null },
+    };
+    expect(transition(lapsed, { type: "cancel", reason: "rto" }, ctx).ok).toBe(true);
   });
 });
 

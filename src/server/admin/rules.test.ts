@@ -17,6 +17,7 @@ import {
   STAFF_CANCEL_REASONS,
   STAFF_HOLD_REASONS,
   staffActions,
+  staffCancelReasonsFor,
 } from "./rules";
 
 describe("reason lists", () => {
@@ -157,6 +158,15 @@ describe("mrpNeedsConfirm", () => {
   });
 });
 
+describe("staffCancelReasonsFor", () => {
+  it("offers only out_of_stock on a packed order, and every staff reason before packing", () => {
+    expect(staffCancelReasonsFor("packed")).toEqual(["out_of_stock"]);
+    for (const s of ["pending_payment", "placed", "on_hold", "confirmed"] as const) {
+      expect(staffCancelReasonsFor(s)).toEqual(STAFF_CANCEL_REASONS);
+    }
+  });
+});
+
 describe("staffActions", () => {
   const o = (status: (typeof ORDER_STATUSES)[number], method: "cod" | "prepaid" = "prepaid") => ({
     status,
@@ -169,8 +179,9 @@ describe("staffActions", () => {
     expect(staffActions(o("placed"))).toEqual(["confirm", "hold", "cancel"]);
     expect(staffActions(o("on_hold"))).toEqual(["confirm", "cancel"]);
     expect(staffActions(o("confirmed"))).toEqual(["pack", "hold", "cancel"]);
-    expect(staffActions(o("packed"))).toEqual(["ship", "hold"]);
-    expect(staffActions(o("shipped"))).toEqual(["deliver"]);
+    expect(staffActions(o("packed"))).toEqual(["ship", "hold", "cancel"]);
+    // The shipped order's cancel edge is the courier's return (D24 I2).
+    expect(staffActions(o("shipped"))).toEqual(["deliver", "return_to_sender"]);
     expect(staffActions(o("cancelled"))).toEqual([]);
   });
 
@@ -180,7 +191,7 @@ describe("staffActions", () => {
     expect(
       staffActions({ status: "delivered", method: "cod", codCollectedAt: new Date(0) }),
     ).toEqual([]);
-    expect(staffActions(o("shipped", "cod"))).toEqual(["deliver"]);
+    expect(staffActions(o("shipped", "cod"))).toEqual(["deliver", "return_to_sender"]);
   });
 
   it("offers nothing for a status outside the table", () => {
