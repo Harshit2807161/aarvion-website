@@ -18,6 +18,8 @@ export const STAFF_CAPS = [
   "products.edit",
   "staff.read",
   "audit.read",
+  "enquiries.read",
+  "enquiries.act",
 ] as const;
 export type StaffCap = (typeof STAFF_CAPS)[number];
 
@@ -34,6 +36,8 @@ export const ROLE_CAPS: Readonly<Record<StaffRole, readonly StaffCap[]>> = Objec
     "queues.act",
     "returns.act",
     "notify.act",
+    "enquiries.read",
+    "enquiries.act",
   ]),
   admin: Object.freeze([...STAFF_CAPS]),
 } satisfies Record<StaffRole, readonly StaffCap[]>);

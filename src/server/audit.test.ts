@@ -9,10 +9,10 @@ it("exposes only appendAudit and the action list at runtime (append-only: no upd
   expect(Object.keys(await import("./audit")).sort()).toEqual(["AUDIT_ACTIONS", "appendAudit"]);
 });
 
-it("lists every action once: the 16 before Phase D, the 19 staff actions, the 4 account actions, the 5 privacy and retention actions", async () => {
+it("lists every action once: the 16 before Phase D, the 19 staff actions, the 4 account actions, the 5 privacy and retention actions, the 2 enquiry actions", async () => {
   const { AUDIT_ACTIONS } = await import("./audit");
   expect(new Set(AUDIT_ACTIONS).size).toBe(AUDIT_ACTIONS.length);
-  expect(AUDIT_ACTIONS).toHaveLength(45);
+  expect(AUDIT_ACTIONS).toHaveLength(47);
   expect(AUDIT_ACTIONS).toEqual(
     expect.arrayContaining([
       "auth.login",
@@ -48,6 +48,8 @@ it("lists every action once: the 16 before Phase D, the 19 staff actions, the 4 
       "privacy.erase",
       "privacy.refuse",
       "retention.run",
+      "enquiry.list",
+      "enquiry.handled",
     ]),
   );
 });

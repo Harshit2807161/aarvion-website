@@ -125,18 +125,36 @@ describe("BulkEnquiryForm", () => {
     },
   );
 
-  it("names the field the server refused, with its alert, and focuses it", async () => {
-    post.mockResolvedValue({ ok: false, error: "invalid_email" });
-    render(<BulkEnquiryForm />);
-    await fillAll();
-    await send();
-    const email = screen.getByLabelText("Email address");
-    await vi.waitFor(() => expect(email).toHaveFocus());
-    expect(email).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Enter an email address like name@example.com.",
-    );
-  });
+  it.each([
+    [
+      "invalid_email",
+      "Email address",
+      "We couldn’t accept this email address. Check it and try again.",
+    ],
+    ["invalid_name", "Your name", "We couldn’t accept this name. Check it and try again."],
+    [
+      "invalid_phone",
+      "Mobile number",
+      "We couldn’t accept this mobile number. Check it and try again.",
+    ],
+    [
+      "invalid_request_text",
+      "What do you need?",
+      "We couldn’t accept this request. Check it and try again.",
+    ],
+  ] as const)(
+    "names the field of a %s refusal in neutral words, with its alert, and focuses it",
+    async (error, label, words) => {
+      post.mockResolvedValue({ ok: false, error });
+      render(<BulkEnquiryForm />);
+      await fillAll();
+      await send();
+      const field = screen.getByLabelText(label);
+      await vi.waitFor(() => expect(field).toHaveFocus());
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByRole("alert")).toHaveTextContent(words);
+    },
+  );
 
   it("renders Send disabled until it hydrates, so a native submit cannot drop the form", () => {
     const html = renderToStaticMarkup(<BulkEnquiryForm />);

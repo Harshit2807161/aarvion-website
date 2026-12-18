@@ -21,6 +21,8 @@ registerIndexes(ENQUIRIES_COLLECTION, [
   // The privacy export and erase find a customer's enquiries by phone or by email.
   { key: { phone: 1 }, name: "phone" },
   { key: { email: 1 }, name: "email" },
+  // The staff list (B1 part 2): one status, newest first, paged by `_id`.
+  { key: { status: 1, _id: -1 }, name: "status_id" },
 ]);
 
 export type EnquiryDoc = {
@@ -35,8 +37,19 @@ export type EnquiryDoc = {
   productSlug?: string;
   /** False when the inbox cap was reached: no email was queued; the staff list still shows it. */
   notified: boolean;
+  /**
+   * What became of the inbox email, written back by the sender once it settles for good (B1
+   * part 2): `sent`, `failed` (dead or stale) or `not_sent` (skipped: no inbox). Absent while it
+   * is queued, or when none was queued (`notified: false`); `emailState` reads both.
+   */
+  emailOutcome?: "sent" | "failed" | "not_sent";
   /** `handled` is set by staff (B1 part 2). */
   status: "new" | "handled";
+  /** Bumped by every staff change; Mark handled sends the one it saw. Absent on older enquiries (0). */
+  rev?: number;
+  handledAt?: Date;
+  /** The staff member's id; the list resolves the name, so none is copied onto the buyer's record. */
+  handledBy?: ObjectId;
   createdAt: Date;
   /** TTL: `createdAt` + `ENQUIRY_TTL_MS`. */
   expiresAt: Date;
@@ -64,6 +77,7 @@ export async function createBulkEnquiry(
       ...(input.productSlug ? { productSlug: input.productSlug } : {}),
       notified: opts.notify,
       status: "new",
+      rev: 0,
       createdAt: now,
       expiresAt: new Date(now.getTime() + ENQUIRY_TTL_MS),
     };
@@ -71,6 +85,27 @@ export async function createBulkEnquiry(
     if (opts.notify) await enqueueEnquiryEmail({ enquiryId: insertedId, now, session });
     return insertedId;
   });
+}
+
+/** The inbox email's state for staff: the written-back outcome, else queued or never queued. */
+export function emailState(e: Pick<EnquiryDoc, "notified" | "emailOutcome">) {
+  return e.emailOutcome ?? (e.notified ? "queued" : "not_sent");
+}
+
+/** The sender's write-back once an enquiry email settles for good. */
+export async function recordEnquiryEmail(
+  ids: ObjectId[],
+  outcome: NonNullable<EnquiryDoc["emailOutcome"]>,
+): Promise<void> {
+  if (ids.length === 0) return;
+  // The first outcome stands: a late or racing write (a recovered lease after a slow "sent")
+  // never overwrites it.
+  await (
+    await enquiries()
+  ).updateMany(
+    { _id: { $in: ids }, emailOutcome: { $exists: false } },
+    { $set: { emailOutcome: outcome } },
+  );
 }
 
 export async function findEnquiry(id: ObjectId): Promise<EnquiryDoc | null> {

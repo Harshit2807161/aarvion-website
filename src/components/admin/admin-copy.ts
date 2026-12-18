@@ -1109,6 +1109,8 @@ export const ADMIN_COPY = {
       "privacy.erase": "Account erased",
       "privacy.refuse": "Erase request refused",
       "retention.run": "Retention run",
+      "enquiry.list": "Bulk enquiries viewed",
+      "enquiry.handled": "Bulk enquiry marked handled",
     } satisfies Record<AuditAction, string>, // awaiting owner approval
   },
   // Messages: dead letters and an order's messages (D21)
