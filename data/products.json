@@ -429,7 +429,7 @@
     },
     {
       "slug": "empamed-l-10-5",
-      "name": "Empamed-L 10/5",
+      "name": "Empamed L 10/5",
       "familySlug": "empamed-l",
       "variantLabel": "10/5",
       "category": "diabetology",
@@ -462,7 +462,7 @@
     },
     {
       "slug": "empamed-l-25-5",
-      "name": "Empamed-L 25/5",
+      "name": "Empamed L 25/5",
       "familySlug": "empamed-l",
       "variantLabel": "25/5",
       "category": "diabetology",
@@ -495,7 +495,7 @@
     },
     {
       "slug": "empamed-m-12-5-500",
-      "name": "Empamed-M 12.5/500",
+      "name": "Empamed M 12.5/500",
       "familySlug": "empamed-m",
       "variantLabel": "12.5/500",
       "category": "diabetology",
@@ -505,7 +505,7 @@
           "strength": "12.5 mg"
         },
         {
-          "ingredient": "Metformin Hydrochloride",
+          "ingredient": "Metformin",
           "strength": "500 mg"
         }
       ],
@@ -528,7 +528,7 @@
     },
     {
       "slug": "empamed-m-12-5-850",
-      "name": "Empamed-M 12.5/850",
+      "name": "Empamed M 12.5/850",
       "familySlug": "empamed-m",
       "variantLabel": "12.5/850",
       "category": "diabetology",
@@ -538,7 +538,7 @@
           "strength": "12.5 mg"
         },
         {
-          "ingredient": "Metformin Hydrochloride",
+          "ingredient": "Metformin",
           "strength": "850 mg"
         }
       ],
@@ -561,7 +561,7 @@
     },
     {
       "slug": "empamed-s-25-100",
-      "name": "Empamed-S 25/100",
+      "name": "Empamed S 25/100",
       "familySlug": "empamed-s",
       "variantLabel": "25/100",
       "category": "diabetology",
@@ -817,7 +817,7 @@
     },
     {
       "slug": "linasure-2-5-500",
-      "name": "Linasure 2.5/500",
+      "name": "Linasure-2.5/500",
       "familySlug": "linasure-m",
       "variantLabel": "2.5/500",
       "category": "diabetology",
@@ -1073,7 +1073,7 @@
     },
     {
       "slug": "vgnorm-0-2",
-      "name": "Vgnorm 0.2",
+      "name": "Vgnorm-0.2",
       "familySlug": "vgnorm",
       "variantLabel": "0.2",
       "category": "diabetology",

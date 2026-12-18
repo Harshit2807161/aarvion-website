@@ -57,8 +57,7 @@ describe("GET /api/products", () => {
       "natesure-forte",
       "natesure-plus",
       "natesure-m-60",
-      "empamed-m-12-5-500",
-      "empamed-m-12-5-850",
+      // Not Empamed M: the list names its salt "Metformin".
       "linasure-2-5-500",
       "oloage-kt",
       "mucohelp",
