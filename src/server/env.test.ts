@@ -53,6 +53,20 @@ describe("env", () => {
   });
 });
 
+describe("envProblemKeys (H16 I1)", () => {
+  it("names each key getEnv() would refuse, once, in schema order, and never a value", async () => {
+    const { envProblemKeys } = await import("./env");
+    const env = { EMAIL_REPLY_TO: "support", NODE_ENV: "staging", OTP_PEPPER: "short" };
+    expect(envProblemKeys(env)).toEqual(["NODE_ENV", "EMAIL_REPLY_TO", "OTP_PEPPER"]);
+  });
+
+  it("is empty for an env getEnv() accepts, including an empty one", async () => {
+    const { envProblemKeys } = await import("./env");
+    expect(envProblemKeys({})).toEqual([]);
+    expect(envProblemKeys({ EMAIL_REPLY_TO: "", UNKNOWN_KEY: "anything" })).toEqual([]);
+  });
+});
+
 describe("requireEnv", () => {
   beforeEach(() => {
     vi.resetModules();
