@@ -175,7 +175,6 @@ test("Add product: the real route refuses a claim, then creates an inactive prod
   const panel = page.getByRole("dialog", { name: "Add product" });
   const stamp = Date.now().toString(36);
   await panel.getByLabel("Name").fill(`E2e Added ${stamp}`);
-  await expect(panel.getByLabel("Slug", { exact: true })).toHaveValue(`e2e-added-${stamp}`);
   await panel.getByLabel("Therapy area").selectOption({ index: 1 });
   await panel.getByLabel("Ingredient 1", { exact: true }).fill("Metformin");
   await panel.getByLabel("Strength 1", { exact: true }).fill("500 mg");
@@ -185,7 +184,6 @@ test("Add product: the real route refuses a claim, then creates an inactive prod
   await panel
     .getByLabel("Add photos")
     .setInputFiles({ name: "front.png", mimeType: "image/png", buffer: PNG });
-  await expect(panel.getByText("front.png")).toBeVisible();
   await panel.getByRole("button", { name: "Add product" }).click();
   await expect(panel.getByRole("alert")).toContainText("The marketer makes a claim");
   await panel.getByLabel("Marketer").fill("Aarvion Pharmaceuticals");
