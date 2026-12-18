@@ -42,12 +42,12 @@ const ID: Record<Field, string> = {
 /** Nothing to subscribe to: the snapshot only tells the server render (false) from the client. */
 const NO_SUBSCRIBE = () => () => {};
 
-/** A 400 that names a field: the field and the words it shows. */
-const FIELD_REFUSALS: Record<string, [Field, string]> = {
-  invalid_name: ["name", C.invalidName],
-  invalid_phone: ["phone", C.invalidPhone],
-  invalid_email: ["email", C.invalidEmail],
-  invalid_request_text: ["request", C.badChars],
+/** A 400 that names a field. */
+const FIELD_REFUSALS: Record<string, Field> = {
+  invalid_name: "name",
+  invalid_phone: "phone",
+  invalid_email: "email",
+  invalid_request_text: "request",
 };
 
 function refusal(error: string, retryAfterSec?: number): string {
@@ -107,9 +107,12 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
     if (res.ok) return setSent(true);
     const named = FIELD_REFUSALS[res.error];
     if (named) {
-      setErrors({ [named[0]]: named[1] });
+      // The page's own words when its check now finds the reason (the rules changed under it),
+      // else neutral words: the server's reason is not sent, so the page must not guess one.
+      const words = checkEnquiryField(named, values[named]) ?? C.refusedField[named];
+      setErrors({ [named]: words });
       setFocusKey((k) => k + 1);
-      document.getElementById(ID[named[0]])?.focus();
+      document.getElementById(ID[named])?.focus();
       return;
     }
     setFailure(refusal(res.error, res.retryAfterSec));

@@ -91,6 +91,7 @@ describe("POST /api/enquiries/bulk", () => {
       request: REQUEST,
       productSlug: "sacuwin-100",
       notified: true,
+      rev: 0,
       status: "new",
       createdAt: clock.now(),
       expiresAt: new Date(clock.now().getTime() + ENQUIRY_TTL_MS),

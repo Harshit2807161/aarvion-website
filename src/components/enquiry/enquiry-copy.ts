@@ -38,6 +38,13 @@ export const ENQUIRY_COPY = {
   sentBody: "We will contact you on the mobile number or email address you gave.",
   backToShop: "Back to the shop",
   rejected: "We couldn’t accept these details. Check them and try again.",
+  /** A 400 that names a field the page's own checks passed: the reason is the server's to know. */
+  refusedField: {
+    name: "We couldn’t accept this name. Check it and try again.",
+    phone: "We couldn’t accept this mobile number. Check it and try again.",
+    email: "We couldn’t accept this email address. Check it and try again.",
+    request: "We couldn’t accept this request. Check it and try again.",
+  },
   rateLimited: (sec?: number) =>
     sec && sec > 60
       ? `You have sent several enquiries in a short time. Try again in about ${Math.ceil(sec / 60)} minutes.`
