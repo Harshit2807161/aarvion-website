@@ -391,7 +391,6 @@ Copied from the Phase K+R execution ledger ([phase-kr-ledger.md](phase-kr-ledger
 ## Phase O plan (provisional)
 Copied from the Phase O plan's "Decisions taken in this plan" (`docs/superpowers/plans/2026-11-28-phase-o-orders-payments.md`, 2026-11-28). Each line is "Ruling: what — why — cost if wrong". All are provisional and await the owner; each can be overridden. Where one changes an earlier ruling (F16, the refund on hold), the later line wins.
 
-
 **Domain**
 - Ruling: the merged domain is O0 and this plan's tasks are O1–O21, with the mapping above — the handoff and ledgers already say "O2" and "O5" for work whose scope changed — cost if wrong: a reader follows an old task number to the wrong task once.
 - Ruling (F16): a `hold` on a paid order only **flags** the refund (`payment.status = "refund_pending"` in the same write, effect `flag_refund`); the refund is **executed** on `cancel` (effect `refund`); `confirm` from `on_hold` with `refund_pending` is allowed and returns the payment to `paid` (effect `unflag_refund`) — the spec says rejection "flags a refund", and executing it at once made a held prepaid order un-resumable after a pharmacist approves a replacement Rx — cost if wrong: a rejected customer waits for the cancel (by staff, by themselves, or the 7-day auto-cancel) before the refund starts.
@@ -805,3 +804,6 @@ Copied from the Phase P execution ledger ([phase-p-ledger.md](phase-p-ledger.md)
 - Ruling (P9): the 30-day deletion wording is the plan's and NEW (owner question). The export download is aborted when the page leaves (P12); the export-timeout copy ("a download may already have counted") waits for the owner (PG1).
 - Ruling (P12 I2): account code must stay out of the `/` and product first loads, proved in CI by a chunk-content check in `e2e/budgets.spec.ts` and the import guard `account-isolation.test.ts`.
 
+## Catalogue swap to the owner's xlsx (C1, 2026-12-17)
+
+- Ruling (implementer, flagged for review): `products` and `categories` gain a third writer, the catalogue migrations (`src/server/catalogue/migrate.ts`, `pnpm catalogue:migrate`), beside the staff service and the insert-only seed (R20). Each write is a compare-and-set against the old seed values, so an admin edit is a conflict it leaves alone; it keeps the shelf guards and writes a system audit row naming the migration — cost: a migration that names a wrong old value reports a conflict instead of applying.

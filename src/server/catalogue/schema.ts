@@ -64,6 +64,11 @@ const mrp = z.number().int().min(MIN_MRP_PAISE);
 const rxRule = (p: { schedule: Schedule; rxRequired: boolean }) =>
   !(p.schedule === "H" || p.schedule === "H1") || p.rxRequired;
 const rxMessage = "Schedule H and H1 products require a prescription";
+/**
+ * Where an MRP came from: printed on the pack's back panel, or the owner's product price list
+ * (the xlsx of 2026-12-17); `default` is the unknown-MRP fallback, `admin` a staff edit.
+ */
+const SeedMrpSource = z.enum(["pack-back-panel", "price-list", "default"]);
 
 /** One entry of data/products.json. */
 export const ProductJson = z
@@ -77,7 +82,7 @@ export const ProductJson = z
     dosageForm: z.string().min(1),
     packLabel: z.string().min(1),
     mrpPaise: mrp.nullable(),
-    mrpSource: z.enum(["pack-back-panel", "default"]),
+    mrpSource: SeedMrpSource,
     schedule: Schedule,
     rxRequired: z.boolean(),
     manufacturer: z.string().nullable(),
@@ -124,7 +129,7 @@ export const Product = z
     dosageForm: z.string().min(1),
     packLabel: z.string().min(1),
     mrpPaise: mrp,
-    mrpSource: z.enum(["pack-back-panel", "default", "admin"]),
+    mrpSource: z.enum([...SeedMrpSource.options, "admin"]),
     schedule: Schedule,
     rxRequired: z.boolean(),
     manufacturer: z.string().nullable(),

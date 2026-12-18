@@ -42,6 +42,9 @@ export const BENTO_LAYOUT = {
   ophthalmology: { tile: "tile-eye", art: ["sysnet-ultra", "oloage-kt", "caftop"] },
   diabetology: { tile: "tile-diab", art: ["vildage-m-50-500"] },
   respiratory: { tile: "tile-resp", art: ["mucohelp"] },
+  gastroenterology: { tile: "tile-more", art: ["qraft"] },
+  orthopaedics: { tile: "tile-more", art: ["imecal-xt"] },
+  urology: { tile: "tile-more", art: ["silonice-d8"] },
 } as const satisfies Partial<Record<CategorySlug, { tile: string; art: readonly string[] }>>;
 
 export type BentoTile = {
@@ -53,9 +56,14 @@ export type BentoTile = {
   list: string;
 };
 
+/** How many of the 4 columns each `tile-more` cell spans, for a row of 1 to 4 of them. */
+const MORE_SPANS: Record<number, readonly number[]> = { 1: [4], 2: [2, 2], 3: [1, 1, 2], 4: [1, 1, 1, 1] };
+
 /**
  * [C26] The tiles: BENTO_LAYOUT's categories in its key order, then any other live category by
- * sortOrder as a plain `tile-diab` cell with no art. Art slugs missing from the group are skipped.
+ * sortOrder as a plain `tile-more` cell with no art. Art slugs missing from the group are skipped.
+ * The four fixed cells fill the first two rows; the `tile-more` cells flow into rows of up to four
+ * below them, each with a `tile-span-N` class so a row is always full.
  */
 export function bentoTiles(model: HomeModel): BentoTile[] {
   const layout: Record<string, { tile: string; art: readonly string[] } | undefined> = BENTO_LAYOUT;
@@ -72,11 +80,19 @@ export function bentoTiles(model: HomeModel): BentoTile[] {
       const art = (spec?.art ?? []).flatMap((slug) => products.find((p) => p.slug === slug) ?? []);
       return {
         category,
-        tile: spec?.tile ?? "tile-diab",
+        tile: spec?.tile ?? "tile-more",
         art,
         count: products.length,
         list: tileList(products),
       };
+    })
+    .map((t, _i, all) => {
+      if (t.tile !== "tile-more") return t;
+      const more = all.filter((x) => x.tile === "tile-more");
+      const k = more.indexOf(t);
+      const rowStart = k - (k % 4);
+      const inRow = Math.min(4, more.length - rowStart);
+      return { ...t, tile: `tile-more tile-span-${MORE_SPANS[inRow]![k - rowStart]}` };
     });
 }
 
@@ -97,11 +113,15 @@ function familyPhrase(family: PublicProduct[]): string {
   return `${base} ${andList(family.map((p) => p.variantLabel!))}`;
 }
 
+/** How many families a bento tile names before it says how many products are left. */
+export const TILE_LIST_FAMILIES = 4;
+
 /**
  * The products in shelf order, as the tile's one-line list: brand names without " Eye Drops",
- * each strength family collapsed ("Sacuwin 50, 100 and 200").
+ * each strength family collapsed ("Sacuwin 50, 100 and 200"); after `maxFamilies` families the
+ * rest is counted ("… and 21 more"), so a long shelf does not run over the tile's art.
  */
-export function tileList(products: PublicProduct[]): string {
+export function tileList(products: PublicProduct[], maxFamilies = TILE_LIST_FAMILIES): string {
   const families: PublicProduct[][] = [];
   const index = new Map<string, PublicProduct[]>();
   for (const p of products) {
@@ -110,7 +130,10 @@ export function tileList(products: PublicProduct[]): string {
     if (family.length === 0) families.push(family);
     family.push(p);
   }
-  return families.map(familyPhrase).join(", ");
+  const named = families.slice(0, maxFamilies);
+  const rest = families.slice(maxFamilies).reduce((n, f) => n + f.length, 0);
+  const list = named.map(familyPhrase).join(", ");
+  return rest > 0 ? `${list} and ${rest} more` : list;
 }
 
 /** How far (px) each rail rises into place as it scrolls in; the rails take them in turn. */

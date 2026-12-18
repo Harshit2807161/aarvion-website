@@ -33,6 +33,7 @@ describe("CatalogueJson", () => {
 describe("ProductJson", () => {
   it("accepts the sacuwin-50 entry and a null MRP", () => {
     expect(ProductJson.safeParse(sacuwin()).success).toBe(true);
+    expect(ProductJson.safeParse({ ...sacuwin(), mrpSource: "price-list" }).success).toBe(true);
     expect(
       ProductJson.safeParse({ ...sacuwin(), mrpPaise: null, mrpSource: "default" }).success,
     ).toBe(true);
@@ -54,6 +55,7 @@ describe("ProductJson", () => {
     ["admin source", { mrpSource: "admin" }, "mrpSource"],
     ["null mrp with pack source", { mrpPaise: null }, "mrpSource"],
     ["mrp with default source", { mrpSource: "default" }, "mrpSource"],
+    ["null mrp with price-list source", { mrpPaise: null, mrpSource: "price-list" }, "mrpSource"],
   ])("rejects %s", (_n, patch, path) => {
     const r = ProductJson.safeParse({ ...sacuwin(), ...patch });
     expect(r.success).toBe(false);
@@ -91,7 +93,7 @@ describe("Product", () => {
     expect(Product.safeParse(doc()).success).toBe(true);
   });
 
-  it.each(["pack-back-panel", "default", "admin"])("accepts mrpSource %s", (mrpSource) => {
+  it.each(["pack-back-panel", "price-list", "default", "admin"])("accepts mrpSource %s", (mrpSource) => {
     expect(Product.safeParse({ ...doc(), mrpSource }).success).toBe(true);
   });
 

@@ -78,6 +78,12 @@ describe("strengthTokens", () => {
     expect(strengthTokens("180")).toEqual(["180"]);
   });
 
+  it("keeps a decimal whole, so 5 is not read out of 0.5 or 12.5/500", () => {
+    expect(strengthTokens("0.5")).toEqual(["0.5"]);
+    expect(strengthTokens("12.5/500")).toEqual(["12.5", "500"]);
+    expect(strengthTokens("2.5/500")).toEqual(["2.5", "500"]);
+  });
+
   it("returns nothing for a product without variants", () => {
     expect(strengthTokens(null)).toEqual([]);
     expect(strengthTokens("")).toEqual([]);

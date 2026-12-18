@@ -53,6 +53,11 @@ describe("tileList", () => {
     expect(tileList(group("ophthalmology"))).toBe("Hyloage, Sysnet Ultra, Caftop, Oloage-KT");
   });
 
+  it("names `maxFamilies` families at most, then how many products are left", () => {
+    expect(tileList(group("cardiology"), 1)).toBe("Sacuwin 50, 100 and 200 and 2 more");
+    expect(tileList(group("ophthalmology"), 4)).toBe("Hyloage, Sysnet Ultra, Caftop, Oloage-KT");
+  });
+
   it("names a single product whole", () => {
     expect(tileList(group("diabetology"))).toBe("Vildage-M 50/500");
     expect(tileList(group("respiratory"))).toBe("Mucohelp");
@@ -85,7 +90,34 @@ describe("bentoTiles", () => {
     expect(bentoTiles(m)[0]!.art.map((p) => p.slug)).toEqual(["bemptor-r40", "sacuwin-100"]);
   });
 
-  it("puts a live category the layout does not know last, as a diabetes-style tile", () => {
+  it("gives live areas beyond the four fixed cells their own cells, spanned to fill a row", () => {
+    const live = (slugs: string[]) =>
+      CATEGORY_LIST.map((c) => (slugs.includes(c.slug) ? { ...c, status: "live" as const } : c));
+    const extra = (slugs: string[]) =>
+      bentoTiles(
+        homeModel(
+          [
+            ...products,
+            ...slugs.map((category) => ({ ...products[0]!, slug: `x-${category}`, category })),
+          ] as typeof products,
+          live(slugs),
+        ),
+      )
+        .slice(4)
+        .map((t) => [t.category.slug, t.tile]);
+    expect(extra(["gastroenterology", "orthopaedics", "urology"])).toEqual([
+      ["gastroenterology", "tile-more tile-span-1"],
+      ["orthopaedics", "tile-more tile-span-1"],
+      ["urology", "tile-more tile-span-2"],
+    ]);
+    expect(extra(["gastroenterology", "urology"]).map((t) => t[1])).toEqual([
+      "tile-more tile-span-2",
+      "tile-more tile-span-2",
+    ]);
+    expect(extra(["orthopaedics"]).map((t) => t[1])).toEqual(["tile-more tile-span-4"]);
+  });
+
+  it("puts a live category the layout does not know last, as an extra cell", () => {
     const extraCat = {
       slug: "urology",
       name: "Urinary care",
@@ -99,7 +131,7 @@ describe("bentoTiles", () => {
     );
     const tiles = bentoTiles(m);
     expect(tiles.at(-1)!.category.slug).toBe("urology");
-    expect(tiles.at(-1)!.tile).toBe("tile-diab");
+    expect(tiles.at(-1)!.tile).toBe("tile-more tile-span-4");
     expect(tiles.at(-1)!.art).toEqual([]);
   });
 });
