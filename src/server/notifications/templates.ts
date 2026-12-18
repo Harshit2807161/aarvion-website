@@ -241,11 +241,13 @@ export const DEV_ENQUIRY_INBOX = "bulk-enquiries@aarvion.test";
 /** What the inbox email shows of an enquiry: the buyer's own words, so every value is escaped. */
 export type EnquiryEmailVars = {
   name: string;
-  /** `+91` and ten digits, as stored. */
-  phone: string;
-  email: string;
+  /** `+91` and ten digits, as stored; null once a privacy erase removed it. */
+  phone: string | null;
+  email: string | null;
   request: string;
   productSlug?: string;
+  /** The enquiry's id (hex): the "Ref:" line a privacy erase finds this email by. */
+  ref: string;
   createdAt: Date;
 };
 
@@ -264,13 +266,15 @@ export function renderEnquiryEmail(e: EnquiryEmailVars): {
   const subject = e.productSlug
     ? `New bulk-order enquiry: ${e.productSlug}`
     : "New bulk-order enquiry";
-  const phone = `+91 ${e.phone.slice(-10, -5)} ${e.phone.slice(-5)}`;
+  const removed = "removed at that person’s request";
+  const phone = e.phone ? `+91 ${e.phone.slice(-10, -5)} ${e.phone.slice(-5)}` : removed;
   const details = [
     `Name: ${e.name}`,
     `Phone: ${phone}`,
-    `Email: ${e.email}`,
+    `Email: ${e.email ?? removed}`,
     ...(e.productSlug ? [`Product: ${e.productSlug}`] : []),
     `Sent: ${IST.format(e.createdAt)} IST`,
+    `Ref: ${e.ref}`,
   ];
   const paragraphs = [...details, "Request:", e.request];
   const html = layout(subject, paragraphs, [], ENQUIRY_FOOTER);

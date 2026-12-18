@@ -20,12 +20,17 @@ describe("BulkEnquiryInput", () => {
     });
   });
 
-  it.each(["+919876543210", "+91 98765 43210", "98765-43210", " 9876543210 "])(
-    "accepts the phone %j as +91 and ten digits",
-    (phone) => {
-      expect(parse({ phone }).data?.phone).toBe("+919876543210");
-    },
-  );
+  it.each([
+    "+919876543210",
+    "+91 98765 43210",
+    "98765-43210",
+    " 9876543210 ",
+    "919876543210",
+    "09876543210",
+    "(98765) 43210",
+  ])("accepts the phone %j as +91 and ten digits", (phone) => {
+    expect(parse({ phone }).data?.phone).toBe("+919876543210");
+  });
 
   it.each(["", "5876543210", "987654321", "98765432100", "+9298765 43210", "+91987654321x"])(
     "refuses the phone %j",
