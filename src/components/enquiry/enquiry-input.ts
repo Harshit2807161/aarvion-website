@@ -4,7 +4,7 @@
  * object schema (`zod-store-guard.test.ts`). `enquiry-input.test.ts` pins the two together; the
  * server stays the authority. Pure: no React.
  */
-import { EMAIL_RE, MOBILE_RE, normMobile } from "@/components/auth/phone";
+import { MOBILE_RE, normMobile } from "@/components/auth/phone";
 import type { BulkEnquiryBody } from "@/server/enquiries/rules";
 import { ENQUIRY_COPY as C } from "./enquiry-copy";
 
@@ -22,6 +22,15 @@ const HIDDEN_BUT_LF = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}]/u;
 const REQUEST_MIN = 10;
 const REQUEST_MAX = 2000;
 
+/**
+ * Zod 4's `z.email()` pattern (zod/v4/core/regexes.js `email`, zod 4.6), copied as a plain regex
+ * because store client code must not load a Zod schema. The route lowercases and trims first, then
+ * checks this and at most 254 characters; `enquiry-input.test.ts` pins page and server together
+ * in both directions. Re-copy it if a Zod upgrade changes it (the test will fail).
+ */
+const ZOD_EMAIL =
+  /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
+
 const lines = (s: string) => s.replace(/\r\n?/g, "\n").trim();
 
 export function checkEnquiryField(field: Field, raw: string): string | undefined {
@@ -37,9 +46,9 @@ export function checkEnquiryField(field: Field, raw: string): string | undefined
       if (raw.trim() === "") return C.required.phone;
       return MOBILE_RE.test(normMobile(raw)) ? undefined : C.invalidPhone;
     case "email": {
-      const v = raw.trim();
+      const v = raw.trim().toLowerCase();
       if (v === "") return C.required.email;
-      return EMAIL_RE.test(v) && v.length <= 254 ? undefined : C.invalidEmail;
+      return ZOD_EMAIL.test(v) && v.length <= 254 ? undefined : C.invalidEmail;
     }
     case "request": {
       const v = lines(raw);

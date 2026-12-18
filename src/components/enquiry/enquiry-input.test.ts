@@ -9,6 +9,12 @@ const GOOD: Values = {
   request: "Forty packs of Sacuwin 100 a month,\nfor our clinic.",
 };
 
+const readyBody = () => {
+  const r = readEnquiry(GOOD);
+  if (!("body" in r)) throw new Error("GOOD must be valid");
+  return r.body;
+};
+
 const REJECTED = [
   ["name", "", "Enter your name."],
   ["name", "A", "Enter your full name, at least 2 letters."],
@@ -78,5 +84,67 @@ describe("readEnquiry", () => {
       "email",
       "request",
     ]);
+  });
+});
+
+/**
+ * The page and the route must agree in both directions on borderline values: what one accepts the
+ * other accepts, what one refuses the other refuses (review 1c-I1).
+ */
+const BORDERLINE = [
+  ["email", "asha@example.com"],
+  ["email", "Asha.Verma+bulk@Example.co.in"],
+  ["email", "asha..verma@example.com"],
+  ["email", ".asha@example.com"],
+  ["email", "asha.@example.com"],
+  ["email", "asha@exa_mple.com"],
+  ["email", "asha@example.com."],
+  ["email", "asha@example"],
+  ["email", "asha@example.c"],
+  ["email", "asha@-example.com"],
+  ["email", "asha@sub.example.com"],
+  ["email", "o'brien@example.com"],
+  ["email", "आशा@example.com"],
+  ["email", "asha@उदाहरण.भारत"],
+  ["email", "asha@xn--p1b6ci4b4b3a.xn--h2brj9c"],
+  ["email", "asha verma@example.com"],
+  ["email", `${"a".repeat(240)}@example.com`],
+  ["email", `${"a".repeat(250)}@example.com`],
+  ["name", "Asha Verma"],
+  ["name", "अनु\u200Dराधा"],
+  ["name", "Asha\u200D"],
+  ["name", "Asha 😀"],
+  ["name", "A".repeat(80)],
+  ["name", "A".repeat(81)],
+  ["name", "Ab"],
+  ["name", "  Ab  "],
+  ["phone", "+91 98765 43210"],
+  ["phone", "919876543210"],
+  ["phone", "09876543210"],
+  ["phone", "(98765) 43210"],
+  ["phone", "98765.43210"],
+  ["phone", "+92 98765 43210"],
+  ["phone", "९८७६५४३२१०"],
+  ["request", "Forty packs\r\nevery month."],
+  ["request", "Forty packs\revery month."],
+  ["request", "Forty\tpacks every month."],
+  ["request", "Forty\u00A0packs every month."],
+  ["request", "Forty packs\u200B every month."],
+  ["request", "     short     "],
+  ["request", "x".repeat(2000)],
+  ["request", `${"x".repeat(1999)}\r\n`],
+] as const;
+
+describe("page and server agree on borderline values", () => {
+  it.each(BORDERLINE)("%s %j", (field, value) => {
+    const page = checkEnquiryField(field, value) === undefined;
+    const r = readEnquiry({ ...GOOD, [field]: value });
+    // What the page would send if it let the value through, else the raw value.
+    const sent = "body" in r ? r.body[field] : value;
+    const server = BulkEnquiryInput.safeParse({ ...readyBody(), [field]: sent }).success;
+    expect(
+      page,
+      `page ${page ? "accepts" : "refuses"}, server ${server ? "accepts" : "refuses"}`,
+    ).toBe(server);
   });
 });
