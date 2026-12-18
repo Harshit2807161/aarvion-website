@@ -21,6 +21,7 @@ async function openAlpha() {
   await flush();
   return screen.getByRole("dialog", { name: "Alpha 500" });
 }
+const mrpInput = (dlg: HTMLElement) => within(dlg).getByLabelText("MRP (₹ per pack)");
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 async function save(dlg: HTMLElement) {
   fireEvent.click(within(dlg).getByRole("button", { name: "Save changes" }));
@@ -35,6 +36,133 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("the MRP field", () => {
+  it("shows the selling price as MRP minus ₹20 while typing", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const dlg = await openAlpha();
+    expect(within(dlg).getByText("₹610")).toBeInTheDocument();
+    type(mrpInput(dlg), "650");
+    expect(within(dlg).getByText("₹630")).toBeInTheDocument();
+    expect(within(dlg).getByText("(MRP − ₹20)")).toBeInTheDocument();
+    type(mrpInput(dlg), "404.50");
+    expect(within(dlg).getByText("₹384.50")).toBeInTheDocument();
+  });
+
+  it("refuses an MRP under ₹21 or not a number, and sends nothing", async () => {
+    const { calls } = mockProductsApi();
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(mrpInput(dlg), "15");
+    expect(within(dlg).getByText("Cannot compute yet")).toBeInTheDocument();
+    await save(dlg);
+    expect(within(dlg).getByText(/MRP must be ₹21 or more/)).toBeInTheDocument();
+    type(mrpInput(dlg), "abc");
+    await save(dlg);
+    expect(within(dlg).getByText(/MRP must be a number/)).toBeInTheDocument();
+    expect(patches(calls)).toEqual([]);
+  });
+
+  it("a change of 25% or less saves at once, without the confirm flag", async () => {
+    const { calls } = mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? json(200, { product: product("alpha", { name: "Alpha 500", mrpPaise: 65000 }) })
+          : undefined,
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(mrpInput(dlg), "650");
+    await save(dlg);
+    expect(screen.queryByText(/That is more than 25%/)).not.toBeInTheDocument();
+    expect(patches(calls)).toEqual([
+      {
+        method: "PATCH",
+        path: "/api/admin/products/alpha",
+        body: { expectedUpdatedAt: UPDATED_AT, mrpPaise: 65000 },
+      },
+    ]);
+  });
+
+  it("asks before a change over 25%, and sends the confirm flag only after Change MRP", async () => {
+    const { calls } = mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? json(200, { product: product("alpha", { name: "Alpha 500", mrpPaise: 90000 }) })
+          : undefined,
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(mrpInput(dlg), "900");
+    await save(dlg);
+    const confirm = screen.getByRole("dialog", {
+      name: "Change MRP from ₹630 to ₹900? That is more than 25%.",
+    });
+    expect(patches(calls)).toEqual([]);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Go back" }));
+    expect(patches(calls)).toEqual([]);
+    await save(dlg);
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: /Change MRP from/ })).getByRole("button", {
+        name: "Change MRP",
+      }),
+    );
+    await flush();
+    expect(patches(calls).map((c) => c.body)).toEqual([
+      { expectedUpdatedAt: UPDATED_AT, mrpPaise: 90000, confirmLargeMrpChange: true },
+    ]);
+  });
+});
+
+describe("MRP spellings", () => {
+  it("'630.00' and '630.0' are the same MRP: no edit, Save stays off, no discard question", async () => {
+    mockProductsApi();
+    await mountProducts();
+    const dlg = await openAlpha();
+    for (const same of ["630.00", "630.0", "\u20b9630"]) {
+      type(mrpInput(dlg), same);
+      expect(within(dlg).getByRole("button", { name: "Save changes" })).toBeDisabled();
+    }
+    fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("refuses more than two decimals with a field message, and sends nothing", async () => {
+    const { calls } = mockProductsApi();
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(mrpInput(dlg), "630.001");
+    await save(dlg);
+    expect(within(dlg).getByText(/MRP must be a number/)).toBeInTheDocument();
+    expect(patches(calls)).toEqual([]);
+  });
+
+  it("a server confirm_required opens the MRP question, and Change MRP sends the flag", async () => {
+    let first = true;
+    const { calls } = mockProductsApi({
+      by: (c) => {
+        if (c.method !== "PATCH") return undefined;
+        if (first) {
+          first = false;
+          return json(409, { error: "confirm_required" });
+        }
+        return json(200, { product: product("alpha", { name: "Alpha 500", mrpPaise: 65000 }) });
+      },
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(mrpInput(dlg), "650"); // under 25%: the client sends no flag, the server disagrees
+    await save(dlg);
+    const ask = screen.getByRole("dialog", { name: /Change MRP from/ });
+    fireEvent.click(within(ask).getByRole("button", { name: "Change MRP" }));
+    await flush();
+    expect(patches(calls).map((c) => c.body)).toEqual([
+      { expectedUpdatedAt: UPDATED_AT, mrpPaise: 65000 },
+      { expectedUpdatedAt: UPDATED_AT, mrpPaise: 65000, confirmLargeMrpChange: true },
+    ]);
+  });
 });
 
 describe("saving once", () => {
@@ -60,7 +188,7 @@ describe("saving once", () => {
     mockProductsApi();
     await mountProducts();
     const dlg = await openAlpha();
-    type(within(dlg).getByLabelText("Name"), " Alpha\u00a0500 ".replace("\u00a0", " "));
+    type(within(dlg).getByLabelText("Name"), " Alpha\u00a0500 ");
     type(within(dlg).getByLabelText("Pack"), "Strip of 10 tablets\u00a0");
     expect(within(dlg).getByRole("button", { name: "Save changes" })).toBeDisabled();
     fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));

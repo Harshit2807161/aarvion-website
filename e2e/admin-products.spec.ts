@@ -53,15 +53,18 @@ test("the products page: filters, the hide question, the edit panel, Escape and 
   await expect(page.getByRole("heading", { level: 1, name: "Products" })).toBeVisible();
   const rows = page.getByRole("row");
   await expect(rows.nth(1)).toBeVisible(); // the header, then the loaded products
-  const total = (await rows.count()) - 1;
+  // Product rows are the focusable ones; the "No products match" row is not a product.
+  const products = page.locator("tbody tr[tabindex]");
+  const total = await products.count();
 
   // "Needs photo swap" narrows the list and says how many.
   const swap = page.getByRole("button", { name: /Needs photo swap/ });
   const count = Number((await swap.textContent())!.replace(/\D/g, ""));
   await swap.click();
-  await expect(rows).toHaveCount(count + 1);
+  await expect(products).toHaveCount(count);
+  await expect(page).toHaveURL(/[?&]swap=1/);
   await swap.click();
-  await expect(rows).toHaveCount(total + 1);
+  await expect(products).toHaveCount(total);
 
   // The rest uses one stable, active product (the catalogue's contents change; its slug stays),
   // and never changes it: the e2e database is shared with the storefront specs.
@@ -81,9 +84,22 @@ test("the products page: filters, the hide question, the edit panel, Escape and 
   await expect(sw).toHaveAttribute("aria-checked", "true");
 
   // The edit panel is a real modal: the real route refuses a claim and names the field.
-  await target.click();
+  await target.getByText("Sacuwin 100").first().click();
   const panel = page.getByRole("dialog").first();
   await expect(panel).toBeVisible();
+  // An MRP change over 25% asks first, naming both prices; Go back sends nothing.
+  const mrp = panel.getByLabel("MRP (₹ per pack)");
+  const original = await mrp.inputValue();
+  await mrp.fill("99999");
+  await panel.getByRole("button", { name: "Save changes" }).click();
+  const confirm = page.getByRole("dialog", {
+    name: /^Change MRP from .* That is more than 25%\.$/,
+  });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Go back" }).click();
+  await expect(confirm).toBeHidden();
+  await mrp.fill(original);
+
   await panel.getByLabel("Name").fill("Sugar cure tablets");
   await panel.getByRole("button", { name: "Save changes" }).click();
   await expect(panel.getByRole("alert")).toContainText("The name makes a claim");
