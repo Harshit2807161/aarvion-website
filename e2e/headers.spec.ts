@@ -103,20 +103,30 @@ test("/admin gets a new nonce on every request", async ({ request }) => {
   expect(a).not.toBe(b);
 });
 
-test("/ADMIN (a case variant) gets the proxy's nonce CSP once, never none (H16 I2)", async ({
+test("every spelling of /admin gets the proxy's nonce CSP, or no admin at all (H16 I2)", async ({
   request,
+  baseURL,
 }) => {
   test.skip(
     !existsSync(join(ROOT, "src/app/(admin)/admin")),
     "D14 (the admin shell) is not on main yet",
   );
-  for (const path of ["/ADMIN", "/Admin/orders"]) {
-    const res = await request.get(path, { maxRedirects: 0 });
-    const csp = res
+  for (const path of ["/ADMIN", "/Admin/orders", "/admin/", "/%61dmin", "//admin"]) {
+    // An absolute URL: a bare "//admin" would be read as a host.
+    const res = await request.get(`${new URL(baseURL!).origin}${path}`, { maxRedirects: 0 });
+    const csps = res
       .headersArray()
-      .filter((x) => x.name.toLowerCase() === "content-security-policy");
-    expect(csp, path).toHaveLength(1);
-    expect(csp[0]!.value, path).toMatch(adminNonceCsp());
+      .filter((x) => x.name.toLowerCase() === "content-security-policy")
+      .map((x) => x.value);
+    const body = await res.text();
+    const nonced = csps.filter((v) => adminNonceCsp().test(v));
+    // Either the proxy ran (exactly one nonce policy), or the layout's backstop rendered no admin.
+    if (nonced.length === 0) {
+      expect(body, path).not.toContain("admin-root");
+    } else {
+      expect(nonced, path).toHaveLength(1);
+    }
+    console.info(`${path}: ${res.status()} csp=${csps.length} nonce=${nonced.length}`);
   }
 });
 

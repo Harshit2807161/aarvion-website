@@ -379,7 +379,8 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   `/admin/**`: it has a per-request nonce and `'strict-dynamic'`, built by `buildCsp("admin", …)`
   and set by `src/proxy.ts`, so admin pages must render per request (a nonce exists only for a request-time render). The table
   serves `/admin/**` no CSP at all (H16 I2), and the proxy matcher spells out every letter case
-  (`/ADMIN` too), so the proxy's nonce policy is the only one.
+  and encoding (`/ADMIN`, `/%61dmin`, `//admin`), so the proxy's nonce policy is the only one; the
+  `(admin)` layout refuses to render admin content on a request without that nonce CSP.
 - The staff admin (`src/app/(admin)/`, `src/components/admin/`) is walled off: nothing else
   imports it (`boundary.test.ts`). Admin client code calls the API with `adminFetch` and never
   polls (a background request would slide the staff session's idle window).

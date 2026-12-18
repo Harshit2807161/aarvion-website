@@ -25,8 +25,20 @@ export function proxy(req: NextRequest): NextResponse {
   return NextResponse.next();
 }
 
-// Case-insensitive like Next's own route matching, so /ADMIN cannot dodge the nonce policy.
-const isAdminPath = (path: string) => /^\/admin(?:\/|$)/i.test(path);
+/**
+ * Decided on the path as the router sees it: percent-decoded once, repeated slashes collapsed,
+ * case-insensitive, so /ADMIN, /%61dmin and //admin cannot dodge the nonce policy (H16 I2: the
+ * header table sets no static admin CSP, so a missed admin path would have none).
+ */
+export function isAdminPath(path: string): boolean {
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    // A malformed escape is not a route Next serves; judge the raw path.
+  }
+  return /^\/admin(?:\/|$)/i.test(decoded.replace(/\/{2,}/g, "/"));
+}
 
 function withAdminCsp(req: NextRequest): NextResponse {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -43,6 +55,12 @@ function withAdminCsp(req: NextRequest): NextResponse {
   return res;
 }
 
-// Next's matcher is case-sensitive, so the admin entry spells out every case: with no static admin
-// CSP in the header table (H16 I2), /ADMIN must get the nonce policy too, never no CSP at all.
-export const config = { matcher: ["/dev/:path*", "/([aA][dD][mM][iI][nN](?:/.*)?)"] };
+// Next's matcher is case-sensitive and sees the raw path, so the admin entry spells out every case
+// and percent-encoding of each letter, and leading repeated slashes: with no static admin CSP in
+// the header table (H16 I2), no spelling of /admin may skip the proxy. `isAdminPath` decides.
+export const config = {
+  matcher: [
+    "/dev/:path*",
+    "/(/*(?:[aA]|%[46]1)(?:[dD]|%[46]4)(?:[mM]|%[46][dD])(?:[iI]|%[46]9)(?:[nN]|%[46][eE])(?:/.*)?)",
+  ],
+};

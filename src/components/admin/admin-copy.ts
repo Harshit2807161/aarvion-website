@@ -242,6 +242,8 @@ export const ADMIN_COPY = {
       } satisfies Record<OrderStatus, string>, // prototype where it has the status, else awaiting owner approval
     },
   },
+  /** NEW (H16 I2 backstop): an admin request that arrived without the proxy's nonce CSP. */
+  unavailable: "This page is unavailable.", // awaiting owner approval
   notFound: {
     title: "Page not found", // awaiting owner approval
     body: "There is no admin page at this address. Check it for typing mistakes, or go back to the dashboard.", // awaiting owner approval

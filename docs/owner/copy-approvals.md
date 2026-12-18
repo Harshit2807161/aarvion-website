@@ -501,3 +501,8 @@ after approval ([runbook](../dev/runbooks/register-sms-templates.md)).
 **Customer order page (`ORDER_COPY.status`, `src/components/orders/order-copy.ts`), under "Cancelled"**
 - [ ] `outOfStock`: "An item ran out of stock before the order could ship."
 - [ ] `returnedToSender`: "The courier could not deliver the order and returned it to us."
+
+## H16 I2 backstop (held branch `fix/admin-csp-single-header`, `src/components/admin/admin-copy.ts`)
+
+Staff-facing; shown only if an admin request ever arrives without the proxy's nonce CSP.
+- [ ] "This page is unavailable."

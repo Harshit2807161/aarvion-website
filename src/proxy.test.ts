@@ -20,8 +20,10 @@ function setEnv(vars: Record<string, string>) {
   Object.assign(process.env, { NODE_ENV: "test", ...vars });
   resetEnvForTests();
 }
-const ADMIN_ANY_CASE = "/([aA][dD][mM][iI][nN](?:/.*)?)";
-const req = (path: string) => new NextRequest(new URL(path, "http://localhost:3000"));
+const ADMIN_ANY_CASE =
+  "/(/*(?:[aA]|%[46]1)(?:[dD]|%[46]4)(?:[mM]|%[46][dD])(?:[iI]|%[46]9)(?:[nN]|%[46][eE])(?:/.*)?)";
+// Concatenated, not `new URL(path, base)`: "//admin" must stay a path, not a host.
+const req = (path: string) => new NextRequest(new URL(`http://localhost:3000${path}`));
 
 afterEach(() => {
   process.env = { ...saved };
@@ -29,7 +31,7 @@ afterEach(() => {
 });
 
 describe("proxy (dev routes)", () => {
-  it("matches /dev/* and /admin/* in any letter case", () => {
+  it("matches /dev/* and /admin/* in any letter case, encoding or leading slashes", () => {
     expect(config.matcher).toEqual(["/dev/:path*", ADMIN_ANY_CASE]);
   });
 
@@ -82,6 +84,17 @@ describe("proxy (admin CSP)", () => {
     expect(nonces.size).toBe(20);
   });
 
+  it.each(["/%61dmin", "/%41DMIN/orders", "//admin", "/admin/", "///Admin/x", "/%2561dmin"])(
+    "decides on the decoded, normalised path: %s",
+    (path) => {
+      setEnv({});
+      const expected = path === "/%2561dmin" ? "" : "nonce";
+      const value = csp(proxy(req(path)));
+      if (expected) expect(value).toMatch(/'nonce-[^']+' 'strict-dynamic'/);
+      else expect(value).toBe("");
+    },
+  );
+
   it.each(["/ADMIN", "/Admin/orders", "/aDmIn/x"])("gives %s the nonce CSP too", (path) => {
     setEnv({});
     expect(csp(proxy(req(path)))).toMatch(/'nonce-[^']+' 'strict-dynamic'/);
@@ -117,6 +130,9 @@ describe("proxy (admin CSP)", () => {
     for (const path of ["/admin", "/admin/orders", "/admin/orders/AAR-2611-00042", "/dev/outbox"])
       expect(matches(path), path).toBe(true);
     for (const path of ["/ADMIN", "/Admin/orders", "/aDmIn", "/ADMIN/"])
+      expect(matches(path), path).toBe(true);
+    // Percent-encoded letters and doubled slashes reach the proxy too (it decides on the decoded path).
+    for (const path of ["/%61dmin", "/%41%44MIN/x", "/adm%69n", "//admin", "///admin/orders"])
       expect(matches(path), path).toBe(true);
     for (const path of ["/", "/admin-viewer/pdf.html", "/administrator", "/api/admin/me"])
       expect(matches(path), path).toBe(false);
