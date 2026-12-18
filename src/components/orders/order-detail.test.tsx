@@ -638,3 +638,47 @@ describe("the order page on a shared device (P12 review I1b)", () => {
     expect(text()).not.toContain(address());
   });
 });
+
+describe("the order page: a cancel answered after the shopper left (P12 PR 4)", () => {
+  const wake = async () => {
+    await act(async () => {});
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+  for (const how of ["signs out elsewhere", "is restored from the back/forward cache"] as const) {
+    it(`brings no order back when the page ${how} first`, async () => {
+      const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+      try {
+        await show();
+        let finish!: (v: Awaited<ReturnType<typeof cancelOrder>>) => void;
+        cancel.mockReturnValue(new Promise((r) => (finish = r)));
+        await click("Cancel order");
+        const dialog = await screen.findByRole("dialog", { name: "Cancel this order?" });
+        await userEvent.click(within(dialog).getByRole("radio", { name: "I ordered by mistake" }));
+        await userEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
+        if (how === "signs out elsewhere") {
+          session.mockResolvedValue({ state: "out" });
+          await wake();
+        } else {
+          await act(async () => {});
+          act(
+            () =>
+              void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })),
+          );
+        }
+        await waitFor(() => expect(text()).not.toContain("12 Park Street"));
+        await act(async () =>
+          finish({
+            ok: true,
+            order: orderViewOf("cancelled", {
+              cancel: { reason: "mistake", note: null, by: "customer" },
+            }),
+          }),
+        );
+        expect(text()).not.toContain("12 Park Street");
+        expect(text()).not.toContain("Priya Sharma");
+      } finally {
+        reload.mockRestore();
+      }
+    });
+  }
+});
