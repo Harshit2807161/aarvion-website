@@ -252,9 +252,9 @@ export const ADMIN_COPY = {
             delivered: "it has already been delivered.",
           },
           payment_unchecked:
-            "the gateway could not say whether it was paid. The customer can no longer pay for it. It is cancelled automatically within about an hour; if it is listed under Queues, cancel it there.", // build D4
+            "the gateway could not say whether it was paid. A payment already under way is refunded. It is cancelled automatically once the gateway answers.", // build D4
           payment_mismatch:
-            "a payment was found that does not match the order, and it is not refunded automatically. Settle it under Queues, Payment mismatches.", // build D4
+            "a payment was found that does not match the order, and it is not refunded automatically. Settle it under Queues, Payment mismatches. If the order is also listed there as unpaid, then use Cancel unpaid.", // build D4
           invalid_transition: "its status does not allow this move.",
           forbidden_actor: "staff cannot make this move.",
           rx_not_valid: "the prescription is not valid for it.",
@@ -381,7 +381,7 @@ export const ADMIN_COPY = {
       },
       rxLapsed: {
         title: "Orders on a lapsed prescription",
-        hint: "The approved prescription on these orders is no longer valid, so they cannot be confirmed, packed or shipped. Next step: put the order on hold with the reason Prescription query, so the customer is asked for a new prescription.",
+        hint: "The approved prescription on these orders is no longer valid, so they cannot be confirmed, packed or shipped. Next step: put the order on hold with the reason Prescription query, so the customer is asked to contact customer care.",
       },
       deadNotifications: {
         title: "Failed messages",
@@ -470,8 +470,8 @@ export const ADMIN_COPY = {
       // By the order's state: paid online waits and is refunded; otherwise nothing was paid.
       hold: (refunds: boolean) =>
         refunds
-          ? "Put this order on hold and ask the customer for a new prescription? If it was paid, its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded."
-          : "Put this order on hold and ask the customer for a new prescription? Nothing was paid, so if nothing is resolved in 7 days the order is cancelled and there is nothing to refund.", // awaiting owner approval
+          ? "Put this order on hold? The customer is asked to contact customer care about the prescription. If it was paid, its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded."
+          : "Put this order on hold? The customer is asked to contact customer care about the prescription. Nothing was paid, so if nothing is resolved in 7 days the order is cancelled and there is nothing to refund.", // awaiting owner approval
     },
     why: {
       label: "Why is no refund needed?",
@@ -498,7 +498,7 @@ export const ADMIN_COPY = {
       approvedCod: "Return approved. Hand the cash back, then mark it under COD return cash.",
       rejected: "Return rejected.",
       settled: "Cash handed back is recorded.",
-      held: "Order put on hold. The customer is asked for a new prescription.",
+      held: "Order put on hold. The customer is asked to contact customer care.",
       opened: "Return opened.",
     },
     refund: {
