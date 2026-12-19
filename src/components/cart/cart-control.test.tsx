@@ -139,6 +139,13 @@ describe("CartControl", () => {
     expect(incBtn().getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(incBtn());
     expect(await spoken()).toBe("An order can hold up to 20 packs.");
+    // Shown too, beside the stepper, not only spoken (V2 m5): the page's own line is the 10-pack one.
+    const why = document.querySelector(".cart-ctl-why")!;
+    expect(why.textContent).toBe("An order can hold up to 20 packs.");
+    expect(why.closest("[aria-live]")).toBeNull();
+    // It goes once the order has room again.
+    fireEvent.click(decBtn());
+    expect(document.querySelector(".cart-ctl-why")).toBeNull();
   });
 });
 
