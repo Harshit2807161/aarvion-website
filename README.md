@@ -3,7 +3,7 @@
 Pre-build workspace (Stages 0–3) plus the Next.js app (Stage 5).
 
 - `docs/catalogue.md`: the owner's 51-product list (2026-12-17), with MRP, pack and photo per product
-- `docs/missing-products.md`: the 19 products on the placeholder photo, and how to swap it
+- `docs/missing-products.md`: the 21 products on the placeholder photo, and how to swap it
 - `docs/requirements.md`: requirements v0.1 (approval gate 1)
 - `docs/review/`: published review pages (requirements, style round 1)
 - `data/products.json`: seed data for the 51 listed products (and Bemptor-180, inactive)

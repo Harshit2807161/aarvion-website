@@ -66,7 +66,7 @@ and the inactive `bemptor-180` (Win2Age). This runbook replaces any of them with
 6. Tests that pin photo details: `scripts/sync-product-images.test.ts` expects 3 photos for
    `sacuwin-50` and 1 for `mucohelp`, and 1500 × 1500 for the first Sacuwin 50 photo;
    `src/server/catalogue/catalogue-data.test.ts` lists which of the owner's rows had a photo
-   (`"photo"` / `"no-photo"`) and expects exactly those 19 on the placeholder: flip the row to
+   (`"photo"` / `"no-photo"`) and expects exactly those 21 on the placeholder: flip the row to
    `"photo"` for a product you swap; `tests/int/admin-products.test.ts` counts the
    "Needs photo swap" list (22). Then:
 
