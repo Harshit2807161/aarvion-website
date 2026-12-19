@@ -252,6 +252,20 @@ describe("toOrderView", () => {
     expect(view({ ...o, status: "placed" }).canPay).toBe(false);
   });
 
+  it("codCollected is a COD order whose cash staff recorded, as a flag only (V3 M1)", () => {
+    const cod = order().payment;
+    const collected = { ...cod, codCollectedAt: at(500) };
+    expect(view(order({ status: "delivered", payment: collected })).payment.codCollected).toBe(
+      true,
+    );
+    expect(view(order({ status: "delivered" })).payment.codCollected).toBe(false);
+    const prepaid = { ...collected, method: "prepaid" as const, status: "paid" as const };
+    expect(view(order({ payment: prepaid })).payment.codCollected).toBe(false);
+    expect(JSON.stringify(view(order({ payment: collected })))).not.toContain(
+      at(500).toISOString(),
+    );
+  });
+
   it("carries the stored snapshot, never gateway ids or other fields", () => {
     const o = order({
       cancel: { reason: "other", note: "n", by: "customer" },
@@ -262,7 +276,7 @@ describe("toOrderView", () => {
     expect(v.totals).toEqual(o.totals);
     expect(v.placedAt).toBe(T0.toISOString());
     expect(v.cancel).toEqual({ reason: "other", by: "customer" });
-    expect(v.payment).toEqual({ method: "cod", status: "pending" });
+    expect(v.payment).toEqual({ method: "cod", status: "pending", codCollected: false });
     const s = JSON.stringify(v);
     for (const leak of ["SECRET1", String(o.userId), String(o.rxId), "idempotency"]) {
       expect(s).not.toContain(leak);

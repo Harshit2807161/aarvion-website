@@ -60,6 +60,8 @@ export type LoginState =
       sentTo: string;
       sentAt: number;
       resendAt: number;
+      /** True when the send was refused for the resend cooldown: no code went out this time. */
+      sentEarlier: boolean;
       tries: number;
       locked: CodeLock;
       lockedUntil: number | null;
@@ -179,6 +181,7 @@ function newCodeState(
     sentTo: channel === "phone" ? formatMobile(identifier) : identifier,
     sentAt,
     resendAt,
+    sentEarlier: false,
     tries: 0,
     locked: null,
     lockedUntil: null,
@@ -281,16 +284,20 @@ export function loginReducer(s: LoginState, e: LoginEvent): LoginState {
       case "sendFail": {
         if (!s.busy) return s;
         if (e.error === "resend_cooldown") {
-          // The server sent this identifier a code under 30 s ago and it is still live: go to the
-          // code step and let its resend countdown say so.
+          // The server sent this identifier a code under 30 s ago and sent none now: go to the
+          // code step, which says the earlier code is the one to use (it may already be used, as
+          // after a quick sign-out, so it also points at the resend countdown).
           const wait = wholeSec(e.retryAfterSec) ?? RESEND_SEC;
           const resendAt = e.now + wait * 1000;
-          return newCodeState(
-            s.channel,
-            identifierOf(s.channel, s.raw),
-            resendAt - RESEND_SEC * 1000,
-            resendAt,
-          );
+          return {
+            ...newCodeState(
+              s.channel,
+              identifierOf(s.channel, s.raw),
+              resendAt - RESEND_SEC * 1000,
+              resendAt,
+            ),
+            sentEarlier: true,
+          };
         }
         return { ...s, busy: false, error: sendFailMessage(s.channel, e) };
       }
@@ -317,6 +324,7 @@ export function loginReducer(s: LoginState, e: LoginEvent): LoginState {
           ...s,
           sentAt: e.now,
           resendAt: e.now + RESEND_SEC * 1000,
+          sentEarlier: false,
           tries: 0,
           locked: s.locked === "tries" ? null : s.locked,
           lockedUntil: s.locked === "tries" ? null : s.lockedUntil,

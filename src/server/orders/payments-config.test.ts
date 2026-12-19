@@ -14,7 +14,7 @@ vi.mock("../../config/site.ts", async (orig) => {
   };
 });
 import { resetEnvForTests } from "../env.ts";
-import { onlinePaymentsEnabled } from "./payments-config.ts";
+import { onlinePaymentsEnabled, onlinePaymentsOffered } from "./payments-config.ts";
 
 const KEYS = [
   "PAYMENTS_PROVIDER",
@@ -80,5 +80,23 @@ describe("onlinePaymentsEnabled", () => {
     expect(() => onlinePaymentsEnabled()).toThrow(/ONLINE_PAYMENTS_PREVIEW/);
     setEnv({ ONLINE_PAYMENTS_PREVIEW: "" });
     expect(onlinePaymentsEnabled()).toBe(false);
+  });
+});
+
+describe("onlinePaymentsOffered (the footer's and the cart's copy, V2 m11)", () => {
+  it("says what checkout offers, the preview flag included", () => {
+    expect(onlinePaymentsOffered()).toBe(false);
+    setEnv({ ONLINE_PAYMENTS_PREVIEW: "1" });
+    expect(onlinePaymentsOffered()).toBe(true);
+    site.onlinePayments = true;
+    setEnv({ PAYMENTS_PROVIDER: "none" });
+    expect(onlinePaymentsOffered()).toBe(false);
+  });
+
+  it("never throws: an environment that cannot be read falls back to SITE_CONFIG", () => {
+    setEnv({ ONLINE_PAYMENTS_PREVIEW: "true" });
+    expect(onlinePaymentsOffered()).toBe(false);
+    site.onlinePayments = true;
+    expect(onlinePaymentsOffered()).toBe(true);
   });
 });

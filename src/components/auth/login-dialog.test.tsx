@@ -33,7 +33,12 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(toast).mockClear();
 });
-afterEach(() => vi.useRealTimers());
+let heardByHeader: (() => void) | null = null;
+afterEach(() => {
+  vi.useRealTimers();
+  if (heardByHeader) window.removeEventListener(SIGNED_IN_EVENT, heardByHeader);
+  heardByHeader = null;
+});
 
 async function advance(ms: number) {
   await act(async () => {
@@ -43,8 +48,11 @@ async function advance(ms: number) {
 
 function setup(next?: string) {
   const onOpenChange = vi.fn();
+  // The header pill (and the cart store) hear of a sign-in only through SIGNED_IN_EVENT.
   const onSignedIn = vi.fn();
-  render(<LoginDialog open onOpenChange={onOpenChange} onSignedIn={onSignedIn} next={next} />);
+  heardByHeader = onSignedIn;
+  window.addEventListener(SIGNED_IN_EVENT, onSignedIn);
+  render(<LoginDialog open onOpenChange={onOpenChange} next={next} />);
   return { onOpenChange, onSignedIn, finish: () => fireEvent.click(screen.getByText("finish")) };
 }
 

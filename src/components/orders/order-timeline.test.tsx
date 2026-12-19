@@ -188,7 +188,7 @@ describe("OrderTimeline", () => {
   });
 
   it("never says money is still to pay when the payment is confirming or the order was cancelled unconfirmed", () => {
-    const prepaid = { method: "prepaid", status: "pending" } as const;
+    const prepaid = { method: "prepaid", status: "pending", codCollected: false } as const;
     const first = () => document.querySelector(".tl-item .tl-text")?.textContent;
     const unpaid = orderViewOf("pending_payment", { payment: prepaid, canPay: true });
     const { unmount } = render(<OrderTimeline order={unpaid} />);

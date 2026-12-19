@@ -14,8 +14,6 @@ export type LoginDialogProps = {
   onOpenChange(open: boolean): void;
   /** Where to go once signed in (checkout, an account page); unset keeps the shopper here. */
   next?: string;
-  /** Called after a sign-in that stays on the page, so the header can show the account. */
-  onSignedIn?(): void;
   returnFocusTo?: RefObject<HTMLElement | null>;
 };
 
@@ -31,18 +29,12 @@ function identifierField(): HTMLElement | null {
  * opens on the identifier field, and focus returns to `returnFocusTo` (the header pill) on close.
  *
  * Once signed in, "You’re signed in" shows for `DONE_MS`; then the dialog closes and the header
- * is told (`onSignedIn`) before anything else, because the header lives in the persistent layout:
+ * is told (`announceSignedIn()`, which the header pill and the cart store hear) before anything else, because the header lives in the persistent layout:
  * with `next` it then goes there (`sanitizeNext`, undecoded), without it toasts "Signed in as
  * <first name>". Closing the dialog during the done step skips the redirect and the toast, but the
  * shopper is signed in, so the header is still told, exactly once.
  */
-export function LoginDialog({
-  open,
-  onOpenChange,
-  next,
-  onSignedIn,
-  returnFocusTo,
-}: LoginDialogProps) {
+export function LoginDialog({ open, onOpenChange, next, returnFocusTo }: LoginDialogProps) {
   const router = useRouter();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Set once signed in; cleared after the header has been told.
@@ -52,8 +44,7 @@ export function LoginDialog({
   function tellHeader() {
     if (!signedIn.current) return;
     signedIn.current = false;
-    onSignedIn?.();
-    announceSignedIn(); // the cart store merges the guest cart now
+    announceSignedIn(); // the header pill re-reads the session; the cart store merges the guest cart
   }
 
   function done(r: LoginDone) {
