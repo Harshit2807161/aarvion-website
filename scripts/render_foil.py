@@ -34,7 +34,8 @@ so each tile is seamless in both axes.
 Usage (from the repository root):
   .tools/venv/bin/python -I scripts/render_foil.py [--only name,name,...]
 Requires numpy and Pillow, and cwebp (libwebp) for the encode. Writes
-design/prototype/assets/foil/*.webp with a <file>.json provenance sidecar each, and
+design/prototype/assets/foil/*.webp with a <file>.json provenance sidecar each (the
+served rasters' sidecars also go to assets/foil/provenance/, never to public/), and
 keeps the PNG masters in .tools/foil-png/ (gitignored).
 """
 import json
@@ -50,6 +51,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "design/prototype/assets/foil"
 PNG = ROOT / ".tools/foil-png"
+SERVED = ROOT / "public/foil"
+PROVENANCE = ROOT / "assets/foil/provenance"
 SCRIPT = "scripts/render_foil.py"
 SEED = 2611
 
@@ -353,7 +356,11 @@ def save(name, arr, enc, params, note):
         "seed": SEED,
         "params": params,
     }
-    (OUT / f"{name}.webp.json").write_text(json.dumps(side, indent=2) + "\n")
+    text = json.dumps(side, indent=2) + "\n"
+    (OUT / f"{name}.webp.json").write_text(text)
+    if (SERVED / f"{name}.webp").exists():
+        PROVENANCE.mkdir(parents=True, exist_ok=True)
+        (PROVENANCE / f"{name}.webp.json").write_text(text)
     kb = webp.stat().st_size / 1024
     print(f"{name}.webp {w}x{h} {kb:.1f} KB")
     return kb

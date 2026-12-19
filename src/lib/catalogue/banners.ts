@@ -20,7 +20,7 @@ export type BannerSlide = {
   phone: { src: string; width: 840; height: 472 };
 };
 
-/** The two rasters of a scene in public/banners/ (Task 16, each with a provenance sidecar). */
+/** The two rasters of a scene in public/banners/ (provenance: assets/banners/provenance/). */
 const art = (id: BannerSlide["id"]) => ({
   desktop: { src: `/banners/${id}-1792.webp`, width: 1792, height: 588 } as const,
   phone: { src: `/banners/${id}-m.webp`, width: 840, height: 472 } as const,

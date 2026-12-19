@@ -6,6 +6,7 @@ Usage: python3 -I scripts/composite_store_banners.py <project_root> [--review <d
 Inputs  assets/banners/store/{sacuwin,eye,rx,delivery}-scene.png   (1792x768, no products or text)
         assets/products/cutout/<slug>.webp                        (transparent pack cutouts)
 Outputs design/prototype/assets/banners/<scene>-{1792,1280,m}.webp  + <file>.json provenance sidecars
+        assets/banners/provenance/<scene>-{1792,m}.webp.json   (the sidecars of the two served crops)
         --review <dir>: full-size PNG composites with no crop, for inspection at 1:1
 
 Placement reuses the shadowed place() idea from scripts/composite_banners.py, with the shadow split in
@@ -26,6 +27,9 @@ REVIEW = pathlib.Path(sys.argv[sys.argv.index("--review") + 1]) if "--review" in
 SCENES = ROOT / "assets/banners/store"
 CUT = ROOT / "assets/products/cutout"
 OUT = ROOT / "design/prototype/assets/banners"
+# The site serves the 1792 and phone crops from public/banners/. Their sidecars name the Figma file and the
+# generator, so they are kept here and never copied into public/ (scripts/public-provenance.test.ts).
+PROVENANCE = ROOT / "assets/banners/provenance"
 SCRIPT = "scripts/composite_store_banners.py"
 
 # Scene provenance, from assets/banners/store/PROVENANCE.md
@@ -172,7 +176,11 @@ def sidecar(path, name, used, crop, size, q):
         "text": "none baked in; headline, line and button are live HTML",
         "date": datetime.date.today().isoformat(),
     }
-    path.with_name(path.name + ".json").write_text(json.dumps(meta, indent=1) + "\n")
+    text = json.dumps(meta, indent=1) + "\n"
+    path.with_name(path.name + ".json").write_text(text)
+    if not path.stem.endswith("-1280"):
+        PROVENANCE.mkdir(parents=True, exist_ok=True)
+        (PROVENANCE / f"{path.name}.json").write_text(text)
 
 
 def fit(img, path, budget=120_000):

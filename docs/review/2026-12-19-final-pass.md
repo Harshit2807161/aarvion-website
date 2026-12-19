@@ -141,7 +141,7 @@ The decisions themselves are in [handoff.md](../handoff.md), "Owner decisions, 2
   order at once (refund if paid) instead of waiting 7 days; one admin role with full access: an admin
   can approve or reject prescriptions without a registration number on file (pharmacist and
   operations roles stay available but are optional).
-- **D5 Banner provenance:** move `public/banners/*.webp.json` (and `public/foil` sidecars if the same
+- **D5 Banner provenance (built):** move `public/banners/*.webp.json` (and `public/foil` sidecars if the same
   rule applies) to a non-public folder (for example `assets/banners/provenance/`), update the composite
   script, `scripts/public-provenance.test.ts` and the docs.
 - **D6 Re-check** the merged build in WebKit (desktop and iPhone) and Chromium for every flow D1-D5 touched.
