@@ -14,7 +14,7 @@ import { Icon } from "@/components/base/icon";
 import { announce } from "@/components/feedback/live-region";
 import { ROUTES } from "@/config/routes";
 import { plural } from "@/lib/catalogue/display";
-import { STRENGTH_RE, type SearchResult } from "@/lib/catalogue/search-result";
+import type { SearchResult } from "@/lib/catalogue/search-result";
 import { queryTokens } from "@/server/catalogue/search";
 import type { SuggestionList as SuggestionListType } from "./suggestion-list";
 import { useCombobox } from "./use-combobox";
@@ -47,19 +47,20 @@ function reveal(el: HTMLElement) {
 }
 
 /**
- * The header search: brand or salt, optionally narrowed by a strength chip. The parts live beside
+ * The header search: brand or salt, with a strength typed in the query ("sacuwin 100"). It has no
+ * strength chips: one fixed row offered Sacuwin's strengths whatever was searched (final pass,
+ * 2026-12-19). The parts live beside
  * it (`useProductSearch` debounces and talks to `/api/products`, `useCombobox` carries the ARIA 1.2
  * keys, `SuggestionList` draws the options). Without JavaScript it is a plain GET form to the
  * medicines section. Result counts are spoken through `announce()` only; nothing here logs the
  * query. Choosing a result reveals its pocket on the home page, and goes to its product page
  * anywhere else.
  */
-export function HeaderSearch({ chips }: { chips: string[] }) {
+export function HeaderSearch() {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
-  const [strength, setStrength] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   // Enter pressed while the current query is still loading: open its first result once it settles.
   const submitPending = useRef(false);
@@ -78,11 +79,13 @@ export function HeaderSearch({ chips }: { chips: string[] }) {
     );
   }
 
-  const strengths = chips.filter((c) => STRENGTH_RE.test(c));
-  const hasQuery = queryTokens(q).length > 0 || strength !== null;
-  const { results, status } = useProductSearch(q, strength);
+  const hasQuery = queryTokens(q).length > 0;
+  const { results, status } = useProductSearch(q, null);
   // Only options that are on screen count: before the list chunk arrives there are none.
   const items = hasQuery && List ? results : [];
+  // Typo matches may be a different medicine: they are only ever chosen by picking one.
+  const near = results[0]?.approximate;
+  const first = near ? undefined : results[0];
 
   function choose(item: SearchResult) {
     setOpen(false);
@@ -102,22 +105,22 @@ export function HeaderSearch({ chips }: { chips: string[] }) {
     onClear: () => setQ(""),
   });
 
-  // The page's one polite live region speaks the outcome; the listbox itself never does.
+  // The page's one polite live region speaks the outcome; the listbox itself never does. Typo
+  // matches are spoken by SuggestionList, with the notice it shows (its chunk is not first-load).
   useEffect(() => {
     if (!hasQuery) return;
-    if (status === "done") {
+    if (status === "done" && !near) {
       announce(
         results.length > 0 ? `${plural(results.length, "medicine")} found` : "No medicine matches",
       );
     } else if (status === "limited") announce(LIMITED_TEXT);
-  }, [status, results, hasQuery]);
+  }, [status, results, hasQuery, near]);
 
   // A remembered Enter fires only for the query it was pressed on: typing again drops it.
   useEffect(() => {
     if (!submitPending.current || status === "loading" || status === "idle") return;
     submitPending.current = false;
     // Not synchronously: choosing closes the panel (a state update), which an effect must not do.
-    const first = status === "done" ? results[0] : undefined;
     if (first) queueMicrotask(() => choose(first));
   });
 
@@ -142,27 +145,20 @@ export function HeaderSearch({ chips }: { chips: string[] }) {
       setOpen(true);
       return;
     }
+    // Enter on typo matches with none picked: leave it to onSubmit, which opens nothing.
+    if (near && e.key === "Enter" && combo.active < 0) return;
     combo.inputProps.onKeyDown(e);
   }
 
-  // Escape on a chip (or anywhere else in the panel) closes it and returns focus to the field.
-  function onFormKeyDown(e: KeyboardEvent<HTMLFormElement>) {
-    if (e.key !== "Escape" || e.target === inputRef.current || !open) return;
-    e.stopPropagation();
-    inputRef.current?.focus(); // reopens through onFocus, so close after
-    setOpen(false);
-  }
-
   // With JavaScript running the form never submits natively (that would drop what was typed and
-  // put the query in server logs). Enter opens the first result of the query shown; while that
+  // put the query in server logs). Enter opens the first exact result of the query shown; while that
   // query is still loading it is remembered and runs when the query settles; with no match, a
   // limit or an error the panel's message stays on screen. Without JavaScript the plain GET form
   // to the medicines section is the fallback.
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const ready = hasQuery ? results : [];
-    if (ready.length > 0) choose(ready[0]!);
-    else if (hasQuery && status === "loading") submitPending.current = true;
+    if (first) choose(first);
+    else if (status === "loading") submitPending.current = true;
   }
 
   function onFocusOut(e: FocusEvent<HTMLFormElement>) {
@@ -187,6 +183,7 @@ export function HeaderSearch({ chips }: { chips: string[] }) {
         id="sugg"
         items={items}
         tokens={queryTokens(q)}
+        query={q}
         active={combo.active}
         onChoose={choose}
         emptyText={EMPTY_TEXT}
@@ -207,7 +204,6 @@ export function HeaderSearch({ chips }: { chips: string[] }) {
       onPointerDown={warm}
       onInput={warm}
       onBlur={onFocusOut}
-      onKeyDown={onFormKeyDown}
     >
       <label className="sr-only" htmlFor="q">
         Search medicines by brand or salt
@@ -235,30 +231,6 @@ export function HeaderSearch({ chips }: { chips: string[] }) {
         />
       </div>
       <div className="sugg-panel" hidden={!open}>
-        {strengths.length > 0 && (
-          // Safari and Firefox on macOS do not focus a button on mousedown, so without this the input
-          // blurs, the panel closes and the click never lands (same guard as SuggestionList).
-          <div
-            className="chips"
-            onPointerDown={(e) => e.preventDefault()}
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            <span className="chips-label" id="chips-label">
-              Strength
-            </span>
-            {strengths.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className="sugg-chip"
-                aria-pressed={strength === c}
-                onClick={() => setStrength(strength === c ? null : c)}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        )}
         {body}
       </div>
     </form>

@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 it("does not break a composition in progress when the chunk arrives", async () => {
-  render(<HeaderSearch chips={[]} />);
+  render(<HeaderSearch />);
   const input = screen.getByRole("combobox") as HTMLInputElement;
   input.focus();
   const ended = vi.fn();
