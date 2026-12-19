@@ -11,7 +11,7 @@ import { ORDER_NUMBER, orderViewOf } from "../../../tests/helpers/order-view";
 import { OrderDetail, POLL_MAX, POLL_MS } from "./order-detail";
 import { notifyClause, ORDER_COPY } from "./order-copy";
 import { cancelOrder, getOrder, payOrder, reorder } from "./orders-api";
-import { markConfirming } from "./pay-attempt";
+import { markConfirming, markTried } from "./pay-attempt";
 
 vi.mock("./orders-api", () => ({
   getOrder: vi.fn(),
@@ -130,10 +130,26 @@ describe("the order page", () => {
     expect(notifyClause({ sms: false, email: false })).toBeNull();
   });
 
-  it("a packed order has no Cancel order", async () => {
+  it("a packed order has no Cancel order, and says why and where to get help (V2 m3)", async () => {
     await show(orderViewOf("packed", { canCancel: false }));
     expect(screen.queryByRole("button", { name: "Cancel order" })).toBeNull();
     expect(screen.getByRole("button", { name: "Re-order" })).toBeInTheDocument();
+    expect(text()).toContain(ORDER_COPY.actions.packedWhy);
+    expect(screen.getByRole("link", { name: ORDER_COPY.actions.help })).toHaveAttribute(
+      "href",
+      "/contact",
+    );
+  });
+
+  it("a delivered cash order shows as paid in cash once the cash is recorded (V3 M1)", async () => {
+    const delivered = orderViewOf("delivered", { canCancel: false });
+    await show(delivered);
+    expect(text()).not.toContain(ORDER_COPY.payment.paidCash);
+    document.body.innerHTML = "";
+    await show({ ...delivered, payment: { ...delivered.payment, codCollected: true } });
+    expect(text()).toContain(ORDER_COPY.payment.paidCash);
+    expect(text()).not.toMatch(/unpaid|not paid|to pay/i);
+    expect(findClaims(text())).toEqual([]);
   });
 
   it("a cash-on-delivery order never mentions online payment, refunds, UPI or cards", async () => {
@@ -385,7 +401,11 @@ describe("the order page", () => {
 describe("an online order", () => {
   const prepaid = (status: "pending_payment" | "placed", extra = {}) =>
     orderViewOf(status, {
-      payment: { method: "prepaid", status: status === "placed" ? "paid" : "pending" },
+      payment: {
+        method: "prepaid",
+        status: status === "placed" ? "paid" : "pending",
+        codCollected: false,
+      },
       canPay: status === "pending_payment",
       ...extra,
     });
@@ -404,6 +424,26 @@ describe("an online order", () => {
     await click("Pay now");
     await waitFor(() => expect(payOnline).toHaveBeenCalledWith(handoff, { number: ORDER_NUMBER }));
     expect(pay).toHaveBeenCalledWith(ORDER_NUMBER);
+  });
+
+  it("back from a payment that did not go through, it says so and offers Pay now (V2 m2)", async () => {
+    markTried(ORDER_NUMBER);
+    await show(prepaid("pending_payment"));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      ORDER_COPY.head.payFailed.title,
+    );
+    expect(text()).toContain(ORDER_COPY.head.payFailed.sub);
+    expect(screen.getByRole("button", { name: "Pay now" })).toBeInTheDocument();
+  });
+
+  it("never names a failure without a try from this tab, or once the server has the payment", async () => {
+    await show(prepaid("pending_payment"));
+    expect(text()).not.toContain(ORDER_COPY.head.payFailed.title);
+    document.body.innerHTML = "";
+    markTried(ORDER_NUMBER);
+    await show(prepaid("placed"));
+    expect(text()).not.toContain(ORDER_COPY.head.payFailed.title);
+    expect(sessionStorage.length).toBe(0); // the order moved on: the note is gone
   });
 
   it("pressing Pay now twice opens one payment", async () => {
@@ -447,7 +487,7 @@ describe("an online order", () => {
   it("cancelled with a refund under way, then refunded", async () => {
     const cancelled = (status: "refund_pending" | "refunded") =>
       orderViewOf("cancelled", {
-        payment: { method: "prepaid", status },
+        payment: { method: "prepaid", status, codCollected: false },
         canCancel: false,
         cancel: { reason: "ordered_by_mistake", by: "customer" },
       });
@@ -549,7 +589,7 @@ describe("an online order", () => {
     // not applied yet: money may have been taken.
     await show(
       orderViewOf("cancelled", {
-        payment: { method: "prepaid", status: "pending" },
+        payment: { method: "prepaid", status: "pending", codCollected: false },
         canCancel: false,
         cancel: { reason: "payment_not_completed", by: "system" },
       }),
