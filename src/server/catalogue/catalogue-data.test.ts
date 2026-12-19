@@ -70,9 +70,10 @@ const XLSX: readonly [string, number, CategorySlug, "photo" | "no-photo", number
   ["hyloage-pg", 497, "ophthalmology", "photo", 2],
   ["hyloage", 425, "ophthalmology", "photo", 15],
   ["sysnet-ultra", 279, "ophthalmology", "photo", 1],
-  // Not in the owner's photos, but listed already with their existing packs (ruling R1).
-  ["oloage-kt", 209, "ophthalmology", "photo"],
-  ["caftop", 263, "ophthalmology", "photo"],
+  // Not in the owner's photos: on the placeholder pack, like every other row without one
+  // (owner, 2026-12-19). Their earlier Win2Age and unbranded photos stay in assets/ for history.
+  ["oloage-kt", 209, "ophthalmology", "no-photo"],
+  ["caftop", 263, "ophthalmology", "no-photo"],
   ["silonice-8", 290, "urology", "photo", 9],
   ["silonice-d8", 470, "urology", "photo", 8],
 ];
@@ -117,9 +118,7 @@ describe("data/products.json against the owner's product list (2026-12-17)", () 
   });
 
   it("the owner's photo the brief maps to each product is its hero (imageSource aarvion)", () => {
-    const own = LISTED.filter(
-      (s) => s !== "caftop" && s !== "oloage-kt" && !PLACEHOLDER.includes(s),
-    );
+    const own = LISTED.filter((s) => !PLACEHOLDER.includes(s));
     for (const slug of own) {
       const p = bySlug.get(slug)!;
       expect(p.imageSource, slug).toBe("aarvion");
@@ -129,8 +128,8 @@ describe("data/products.json against the owner's product list (2026-12-17)", () 
     }
   });
 
-  it("the placeholder set is exactly the 19 rows without a photo, all on the one shared image", () => {
-    expect(PLACEHOLDER).toHaveLength(19);
+  it("the placeholder set is exactly the 21 rows without a photo, all on the one shared image", () => {
+    expect(PLACEHOLDER).toHaveLength(21);
     const onPlaceholder = catalogue.products.filter((p) => p.imageSource === "placeholder");
     expect(onPlaceholder.map((p) => p.slug).toSorted()).toEqual(PLACEHOLDER.toSorted());
     for (const p of onPlaceholder) {

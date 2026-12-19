@@ -178,57 +178,33 @@
   "caftop": {
     "photos": [
       {
-        "src": "/products/caftop/01d64b76.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/caftop--1--caftop.webp"
-      },
-      {
-        "src": "/products/caftop/305dfee4.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/caftop--2--caftop-2.webp"
-      },
-      {
-        "src": "/products/caftop/f5cf0479.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/caftop--3--caftop-3.webp"
+        "src": "/products/caftop/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
       }
     ],
     "cutout": {
-      "src": "/products/caftop/cutout-b7579b94.webp",
-      "width": 552,
-      "height": 744,
-      "from": "assets/products/cutout/caftop.webp"
+      "src": "/products/caftop/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
     }
   },
   "oloage-kt": {
     "photos": [
       {
-        "src": "/products/oloage-kt/bbf57a70.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/oloage-kt--1--oloage-kt-3.webp"
-      },
-      {
-        "src": "/products/oloage-kt/acc74404.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/oloage-kt--2--oloage-kt-2.webp"
-      },
-      {
-        "src": "/products/oloage-kt/e4e589ed.webp",
-        "width": 1000,
-        "height": 1000,
-        "from": "assets/products/original/oloage-kt--3--oloage-kt.webp"
+        "src": "/products/oloage-kt/a3922f95.webp",
+        "width": 1500,
+        "height": 1500,
+        "from": "assets/products/placeholder/pack.webp"
       }
     ],
     "cutout": {
-      "src": "/products/oloage-kt/cutout-ce5d8262.webp",
-      "width": 721,
-      "height": 737,
-      "from": "assets/products/cutout/oloage-kt.webp"
+      "src": "/products/oloage-kt/cutout-2f435697.webp",
+      "width": 900,
+      "height": 526,
+      "from": "assets/products/placeholder/cutout.webp"
     }
   },
   "mucohelp": {

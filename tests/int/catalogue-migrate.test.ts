@@ -10,7 +10,11 @@ import {
   FIELD_GROUPS,
   type CatalogueMigration,
 } from "@/server/catalogue/migrate";
-import { CATALOGUE_MIGRATIONS, XLSX_2026_12_17 } from "@/server/catalogue/migrations";
+import {
+  CATALOGUE_MIGRATIONS,
+  OWNER_PHOTOS_2026_12_19,
+  XLSX_2026_12_17,
+} from "@/server/catalogue/migrations";
 import type { Category, Product } from "@/server/catalogue/schema";
 import { seedCatalogue } from "@/server/catalogue/seed";
 import { getDb, getMongoClient } from "@/server/db/client";
@@ -388,8 +392,8 @@ describe("the owner's list of 2026-12-17 (XLSX_2026_12_17)", () => {
   }
   const current = targets();
 
-  it("is the one registered migration", () => {
-    expect(CATALOGUE_MIGRATIONS).toEqual([XLSX_2026_12_17]);
+  it("is the first registered migration", () => {
+    expect(CATALOGUE_MIGRATIONS[0]).toBe(XLSX_2026_12_17);
   });
 
   it("brings every product it names to the seed's values and the three areas live", async () => {
@@ -438,6 +442,48 @@ describe("the owner's list of 2026-12-17 (XLSX_2026_12_17)", () => {
 
   it("names changes that are not no-ops: each old value differs from the seed's", () => {
     for (const c of XLSX_2026_12_17.products) {
+      const target = current.get(c.slug)!;
+      const differs = Object.entries(c.when).some(
+        ([k, v]) =>
+          JSON.stringify(k.split(".").reduce<unknown>((o, p) => (o as never)?.[p], target)) !==
+          JSON.stringify(v),
+      );
+      expect(differs, `${c.slug} ${c.group}`).toBe(true);
+    }
+  });
+});
+
+describe("only the owner's photos (OWNER_PHOTOS_2026_12_19)", () => {
+  const current = targets();
+
+  it("runs after the owner's list, oldest first", () => {
+    expect(CATALOGUE_MIGRATIONS).toEqual([XLSX_2026_12_17, OWNER_PHOTOS_2026_12_19]);
+  });
+
+  it("puts Caftop and Oloage-KT on the placeholder pack in a database that still shows their old photos", async () => {
+    const col = await products();
+    for (const c of OWNER_PHOTOS_2026_12_19.products) {
+      await col.updateOne({ slug: c.slug }, { $set: c.when });
+    }
+    const report = await applyCatalogueMigration(OWNER_PHOTOS_2026_12_19, current, { now: NOW });
+    expect(report.map((r) => [r.slug, r.group, r.outcome])).toEqual([
+      ["caftop", "photos", "applied"],
+      ["caftop", "notes", "applied"],
+      ["oloage-kt", "photos", "applied"],
+      ["oloage-kt", "notes", "applied"],
+    ]);
+    for (const slug of ["caftop", "oloage-kt"]) {
+      const d = (await doc(slug))!;
+      expect(d.imageSource, slug).toBe("placeholder");
+      expect(d.images.map((i) => i.src)).toEqual(current.get(slug)!.images.map((i) => i.src));
+      expect(d.internalNotes).toMatch(/^Placeholder photo: /);
+    }
+    const again = await applyCatalogueMigration(OWNER_PHOTOS_2026_12_19, current, { now: NOW });
+    expect(again.every((r) => r.outcome === "done")).toBe(true);
+  });
+
+  it("names changes that are not no-ops: each old value differs from the seed's", () => {
+    for (const c of OWNER_PHOTOS_2026_12_19.products) {
       const target = current.get(c.slug)!;
       const differs = Object.entries(c.when).some(
         ([k, v]) =>

@@ -128,15 +128,15 @@ describe("GET /api/admin/products", () => {
   it("needsPhotoSwap=1 lists exactly the products whose photos are not Aarvion's", async () => {
     const { products } = await (await list("?needsPhotoSwap=1")).json();
     const rows = products as { slug: string; imageSource: string }[];
-    // Bemptor-180 (Win2Age, inactive), Caftop, Oloage-KT, and the 19 on the placeholder pack.
+    // Bemptor-180 (Win2Age, inactive) and the 21 on the placeholder pack.
     expect(rows).toHaveLength(22);
     expect(
       rows
         .filter((p) => p.imageSource !== "placeholder")
         .map((p) => p.slug)
         .toSorted(),
-    ).toEqual(["bemptor-180", "caftop", "oloage-kt"]);
-    expect(rows.filter((p) => p.imageSource === "placeholder")).toHaveLength(19);
+    ).toEqual(["bemptor-180"]);
+    expect(rows.filter((p) => p.imageSource === "placeholder")).toHaveLength(21);
     expect(rows.some((p) => p.slug.startsWith("sacuwin"))).toBe(false);
   });
 

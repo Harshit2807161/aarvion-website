@@ -1,5 +1,5 @@
 {
-  "_comment": "Seed data: the owner's product list of 2026-12-17 (51 products, all listed; 19 on the shared placeholder photo until theirs arrive) plus Bemptor-180 (inactive). Selling price is derived (MRP - Rs 20), never stored. MRP default when unknown: Rs 404.",
+  "_comment": "Seed data: the owner's product list of 2026-12-17 (51 products, all listed; 21 on the shared placeholder photo until theirs arrive) plus Bemptor-180 (inactive). Selling price is derived (MRP - Rs 20), never stored. MRP default when unknown: Rs 404.",
   "defaultMrpPaise": 40400,
   "products": [
     {
@@ -295,15 +295,13 @@
       "manufacturer": "Appasamy Ocular Devices (P) Ltd., Plot 74-D, Katha, Baddi, Solan (HP) 173205",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
-        "assets/products/original/caftop--1--caftop.webp",
-        "assets/products/original/caftop--2--caftop-2.webp",
-        "assets/products/original/caftop--3--caftop-3.webp"
+        "assets/products/placeholder/pack.webp"
       ],
-      "heroImage": "assets/products/original/caftop--1--caftop.webp",
-      "imageSource": "unbranded",
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
       "active": true,
       "sortOrder": 27,
-      "notes": "Pack shows no Win2Age or Aarvion mark."
+      "notes": "Placeholder photo: the owner's photo set (2026-12-17) has no photo of this pack, so its earlier unbranded pack photos (still in assets/products/original) came off the site (2026-12-19). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
     },
     {
       "slug": "oloage-kt",
@@ -330,15 +328,13 @@
       "manufacturer": "Devbhoomi Pharmaceuticals, Khasra 27, Mandawar, Bhagwanpur, Roorkee, Haridwar",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
-        "assets/products/original/oloage-kt--1--oloage-kt-3.webp",
-        "assets/products/original/oloage-kt--2--oloage-kt-2.webp",
-        "assets/products/original/oloage-kt--3--oloage-kt.webp"
+        "assets/products/placeholder/pack.webp"
       ],
-      "heroImage": "assets/products/original/oloage-kt--1--oloage-kt-3.webp",
-      "imageSource": "win2age",
+      "heroImage": "assets/products/placeholder/pack.webp",
+      "imageSource": "placeholder",
       "active": true,
       "sortOrder": 28,
-      "notes": null
+      "notes": "Placeholder photo: the owner's photo set (2026-12-17) has no photo of this pack, so its earlier Win2Age-printed pack photos (still in assets/products/original) came off the site (2026-12-19). Swap it with docs/dev/runbooks/swap-a-product-photo.md."
     },
     {
       "slug": "mucohelp",

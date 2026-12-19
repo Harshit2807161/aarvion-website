@@ -89,9 +89,32 @@ export const XLSX_2026_12_17: CatalogueMigration = {
 };
 
 /**
+ * Only the owner's own photos on the site (owner, 2026-12-19): Caftop (an unbranded pack) and
+ * Oloage-KT (a Win2Age-printed pack) are not in the owner's photo set, so they move to the shared
+ * placeholder pack like the other products without a photo. Each `when` is the old seed's value.
+ */
+export const OWNER_PHOTOS_2026_12_19: CatalogueMigration = {
+  id: "catalogue-owner-photos-2026-12-19",
+  products: [
+    photos("caftop", "01d64b76"),
+    {
+      slug: "caftop",
+      group: "notes",
+      when: { internalNotes: "Pack shows no Win2Age or Aarvion mark." },
+    },
+    photos("oloage-kt", "bbf57a70"),
+    { slug: "oloage-kt", group: "notes", when: { internalNotes: null } },
+  ],
+  categories: [],
+};
+
+/**
  * Every catalogue migration, oldest first. `pnpm catalogue:migrate` runs them all after the seed's
  * inserts; each is a compare-and-set (see `migrate.ts`), so a migration that has already run is
  * reported as done. Add one when a change to `data/products.json` or `CATEGORY_LIST` must reach
  * databases that already hold the product or category; never remove one.
  */
-export const CATALOGUE_MIGRATIONS: readonly CatalogueMigration[] = [XLSX_2026_12_17];
+export const CATALOGUE_MIGRATIONS: readonly CatalogueMigration[] = [
+  XLSX_2026_12_17,
+  OWNER_PHOTOS_2026_12_19,
+];
