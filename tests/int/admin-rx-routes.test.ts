@@ -5,7 +5,6 @@ import { POST as DECISION } from "@/app/api/admin/prescriptions/[id]/decision/ro
 import { GET as FILE, HEAD } from "@/app/api/admin/prescriptions/[id]/file/route";
 import { GET as DETAIL } from "@/app/api/admin/prescriptions/[id]/route";
 import { listRxQueue } from "@/server/admin/rx-queue";
-import { RX_HOLD_REASON } from "@/server/admin/rules";
 import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
 import { USERS_COLLECTION } from "@/server/auth/users";
 import { getDb } from "@/server/db/client";
@@ -354,7 +353,7 @@ describe("POST /api/admin/prescriptions/[id]/decision", () => {
     expect((await decideReq(hex(fresh._id), { decision: "approve" }, cookie)).status).toBe(400);
   });
 
-  it("holds a rejected Rx's orders with the cascade's reason", async () => {
+  it("cancels a rejected Rx's waiting order with the cascade's reason", async () => {
     const { cookie } = await seedStaff("pharmacist");
     const rx = await pending();
     await seedOrder({ rxId: rx._id, userId: rx.userId, status: "placed" });
@@ -363,9 +362,9 @@ describe("POST /api/admin/prescriptions/[id]/decision", () => {
       { decision: "reject", from: "pending", reason: "unreadable" },
       cookie,
     );
-    expect((await res.json()).cascade.moved[0].to).toBe("on_hold");
+    expect((await res.json()).cascade.moved[0]).toMatchObject({ to: "cancelled", refund: null });
     const o = await (await getDb()).collection(ORDERS_COLLECTION).findOne({ rxId: rx._id });
-    expect(o!.statusHistory.at(-1).reason).toBe(RX_HOLD_REASON.rejected);
+    expect(o!.cancel).toEqual({ reason: "prescription_rejected", note: null, by: "staff" });
   });
 
   it("answers an unknown commit as a retryable 503 and never a refusal", async () => {

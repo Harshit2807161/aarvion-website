@@ -34,9 +34,7 @@ describe("OrderTimeline", () => {
     render(<OrderTimeline order={orderViewOf("on_hold")} />);
     const held = document.querySelector(".tl-item.is-hold");
     expect(held?.textContent).toContain("On hold: prescription not approved");
-    expect(held?.textContent).toContain(
-      "Upload a newer one and the pharmacist will check it again.",
-    );
+    expect(held?.textContent).toContain("Upload a newer one and we will check it again.");
     expect(held?.getAttribute("aria-current")).toBe("step");
   });
 
@@ -151,6 +149,26 @@ describe("OrderTimeline", () => {
     render1({ reason: "superseded", by: "system" });
     expect(text()).toContain("Replaced by a newer order");
     expect(text()).not.toContain("Cancelled by you");
+  });
+
+  it("says the prescription was not approved, why, and that the order was cancelled for it (build D4)", () => {
+    const rx = orderViewOf("on_hold").rx;
+    const cancel = { reason: "prescription_rejected", by: "staff" } as const;
+    const timeline = orderViewOf("cancelled").timeline;
+    const bad = { key: "rx", state: "bad", rx: "rejected", at: timeline.at(-1)!.at } as const;
+    render(
+      <OrderTimeline
+        order={orderViewOf("cancelled", {
+          rx,
+          cancel,
+          timeline: [timeline[0]!, bad, timeline.at(-1)!],
+        })}
+      />,
+    );
+    expect(titles()).toEqual(["Order placed", "Prescription not approved", "Cancelled"]);
+    expect(text()).toContain("The prescription is more than 6 months old.");
+    expect(text()).toContain("We couldn’t approve the prescription, so the order was cancelled.");
+    expect(text()).not.toMatch(/on hold|pharmacist|prescription_rejected/i);
   });
 
   it("says why staff cancelled after packing: out of stock, or returned by the courier (D24 I2)", () => {

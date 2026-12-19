@@ -164,8 +164,26 @@ export const ADMIN_COPY = {
         other: "Other (explain in the note)", // prototype
       } satisfies Record<RxRejectReason, string>,
       approveConsequence: "Moves the linked orders to Confirmed.", // prototype
-      rejectConsequence: "Linked orders go On hold.", // prototype
-      revokeConsequence: "Linked orders that are not yet shipped go On hold.", // awaiting owner approval
+      rejectConsequence: "Next you see what happens to each linked order.", // awaiting owner approval (build D4)
+      // The question before a rejection is sent: what it does to each order and its money (build D4).
+      ask: {
+        reject: "Reject this prescription?",
+        revoke: "Revoke this approval?",
+        none: "No open order is linked to it.",
+        cancelRefund: (n: string, amount: string) =>
+          `${n} is cancelled and ${amount} is refunded to the customer.`,
+        cancelUnpaid: (n: string) =>
+          `${n} is cancelled. It is not paid yet; a payment that arrives later is refunded.`,
+        cancelCod: (n: string) =>
+          `${n} is cancelled. It is cash on delivery, so nothing has been paid.`,
+        hold: (n: string, paid: boolean) =>
+          `${n} is already confirmed, so it goes on hold. If nothing is resolved in 7 days it is cancelled${paid ? " and refunded" : ""}.`,
+        stays: (n: string, status: string) => `${n} is not changed (${status}).`,
+        message: "The customer gets one message for each order. This cannot be undone.",
+        yesReject: "Yes, reject",
+        yesRevoke: "Yes, revoke",
+        back: "Not now",
+      }, // awaiting owner approval (build D4)
       errors: {
         doctorName: "Enter the doctor's name as printed.", // prototype
         doctorRegNo: "Enter the doctor's registration number.", // awaiting owner approval
@@ -220,16 +238,20 @@ export const ADMIN_COPY = {
         title: "What happened to the orders", // awaiting owner approval
         confirmed: (n: string) => `Confirmed ${n}`, // plan
         onHold: (n: string) => `Put on hold ${n}`, // plan
+        // `refund` is the refund's outcome in words, null when nothing was paid.
+        cancelled: (n: string, refund: string | null) =>
+          `Cancelled ${n}. ${refund ?? "No payment to refund"}.`, // awaiting owner approval (build D4)
         moved: (n: string, status: string) => `${n} moved to ${status}`, // awaiting owner approval
         none: "No orders needed to move.", // awaiting owner approval
         untouched: (n: string, why: string) => `${n} was not changed: ${why}`, // awaiting owner approval
         why: {
           no_edge: {
             pending_payment: "it is still waiting for payment.",
-            on_hold: "it was already on hold, and stays on hold.",
             shipped: "it has already shipped.",
             delivered: "it has already been delivered.",
           },
+          payment_unchecked:
+            "the gateway could not say whether it was paid. If a payment arrives, the order is cancelled and refunded. Check it under Queues.", // build D4
           invalid_transition: "its status does not allow this move.",
           forbidden_actor: "staff cannot make this move.",
           rx_not_valid: "the prescription is not valid for it.",
@@ -618,6 +640,7 @@ export const ADMIN_COPY = {
       rx_query: "Prescription query",
       rx_rejected: "Prescription rejected",
       rx_revoked: "Prescription revoked",
+      prescription_rejected: "Prescription rejected", // awaiting owner approval (build D4)
       prescription_not_approved: "Prescription not approved",
       customer_request: "Customer asked to cancel",
       out_of_stock: "Out of stock",

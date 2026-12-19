@@ -89,11 +89,11 @@ export default function TermsPage() {
         <p>You can order at most 10 packs of any one medicine, and 20 packs in one order.</p>
         {onlinePayments ? (
           <p>
-            If you pay online, you pay when you place the order. If the pharmacist rejects the
-            prescription, the order is put on hold and your payment is refunded.
+            If you pay online, you pay when you place the order. If we cannot approve the
+            prescription, the order is cancelled and your payment is refunded in full.
           </p>
         ) : (
-          <p>If the pharmacist rejects the prescription, the order is put on hold.</p>
+          <p>If we cannot approve the prescription, the order is cancelled.</p>
         )}
       </LegalSection>
 

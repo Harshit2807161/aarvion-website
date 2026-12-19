@@ -4,7 +4,13 @@ import { verifiedDestination } from "../notifications/rules.ts";
 import type { RxListItem } from "../prescriptions/review.ts";
 import type { OrderDoc } from "./orders.ts";
 import { canCustomerCancel, stripsOf, type OrderLine } from "./rules.ts";
-import type { Actor, OrderStatus, PaymentMethod, PaymentStatus } from "./status.ts";
+import {
+  RX_REJECTED_CANCEL_REASON,
+  type Actor,
+  type OrderStatus,
+  type PaymentMethod,
+  type PaymentStatus,
+} from "./status.ts";
 
 /**
  * The customer's read-only views of an order (pure: no I/O, no clock, no writes). Everything comes
@@ -57,7 +63,9 @@ export function orderTimeline(order: OrderDoc, rx: RxListItem | null): TimelineS
   if (order.status === "cancelled") {
     const steps: TimelineStep[] = [{ key: "placed", state: "done", at: placedAt }];
     if (order.rxRequired) {
-      if (reached(order, "confirmed")) {
+      if (order.cancel?.reason === RX_REJECTED_CANCEL_REASON) {
+        steps.push({ key: "rx", state: "bad", at: enteredAt(order, "cancelled"), rx: "rejected" });
+      } else if (reached(order, "confirmed")) {
         steps.push({ key: "rx", state: "done", at: enteredAt(order, "confirmed"), rx: "approved" });
       } else if (reached(order, "on_hold")) {
         steps.push({ key: "rx", state: "bad", at: enteredAt(order, "on_hold"), rx: "rejected" });
@@ -72,7 +80,9 @@ export function orderTimeline(order: OrderDoc, rx: RxListItem | null): TimelineS
       state: "bad",
       at: enteredAt(order, "cancelled") ?? order.updatedAt.toISOString(),
     });
-    return steps;
+    // By time: an order confirmed, held, then cancelled by a revoke was confirmed first. The sort
+    // is stable, so steps of one instant keep the order above.
+    return steps.sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!));
   }
 
   // Without an Rx step, the wait for confirmation is the confirmed step.

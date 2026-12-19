@@ -1,5 +1,5 @@
 import { Icon, type IconName } from "@/components/base/icon";
-import { formatIstDay } from "@/components/rx/rx-page-copy";
+import { formatIstDay, RX_REJECT_REASONS } from "@/components/rx/rx-page-copy";
 import { formatRupees } from "@/lib/format/rupees";
 import type { OrderView, TimelineStep } from "@/server/orders/view";
 import { CANCEL_REASON_LABELS, ORDER_COPY } from "./order-copy";
@@ -108,7 +108,11 @@ function Step({
               ? S.paidOnline(amount)
               : S.cod(amount);
   } else if (key === "rx") {
-    if (step.rx === "rejected") {
+    if (step.rx === "rejected" && order.cancel?.reason === "prescription_rejected") {
+      title = S.rxRejected;
+      icon = "close";
+      body = RX_REJECT_REASONS[order.rx?.rejection?.reason ?? "other"];
+    } else if (step.rx === "rejected") {
       title = S.steps.rxHold;
       icon = "hold";
       body = S.rxHoldText;
@@ -144,7 +148,9 @@ function Step({
             ? S.outOfStock
             : reason === "rto"
               ? S.returnedToSender
-              : null;
+              : reason === "prescription_rejected"
+                ? S.rxRejectedWhy
+                : null;
   } else if (key === "confirmed" && state === "bad") {
     cls = "is-hold";
     icon = "hold";

@@ -25,10 +25,11 @@ import { log } from "../log.ts";
 /** `staff` is a staff member's "check again" on a blocked unpaid order (D8); it carries an `actor`. */
 /**
  * Who reported a capture. `customer_cancel` and `placement` are the gateway check before a
- * customer's cancel or a supersede of a blocked unpaid order (`checkBeforeCancel`).
+ * customer's cancel or a supersede of a blocked unpaid order (`checkBeforeCancel`), `rx_rejected`
+ * the same check before a rejected prescription cancels one.
  */
 export type CaptureSource =
-  "checkout" | "webhook" | "reconcile" | "staff" | "customer_cancel" | "placement";
+  "checkout" | "webhook" | "reconcile" | "staff" | "customer_cancel" | "placement" | "rx_rejected";
 export type CaptureOutcome = "placed" | "already" | "refunding" | "mismatch" | "not_captured";
 
 const SYSTEM: AuditEntry["actor"] = { type: "system" };
@@ -103,7 +104,8 @@ export async function recordListedPaymentMismatch(i: {
  *    the payment (deduped, so repeated reports add none), nothing else written, the order left
  *    for staff.
  * 4. By the order's state, re-read after a lost race:
- *    - `pending_payment`: placed (`markPaid`) → `placed`;
+ *    - `pending_payment`: placed (`markPaid`) → `placed`; on a rejected Rx the same transaction
+ *      cancels it, and its refund runs at once like the next case → `refunding`;
  *    - `cancelled` with no payment (the customer or the cron cancelled while the payment was in
  *      flight, Review Focus 3): the payment is recorded and its refund made due in one
  *      conditional write (`setLatePaymentRefund`), then refunded at once (`executeRefund`) →
@@ -156,20 +158,14 @@ export async function capturePayment(i: {
   for (let round = 0; round < 3 && current; round++) {
     if (current.payment.paymentId === paymentId) return "already";
     if (current.status === "pending_payment") {
-      if (await markPaid(current, paymentId, payment, source, actor, now)) return "placed";
+      const paid = await markPaid(current, paymentId, payment, source, actor, now);
+      if (paid === "cancelled") await refundNow(current._id, now);
+      if (paid) return paid === "cancelled" ? "refunding" : "placed";
     } else if (current.status === "cancelled" && current.payment.paymentId === null) {
       const amountPaise = payment.amountPaise;
       const orderId = current._id;
       if (await setLatePaymentRefund({ orderId, paymentId, source, amountPaise, now })) {
-        // The payment and its due refund are committed: from here every failure is the cron's.
-        // Any outcome but `requested` or `processed` (busy, unconfirmed, failed) is left to it,
-        // `blocked` is final for staff, and a thrown error is logged by name, never answered 500.
-        try {
-          const outcome = await executeRefund(orderId, now);
-          log.info("late payment refund", { orderId: orderId.toHexString(), outcome });
-        } catch (e) {
-          log.error("late payment refund", e, { orderId: orderId.toHexString() });
-        }
+        await refundNow(orderId, now);
         return "refunding";
       }
     } else {
@@ -182,13 +178,30 @@ export async function capturePayment(i: {
 }
 
 /**
+ * Refunds a payment that landed on a cancelled order. The payment and its due refund are
+ * committed: from here every failure is the cron's. Any outcome but `requested` or `processed`
+ * (busy, unconfirmed, failed) is left to it, `blocked` is final for staff, and a thrown error is
+ * logged by name, never answered 500.
+ */
+async function refundNow(orderId: OrderDoc["_id"], now: Date): Promise<void> {
+  try {
+    const outcome = await executeRefund(orderId, now);
+    log.info("late payment refund", { orderId: orderId.toHexString(), outcome });
+  } catch (e) {
+    log.error("late payment refund", e, { orderId: orderId.toHexString() });
+  }
+}
+
+/**
  * `pending_payment → placed` in one transaction: the `payment_captured` transition (the store
  * sets `paid`, the payment id and `paidAt`), the cart cleared only while its `rev` is still the
  * order's `cartRev` (a cart edited during payment is kept; a miss is fine), and the
  * `payment.paid` row (meta: `source`, amount; actor: the staff member for a `staff` capture, else the
  * system). An order the cron had blocked for staff (`checkBlocked`) is unblocked by the same write. False on a `conflict` (the order changed since it
  * was read: re-read and decide again); nothing is written then. A caller session's results are
- * valid only after this commit, which `withTransaction` returns from.
+ * valid only after this commit, which `withTransaction` returns from. On a rejected Rx the
+ * transition cancels the order in the same write set: `cancelled`, the cart kept so the customer
+ * can order again, and the caller refunds after the commit.
  */
 async function markPaid(
   order: OrderDoc,
@@ -197,7 +210,7 @@ async function markPaid(
   source: CaptureSource,
   actor: AuditEntry["actor"],
   now: Date,
-): Promise<boolean> {
+): Promise<"placed" | "cancelled" | false> {
   return withTransaction(async (session) => {
     const res = await applyTransition({
       order,
@@ -211,7 +224,8 @@ async function markPaid(
       if (res.error === "conflict") return false;
       throw new Error(`capturePayment: ${res.error}`);
     }
-    await clearCart(order.userId, order.cartRev, now, session);
+    const cancelled = res.order.status === "cancelled";
+    if (!cancelled) await clearCart(order.userId, order.cartRev, now, session);
     await appendAudit(
       {
         at: now,
@@ -222,7 +236,7 @@ async function markPaid(
       },
       { session },
     );
-    return true;
+    return cancelled ? "cancelled" : "placed";
   });
 }
 
@@ -309,16 +323,18 @@ export async function capturedPayments(order: OrderDoc): Promise<GatewayPayment[
 }
 
 /**
- * What a cancel by the customer, or the system's supersede, may do after `checkBeforeCancel`:
- * `clear` (cancel), `paid` (a payment placed the order: do not cancel), `mismatch` (a captured
- * payment the order cannot take, now in the staff mismatch queue: do not cancel) or `unavailable`.
+ * What a cancel by the customer, the system's supersede or a rejected prescription may do after
+ * `checkBeforeCancel`: `clear` (cancel), `paid` (a payment placed the order: read it again),
+ * `cancelled` (the order is already cancelled and its payment is being refunded), `mismatch` (a
+ * captured payment the order cannot take, now in the staff mismatch queue: do not cancel) or
+ * `unavailable`.
  */
-export type CancelCheck = "clear" | "paid" | "mismatch" | "unavailable";
+export type CancelCheck = "clear" | "paid" | "cancelled" | "mismatch" | "unavailable";
 
 /**
  * Asks the gateway before an unpaid order whose payment checks the cron stopped (`checkBlocked`)
  * is cancelled by anyone but staff's "Cancel unpaid" (which runs the same check): the customer's
- * own cancel and the supersede of an earlier placement of the same cart. Such an order is blocked
+ * own cancel, the supersede of an earlier placement of the same cart and a rejected prescription. Such an order is blocked
  * because the gateway kept failing for it, so a cancel that asks nothing could leave a captured
  * payment behind, unrefunded, with no mismatch row.
  *
@@ -334,7 +350,7 @@ export type CancelCheck = "clear" | "paid" | "mismatch" | "unavailable";
 export async function checkBeforeCancel(
   order: OrderDoc,
   now: Date,
-  source: "customer_cancel" | "placement",
+  source: "customer_cancel" | "placement" | "rx_rejected",
 ): Promise<CancelCheck> {
   if (order.status !== "pending_payment" || order.payment.checkBlocked !== true) return "clear";
   const orderId = order._id.toHexString();
@@ -363,5 +379,6 @@ export async function checkBeforeCancel(
     }
   }
   if (outcomes.some((o) => o === "placed" || o === "already")) return "paid";
+  if (outcomes.includes("refunding")) return "cancelled";
   return applied() ? "mismatch" : "clear";
 }
