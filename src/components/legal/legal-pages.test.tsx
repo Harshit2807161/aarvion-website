@@ -179,7 +179,6 @@ describe("Privacy policy", () => {
     const text = render(<PrivacyPage />).container.textContent!;
     for (const name of ["MongoDB Atlas", "Mumbai", "Vercel Blob", "MSG91", "Resend", "Razorpay"])
       expect(text).toContain(name);
-    // The region is the owner's to set at deploy: say what we choose, never that it is done.
     expect(text).toContain("We choose India as the region wherever Vercel offers it.");
     expect(text).toContain("may handle it outside India");
   });
@@ -339,7 +338,6 @@ describe("Terms of use", () => {
     expect(text).toContain("Nothing in these terms limits or excludes");
     expect(text).toContain("Indian law applies to these terms.");
     expect(text).toContain("courts at Delhi");
-    // A consumer may file where they live or work: a Delhi clause must not read as removing that.
     expect(text).toContain("consumer commission where you live or work");
   });
 

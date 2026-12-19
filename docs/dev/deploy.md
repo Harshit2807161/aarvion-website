@@ -127,9 +127,9 @@ step per run; see `src/server/orders/reconcile.ts`).
   answers the counts. Deletions cannot be undone: see `src/server/privacy/retention.ts` before changing what it keeps.
 - **TTL indexes of H10 and D1** (`audit_logs.at_ttl` 8 years, `audit_logs.at_ttl_account_180d` 180 days, `carts.updatedAt_ttl` 180 days, and `privacy_requests.closedAt_ttl_180d`
   from H9) are created by `pnpm db:indexes`, not by the deploy. Run it after the deploy, then `pnpm db:indexes --check`
-  (it reports them `missing` until then). On a database that has the 3-year `privacy_requests.closedAt_ttl`, drop it by hand (`--check`
-  lists it as unregistered until then); left in place it changes nothing, the shorter one wins. A TTL period
-  change needs a new index name, never an edit in place (`docs/decisions/db.md`).
+  (it reports them `missing` until then). It first drops the 3-year `privacy_requests.closedAt_ttl` if present,
+  which MongoDB would not let its replacement share a key with (`SUPERSEDED` in `src/server/db/indexes.ts`). A TTL period
+  change needs a new index name and an entry there, never an edit in place (`docs/decisions/db.md`).
 - **Enquiry indexes of B1** (`enquiries.expiresAt_ttl`, `phone`, `email`, and `status_id` for the staff Enquiries
   list) are created by `pnpm db:indexes` too: on every existing database (Preview, and production once it exists)
   run `pnpm db:indexes --check`, then `pnpm db:indexes`, after the deploy that adds them; until then the list scans.

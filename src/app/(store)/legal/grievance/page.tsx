@@ -13,8 +13,7 @@ export const metadata = legalMetadata("Complaints", SUB);
 
 /**
  * /legal/grievance, shown as "Complaints" (the URL stays for existing links and the sitemap).
- * Complaints go to customer care. By the owner's decision no officer is named, so never say that
- * one exists, and promise no response time the owner has not given.
+ * By the owner's decision no officer is named: never say one exists, and promise no response time.
  */
 export default function ComplaintsPage() {
   return (

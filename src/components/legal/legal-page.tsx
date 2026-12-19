@@ -37,49 +37,34 @@ export function Fact({ value }: { value: string | null | undefined }) {
   return value?.trim() ? <>{value}</> : <Pending />;
 }
 
+function Line(p: { label: string; value: string | null | undefined; scheme?: "tel" | "mailto" }) {
+  const href = p.scheme && p.value ? `${p.scheme}:${p.value.replaceAll(" ", "")}` : null;
+  const fact = <Fact value={p.value} />;
+  return (
+    <p>
+      {p.label}: {href ? <a href={href}>{fact}</a> : fact}
+    </p>
+  );
+}
+
 /** Customer care's phone, email and hours, the same three lines on every page that gives them. */
 export function CustomerCare() {
-  const { phone, email, hours } = SITE_CONFIG.customerCare ?? {};
+  const care = SITE_CONFIG.customerCare;
   return (
     <>
-      <p>
-        Phone:{" "}
-        {phone ? (
-          <a className="link" href={`tel:${phone.replaceAll(" ", "")}`}>
-            {phone}
-          </a>
-        ) : (
-          <Pending />
-        )}
-      </p>
-      <p>
-        Email:{" "}
-        {email ? (
-          <a className="link" href={`mailto:${email}`}>
-            {email}
-          </a>
-        ) : (
-          <Pending />
-        )}
-      </p>
-      <p>
-        Hours: <Fact value={hours} />
-      </p>
+      <Line label="Phone" value={care?.phone} scheme="tel" />
+      <Line label="Email" value={care?.email} scheme="mailto" />
+      <Line label="Hours" value={care?.hours} />
     </>
   );
 }
 
 /** The drug licence (labelled neutrally, never "retail") and the GSTIN. */
 export function LegalDetails() {
-  const { drugLicenceNumbers, gstin } = SITE_CONFIG;
   return (
     <>
-      <p>
-        Drug licence no.: <Fact value={drugLicenceNumbers?.join(", ")} />
-      </p>
-      <p>
-        GSTIN: <Fact value={gstin} />
-      </p>
+      <Line label="Drug licence no." value={SITE_CONFIG.drugLicenceNumbers?.join(", ")} />
+      <Line label="GSTIN" value={SITE_CONFIG.gstin} />
     </>
   );
 }

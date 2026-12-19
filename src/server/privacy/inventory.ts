@@ -12,15 +12,11 @@ import type { AuditAction } from "../audit.ts";
 
 const YEAR_SEC = 31_557_600; // 365.25 days
 const DAY_SEC = 86_400;
-/** The owner's limit for personal data no law needs kept longer. */
 const MAX_PERSONAL_SEC = 180 * DAY_SEC; // 15,552,000
 
 /** An audit row expires 8 years after `at` (tax and dispensing records are kept that long). */
 export const AUDIT_TTL_SEC = 8 * YEAR_SEC; // 252,460,800
-/**
- * Audit rows that explain no sale, payment or prescription: they expire after 180 days, by a
- * partial TTL index beside the 8-year one.
- */
+/** Audit rows that explain no sale, payment or prescription: 180 days, by a partial TTL index. */
 export const ACCOUNT_AUDIT_ACTIONS = [
   "auth.login",
   "auth.logout",
