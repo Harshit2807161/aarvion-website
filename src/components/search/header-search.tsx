@@ -99,7 +99,6 @@ export function HeaderSearch() {
   const combo = useCombobox<SearchResult>({
     items,
     open,
-    mustPick: near,
     idPrefix: "sugg",
     onChoose: choose,
     onClose: () => setOpen(false),
@@ -146,6 +145,8 @@ export function HeaderSearch() {
       setOpen(true);
       return;
     }
+    // Enter on typo matches with none picked: leave it to onSubmit, which opens nothing.
+    if (near && e.key === "Enter" && combo.active < 0) return;
     combo.inputProps.onKeyDown(e);
   }
 

@@ -19,6 +19,7 @@ const THREE = [
   hit("sacuwin-100", "Sacuwin 100"),
   hit("sacuwin-200", "Sacuwin 200"),
 ];
+const NEAR = THREE.map((h): SearchResult => ({ ...h, approximate: true }));
 
 let fetchMock: ReturnType<typeof vi.fn>;
 const urls = () => fetchMock.mock.calls.map((c) => c[0] as string);
@@ -31,11 +32,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   fetchMock = vi.fn(async (url: string) => {
     if (url.includes("zzz")) return reply(200, []);
-    if (url.includes("sacuwn"))
-      return reply(
-        200,
-        THREE.map((h) => ({ ...h, approximate: true as const })),
-      );
+    if (url.includes("sacuwn")) return reply(200, NEAR);
     return reply(200, THREE);
   });
   vi.stubGlobal("fetch", fetchMock);
