@@ -239,6 +239,10 @@ describe("refund, shipping, prescription, complaints and contact pages", () => {
     );
     expect(text).toContain("8 MB");
     expect(text).toContain("6 months");
+    // Nothing re-attaches a prescription to an order, and a rejection cancels it (build D4).
+    expect(text).not.toMatch(/replacement prescription/i);
+    expect(text).toContain("to use a new one, order again.");
+    expect(text).toContain("The order is cancelled, and refunded in full");
     expect(text).not.toContain("currently listed");
     // Without allRx the C25 guard is on: any universal Rx claim would fail here.
     expect(findClaims(text)).toEqual([]);

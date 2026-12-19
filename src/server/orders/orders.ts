@@ -644,15 +644,24 @@ export async function applyTransition(i: {
   session?: ClientSession;
 }): Promise<ApplyTransitionResult> {
   const { order, now } = i;
-  const event = OrderStoreEvent.parse(i.event);
-  const fields = eventSet(order, event, i.by);
+  const parsed = OrderStoreEvent.parse(i.event);
+  eventSet(order, parsed, i.by); // throws on a payload the order cannot take, before any read
   if (i.session && !i.session.inTransaction()) {
     // Outside a transaction the update and the audit row would commit separately.
     throw new Error("applyTransition: the session has no open transaction");
   }
 
   const run = async (session: ClientSession): Promise<ApplyTransitionResult> => {
-    const rx = order.rxRequired ? await rxForDecision(order.rxId, event.type, session) : null;
+    const rx = order.rxRequired ? await rxForDecision(order.rxId, parsed.type, session) : null;
+    // An unpaid order ended by the cron or staff while its Rx is rejected (the decision could not
+    // check its payment, so it left it): the rejection is the reason, and the customer is told.
+    const event: OrderStoreEvent =
+      parsed.type === "cancel" &&
+      parsed.reason === "payment_not_completed" &&
+      rx?.status === "rejected"
+        ? { ...parsed, reason: RX_REJECTED_CANCEL_REASON }
+        : parsed;
+    const fields = eventSet(order, event, i.by);
     const decided = transition(
       {
         status: order.status,

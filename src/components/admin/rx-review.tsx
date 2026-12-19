@@ -236,7 +236,10 @@ function Report({ done }: { done: DecisionResult }) {
             {m.to === "confirmed"
               ? R.confirmed(m.number)
               : m.to === "cancelled"
-                ? R.cancelled(m.number, refundWords(m.refund ?? null))
+                ? R.cancelled(
+                    m.number,
+                    m.refund === "unpaid" ? R.unpaid : refundWords(m.refund ?? null),
+                  )
                 : m.to === "on_hold"
                   ? R.onHold(m.number)
                   : R.moved(m.number, COPY.orderStatus[m.to])}

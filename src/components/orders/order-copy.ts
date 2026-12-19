@@ -51,6 +51,11 @@ export const ORDER_COPY = {
       title: "Waiting for your payment",
       sub: "Your order is saved. Pay to place it: an order that is not paid within 60 minutes is cancelled.",
     },
+    // NEW (build D4): pending_payment on a rejected prescription, while its payment is checked.
+    rxRejectedUnpaid: {
+      title: "Prescription not approved",
+      sub: "We couldn’t approve the prescription for this order, so it can’t be paid for. We’ll cancel it once we’ve checked its payment.",
+    },
     // NEW (fix PR A, V2 m2): pending_payment and still unpaid on the server after this tab opened
     // the gateway. It never says no money was taken: a UPI payment approved after the window
     // closed is captured later (webhook, reconcile), so the line says what then happens to it.

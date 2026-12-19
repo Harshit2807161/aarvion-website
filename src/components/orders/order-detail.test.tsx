@@ -487,6 +487,15 @@ describe("an online order", () => {
     expect(screen.queryByRole("button", { name: "Pay now" })).toBeNull();
   });
 
+  it("an unpaid order on a rejected prescription never asks for payment (build D4)", async () => {
+    markTried(ORDER_NUMBER); // nor "use Pay now", after a payment this tab saw fail
+    const order = prepaid("pending_payment", { canPay: false, rx: orderViewOf("on_hold").rx });
+    await show(order);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Prescription not approved");
+    expect(text()).not.toMatch(/pay now|to place it/i);
+    expect(screen.queryByRole("button", { name: "Pay now" })).toBeNull();
+  });
+
   it("cancelled by a rejected prescription: says so, why, the refund and how to order again (build D4)", async () => {
     const base = orderViewOf("on_hold").rx!;
     const view = (reason: "unreadable" | "other", payment: OrderView["payment"]) =>
