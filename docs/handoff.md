@@ -200,11 +200,11 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 12 | ~~Confirm Bemptor-R40's MRP~~ Settled 2026-12-17: the owner's product list says ₹650 (now in the data) | — | — |
 | 13 | Hyloage and Sysnet Ultra manufacturer names (unreadable on the photos) | Legal Metrology declaration on product pages | product pages |
 | 14 | Confirm the rows where the owner's product list (2026-12-17) and the pack photo disagree, listed as the photo shows: Mucohelp (CR tablets, not a 200 ml bottle), Qcerin-50 (capsules), Sysnet Ultra (preservative), Qraft (suspension; bicarbonate unit), Glyciwin-M1/M2 (ER), Istaglip-M (film-coated), Dexmore-60 (MR), Irbepex-AM (amlodipine 2.5 mg). [catalogue.md](catalogue.md#flagged-rows-the-list-and-the-pack-photo-disagree) | catalogue accuracy | — |
-| 15 | Pack photos (front, back with MRP, side) for the 19 products listed on the placeholder pack ([missing-products.md](missing-products.md)), and Aarvion photos for Caftop and Oloage-KT; manufacturer names for the products added on 2026-12-17 | placeholder and Win2Age swap; Legal Metrology on product pages | [swap](dev/runbooks/swap-a-product-photo.md) |
-| 15a | **`pnpm catalogue:migrate` on each existing database** (local, any Preview) after the owner's list lands (#490, #493 and the docs PR): `--check` first, then the run; a conflict means staff changed that field, decide it in the admin | the seed is insert-only: without it an old database keeps the old MRPs, an active Bemptor-180, three areas coming soon and image paths whose files are gone | correct catalogue on that database |
+| 15 | Pack photos (front, back with MRP, side) for the 21 products listed on the placeholder pack ([missing-products.md](missing-products.md)), Caftop and Oloage-KT included (on the placeholder since 2026-12-19); manufacturer names for the products added on 2026-12-17 | placeholder and Win2Age swap; Legal Metrology on product pages | [swap](dev/runbooks/swap-a-product-photo.md) |
+| 15a | **`pnpm catalogue:migrate` on each existing database** (local, any Preview) after the owner's list lands (#490, #493 and the docs PR), and again after the owner-photos change (Caftop and Oloage-KT to the placeholder): `--check` first, then the run; a conflict means staff changed that field, decide it in the admin | the seed is insert-only: without it an old database keeps the old MRPs, an active Bemptor-180, three areas coming soon and image paths whose files are gone | correct catalogue on that database |
 | 16 | ~~Branch protection~~ Done 2026-11-19: the repo is public and protection is applied (see [decisions/repo.md](decisions/repo.md)) | — | — |
 | 17 | Deleted-branch disclosure: merges #1–#15 used `gh pr merge --delete-branch`, deleting those head branches without asking. Merges since do not delete. Restore any with "Restore branch" on its PR page if wanted | owner's rule on remote branches | — |
-| 18 | Approve the banner composites explicitly: the store v2 prototype was approved on 2026-11-18, but the Eye slide shows Win2Age packs | banners are live on the home page | — |
+| 18 | Approve the banner composites explicitly: the store v2 prototype was approved on 2026-11-18. The Eye slide's Win2Age packs are resolved (2026-12-19): it now shows the owner's Hyloage, Hyloage-PG and Sysnet Ultra photos, and no photo on the site shows Win2Age | banners are live on the home page | — |
 | 19 | Review the official logo now in `public/brand/` (#67; it replaced the redrawn draft and the "outlined wordmark" input) | brand use everywhere | header and footer |
 | 20 | Legally reviewed product information copy (uses, storage, precautions) | sections are omitted until then (no claims) | product pages |
 | 21 | Sacuwin leads the Heart care rail through `sortOrder` 0–2 (controller ruling, landed in #51); override if wanted, and review the other rulings in `rulings.md` | owner's override | — |
@@ -275,7 +275,7 @@ what each phase carried.
   does not, and the owner keeps it that way (2026-11-18): split big docs PRs like code PRs.
 - The prototype generator `design/prototype/src/build.mjs` has a header comment saying % off is
   rounded while the code floors (the code is right).
-- Some docs say "8 Win2Age products"; the data has 7 `win2age` and 1 `unbranded` (Caftop).
+- Older docs say "8 Win2Age products"; since 2026-12-19 the only `win2age` product is the inactive Bemptor-180, and nothing listed is `unbranded`.
 
 ## How to resume (for an agent, on any machine)
 

@@ -15,7 +15,7 @@
 | `public/banners/`, `public/foil/` | served banner (1792 and phone `-m` crops, not the 1280) and foil rasters, with sidecars | copied unchanged from `design/prototype/assets/`; `scripts/public-provenance.test.ts` pins them |
 | `src/server/catalogue/categories.ts` | the 8 categories (`CATEGORY_LIST`) | code change |
 | `data/source/` | the Drive-folder analysis (file list, OCR, mapping) | not edited |
-| `docs/catalogue.md`, `docs/missing-products.md` | the owner's 51-product list (the catalogue source since 2026-12-17) and the 19 products on the placeholder | hand |
+| `docs/catalogue.md`, `docs/missing-products.md` | the owner's 51-product list (the catalogue source since 2026-12-17) and the 21 products on the placeholder | hand |
 
 Do **not** re-run `scripts/build_stage0_docs.py`. It was the Stage 0 generator and rewrites
 `data/products.json`, `docs/catalogue.md` and `docs/missing-products.md` from its own hard-coded
@@ -51,7 +51,7 @@ Top level (zod `CatalogueJson`, strict): `_comment` (optional), `defaultMrpPaise
 
 Current products: the per-product list, with MRP, pack and photo, is [docs/catalogue.md](../catalogue.md);
 `src/server/catalogue/catalogue-data.test.ts` pins `products.json` to the owner's list (the 51
-slugs, every MRP and therapy area, the 19 on the placeholder, Bemptor-180 inactive, every string
+slugs, every MRP and therapy area, the 21 on the placeholder, Bemptor-180 inactive, every string
 through the claims screens). Price = MRP − ₹20.
 
 `sortOrder` within each category: the products listed before 2026-12-17 keep theirs (Sacuwin 0–2
@@ -121,7 +121,9 @@ It is **insert-only**: an existing document (and any admin edit to it) is never 
 re-runs report everything as `existing`. A product missing from the manifest exits 1 naming the
 slug. Consequence: a change to an existing product or category in the JSON or code does not reach
 a database that already has it. Ship such a change with a **catalogue migration**
-(`src/server/catalogue/migrations.ts`, run by `pnpm catalogue:migrate`): per product, a field
+(`src/server/catalogue/migrations.ts`, run by `pnpm catalogue:migrate`; today
+`catalogue-xlsx-2026-12-17` and `catalogue-owner-photos-2026-12-19`, which puts Caftop and
+Oloage-KT on the placeholder): per product, a field
 group (`active`, `mrp`, `composition`, `photos`, `notes`) and the old values the database must
 still hold; the new values come from the seed's own document. A document already at the new
 values is `done`, one at the old values is updated (`updatedAt` moves on, a `product.update`

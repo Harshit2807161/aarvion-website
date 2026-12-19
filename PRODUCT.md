@@ -44,9 +44,9 @@ The marketer of the medicines sells them directly: genuine packs, a fixed ₹20 
 
 ## Capabilities and Constraints
 
-- 51 products listed in 7 therapy areas (Cardiology, Diabetology, Eye care/Ophthalmology, Respiratory, Gastroenterology, Orthopaedics, Urology), from the owner's product list of 2026-12-17 ([docs/catalogue.md](docs/catalogue.md)). 19 of them show a neutral Aarvion placeholder pack until their photo arrives.
+- 51 products listed in 7 therapy areas (Cardiology, Diabetology, Eye care/Ophthalmology, Respiratory, Gastroenterology, Orthopaedics, Urology), from the owner's product list of 2026-12-17 ([docs/catalogue.md](docs/catalogue.md)). 21 of them show a neutral Aarvion placeholder pack until their photo arrives.
 - Price is always derived as MRP − ₹20 and never stored. MRP defaults to ₹404 when it can't be read from the pack.
-- Product photos: 30 products show the owner's Aarvion-branded pack photos (2026-12-17). Oloage-KT still shows a pack printed under Win2Age Pharma (Aarvion's earlier marketing name) and Caftop an unbranded pack, until Aarvion photos arrive.
+- Product photos: 30 products show the owner's Aarvion-branded pack photos (2026-12-17); the rest show the placeholder pack. Only the owner's own photos are on the site (owner, 2026-12-19): Oloage-KT's Win2Age-printed pack and Caftop's unbranded pack were taken off, so they are on the placeholder too.
 - **Business rules (proposed defaults, accepted by the owner):**
   - Rx valid 6 months;
   - 10 per product, 20 packs per order;

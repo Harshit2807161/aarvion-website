@@ -2,7 +2,7 @@
 
 **Catalogue source:** the owner's product list, `product-list.xlsx`, shared on 2026-12-17 (51 products in 7 therapy areas). It supersedes the printed "Doctor Today's Request" card (photo shared 2026-11-16) that the first catalogue was built from. The xlsx is the source of truth for brand name, composition, dosage form, pack and MRP, except for the flagged rows below; it is not committed. Rulings: [decisions/rulings.md](decisions/rulings.md) ("Catalogue swap to the owner's xlsx").
 
-**Listed on the website: all 51.** 32 show a pack photo (30 from the owner's photo set of 2026-12-17, plus Caftop and Oloage-KT with their earlier packs); **19 show the shared placeholder pack** until their photo arrives ([missing-products.md](missing-products.md)). A placeholder is allowed: it is one neutral Aarvion-branded carton with no product text, the page names the product and strength around it, and staff see it as "Needs photo swap". Swap it with [the swap-a-product-photo runbook](dev/runbooks/swap-a-product-photo.md).
+**Listed on the website: all 51.** 30 show a pack photo from the owner's photo set of 2026-12-17; **21 show the shared placeholder pack**, Caftop and Oloage-KT included (their earlier unbranded and Win2Age packs came off the site on 2026-12-19, as the owner asked for only their own photos), until their photo arrives ([missing-products.md](missing-products.md)). A placeholder is allowed: it is one neutral Aarvion-branded carton with no product text, the page names the product and strength around it, and staff see it as "Needs photo swap". Swap it with [the swap-a-product-photo runbook](dev/runbooks/swap-a-product-photo.md).
 
 Every product is Allopathy, Schedule H, prescription only. Price = MRP − ₹20.
 
@@ -59,8 +59,8 @@ Every product is Allopathy, Schedule H, prescription only. Price = MRP − ₹20
 | Hyloage Eye Drops | Sodium Hyaluronate 0.1% w/v + Stabilized Oxychloro Complex (preservative) 0.005% w/v | Eye drops, 10 ml | ₹425 | Aarvion photo |
 | Hyloage-PG Eye Drops | Sodium Hyaluronate 0.15% w/v + Polyethylene Glycol 400 0.4% w/v + Propylene Glycol 0.3% w/v | Eye drops, 10 ml | ₹497 | Aarvion photo |
 | Sysnet Ultra Eye Drops | Polyethylene Glycol 400 0.4% w/v + Propylene Glycol 0.3% w/v | Eye drops, 10 ml | ₹279 | Aarvion photo |
-| Caftop Eye Drops | Alcaftadine 0.25% w/v (2.5 mg/ml) + Benzalkonium Chloride (preservative) 0.005% w/v | Eye drops, 5 ml | ₹263 | Unbranded pack (swap) |
-| Oloage-KT Eye Drops | Olopatadine (as hydrochloride) 0.1% w/v + Ketorolac Tromethamine 0.4% w/v | Eye drops, 5 ml | ₹209 | Win2Age pack (swap) |
+| Caftop Eye Drops | Alcaftadine 0.25% w/v (2.5 mg/ml) + Benzalkonium Chloride (preservative) 0.005% w/v | Eye drops, 5 ml | ₹263 | Placeholder |
+| Oloage-KT Eye Drops | Olopatadine (as hydrochloride) 0.1% w/v + Ketorolac Tromethamine 0.4% w/v | Eye drops, 5 ml | ₹209 | Placeholder |
 
 ## Respiratory (Respiratory care, 3)
 
