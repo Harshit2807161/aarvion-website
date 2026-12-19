@@ -17,8 +17,8 @@ import { insertStaff, signInThroughLogin, staffSession } from "./helpers/staff";
 /**
  * The pharmacist, operations and admin paths through the real admin pages (Task D22), each from a
  * fresh customer on its own `x-real-ip` and with fresh staff, so a run can repeat on the same
- * database: a COD order from its Rx approval to delivery; a prepaid order whose Rx is rejected and
- * whose order is then cancelled with a refund; an MRP edit (restored afterwards, the catalogue is
+ * database: a COD order from its Rx approval to delivery; a prepaid order whose Rx an admin rejects,
+ * which cancels and refunds it; an MRP edit (restored afterwards, the catalogue is
  * shared with the storefront specs); the role fence between operations and the Rx queue; and the
  * noindex pair on `/admin`. Every page is watched for console errors and CSP violations.
  * Staff sessions need the Secure `__Host-` cookie, which WebKit refuses on http://localhost, so
@@ -121,7 +121,7 @@ test("a COD order: the pharmacist approves its Rx, operations pack, ship and del
   }
 });
 
-test("a prepaid order: a rejected Rx puts it on hold, and operations cancel it with a refund", async ({
+test("a prepaid order: an admin rejects its Rx, which cancels and refunds it at once", async ({
   page,
   browser,
   baseURL,
@@ -139,37 +139,26 @@ test("a prepaid order: a rejected Rx puts it on hold, and operations cancel it w
   await expect(page.getByText("Paid online", { exact: true }).first()).toBeVisible();
   const rxId = await rxIdOf(page);
 
-  const pharmacist = await staffSession(browser, baseURL, "pharmacist");
-  const ops = await staffSession(browser, baseURL, "operations");
+  // An admin decides with no registration number (owner, 2026-12-19).
+  const admin = await staffSession(browser, baseURL, "admin");
   try {
-    await openReview(pharmacist.page, rxId);
-    await pharmacist.page.getByRole("tab", { name: "Reject" }).click();
-    await pharmacist.page.getByRole("radio", { name: "Illegible or blurry" }).check();
-    await pharmacist.page.getByRole("button", { name: "Reject", exact: true }).click();
-    await expect(pharmacist.page.getByText(`Put on hold ${number}`)).toBeVisible();
-
-    await page.goto(`/order/${number}`);
-    await expect(page.getByText("On hold: prescription not approved")).toBeVisible();
-    await expect(page.getByText("Your order is on hold.")).toBeVisible();
-
-    await ops.page.goto(`/admin/orders/${number}`);
-    await ops.page.getByRole("button", { name: "Cancel order" }).click();
-    await ops.page.getByLabel("Reason").selectOption({ label: "Prescription not approved" });
-    await ops.page.getByRole("button", { name: "Cancel this order" }).click();
-    await expect(ops.page.getByText(/^Order cancelled\./)).toBeVisible();
+    const rx = admin.page;
+    await openReview(rx, rxId);
+    await rx.getByRole("tab", { name: "Reject" }).click();
+    await rx.getByRole("radio", { name: "Illegible or blurry" }).check();
+    await rx.getByRole("button", { name: "Reject", exact: true }).click();
+    await expect(rx.getByText(new RegExp(`^Cancelled ${number}\\. Refund`))).toBeVisible();
+    await expect(rx.getByText(/^E2E Admin \(Admin\), /)).toBeVisible();
 
     await page.goto(`/order/${number}`);
     await expect(page.getByRole("heading", { name: "Order cancelled" })).toBeVisible();
     await expect(page.getByText(/^(Refund in progress|Refunded)$/).first()).toBeVisible();
 
-    for (const seen of [pharmacist.violations, ops.violations, violations])
-      expect(seen()).toEqual([]);
-    expect(pharmacist.errors()).toEqual([]);
-    expect(ops.errors()).toEqual([]);
+    for (const seen of [admin.violations, violations]) expect(seen()).toEqual([]);
+    expect(admin.errors()).toEqual([]);
     expect(errors()).toEqual([]);
   } finally {
-    await pharmacist.ctx.close();
-    await ops.ctx.close();
+    await admin.ctx.close();
   }
 });
 

@@ -373,7 +373,7 @@ describe("rejecting and revoking", () => {
     expect(posts(fn)).toHaveLength(0);
   });
 
-  it("posts the reason and note, then lists the held orders and why the others stayed", async () => {
+  it("posts the reason and note, then says what happened to each order and its refund", async () => {
     let shown: RxStaffView = PENDING;
     const fn = mockApi({
       view: () => shown,
@@ -383,10 +383,13 @@ describe("rejecting and revoking", () => {
           status: "rejected",
           revoked: false,
           cascade: {
-            moved: [{ number: "AAR-2026-00041", to: "on_hold" }],
+            moved: [
+              { number: "AAR-2026-00041", to: "cancelled", refund: "processed" },
+              { number: "AAR-2026-00043", to: "cancelled", refund: null },
+              { number: "AAR-2026-00044", to: "on_hold" },
+            ],
             untouched: [
-              { number: "AAR-2026-00042", status: "shipped", why: "no_edge" },
-              { number: "AAR-2026-00043", status: "on_hold", why: "no_edge" },
+              { number: "AAR-2026-00042", status: "pending_payment", why: "payment_unchecked" },
             ],
           },
         });
@@ -398,17 +401,20 @@ describe("rejecting and revoking", () => {
     fireEvent.click(screen.getByLabelText("Illegible or blurry"));
     type("Note to the customer (optional)", "Please send a clearer photo.");
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
-    const held = await screen.findByText("Put on hold AAR-2026-00041");
+    const done = await screen.findByText("Cancelled AAR-2026-00041. Refunded.");
     expect(body(fn)).toEqual({
       decision: "reject",
       from: "pending",
       reason: "unreadable",
       note: "Please send a clearer photo.",
     });
-    const region = held.closest("[role=status]") as HTMLElement;
-    expect(within(region).getByText(/AAR-2026-00042/)).toHaveTextContent(/already shipped/i);
-    expect(within(region).getByText(/AAR-2026-00043/)).toHaveTextContent(
-      "AAR-2026-00043 was not changed: it was already on hold, and stays on hold.",
+    const region = done.closest("[role=status]") as HTMLElement;
+    expect(
+      within(region).getByText("Cancelled AAR-2026-00043. No payment to refund."),
+    ).toBeVisible();
+    expect(within(region).getByText("Put on hold AAR-2026-00044")).toBeVisible();
+    expect(within(region).getByText(/AAR-2026-00042/)).toHaveTextContent(
+      /could not say whether it was paid/,
     );
   });
 

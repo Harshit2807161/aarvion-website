@@ -164,8 +164,9 @@ export const ADMIN_COPY = {
         other: "Other (explain in the note)", // prototype
       } satisfies Record<RxRejectReason, string>,
       approveConsequence: "Moves the linked orders to Confirmed.", // prototype
-      rejectConsequence: "Linked orders go On hold.", // prototype
-      revokeConsequence: "Linked orders that are not yet shipped go On hold.", // awaiting owner approval
+      rejectConsequence: "Linked orders are cancelled, and refunded if paid.", // awaiting owner approval (build D4)
+      revokeConsequence:
+        "Linked orders not yet confirmed are cancelled, and refunded if paid. Confirmed and packed ones go On hold.", // awaiting owner approval (build D4)
       errors: {
         doctorName: "Enter the doctor's name as printed.", // prototype
         doctorRegNo: "Enter the doctor's registration number.", // awaiting owner approval
@@ -220,16 +221,20 @@ export const ADMIN_COPY = {
         title: "What happened to the orders", // awaiting owner approval
         confirmed: (n: string) => `Confirmed ${n}`, // plan
         onHold: (n: string) => `Put on hold ${n}`, // plan
+        // `refund` is the refund's outcome in words, null when nothing was paid.
+        cancelled: (n: string, refund: string | null) =>
+          `Cancelled ${n}. ${refund ?? "No payment to refund"}.`, // awaiting owner approval (build D4)
         moved: (n: string, status: string) => `${n} moved to ${status}`, // awaiting owner approval
         none: "No orders needed to move.", // awaiting owner approval
         untouched: (n: string, why: string) => `${n} was not changed: ${why}`, // awaiting owner approval
         why: {
           no_edge: {
             pending_payment: "it is still waiting for payment.",
-            on_hold: "it was already on hold, and stays on hold.",
             shipped: "it has already shipped.",
             delivered: "it has already been delivered.",
           },
+          payment_unchecked:
+            "the gateway could not say whether it was paid. If a payment arrives, the order is cancelled and refunded. Check it under Queues.", // build D4
           invalid_transition: "its status does not allow this move.",
           forbidden_actor: "staff cannot make this move.",
           rx_not_valid: "the prescription is not valid for it.",
@@ -618,6 +623,7 @@ export const ADMIN_COPY = {
       rx_query: "Prescription query",
       rx_rejected: "Prescription rejected",
       rx_revoked: "Prescription revoked",
+      prescription_rejected: "Prescription rejected", // awaiting owner approval (build D4)
       prescription_not_approved: "Prescription not approved",
       customer_request: "Customer asked to cancel",
       out_of_stock: "Out of stock",

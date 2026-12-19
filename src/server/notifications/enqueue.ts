@@ -3,7 +3,7 @@ import type { ObjectId } from "mongodb";
 import { findUserById } from "../auth/users.ts";
 import { getSiteEnv } from "../env.ts";
 import type { OrderDoc } from "../orders/orders.ts";
-import type { OrderStatus } from "../orders/status.ts";
+import { RX_REJECTED_CANCEL_REASON, type OrderStatus } from "../orders/status.ts";
 import { isMockForbidden } from "../providers/guard.ts";
 import { enqueueNotification } from "./outbox.ts";
 import {
@@ -77,7 +77,12 @@ export async function enqueueOrderNotifications(i: {
   session: ClientSession;
 }): Promise<NotifyType | null> {
   const { order } = i;
-  const type = notifyTypeFor({ from: i.from, to: order.status, rxRequired: order.rxRequired });
+  const type = notifyTypeFor({
+    from: i.from,
+    to: order.status,
+    rxRequired: order.rxRequired,
+    rxRejected: order.cancel?.reason === RX_REJECTED_CANCEL_REASON,
+  });
   if (type === null) return null;
   const seq = i.from === null ? "placed" : order.statusHistory.length - 1;
   await enqueueNotification({

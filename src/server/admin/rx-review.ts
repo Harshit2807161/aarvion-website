@@ -2,20 +2,28 @@
  * The staff decision on a prescription (Phase D, Task D4): the review, the order cascade and the
  * audit row, in one transaction. A decision moves its linked orders in the same transaction, so
  * no order is ever confirmed, packed or shipped on an Rx whose rejection has committed, unless it
- * was shipped before that commit. Server only; nothing here logs (an Rx holds a patient name, a
+ * was shipped before that commit. Refunds of the orders a rejection cancels run after the commit. Server only; nothing here logs (an Rx holds a patient name, a
  * review a doctor's and perhaps a pharmacist's registration number).
  */
 import type { ObjectId } from "mongodb";
 import { z } from "zod";
 import { appendAudit } from "../audit.ts";
 import { withTransaction } from "../db/transaction.ts";
+import { log } from "../log.ts";
 import {
   applyTransition,
   listOrdersForRx,
   type OrderDoc,
   type OrderStoreEvent,
 } from "../orders/orders.ts";
-import type { OrderStatus, TransitionErrorCode } from "../orders/status.ts";
+import { checkBeforeCancel } from "../orders/payment.ts";
+import { executeRefund, type RefundOutcome } from "../orders/refunds.ts";
+import {
+  ORDER_STATUSES,
+  RX_REJECTED_CANCEL_REASON,
+  type OrderStatus,
+  type TransitionErrorCode,
+} from "../orders/status.ts";
 import { applyRxReview, getRxById } from "../prescriptions/prescriptions.ts";
 import {
   reviewRx,
@@ -26,7 +34,7 @@ import {
 } from "../prescriptions/review.ts";
 import type { StaffContext } from "./guard.ts";
 import { can } from "./permissions.ts";
-import { RX_HOLD_REASON } from "./rules.ts";
+import { RX_HOLD_REASON, rxRejectEffect } from "./rules.ts";
 
 /**
  * The status the pharmacist's screen showed: the decision applies only if the Rx still has it, so
@@ -45,10 +53,18 @@ export const RxDecisionBody = z.discriminatedUnion("decision", [
 ]);
 export type RxDecisionBody = z.infer<typeof RxDecisionBody>;
 
-/** What the cascade did to each order on the Rx: moved, or left with the reason why. */
+/**
+ * What the cascade did to each order on the Rx: moved, or left with the reason why. A cancelled
+ * order carries its refund's outcome, null when nothing was paid. `payment_unchecked` is an unpaid
+ * order whose blocked payment the gateway could not answer for, so it was not cancelled blind.
+ */
 export type CascadeReport = {
-  moved: { number: string; to: OrderStatus }[];
-  untouched: { number: string; status: OrderStatus; why: TransitionErrorCode | "no_edge" }[];
+  moved: { number: string; to: OrderStatus; refund?: RefundOutcome | null }[];
+  untouched: {
+    number: string;
+    status: OrderStatus;
+    why: TransitionErrorCode | "no_edge" | "payment_unchecked";
+  }[];
 };
 
 export type DecideRxResult =
@@ -63,19 +79,50 @@ export type DecideRxResult =
         | "pharmacist_reg_required";
     };
 
-/** The statuses each decision moves: an approval confirms, a rejection or revoke holds. */
-const MOVES = {
-  approve: ["placed", "on_hold"],
-  reject: ["placed", "confirmed", "packed"],
-} as const satisfies Record<RxDecisionBody["decision"], readonly OrderStatus[]>;
+/** The statuses the cascade reads: all but `cancelled`. An order it cannot move is `no_edge`. */
+const LIVE: readonly OrderStatus[] = ORDER_STATUSES.filter((s) => s !== "cancelled");
+
+/** What `decision` does to an order in `status`; null leaves it as it is (`no_edge`). */
+function eventFor(
+  decision: RxDecisionBody["decision"],
+  status: OrderStatus,
+  revoked: boolean,
+): OrderStoreEvent | null {
+  if (decision === "approve") {
+    return status === "placed" || status === "on_hold" ? { type: "confirm" } : null;
+  }
+  switch (rxRejectEffect(status)) {
+    case "cancel":
+      return { type: "cancel", reason: RX_REJECTED_CANCEL_REASON };
+    case "hold":
+      return { type: "hold", reason: revoked ? RX_HOLD_REASON.revoked : RX_HOLD_REASON.rejected };
+    default:
+      return null;
+  }
+}
+
 /**
- * Read only for the report: no edge to move them (`no_edge`). Cancelled orders are not read. A
- * `pending_payment` order left here is held by its capture if that comes later (`applyTransition`
- * reads the Rx under its lock), so no order goes live on a rejected Rx. An `on_hold` order (an
- * approval moves it) is reported on a rejection, so the pharmacist sees it is still held and
- * waiting for its 7-day auto-cancel (D24 Minor 6; whether to cancel it at once is the owner's).
+ * Before a rejection, asks the gateway about each unpaid order on the Rx whose payment checks are
+ * blocked (`checkBeforeCancel`, outside the transaction: it is a network call). Returns the ids
+ * that may be cancelled. A payment found places its order, which the cascade then cancels with a
+ * refund. Any other unpaid order needs no check: a late capture on it is refunded by
+ * `capturePayment`, and the cron's sweep covers a lost webhook.
  */
-const REPORTED: readonly OrderStatus[] = ["pending_payment", "on_hold", "shipped", "delivered"];
+async function clearBlockedPayments(
+  rxId: ObjectId,
+  from: RxDecisionBody["from"],
+  now: Date,
+): Promise<ReadonlySet<string>> {
+  const cleared = new Set<string>();
+  if ((await getRxById(rxId))?.status !== from) return cleared; // refused below, so ask nothing
+  for (const order of await listOrdersForRx(rxId, ["pending_payment"])) {
+    if (order.payment.checkBlocked !== true) continue;
+    if ((await checkBeforeCancel(order, now, "rx_rejected")) === "clear") {
+      cleared.add(order._id.toHexString());
+    }
+  }
+  return cleared;
+}
 
 /**
  * Aborts the transaction: the Rx left the status it was read in between the read and the write
@@ -95,27 +142,33 @@ class AlreadyReviewed extends Error {}
  *    (R5; with `from` checked first they are out of reach), any other refusal is returned as it is;
  *    nothing is written on a refusal;
  * 3. `applyRxReview` conditional on the status read; a miss throws, aborting: `already_reviewed`;
- * 4. the cascade: an approval `confirm`s every `placed` or `on_hold` order on the Rx, a rejection
- *    `hold`s every `placed`, `confirmed` or `packed` one with `RX_HOLD_REASON.rejected` (from
- *    pending) or `.revoked` (from approved), each through `applyTransition` in this session, so
- *    each writes its own `order.status` audit row and customer message in this transaction. A
- *    refused transition is reported in `untouched` with its code; `pending_payment`, `shipped` and
- *    `delivered` orders (and `on_hold` ones on a rejection) are reported as `no_edge`;
+ * 4. the cascade: an approval `confirm`s every `placed` or `on_hold` order on the Rx. A rejection
+ *    or revoke (`rxRejectEffect`) cancels every order still waiting on it (`pending_payment`,
+ *    `placed`, `on_hold`) with `RX_REJECTED_CANCEL_REASON`, and `hold`s a `confirmed` or `packed`
+ *    one (`RX_HOLD_REASON`, 7-day auto-cancel). Each goes through `applyTransition` in this
+ *    session, so each writes its own `order.status` audit row and customer message in this
+ *    transaction. A refused transition is reported in `untouched` with its code, an unpaid order
+ *    the gateway could not be asked about as `payment_unchecked`, and the rest as `no_edge`;
  * 5. the `rx.approve` / `rx.reject` audit row, last, so its counts are known: a failed insert
  *    aborts the whole decision.
+ *
+ * After the commit each cancelled order that was paid is refunded in full (`executeRefund`, which
+ * holds the order's lease, so a repeat or the cron never refunds twice). A refund that fails never
+ * undoes the decision: the order is cancelled and `refund_pending`, and the cron finishes it.
  *
  * Write conflicts are never caught: the Rx is in the write set of every order transition that
  * judges it (`applyTransition`'s Rx lock), so a pack or ship racing this decision conflicts with
  * it and the driver retries the loser from the start. Every order on the Rx lands either moved by
  * the cascade or past its reach (shipped before the decision committed). A COD placement and a
- * capture take the same lock, and hold an order whose Rx they find rejected.
+ * capture take the same lock, and cancel an order whose Rx they find rejected. A customer's cancel
+ * writes the same order, so it conflicts too: whichever commits first cancels it, once.
  *
  * An unknown commit result is rethrown like any error: the decision may have landed. The caller
- * must not answer it as a refusal; a retry then reads `decision_conflict` (the Rx is no longer in
+ * must not answer it as a refusal (the cron runs any refund it left due); a retry then reads `decision_conflict` (the Rx is no longer in
  * `from`), so read the Rx back to tell the two apart.
  *
- * Only orders that need an Rx carry an `rxId` (`orders/place.ts`), so the cascade's holds are
- * always on `rxRequired` orders (ruling R8: the 7-day auto-cancel with refund applies to them).
+ * Only orders that need an Rx carry an `rxId` (`orders/place.ts`), so the cascade only ever
+ * touches `rxRequired` orders.
  */
 export async function decideRx(i: {
   rxId: ObjectId;
@@ -143,11 +196,18 @@ export async function decideRx(i: {
           input: { reason: body.reason, ...(body.note === undefined ? {} : { note: body.note }) },
         };
 
+  const cleared =
+    body.decision === "reject" ? await clearBlockedPayments(rxId, body.from, now) : new Set();
+  let decided: { result: DecideRxResult; refunds: Map<string, ObjectId> };
+  const refused = (error: Extract<DecideRxResult, { ok: false }>["error"]) => ({
+    result: { ok: false as const, error },
+    refunds: new Map<string, ObjectId>(),
+  });
   try {
-    return await withTransaction(async (session): Promise<DecideRxResult> => {
+    decided = await withTransaction(async (session): Promise<typeof decided> => {
       const rx = await getRxById(rxId, session);
-      if (!rx) return { ok: false, error: "not_found" };
-      if (rx.status !== body.from) return { ok: false, error: "decision_conflict" };
+      if (!rx) return refused("not_found");
+      if (rx.status !== body.from) return refused("decision_conflict");
 
       const reviewed = reviewRx(rx, action, {
         at: now,
@@ -160,10 +220,7 @@ export async function decideRx(i: {
       });
       if (!reviewed.ok) {
         const { error } = reviewed;
-        return {
-          ok: false,
-          error: error === "not_pending" || error === "final" ? "already_reviewed" : error,
-        };
+        return refused(error === "not_pending" || error === "final" ? "already_reviewed" : error);
       }
       const { set } = reviewed;
       if (!(await applyRxReview(rxId, reviewed.from, set, now, session))) {
@@ -171,15 +228,22 @@ export async function decideRx(i: {
       }
       const revoked = set.status === "rejected" && set.review.revoked;
 
-      const moves: readonly OrderStatus[] = MOVES[body.decision];
-      const event: OrderStoreEvent =
-        body.decision === "approve"
-          ? { type: "confirm" }
-          : { type: "hold", reason: revoked ? RX_HOLD_REASON.revoked : RX_HOLD_REASON.rejected };
       const cascade: CascadeReport = { moved: [], untouched: [] };
-      for (const order of await listOrdersForRx(rxId, [...moves, ...REPORTED], session)) {
-        if (!moves.includes(order.status)) {
-          cascade.untouched.push({ number: order.number, status: order.status, why: "no_edge" });
+      // Rebuilt by every run of this callback; only the committed run's is acted on.
+      const refunds = new Map<string, ObjectId>();
+      for (const order of await listOrdersForRx(rxId, LIVE, session)) {
+        const { number, status } = order;
+        const event = eventFor(body.decision, status, revoked);
+        if (event === null) {
+          cascade.untouched.push({ number, status, why: "no_edge" });
+          continue;
+        }
+        if (
+          status === "pending_payment" &&
+          order.payment.checkBlocked === true &&
+          !cleared.has(order._id.toHexString())
+        ) {
+          cascade.untouched.push({ number, status, why: "payment_unchecked" });
           continue;
         }
         const res = await applyTransition({
@@ -191,11 +255,16 @@ export async function decideRx(i: {
           session,
         });
         if (res.ok) {
-          cascade.moved.push({ number: order.number, to: res.order.status });
+          if (res.effects.includes("refund")) refunds.set(number, order._id);
+          cascade.moved.push({
+            number,
+            to: res.order.status,
+            ...(event.type === "cancel" ? { refund: null } : {}),
+          });
         } else if (res.error === "conflict") {
           throw conflictError(order);
         } else {
-          cascade.untouched.push({ number: order.number, status: order.status, why: res.error });
+          cascade.untouched.push({ number, status, why: res.error });
         }
       }
 
@@ -214,11 +283,32 @@ export async function decideRx(i: {
         },
         { session },
       );
-      return { ok: true, status: set.status, revoked, cascade };
+      return { result: { ok: true, status: set.status, revoked, cascade }, refunds };
     });
   } catch (e) {
     if (e instanceof AlreadyReviewed) return { ok: false, error: "already_reviewed" };
     throw e;
+  }
+
+  const { result, refunds } = decided;
+  if (result.ok) {
+    await Promise.all(
+      result.cascade.moved.map(async (m) => {
+        const orderId = refunds.get(m.number);
+        if (orderId) m.refund = await refundAfterCommit(orderId, now);
+      }),
+    );
+  }
+  return result;
+}
+
+/** A failed refund never undoes the decision: the order stays `refund_pending` for the cron. */
+async function refundAfterCommit(orderId: ObjectId, now: Date): Promise<RefundOutcome> {
+  try {
+    return await executeRefund(orderId, now);
+  } catch (e) {
+    log.error("rx rejection refund threw", e, { orderId: orderId.toHexString() });
+    return "failed";
   }
 }
 

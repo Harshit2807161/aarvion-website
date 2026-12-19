@@ -4,21 +4,25 @@ import { requireStaff, type StaffContext } from "@/server/admin/guard";
 import { getRxForStaff } from "@/server/admin/rx-queue";
 import { decideRx, RxDecisionBody } from "@/server/admin/rx-review";
 import type { AuditEntry } from "@/server/audit";
-import type { StaffRole } from "@/server/auth/users";
+import { findUserById, type StaffRole } from "@/server/auth/users";
 import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
-import { resetDepsForTests } from "@/server/deps";
+import { getDeps, resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { NOTIFICATIONS_COLLECTION, type NotificationDoc } from "@/server/notifications/outbox";
-import { RX_HOLD_REASON } from "@/server/admin/rules";
-import {
-  applyTransition,
-  ORDERS_COLLECTION,
-  RX_NOT_APPROVED_HOLD_REASON,
-  type OrderDoc,
-} from "@/server/orders/orders";
+import { applyTransition, ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
+import { cancelOrderByCustomer } from "@/server/orders/customer";
+import { capturePayment } from "@/server/orders/payment";
 import { placeOrder } from "@/server/orders/place";
+import { reconcile } from "@/server/orders/reconcile";
+import { executeRefund } from "@/server/orders/refunds";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "@/server/prescriptions/prescriptions";
+import {
+  createFakePayments,
+  FAKE_GATEWAY_COLLECTION,
+  simulateFakePayment,
+} from "@/server/providers/fake-payments";
+import { GatewayError } from "@/server/providers/types";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
 import { placeInput, seedOrder, seedRx, seedShopper } from "../helpers/orders";
@@ -39,6 +43,7 @@ vi.mock("@/server/orders/order-number", async (orig) => {
 
 /** The pharmacist's decision (Task D4): the review, its audit row and the order cascade, in one transaction. */
 const AUDIT = "audit_logs";
+const SEEDED_PAYABLE = 77_400; // `seedOrder`: Sacuwin 100 x 2
 const PATIENT = "Test Patient";
 const DOCTOR = "Dr Meera Iyer";
 const DOCTOR_REG = "KMC/55555";
@@ -55,7 +60,9 @@ afterAll(async () => {
 beforeEach(async () => {
   clock = installClock("2026-11-29T05:00:00Z"); // 10:30 IST on 2026-11-29
   hooks.beforeNumber = null;
+  setDepsForTests({ payments: createFakePayments() });
   await clearCollections(
+    FAKE_GATEWAY_COLLECTION,
     ORDERS_COLLECTION,
     PRESCRIPTIONS_COLLECTION,
     AUDIT,
@@ -131,6 +138,17 @@ const paid = (): OrderDoc["payment"] => {
     refund: null,
   };
 };
+
+/** The same, captured at the fake gateway for the seeded order's total, so it can be refunded. */
+async function realPaid(): Promise<OrderDoc["payment"]> {
+  const { gatewayOrderId } = await getDeps().payments.createOrder({
+    amountPaise: SEEDED_PAYABLE,
+    receipt: "test",
+    notes: {},
+  });
+  const { paymentId } = await simulateFakePayment({ gatewayOrderId, outcome: "captured" });
+  return { ...paid(), gatewayOrderId, paymentId };
+}
 
 async function pendingRx(): Promise<RxDoc> {
   return seedRx(new ObjectId(), { status: "pending", rxDate: null, validUntil: null });
@@ -306,7 +324,7 @@ describe("an admin decides (owner, 2026-12-19)", () => {
 });
 
 describe("reject", () => {
-  it("holds a placed order on a pending Rx with rx_rejected", async () => {
+  it("cancels a placed COD order at once, with one message and no refund", async () => {
     const staff = await staffCtx();
     const r = await pendingRx();
     const o = await seedOrder({ userId: r.userId, rxId: r._id });
@@ -320,11 +338,17 @@ describe("reject", () => {
       ok: true,
       status: "rejected",
       revoked: false,
-      cascade: { moved: [{ number: o.number, to: "on_hold" }], untouched: [] },
+      cascade: { moved: [{ number: o.number, to: "cancelled", refund: null }], untouched: [] },
     });
-    const held = await order(o);
-    expect(held).toMatchObject({ status: "on_hold", rev: 1 });
-    expect(lastReason(held)).toBe("rx_rejected");
+    const ended = await order(o);
+    expect(ended).toMatchObject({
+      status: "cancelled",
+      rev: 1,
+      cancel: { reason: "prescription_rejected", note: null, by: "staff" },
+      payment: { status: "pending", refund: null },
+    });
+    expect(lastReason(ended)).toBe("prescription_rejected");
+    expect(await outbox(o)).toEqual(["rx_rejected:email", "rx_rejected:sms"]);
     expect((await rx(r._id)).review).toMatchObject({
       kind: "rejected",
       revoked: false,
@@ -337,26 +361,77 @@ describe("reject", () => {
     });
   });
 
-  it("reports an order already on hold (D24 Minor 6): left as it is, sent nothing", async () => {
-    const staff = await staffCtx();
+  it("refunds each paid order on the Rx in full once, one of them held by hand, and repeats nothing", async () => {
+    const staff = await staffCtx("admin");
     const r = await pendingRx();
-    const o = await seedOrder({ userId: r.userId, rxId: r._id, status: "on_hold" });
-    const res = await decideRx({
+    const placed = await seedOrder({ userId: r.userId, rxId: r._id, payment: await realPaid() });
+    const held = await seedOrder({
+      userId: r.userId,
       rxId: r._id,
-      body: reject("unreadable"),
-      staff,
-      now: clock.now(),
+      status: "on_hold",
+      payment: {
+        ...(await realPaid()),
+        status: "refund_pending",
+        refund: { id: null, claimUntil: null, requestedAt: null, processedAt: null },
+      },
     });
-    expect(res).toMatchObject({
-      ok: true,
-      cascade: { moved: [], untouched: [{ number: o.number, status: "on_hold", why: "no_edge" }] },
+    const refund = vi.spyOn(getDeps().payments, "refund");
+    const res = await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() });
+    expect(res.ok && res.cascade).toEqual({
+      moved: [placed, held].map((o) => ({
+        number: o.number,
+        to: "cancelled",
+        refund: "processed",
+      })),
+      untouched: [],
     });
-    expect(await order(o)).toMatchObject({ status: "on_hold", rev: 0 });
-    expect(await outboxCount()).toBe(0);
-    expect((await audits("rx.reject"))[0]).toMatchObject({ meta: { moved: 0, untouched: 1 } });
+    for (const o of [placed, held]) {
+      expect(await order(o)).toMatchObject({
+        status: "cancelled",
+        payment: { status: "refunded" },
+      });
+      expect(await outbox(o)).toEqual([
+        "refunded:email",
+        "refunded:sms",
+        "rx_rejected:email",
+        "rx_rejected:sms",
+      ]);
+    }
+    expect(refund.mock.calls.map(([c]) => [c.paymentId, c.amountPaise]).sort()).toEqual(
+      [placed, held].map((o) => [o.payment.paymentId, o.totals.payablePaise]).sort(),
+    );
+    // A second decision, and the cron, move no more money.
+    expect(await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() })).toEqual({
+      ok: false,
+      error: "decision_conflict",
+    });
+    for (const o of [placed, held]) {
+      expect(await executeRefund(o._id, clock.now())).toBe("not_due");
+    }
+    expect(refund).toHaveBeenCalledTimes(2);
   });
 
-  it("revoking holds confirmed and packed orders, flags the paid one, and leaves a shipped one (O2 carry)", async () => {
+  it("keeps the cancel when the refund fails, and the cron finishes it", async () => {
+    const staff = await staffCtx();
+    const r = await pendingRx();
+    const o = await seedOrder({ userId: r.userId, rxId: r._id, payment: await realPaid() });
+    const down = vi
+      .spyOn(getDeps().payments, "fetchPayment")
+      .mockRejectedValue(new GatewayError("unavailable"));
+    const res = await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() });
+    expect(res.ok && res.cascade.moved).toEqual([
+      { number: o.number, to: "cancelled", refund: "failed" },
+    ]);
+    expect(await order(o)).toMatchObject({
+      status: "cancelled",
+      payment: { status: "refund_pending" },
+    });
+    down.mockRestore();
+    expect((await reconcile(clock.now())).refunded).toBe(1);
+    expect((await order(o)).payment.status).toBe("refunded");
+  });
+
+  it("revoking holds confirmed and packed orders, flags the paid one, cancels a waiting one, and leaves a shipped one", async () => {
     const staff = await staffCtx();
     const r = await seedRx(new ObjectId());
     const a = await seedOrder({
@@ -372,6 +447,7 @@ describe("reject", () => {
       status: "shipped",
       shipment: { courier: "Delhivery", awb: "77432209187", trackingUrl: null },
     });
+    const d = await seedOrder({ userId: r.userId, rxId: r._id });
 
     const res = await decideRx({
       rxId: r._id,
@@ -385,8 +461,10 @@ describe("reject", () => {
       expect.arrayContaining([
         { number: a.number, to: "on_hold" },
         { number: b.number, to: "on_hold" },
+        { number: d.number, to: "cancelled", refund: null },
       ]),
     );
+    expect(await order(d)).toMatchObject({ status: "cancelled" });
     expect(res.ok && res.cascade.untouched).toEqual([
       { number: c.number, status: "shipped", why: "no_edge" },
     ]);
@@ -413,7 +491,7 @@ describe("reject", () => {
 
     expect((await audits("rx.reject"))[0]).toMatchObject({
       actor: staff.actor,
-      meta: { revoked: true, reason: "patient_mismatch", moved: 2, untouched: 1 },
+      meta: { revoked: true, reason: "patient_mismatch", moved: 3, untouched: 1 },
     });
     for (const o of [a, b]) {
       expect(await outbox(o)).toEqual(["on_hold:email", "on_hold:sms"]);
@@ -423,11 +501,10 @@ describe("reject", () => {
 });
 
 describe("the expected status (ruling R5 refinement)", () => {
-  it("needs `from`, and ties the notApproved hold label to the orders.ts constant", () => {
+  it("needs `from`", () => {
     const { from: _from, ...noFrom } = approve() as RxDecisionBody & { from: string };
     expect(RxDecisionBody.safeParse(noFrom).success).toBe(false);
     expect(RxDecisionBody.safeParse({ ...reject(), from: "rejected" }).success).toBe(false);
-    expect(RX_HOLD_REASON.notApproved).toBe(RX_NOT_APPROVED_HOLD_REASON);
   });
 
   it("refuses a reject from an old tab after an approval: decision_conflict, nothing held or written", async () => {
@@ -467,7 +544,7 @@ describe("the expected status (ruling R5 refinement)", () => {
       expect([x, y].find((z) => !z.ok)).toEqual({ ok: false, error: "decision_conflict" });
       const approved = x.ok;
       expect(await rx(r._id)).toMatchObject({ status: approved ? "approved" : "rejected" });
-      expect(await order(o)).toMatchObject({ status: approved ? "confirmed" : "on_hold" });
+      expect(await order(o)).toMatchObject({ status: approved ? "confirmed" : "cancelled" });
     }
   });
 });
@@ -508,7 +585,7 @@ describe("refusals", () => {
 describe("Review Focus 1: a decision racing an order action", () => {
   const ROUNDS = 20;
   /** Head starts in ms, so both commit orders occur (unstaggered, the order action always won). */
-  const LADDER = [0, 1, 3, 8, 25];
+  const LADDER = [0, 3, 8, 25, 80];
   /** Round `i` delays the action on even rounds and the decision on odd ones, up the ladder. */
   const stagger = <T>(i: number, side: "decision" | "action", run: () => Promise<T>) => {
     const ms =
@@ -536,9 +613,10 @@ describe("Review Focus 1: a decision racing an order action", () => {
       const [decided, confirmed] = await race(i, r._id, staff, () => act(o, { type: "confirm" }));
       expect(decided).toMatchObject({ ok: true, status: "rejected", revoked: true });
       const after = await order(o);
-      expect(after.status).toBe("on_hold");
-      expect(lastReason(after)).toBe("rx_revoked");
       const viaConfirmed = after.statusHistory.some((h) => h.to === "confirmed");
+      // Confirmed first: held like any confirmed order. Still waiting: cancelled.
+      expect(after.status).toBe(viaConfirmed ? "on_hold" : "cancelled");
+      expect(lastReason(after)).toBe(viaConfirmed ? "rx_revoked" : "prescription_rejected");
       expect(confirmed.ok).toBe(viaConfirmed);
       if (!confirmed.ok) expect(confirmed.error).toBe("rx_not_valid");
       seen[viaConfirmed ? "actionFirst" : "decisionFirst"] += 1;
@@ -603,7 +681,6 @@ describe("Review Focus 1: a decision racing an order action", () => {
 });
 
 describe("an order that goes live after the rejection (review I1)", () => {
-  const SYSTEM: AuditEntry["actor"] = { type: "system" };
   /** A prepaid order waiting for its payment on a pending Rx (usable at placement). */
   async function unpaidOnPendingRx() {
     const r = await pendingRx();
@@ -611,52 +688,133 @@ describe("an order that goes live after the rejection (review I1)", () => {
       userId: r.userId,
       rxId: r._id,
       status: "pending_payment",
-      payment: { ...paid(), status: "pending", paymentId: null, paidAt: null },
+      payment: { ...(await realPaid()), status: "pending", paymentId: null, paidAt: null },
     });
     return { r, o };
   }
-  const capture = (o: OrderDoc) =>
-    applyTransition({
-      order: o,
-      event: {
-        type: "payment_captured",
-        paymentId: `pay_live${o.number.slice(-5)}`,
-        paidAt: clock.now(),
-      },
-      by: "system",
-      actor: SYSTEM,
-      now: clock.now(),
-    });
+  const payAtGateway = (o: OrderDoc) =>
+    simulateFakePayment({ gatewayOrderId: o.payment.gatewayOrderId!, outcome: "captured" });
 
-  it("a payment captured after a rejection holds the order and flags the refund", async () => {
+  it("cancels an unpaid online order, and refunds a payment that lands afterwards", async () => {
     const staff = await staffCtx();
     const { r, o } = await unpaidOnPendingRx();
-    const res = await decideRx({
-      rxId: r._id,
-      body: reject("unreadable"),
-      staff,
-      now: clock.now(),
-    });
-    expect(res.ok && res.cascade.untouched).toEqual([
-      { number: o.number, status: "pending_payment", why: "no_edge" },
+    const res = await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() });
+    expect(res.ok && res.cascade.moved).toEqual([
+      { number: o.number, to: "cancelled", refund: null },
     ]);
-    expect((await capture(o)).ok).toBe(true);
-    const after = await order(o);
-    expect(after).toMatchObject({ status: "on_hold", payment: { status: "refund_pending" } });
-    expect(lastReason(after)).toBe("prescription_not_approved");
+    const { paymentId } = await payAtGateway(o);
+    const late = { order: o, paymentId, source: "webhook" as const, now: clock.now() };
+    expect(await capturePayment(late)).toBe("refunding");
+    expect(await capturePayment(late)).toBe("already");
+    expect(await order(o)).toMatchObject({
+      status: "cancelled",
+      payment: { status: "refunded", paymentId },
+    });
     expect(await outbox(o)).toEqual([
-      "order_placed:email",
-      "order_placed:sms",
-      "on_hold:email",
-      "on_hold:sms",
+      "refunded:email",
+      "refunded:sms",
+      "rx_rejected:email",
+      "rx_rejected:sms",
     ]);
   });
+
+  describe("an unpaid order whose payment checks are blocked", () => {
+    const blocked = async () => {
+      const { r, o } = await unpaidOnPendingRx();
+      await (
+        await db()
+      )
+        .collection<OrderDoc>(ORDERS_COLLECTION)
+        .updateOne({ _id: o._id }, { $set: { "payment.checkBlocked": true } });
+      return { r, o };
+    };
+
+    it("is cancelled when the gateway shows no payment", async () => {
+      const { r, o } = await blocked();
+      const staff = await staffCtx();
+      const res = await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() });
+      expect(res.ok && res.cascade.moved).toHaveLength(1);
+      expect((await order(o)).status).toBe("cancelled");
+    });
+
+    it("is cancelled and refunded when the gateway holds its payment", async () => {
+      const { r, o } = await blocked();
+      await payAtGateway(o);
+      const staff = await staffCtx();
+      const res = await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() });
+      expect(res.ok && res.cascade.moved).toEqual([
+        { number: o.number, to: "cancelled", refund: "processed" },
+      ]);
+      expect((await order(o)).payment.status).toBe("refunded");
+    });
+
+    it("is never cancelled blind: left, then cancelled and refunded once its payment is found", async () => {
+      const { r, o } = await blocked();
+      const { paymentId } = await payAtGateway(o);
+      const down = vi
+        .spyOn(getDeps().payments, "fetchOrderPayments")
+        .mockRejectedValue(new GatewayError("unavailable"));
+      const staff = await staffCtx();
+      const res = await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() });
+      expect(res.ok && res.cascade.untouched).toEqual([
+        { number: o.number, status: "pending_payment", why: "payment_unchecked" },
+      ]);
+      down.mockRestore();
+      expect(
+        await capturePayment({ order: o, paymentId, source: "reconcile", now: clock.now() }),
+      ).toBe("refunding");
+      expect(await order(o)).toMatchObject({
+        status: "cancelled",
+        cancel: { reason: "prescription_rejected", by: "system" },
+        payment: { status: "refunded" },
+      });
+    });
+  });
+
+  it("a rejection racing the customer's cancel cancels and refunds once, whoever wins", async () => {
+    const staff = await staffCtx();
+    const seen = { customer: 0, staff: 0 };
+    const refund = vi.spyOn(getDeps().payments, "refund");
+    for (let i = 0; i < 20; i++) {
+      const r = await pendingRx();
+      const o = await seedOrder({ userId: r.userId, rxId: r._id, payment: await realPaid() });
+      const user = (await findUserById(r.userId))!;
+      const wait = (on: boolean) =>
+        new Promise((ok) => setTimeout(ok, on ? [0, 1, 3, 8, 25][Math.floor(i / 2) % 5]! : 0));
+      const [decided, cancelled] = await Promise.all([
+        wait(i % 2 === 1).then(() =>
+          decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() }),
+        ),
+        wait(i % 2 === 0).then(() =>
+          cancelOrderByCustomer({
+            user,
+            number: o.number,
+            body: { reason: "ordered_by_mistake" },
+            now: clock.now(),
+          }),
+        ),
+      ]);
+      expect(decided.ok).toBe(true);
+      expect(cancelled.ok).toBe(true); // never "already being packed"
+      const after = await order(o);
+      expect(after).toMatchObject({ status: "cancelled", payment: { status: "refunded" } });
+      expect(after.statusHistory).toHaveLength(1);
+      const by = after.cancel!.by as "customer" | "staff";
+      expect(await outbox(o)).toContain(by === "staff" ? "rx_rejected:sms" : "cancelled:sms");
+      expect(await outbox(o)).toHaveLength(4); // one cancel message and one refund message a channel
+      seen[by] += 1;
+    }
+    expect(refund).toHaveBeenCalledTimes(20);
+    expect(seen.customer).toBeGreaterThan(0);
+    expect(seen.staff).toBeGreaterThan(0);
+  }, 60_000);
 
   it("a rejection racing a capture never leaves the paid order placed", async () => {
     const staff = await staffCtx();
     const seen = { captureFirst: 0, decisionFirst: 0 };
     for (let i = 0; i < 20; i++) {
       const { r, o } = await unpaidOnPendingRx();
+      const { paymentId } = await payAtGateway(o);
       const delay = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
       const head = [0, 1, 3, 8, 25][Math.floor(i / 2) % 5]!;
       const [decided, captured] = await Promise.all([
@@ -668,16 +826,21 @@ describe("an order that goes live after the rejection (review I1)", () => {
             now: clock.now(),
           }),
         ),
-        delay(i % 2 === 0 ? head : 0).then(() => capture(o)),
+        delay(i % 2 === 0 ? head : 0).then(() =>
+          capturePayment({ order: o, paymentId, source: "webhook", now: clock.now() }),
+        ),
       ]);
-      expect(decided.ok && captured.ok).toBe(true);
+      expect(decided.ok).toBe(true);
+      expect(["placed", "refunding"]).toContain(captured);
       const after = await order(o);
-      expect(after).toMatchObject({ status: "on_hold", payment: { status: "refund_pending" } });
-      // The capture first: the cascade held the placed order. The decision first: the capture
-      // read the rejected Rx under its lock and held the order itself.
-      const reason = lastReason(after);
-      expect(["rx_rejected", "prescription_not_approved"]).toContain(reason);
-      seen[reason === "rx_rejected" ? "captureFirst" : "decisionFirst"] += 1;
+      expect(after).toMatchObject({
+        status: "cancelled",
+        cancel: { reason: "prescription_rejected", by: "staff" },
+        payment: { status: "refunded" },
+      });
+      // The capture first: the cascade cancelled the placed order. The decision first: it
+      // cancelled the unpaid one, and the capture refunded itself.
+      seen[after.statusHistory.length === 2 ? "captureFirst" : "decisionFirst"] += 1;
     }
     expect(seen.captureFirst).toBeGreaterThan(0);
     expect(seen.decisionFirst).toBeGreaterThan(0);
@@ -706,7 +869,7 @@ describe("an order that goes live after the rejection (review I1)", () => {
         };
         placed = await place();
       } else if (i % 3 === 1) {
-        // The placement commits first; the decision's cascade holds it.
+        // The placement commits first; the decision's cascade cancels it.
         placed = await place();
         expect((await decide()).ok).toBe(true);
       } else {
@@ -722,12 +885,13 @@ describe("an order that goes live after the rejection (review I1)", () => {
         continue;
       }
       const after = await order(placed.order);
-      expect(after.status).toBe("on_hold");
-      outcomes.push(lastReason(after)!);
+      expect(after.status).toBe("cancelled");
+      expect(await outbox(after)).toContain("rx_rejected:sms");
+      outcomes.push(after.cancel!.by);
     }
-    // Both commit orders occurred: the placement's own hold and the cascade's.
-    expect(outcomes).toContain("prescription_not_approved");
-    expect(outcomes).toContain("rx_revoked");
+    // Both commit orders occurred: the placement's own cancel and the cascade's.
+    expect(outcomes).toContain("system");
+    expect(outcomes).toContain("staff");
   }, 90_000);
 });
 

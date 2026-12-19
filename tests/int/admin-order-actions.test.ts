@@ -13,11 +13,7 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { NOTIFICATIONS_COLLECTION, type NotificationDoc } from "@/server/notifications/outbox";
-import {
-  ORDERS_COLLECTION,
-  RX_NOT_APPROVED_HOLD_REASON,
-  type OrderDoc,
-} from "@/server/orders/orders";
+import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { ON_HOLD_TTL_MS } from "@/server/orders/rules";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
@@ -414,7 +410,7 @@ describe("hold", () => {
       seedOrder({
         status: "on_hold",
         statusHistory: [
-          { from: "placed", to: "on_hold", at, by: "system", reason: RX_NOT_APPROVED_HOLD_REASON },
+          { from: "placed", to: "on_hold", at, by: "system", reason: "prescription_not_approved" },
         ],
       });
     const [a, b] = [await mk(), await mk()];

@@ -7,6 +7,7 @@ import { applyTransition, findOrderForUser, type OrderDoc } from "./orders.ts";
 import { checkBeforeCancel } from "./payment.ts";
 import { executeRefund } from "./refunds.ts";
 import { CANCEL_NOTE_MAX, CANCEL_REASONS } from "./rules.ts";
+import { RX_REJECTED_CANCEL_REASON } from "./status.ts";
 import { log } from "../log.ts";
 
 /**
@@ -58,13 +59,20 @@ export async function cancelOrderByCustomer(i: {
     const order = await findOrderForUser(i.number, user._id);
     if (!order) return { ok: false, error: "not_found" };
     // A retry of a cancel that already committed (a lost response) is the same answer, not a 409.
-    if (order.status === "cancelled" && order.cancel?.by === "customer") return { ok: true, order };
+    // Nor is losing a race with a rejected prescription, which cancels (and refunds) it too.
+    if (
+      order.status === "cancelled" &&
+      (order.cancel?.by === "customer" || order.cancel?.reason === RX_REJECTED_CANCEL_REASON)
+    ) {
+      return { ok: true, order };
+    }
     const check = await checkBeforeCancel(order, now, "customer_cancel");
     // A mismatch (another amount, partly refunded) is with staff now: the order is not placed.
     if (check === "unavailable" || check === "mismatch") {
       return { ok: false, error: "payment_check_unavailable" };
     }
     if (check === "paid") return { ok: false, error: "payment_received" };
+    if (check === "cancelled") continue; // read it again: the branch above answers it
     const res = await applyTransition({
       order,
       event: { type: "cancel", reason: body.reason, note: body.note || undefined },
