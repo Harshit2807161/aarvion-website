@@ -57,6 +57,8 @@
     --focus: var(--color-focus-dark);
   }
   h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, h3[tabindex="-1"]:focus { outline: none; }
+  /* The skip link's target (main, or the home's #medicines) takes focus from script, ringless. */
+  main[tabindex="-1"]:focus, #medicines[tabindex="-1"]:focus { outline: none; }
 
   [hidden] { display: none !important; }
   .i {

@@ -69,6 +69,14 @@ describe("CategoryBento (static composition, C3)", () => {
     );
   });
 
+  it("gives a long list a short twin for half-width phone tiles, and a short list none", () => {
+    const tiles = [...setup().querySelectorAll("a.tile")];
+    expect(tiles[2]!.querySelector(".tile-list-short")?.textContent).toBe(
+      "Vildage-M 50/500 and 50/1000, Glyciwin-M1, Glyciwin-M2 and 23 more",
+    );
+    expect(tiles[3]!.querySelector(".tile-list-short")).toBeNull();
+  });
+
   it("draws the art as decorative images, in layout order", () => {
     const art = setup().querySelector("a.tile-cardio .tile-art");
     expect(art?.getAttribute("aria-hidden")).toBe("true");

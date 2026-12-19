@@ -45,6 +45,8 @@ export function CategoryBento({ model }: { model: HomeModel }) {
                   <span className="tile-name">{t.category.name}</span>
                   <span className="tile-count">{plural(t.count, "medicine")}</span>
                   <span className="tile-list">{t.list}</span>
+                  {/* Shown instead on a phone's half-width tile (bento.css); display:none hides the other. */}
+                  {t.listShort !== t.list && <span className="tile-list-short">{t.listShort}</span>}
                 </span>
                 <span className="tile-art" aria-hidden="true">
                   {t.art.map((p, n) => {

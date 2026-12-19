@@ -134,7 +134,7 @@ Aarvion staff use an admin dashboard to verify prescriptions and fulfil orders. 
   - approve with doctor name, doctor registration no., Rx date and valid-until;
   - or reject with a reason and a note to the customer.
   - Approval moves linked orders to **Confirmed**.
-  - Rejection puts them **On hold** and, if prepaid, flags a refund.
+  - Rejection **cancels** the orders still waiting on it at once and refunds a paid one in full; revoking an approval puts confirmed and packed orders **On hold** for 7 days (owner, 2026-12-19).
 - **Orders:**
   - filter by status;
   - move to the next allowed status only;
@@ -210,7 +210,7 @@ Aarvion staff use an admin dashboard to verify prescriptions and fulfil orders. 
 
 ## 12. Needed from you before go-live (not blocking design or build)
 1. **Domain**, for sending email OTP and notifications.
-2. **DLT registration** with MSG91 (sender ID + 6 SMS templates). This is legally required for any SMS in India and takes days.
+2. **DLT registration** with MSG91 (sender ID + 11 SMS templates). This is legally required for any SMS in India and takes days.
 3. **Vercel Pro**: the free plan doesn't allow commercial sites.
 4. **MongoDB Atlas** account (Mumbai region).
 5. **Razorpay test keys**, then KYC for live keys.

@@ -20,7 +20,7 @@ import { ErrorSummary } from "@/components/form/error-summary";
 import { TextField } from "@/components/form/text-field";
 import { ROUTES } from "@/config/routes";
 import { cx } from "@/lib/cx";
-import { postEnquiry } from "./enquiry-api";
+import { fetchSessionContact, postEnquiry } from "./enquiry-api";
 import { ENQUIRY_COPY as C } from "./enquiry-copy";
 import {
   EMPTY,
@@ -57,23 +57,58 @@ function refusal(error: string, retryAfterSec?: number): string {
 }
 
 export function BulkEnquiryForm({ product }: { product?: { slug: string; name: string } }) {
-  const [values, setValues] = useState<Values>({
-    ...EMPTY,
-    request: product ? C.productLine(product.name) : "",
-  });
+  const request = product ? C.productLine(product.name) : "";
+  const [start, setStart] = useState(request);
+  const [values, setValues] = useState<Values>({ ...EMPTY, request });
   const [errors, setErrors] = useState<Errors>({});
   const [summary, setSummary] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  // The product arrives late (an untouched request follows it) or changes (it always does).
+  if (start !== request) {
+    setStart(request);
+    setSent(false);
+    setValues((v) => ((start && request) || v.request === start ? { ...v, request } : v));
+  }
   // Send stays disabled in the prerendered HTML: a click before hydration would submit the form
   // natively and drop what was typed.
-  const ready = useSyncExternalStore(NO_SUBSCRIBE, () => true, () => false);
+  const ready = useSyncExternalStore(
+    NO_SUBSCRIBE,
+    () => true,
+    () => false,
+  );
   const failureRef = useRef<HTMLParagraphElement>(null);
   const sentRef = useRef<HTMLHeadingElement>(null);
   const honeypot = useRef<HTMLInputElement>(null);
 
+  // Fields the buyer has used, even if cleared again: the account's details never go in them.
+  const touched = useRef(new Set<Field>());
+  // Signed in: start with the account's name, mobile and email (still editable).
+  useEffect(() => {
+    let live = true;
+    // Text typed before hydration is in the inputs but not in state: take it in first, or the next
+    // render would put the state's empty value back over it.
+    const typed: Partial<Values> = {};
+    for (const f of ORDER) {
+      const el = document.getElementById(ID[f]) as HTMLInputElement | HTMLTextAreaElement | null;
+      if (!el || el.value === el.defaultValue) continue;
+      typed[f] = el.value;
+      touched.current.add(f);
+    }
+    queueMicrotask(() => setValues((v) => ({ ...v, ...typed })));
+    void fetchSessionContact().then((c) => {
+      if (!live || !c) return;
+      const fill: Partial<Values> = {};
+      for (const f of ["name", "phone", "email"] as const)
+        if (!touched.current.has(f)) fill[f] = c[f];
+      setValues((v) => ({ ...v, ...fill }));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     if (failure) failureRef.current?.focus();
   }, [failure]);
@@ -82,6 +117,7 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
   }, [sent]);
 
   const change = (field: Field, value: string) => {
+    touched.current.add(field);
     setValues((v) => ({ ...v, [field]: value }));
     if (errors[field]) setErrors((e) => ({ ...e, [field]: checkEnquiryField(field, value) }));
   };
@@ -126,7 +162,9 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
         </h2>
         <p>{C.sentBody}</p>
         <p>
-          <Link href={ROUTES.home}>{C.backToShop}</Link>
+          <Link className="link" href={ROUTES.home}>
+            {C.backToShop}
+          </Link>
         </p>
       </section>
     );
