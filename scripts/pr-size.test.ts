@@ -32,6 +32,12 @@ describe("countChangedLines", () => {
     ).toBe(0);
   });
 
+  it("excludes the raster provenance sidecars but not other files under assets/", () => {
+    const numstat =
+      "30\t0\tassets/banners/provenance/eye-m.webp.json\n4\t0\tassets/banners/store/PROVENANCE.md";
+    expect(countChangedLines(numstat, DEFAULT_EXCLUDES)).toBe(4);
+  });
+
   it("counts binary rows as 0", () => {
     expect(countChangedLines("-\t-\tsrc/logo.bin\n2\t2\tsrc/a.ts", [])).toBe(4);
   });

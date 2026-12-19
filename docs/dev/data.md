@@ -12,7 +12,7 @@
 | `public/catalogue/placeholder/` | the same placeholder pack and cutout, committed once under their content-hash names for a product created in the staff admin with no photo (`src/server/catalogue/placeholder.ts`); `images:sync` never reads or deletes it (it only owns `public/products/`) | by hand, only if the placeholder pack changes (then new hashed names and the constants in `placeholder.ts`) |
 | `assets/products/placeholder/` | the one shared placeholder pack (`pack.webp`, 1500 × 1500) and its cutout, for products whose photo has not arrived | `pnpm images:placeholder` (`scripts/make-placeholder-pack.ts`) only |
 | `design/prototype/assets/banners/` | banner composites with `.json` sidecars | `scripts/composite_store_banners.py` |
-| `public/banners/`, `public/foil/` | served banner (1792 and phone `-m` crops, not the 1280) and foil rasters, with sidecars | copied unchanged from `design/prototype/assets/`; `scripts/public-provenance.test.ts` pins them |
+| `public/banners/`, `public/foil/` | served banner (1792 and phone `-m` crops, not the 1280) and foil rasters; their sidecars are in `assets/{banners,foil}/provenance/`, not served | copied unchanged from `design/prototype/assets/`; `scripts/public-provenance.test.ts` pins them |
 | `src/server/catalogue/categories.ts` | the 8 categories (`CATEGORY_LIST`) | code change |
 | `data/source/` | the Drive-folder analysis (file list, OCR, mapping) | not edited |
 | `docs/catalogue.md`, `docs/missing-products.md` | the owner's 51-product list (the catalogue source since 2026-12-17) and the 21 products on the placeholder | hand |
@@ -101,8 +101,9 @@ strength around it. Swap it for real photos with
 
 Banner composites (`scripts/composite_store_banners.py`, Python with Pillow) place the cutouts on
 the generated scenes in `assets/banners/store/` and write `design/prototype/assets/banners/` with
-`.json` provenance sidecars. The served copies are `public/banners/<scene>-1792.webp` and
-`<scene>-m.webp` with their sidecars, copied unchanged (the 1280 exports are not served);
+`.json` provenance sidecars, and the served crops' sidecars to `assets/banners/provenance/` (they name
+the Figma file and the generator, so they never go under `public/`). The served copies are `public/banners/<scene>-1792.webp` and
+`<scene>-m.webp`, copied unchanged (the 1280 exports are not served);
 `scripts/public-provenance.test.ts` checks the file set, the sidecars, the pixel sizes (1792 × 588,
 840 × 472), the generator and a 120 KB cap. Text is never baked into a banner.
 
