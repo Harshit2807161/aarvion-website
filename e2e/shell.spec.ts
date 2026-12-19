@@ -13,8 +13,7 @@ test("an unknown URL is a 404 inside the store chrome", async ({ page }) => {
   await expect(page.locator("nav.catbar")).toBeVisible();
   await expect(page.locator("footer#contact")).toBeVisible();
   const legal = page.locator(".foot-legal dd");
-  await expect(legal).toHaveCount(4);
-  for (const text of await legal.allTextContents()) expect(text).toBe("To be added");
+  await expect(legal).toHaveText(["WLF21B2025DL000397", "07AROPK1998E1ZD"]);
   await expect(page.locator("#live")).toHaveCount(1);
   expect(errors()).toEqual([]);
 });

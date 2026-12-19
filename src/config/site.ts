@@ -1,25 +1,26 @@
 /**
- * Site identity and the legal facts the owner still has to supply. Pure data and pure
+ * Site identity and the legal facts the owner supplied (2026-12-19). Pure data and pure
  * functions: no env reads and no import-time throws, so client and server code may import it.
  *
- * Every pending legal fact is `null` and renders as LEGAL_PLACEHOLDER. The production gate
- * (assertLegalConfigComplete, the H4 hook) refuses to ship while any is still pending.
+ * By the owner's decision the site names no pharmacist, no grievance officer and no registered
+ * business name or address: do not add fields for them. A legal fact set back to `null` renders
+ * as LEGAL_PLACEHOLDER, and the production gate (assertLegalConfigComplete, the H4 hook) refuses
+ * to ship while any is pending.
  */
 export const LEGAL_PLACEHOLDER = "To be added";
 
 /** Version stamp of the policy copy; bump it when a policy page changes in substance. */
-export const POLICY_VERSION = "2026-11-17";
+export const POLICY_VERSION = "2026-12-19";
 
 export type SiteConfig = {
-  legalName: string;
-  /** Postal address, one entry per printed line. */
-  address: readonly string[];
+  /** The name the store trades under, as printed on the packs. Not the registered business name. */
+  storeName: string;
+  city: string;
   copyrightYear: number;
   drugLicenceNumbers: readonly string[] | null;
-  registeredPharmacist: string | null;
-  grievanceOfficer: string | null;
   gstin: string | null;
-  customerCare: { phone: string | null; email: string | null } | null;
+  /** `hours` has no days: the owner gave none, so never print any. */
+  customerCare: { phone: string | null; email: string | null; hours: string | null } | null;
   /**
    * Whether online payments (UPI, cards, netbanking through Razorpay) are live. Keep false until
    * live Razorpay keys exist (plan Stage 6): the footer then offers cash on delivery only.
@@ -28,38 +29,30 @@ export type SiteConfig = {
 };
 
 export const SITE_CONFIG: SiteConfig = {
-  legalName: "Aarvion Pharmaceuticals",
-  address: [
-    "Plot No. 70, Second Floor, Functional Industrial Estate,",
-    "Patparganj, New Delhi 110092",
-  ],
+  storeName: "Aarvion Pharmaceuticals",
+  city: "New Delhi",
   copyrightYear: 2026,
-  drugLicenceNumbers: null,
-  registeredPharmacist: null,
-  grievanceOfficer: null,
-  gstin: null,
-  customerCare: null,
+  drugLicenceNumbers: ["WLF21B2025DL000397"],
+  gstin: "07AROPK1998E1ZD",
+  customerCare: {
+    phone: "+91 99119 70955",
+    email: "aarvionpharmaceuticals@gmail.com",
+    hours: "9 AM to 5 PM",
+  },
   onlinePayments: false,
 };
 
-export type LegalField =
-  "drugLicenceNumbers" | "registeredPharmacist" | "grievanceOfficer" | "gstin" | "customerCare";
+export type LegalField = "drugLicenceNumbers" | "gstin" | "customerCare";
 
-const LEGAL_FIELDS: readonly LegalField[] = [
-  "drugLicenceNumbers",
-  "registeredPharmacist",
-  "grievanceOfficer",
-  "gstin",
-  "customerCare",
-];
+const LEGAL_FIELDS: readonly LegalField[] = ["drugLicenceNumbers", "gstin", "customerCare"];
 
 function isPending(value: SiteConfig[LegalField]): boolean {
   if (value === null) return true;
   if (typeof value === "string") return value.trim() === "";
   if (Array.isArray(value)) return value.length === 0;
-  // Partial customer care details (only a phone, or only an email) are still pending.
+  // Partial customer care details (say, only a phone) are still pending.
   const care = value as NonNullable<SiteConfig["customerCare"]>;
-  return !care.phone?.trim() || !care.email?.trim();
+  return !care.phone?.trim() || !care.email?.trim() || !care.hours?.trim();
 }
 
 /** The legal fields that are still unset, in display order. */

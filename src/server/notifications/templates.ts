@@ -221,7 +221,7 @@ function layout(
     `<h1 style="${STYLE.h1}">${esc(title)}</h1>`,
     ...ps,
     ...ls,
-    `<p style="${STYLE.footer}">${esc(footer)}<br>${esc(SITE_CONFIG.legalName)}</p>`,
+    `<p style="${STYLE.footer}">${esc(footer)}<br>${esc(SITE_CONFIG.storeName)}</p>`,
     "</main>",
     "</body>",
     "</html>",
@@ -251,7 +251,7 @@ export function renderEmail(
     subject,
     ...paragraphs,
     ...links.map((l) => `${l.label}: ${l.href}`),
-    `${FOOTER}\n${SITE_CONFIG.legalName}`,
+    `${FOOTER}\n${SITE_CONFIG.storeName}`,
   ].join("\n\n");
   return { subject, html, text };
 }

@@ -9,8 +9,7 @@ const SECRET = "0123456789abcdef0123456789abcdef_not_a_secret";
 
 /**
  * A production env that passes every env key of the production gate (src/server/production-gate.ts).
- * The real config has no pending routes since P9 but still has legal fields, so production builds
- * fail on SITE_CONFIG until the owner's legal facts land; the tests below expect exactly that.
+ * The real config has no pending routes (P9) and no pending legal fields (D1), so it passes.
  */
 const GOOD_PROD: Record<string, string> = {
   VERCEL: "1",
@@ -33,7 +32,7 @@ const GOOD_PROD: Record<string, string> = {
   BLOB_READ_WRITE_TOKEN: TOKEN,
 };
 /** The config-side keys the real repo still fails today (see GOOD_PROD). */
-const CONFIG_KEYS = ["SITE_CONFIG"];
+const CONFIG_KEYS: string[] = [];
 // The entry `pnpm vercel-build` runs. It must check unconditionally: an `import.meta.main` guard
 // is undefined on Node before 24.2, so the gate would exit 0 without checking (KR8 M3).
 const GATE = path.join(import.meta.dirname, "vercel-build-gate-run.ts");
@@ -118,7 +117,7 @@ describe("vercelBuildProblems (review R3, I1b)", () => {
   });
   it("lists a production gate problem", () => {
     const keys = vercelBuildProblems({ ...GOOD_PROD, SMS_PROVIDER: "mock" }).map((p) => p.key);
-    expect(keys).toEqual(["SMS_PROVIDER", "SITE_CONFIG"]);
+    expect(keys).toEqual(["SMS_PROVIDER"]);
   });
   it("names FILE_STORE and BLOB_READ_WRITE_TOKEN once each in production (R10 dedupe)", () => {
     const env = { ...GOOD_PROD, FILE_STORE: "memory", BLOB_READ_WRITE_TOKEN: "" };
@@ -160,7 +159,6 @@ describe("vercelBuildProblems (review R3, I1b)", () => {
       "ALLOW_MOCKS_IN_PROD_BUILD",
       "FILE_STORE",
       "DEBUG",
-      "SITE_CONFIG",
     ]) {
       expect(res.stderr).toContain(key);
     }

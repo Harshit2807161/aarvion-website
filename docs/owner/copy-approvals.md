@@ -534,3 +534,13 @@ Staff-facing unless noted; all awaiting owner approval. Strings are in `src/comp
 - [ ] Products page (`products.searchLabel`, `searchPlaceholder`, `emptySearchHint`): "Search", "Name or slug", "Clear the search or a filter to see all <n>."
 - [ ] Customer order page, refunded (`src/components/orders/order-copy.ts`, `head.cancelled.refunded`): "We refunded <₹X> to the account you paid from. It can take 5–7 working days to show there." (was "<₹X> was refunded to the account you paid from.")
 - [ ] Put on hold question in the queues (`queues.ask.hold`): paid online as before ("...its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded."); otherwise "Put this order on hold and ask the customer for a new prescription? Nothing was paid, so if nothing is resolved in 7 days the order is cancelled and there is nothing to refund."
+
+## Build D1: legal details, policies and the enquiry acknowledgement (2026-12-19)
+
+Facts are the owner's (handoff rows 7, 23, 24, 36); the wording is new and awaits approval. Contractual: counsel may review.
+- [ ] Footer (`store-footer.tsx`): "Hours 9 AM to 5 PM"; "Drug licence no. WLF21B2025DL000397"; "GSTIN 07AROPK1998E1ZD"; the address reads "Aarvion Pharmaceuticals, New Delhi"; the link "Complaints" (was "Grievances"). Registered pharmacist and grievance officer are gone
+- [ ] Contact: sections "Customer care" (phone, email, hours), "Who you are buying from" (name, city, licence, GSTIN) and "Complaints"; the street address is gone
+- [ ] Complaints (`/legal/grievance`): "Call or email customer care."; what to include; "If a medicine arrived damaged, wrong or expired, tell us within 48 hours of delivery."; "Complaints about your personal data": "Raise these the same way."
+- [ ] Privacy policy: who we are (licence, GSTIN), bulk-enquiry data, the named providers (MSG91, Resend, Vercel, MongoDB Atlas, Google, Razorpay), where data is stored, "We delete most personal data within 6 months (180 days)…" and one line per kind of data (`src/server/privacy/inventory.ts`)
+- [ ] Terms, "Liability and governing law": what we are responsible for, what we are not, the limit of the order's amount where the law allows one, the rights nothing limits (death or injury, fraud, a defective medicine, the Consumer Protection Act, 2019), Indian law, the courts at Delhi, and the consumer commission
+- [ ] Home, example shipping label: "Aarvion Pharmaceuticals, New Delhi" (was "…, Patparganj, New Delhi 110092")

@@ -4,15 +4,13 @@ import { findUserById } from "../auth/users.ts";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
 import { withTransaction } from "../db/transaction.ts";
+import { PRIVACY_REQUEST_TTL_SEC } from "./inventory.ts";
 
 /**
  * Account deletion requests (DPDP right to erasure). A customer asks; the owner decides with
  * `pnpm privacy` (`erase.ts`). Ids and states only: no name, phone or free text is stored.
  */
 export const PRIVACY_REQUESTS_COLLECTION = "privacy_requests";
-
-/** A closed request is kept three years (the proof that it was handled), then expires. */
-export const PRIVACY_REQUEST_TTL_SEC = 94_672_800;
 
 registerIndexes(PRIVACY_REQUESTS_COLLECTION, [
   // One open request per user. Partial: closed ones pile up.
@@ -22,10 +20,11 @@ registerIndexes(PRIVACY_REQUESTS_COLLECTION, [
     unique: true,
     partialFilterExpression: { status: "open" },
   },
-  // `closedAt` is null while open, and a TTL index ignores a non-date.
+  // `closedAt` is null while open, and a TTL index ignores a non-date. Replaces `closedAt_ttl`
+  // (3 years; D1): a changed period needs a new name. Drop the old one by hand.
   {
     key: { closedAt: 1 },
-    name: "closedAt_ttl",
+    name: "closedAt_ttl_180d",
     expireAfterSeconds: PRIVACY_REQUEST_TTL_SEC,
   },
   // Serves `getDeleteRequest` (latest request of a user, open or closed, sorted by `createdAt`

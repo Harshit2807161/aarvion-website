@@ -1,42 +1,59 @@
 /**
  * The data inventory (H10): every collection the store writes, whether it holds personal data,
- * and how long it is kept. It drives the privacy page's retention list (once the owner approves
- * the periods) and is checked against the index registry, so a new collection cannot ship
+ * and how long it is kept. It is the privacy page's retention list and is checked against the index registry, so a new collection cannot ship
  * unclassified (`inventory.test.ts`).
  *
  * Pure on purpose: no database import, so the audit and cart index registrations and the privacy
- * page can all import it. Every period below is a Business value, provisional until the owner's
- * lawyer confirms it (gates G8 and G9); a changed TTL needs a new index name (docs/decisions/db.md).
+ * page can all import it. The owner's rule (2026-12-19): personal data is kept at most 6 months (180
+ * days), longer only where a law requires it. A changed TTL needs a new index name
+ * (docs/decisions/db.md), and a changed period or notice bumps `POLICY_VERSION`.
  */
+import type { AuditAction } from "../audit.ts";
 
 const YEAR_SEC = 31_557_600; // 365.25 days
 const DAY_SEC = 86_400;
+/** The owner's limit for personal data no law needs kept longer. */
+const MAX_PERSONAL_SEC = 180 * DAY_SEC; // 15,552,000
 
 /** An audit row expires 8 years after `at` (tax and dispensing records are kept that long). */
 export const AUDIT_TTL_SEC = 8 * YEAR_SEC; // 252,460,800
-/** A cart nobody changed for 180 days expires. */
-export const CART_TTL_SEC = 180 * DAY_SEC; // 15,552,000
-/** A closed deletion request is kept 3 years as proof that it was handled. */
-export const PRIVACY_REQUEST_TTL_SEC = 3 * YEAR_SEC; // 94,672,800
-/** A reviewed prescription no order references is deleted 2 years after it was uploaded. */
-export const RX_RETENTION_MS = 2 * YEAR_SEC * 1000; // 63,115,200,000
 /**
- * A bulk-order enquiry is deleted this many days after it was sent (owner to confirm; B1). Each
+ * Audit rows that explain no sale, payment or prescription: they expire after 180 days, by a
+ * partial TTL index beside the 8-year one.
+ */
+export const ACCOUNT_AUDIT_ACTIONS = [
+  "auth.login",
+  "auth.logout",
+  "account.profile",
+  "account.marketing",
+  "account.channel_add",
+  "account.channel_change",
+  "privacy.export",
+] as const satisfies readonly AuditAction[];
+export const ACCOUNT_AUDIT_TTL_SEC = MAX_PERSONAL_SEC;
+/** A cart nobody changed for 180 days expires. */
+export const CART_TTL_SEC = MAX_PERSONAL_SEC;
+/** A closed deletion request is deleted after 180 days; its audit rows (ids only) outlive it. */
+export const PRIVACY_REQUEST_TTL_SEC = MAX_PERSONAL_SEC;
+/** A reviewed prescription no order references is deleted 180 days after it was uploaded. */
+export const RX_RETENTION_MS = MAX_PERSONAL_SEC * 1000; // 15,552,000,000
+/**
+ * A bulk-order enquiry is deleted this many days after it was sent (B1). Each
  * enquiry stores its own `expiresAt`, so a change applies to new enquiries without a new index.
  */
 export const ENQUIRY_RETENTION_DAYS = 180;
 export const ENQUIRY_TTL_MS = ENQUIRY_RETENTION_DAYS * DAY_SEC * 1000; // 15,552,000,000
 
-/**
- * Whether the privacy page may state the periods. False until the owner approves them (gate G8);
- * flipping it also bumps `POLICY_VERSION`, because the policy then changes in substance.
- */
-export const RETENTION_NOTICE_APPROVED: boolean = false;
-
 export type Retention =
   /** MongoDB expires the document: `index` names the TTL index, `seconds` its `expireAfterSeconds`
-   * (0 when each document carries its own absolute `expiresAt`). */
-  | { kind: "ttl"; index: string; seconds: number }
+   * (0 when each document carries its own absolute `expiresAt`). `shorter`: a second, partial TTL
+   * index that expires some of the rows sooner. */
+  | {
+      kind: "ttl";
+      index: string;
+      seconds: number;
+      shorter?: { index: string; seconds: number };
+    }
   /** A scheduled job deletes it (`retention.ts`); `ms` is the age it waits for. */
   | { kind: "job"; job: "prescriptions"; ms: number }
   /** Not deleted by time. `account`: until the customer asks (the erase). `legal_record`: other law
@@ -47,7 +64,7 @@ export type InventoryEntry = {
   collection: string;
   personal: boolean;
   retention: Retention;
-  /** The plain-English line the privacy page shows once approved. */
+  /** The plain-English line the privacy page shows. */
   notice: string;
   /** Exists only in development and Preview; the privacy page skips it. */
   devOnly?: true;
@@ -59,7 +76,7 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     personal: true,
     retention: { kind: "kept", why: "account" },
     notice:
-      "Your account (your name, the number or email you sign in with, your saved addresses and your consents) is kept until you ask us to delete your account.",
+      "Your account (your name, the number or email you sign in with, your saved addresses and your consents) is kept for as long as you have the account. If you ask us to delete the account, we delete it.",
   },
   {
     collection: "sessions",
@@ -79,14 +96,14 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     personal: true,
     retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
     notice:
-      "Counters that limit repeated sign-in attempts are deleted automatically when their time window ends.",
+      "Counters that limit repeated sign-in attempts and enquiries are deleted automatically when their time window ends, within a day or so.",
   },
   {
     collection: "prescriptions",
     personal: true,
     retention: { kind: "job", job: "prescriptions", ms: RX_RETENTION_MS },
     notice:
-      "A prescription we have reviewed is deleted, with its file, 2 years after you upload it, unless an order of yours uses it: we keep those as our dispensing record. An approved prescription that is still valid is kept until it expires, even after 2 years. A prescription still waiting for review is not deleted.",
+      "A prescription that no order uses is deleted, with its file, 180 days after you upload it. If it is approved and still valid then, it is kept until it expires; if it is still waiting for our review, it is kept until we have reviewed it. A prescription that an order uses is kept with that order, as our dispensing record, for as long as tax and pharmacy law requires.",
   },
   {
     collection: "rx_staging",
@@ -99,7 +116,7 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     personal: true,
     retention: { kind: "kept", why: "legal_record" },
     notice:
-      "Your orders, with the items, the totals and the delivery address on each, are kept as our sale record, as tax and pharmacy law require, even if you delete your account.",
+      "Your orders, with the items, the totals and the delivery address on each, are kept as our sale record for as long as tax and pharmacy law requires, even if you delete your account. They are not deleted automatically.",
   },
   {
     collection: "carts",
@@ -111,21 +128,26 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     collection: "notifications",
     personal: true,
     retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
-    notice: "The order messages we send you by SMS and email are deleted after 90 days.",
+    notice:
+      "Our records of the order messages we send you by SMS and email are deleted after 90 days.",
   },
   {
     collection: "audit_logs",
     personal: true,
-    retention: { kind: "ttl", index: "at_ttl", seconds: AUDIT_TTL_SEC },
+    retention: {
+      kind: "ttl",
+      index: "at_ttl",
+      seconds: AUDIT_TTL_SEC,
+      shorter: { index: "at_ttl_account_180d", seconds: ACCOUNT_AUDIT_TTL_SEC },
+    },
     notice:
-      "A log of what happened to your account and orders (with ids, never the contents of a prescription or a message) is kept for 8 years, also after you delete your account.",
+      "A log of what happened to your orders, payments, prescriptions, enquiries and deletion requests (with ids, never the contents of a prescription or a message) is kept for 8 years with our sale and dispensing records, also after you delete your account. Its entries about signing in, changing your account and downloading your data are deleted after 180 days.",
   },
   {
     collection: "privacy_requests",
     personal: true,
-    retention: { kind: "ttl", index: "closedAt_ttl", seconds: PRIVACY_REQUEST_TTL_SEC },
-    notice:
-      "A request to delete your account is kept for 3 years after we close it, as proof that we handled it.",
+    retention: { kind: "ttl", index: "closedAt_ttl_180d", seconds: PRIVACY_REQUEST_TTL_SEC },
+    notice: "A request to delete your account is deleted 180 days after we close it.",
   },
   {
     // B1: an enquiry belongs to an account only when both its phone and its email are the account's
@@ -135,7 +157,7 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     personal: true,
     retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
     notice:
-      "A bulk-order enquiry (your name, phone number, email and message) is deleted 180 days after you send it. If you delete your account, we delete the enquiries sent with both its phone number and its email, and remove your phone number or email from any other enquiry that used it.",
+      "A bulk-order enquiry (your name, phone number, email and message) is deleted from the store 180 days after you send it. A copy also goes to our customer care mailbox by email; that copy is not deleted automatically, so ask us if you want it removed. If you delete your account, we delete the enquiries sent with both its phone number and its email, and remove your phone number or email from any other enquiry that used it.",
   },
   {
     // Event ids and names only, never a body: nothing about a person.

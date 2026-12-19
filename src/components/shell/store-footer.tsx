@@ -35,7 +35,7 @@ export function StoreFooter({
   categories: readonly Category[];
   config?: SiteConfig;
 }) {
-  const { legalName, address, copyrightYear, customerCare: care } = config;
+  const { storeName, city, copyrightYear, customerCare: care } = config;
   // Licence numbers may be several; print them as one comma-separated line.
   const licences = config.drugLicenceNumbers?.join(", ");
   return (
@@ -75,7 +75,7 @@ export function StoreFooter({
             <FootLink href={ROUTES.legal.prescription}>Prescription policy</FootLink>
             <FootLink href={ROUTES.legal.privacy}>Privacy policy</FootLink>
             <FootLink href={ROUTES.legal.terms}>Terms of use</FootLink>
-            <FootLink href={ROUTES.legal.grievance}>Grievances</FootLink>
+            <FootLink href={ROUTES.legal.grievance}>Complaints</FootLink>
           </ul>
         </nav>
         <nav className="foot-col" aria-labelledby="f-company">
@@ -91,13 +91,9 @@ export function StoreFooter({
         <div className="foot-col">
           <h2 className="foot-h">Contact</h2>
           <address>
-            {legalName}
-            {address.map((line) => (
-              <span key={line}>
-                <br />
-                {line}
-              </span>
-            ))}
+            {storeName}
+            <br />
+            {city}
           </address>
           <dl className="foot-dl">
             <div>
@@ -108,6 +104,10 @@ export function StoreFooter({
               <dt>Email</dt>
               <dd>{legalValue(care?.email)}</dd>
             </div>
+            <div>
+              <dt>Hours</dt>
+              <dd>{legalValue(care?.hours)}</dd>
+            </div>
           </dl>
         </div>
       </div>
@@ -117,14 +117,6 @@ export function StoreFooter({
           <div>
             <dt>Drug licence no.</dt>
             <dd>{legalValue(licences)}</dd>
-          </div>
-          <div>
-            <dt>Registered pharmacist</dt>
-            <dd>{legalValue(config.registeredPharmacist)}</dd>
-          </div>
-          <div>
-            <dt>Grievance officer</dt>
-            <dd>{legalValue(config.grievanceOfficer)}</dd>
           </div>
           <div>
             <dt>GSTIN</dt>
@@ -157,7 +149,7 @@ export function StoreFooter({
       </div>
       <div className="wrap foot-base">
         <p>
-          © {copyrightYear} {legalName}. Prescription medicines are dispensed only against a valid
+          © {copyrightYear} {storeName}. Prescription medicines are dispensed only against a valid
           prescription.
         </p>
       </div>

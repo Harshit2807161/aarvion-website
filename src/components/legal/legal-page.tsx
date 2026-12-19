@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { OperateShell } from "@/components/shell/operate-shell";
-import { LEGAL_PLACEHOLDER, POLICY_VERSION } from "@/config/site";
+import { LEGAL_PLACEHOLDER, POLICY_VERSION, SITE_CONFIG } from "@/config/site";
 
 const MONTHS = [
   "January",
@@ -35,6 +35,53 @@ export function Pending() {
 /** A fact from SITE_CONFIG: the value once supplied, the Pending chip while it is unset. */
 export function Fact({ value }: { value: string | null | undefined }) {
   return value?.trim() ? <>{value}</> : <Pending />;
+}
+
+/** Customer care's phone, email and hours, the same three lines on every page that gives them. */
+export function CustomerCare() {
+  const { phone, email, hours } = SITE_CONFIG.customerCare ?? {};
+  return (
+    <>
+      <p>
+        Phone:{" "}
+        {phone ? (
+          <a className="link" href={`tel:${phone.replaceAll(" ", "")}`}>
+            {phone}
+          </a>
+        ) : (
+          <Pending />
+        )}
+      </p>
+      <p>
+        Email:{" "}
+        {email ? (
+          <a className="link" href={`mailto:${email}`}>
+            {email}
+          </a>
+        ) : (
+          <Pending />
+        )}
+      </p>
+      <p>
+        Hours: <Fact value={hours} />
+      </p>
+    </>
+  );
+}
+
+/** The drug licence (labelled neutrally, never "retail") and the GSTIN. */
+export function LegalDetails() {
+  const { drugLicenceNumbers, gstin } = SITE_CONFIG;
+  return (
+    <>
+      <p>
+        Drug licence no.: <Fact value={drugLicenceNumbers?.join(", ")} />
+      </p>
+      <p>
+        GSTIN: <Fact value={gstin} />
+      </p>
+    </>
+  );
 }
 
 /**

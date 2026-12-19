@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import ContactPage, { metadata as contactMetadata } from "@/app/(store)/contact/page";
-import GrievancePage from "@/app/(store)/legal/grievance/page";
+import ComplaintsPage from "@/app/(store)/legal/grievance/page";
 import PrescriptionPolicyPage from "@/app/(store)/legal/prescription-policy/page";
 import ReturnsCancellationPage from "@/app/(store)/legal/returns-cancellation/page";
 import ShippingPage from "@/app/(store)/legal/shipping/page";
@@ -39,8 +39,8 @@ describe("LegalPage", () => {
     expect(h1.closest(".band")).not.toBeNull();
     expect(container.querySelector(".band-sub")?.textContent).toBe("How we use your data.");
     const article = container.querySelector(".work article.prose")!;
-    expect(article.textContent).toContain("Last updated 17 November 2026");
-    expect(article.querySelector("time")?.getAttribute("datetime")).toBe("2026-11-17");
+    expect(article.textContent).toContain("Last updated 19 December 2026");
+    expect(article.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-19");
     const section = article.querySelector("section")!;
     expect(section.querySelector("h2")?.textContent).toBe("Who we are");
     expect(section.textContent).toContain("body");
@@ -137,9 +137,9 @@ describe("Privacy policy", () => {
     const { container } = render(<PrivacyPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Privacy policy" })).toBeInTheDocument();
     expect(container.querySelector(".band-sub")?.textContent).toBe(sub);
-    expect(container.textContent).toContain("Last updated 17 November 2026");
+    expect(container.textContent).toContain("Last updated 19 December 2026");
     // The date is stated once, at the top (13b review).
-    expect(container.textContent!.split("17 November 2026")).toHaveLength(2);
+    expect(container.textContent!.split("19 December 2026")).toHaveLength(2);
     expect(privacyMetadata).toEqual({ title: "Privacy policy", description: sub });
   });
 
@@ -159,10 +159,11 @@ describe("Privacy policy", () => {
     ]);
   });
 
-  it("states consent, sharing and protection as built, and marks the pending facts", () => {
+  it("states consent, sharing and protection as built, with nothing left pending", () => {
     const { container } = render(<PrivacyPage />);
     const text = container.textContent!;
-    expect(text).toContain("Aarvion Pharmaceuticals, Plot No. 70, Second Floor");
+    expect(text).toContain("The Aarvion store is run by Aarvion Pharmaceuticals, New Delhi.");
+    expect(text).toContain("Drug licence no.: WLF21B2025DL000397");
     expect(text).toContain("off by default");
     expect(text).toContain("not stored by Aarvion");
     expect(text).toContain("We never sell your personal data.");
@@ -171,12 +172,21 @@ describe("Privacy policy", () => {
     expect(text).toContain("Sign-in sessions are stored only in scrambled (hashed) form too.");
     expect(text).not.toMatch(/HMAC|keyed hash/);
     expect(text).toContain("never appear in our messages or logs");
-    expect(container.querySelectorAll(".pending").length).toBeGreaterThanOrEqual(3);
+    expect(container.querySelector(".pending")).toBeNull();
   });
 
-  it("links to the grievance page and to the account", () => {
+  it("names where data is stored and who handles it", () => {
+    const text = render(<PrivacyPage />).container.textContent!;
+    for (const name of ["MongoDB Atlas", "Mumbai", "Vercel Blob", "MSG91", "Resend", "Razorpay"])
+      expect(text).toContain(name);
+    // The region is the owner's to set at deploy: say what we choose, never that it is done.
+    expect(text).toContain("We choose India as the region wherever Vercel offers it.");
+    expect(text).toContain("may handle it outside India");
+  });
+
+  it("links to the complaints page and to the account", () => {
     render(<PrivacyPage />);
-    for (const link of screen.getAllByRole("link", { name: "Grievances" }))
+    for (const link of screen.getAllByRole("link", { name: "Complaints" }))
       expect(link.getAttribute("href")).toBe(ROUTES.legal.grievance);
     expect(screen.getByRole("link", { name: "your account" }).getAttribute("href")).toBe(
       ROUTES.account,
@@ -188,12 +198,12 @@ describe("Privacy policy", () => {
   });
 });
 
-describe("refund, shipping, prescription, grievance and contact pages", () => {
+describe("refund, shipping, prescription, complaints and contact pages", () => {
   const pages = [
     ["Refunds and cancellation", ReturnsCancellationPage],
     ["Shipping", ShippingPage],
     ["Prescription policy", PrescriptionPolicyPage],
-    ["Grievances", GrievancePage],
+    ["Complaints", ComplaintsPage],
     ["Contact", ContactPage],
   ] as const;
 
@@ -235,19 +245,44 @@ describe("refund, shipping, prescription, grievance and contact pages", () => {
     expect(findClaims(text)).toEqual([]);
   });
 
-  it("grievance: officer details and timelines are pending, order number format shown", () => {
-    const { container } = render(<GrievancePage />);
-    expect(container.textContent).toContain("AAR-YYMM-NNNNN");
-    expect(container.querySelectorAll(".pending").length).toBeGreaterThanOrEqual(3);
+  it("complaints: customer care and what to include, and no officer is claimed", () => {
+    const { container } = render(<ComplaintsPage />);
+    const text = container.textContent!;
+    expect(text).toContain("AAR-YYMM-NNNNN");
+    expect(text).not.toMatch(/officer|grievance/i);
+    expect(container.querySelector(".pending")).toBeNull();
   });
 
-  it("contact: both address lines, pending care details, a Grievances link", () => {
+  it.each([
+    ["Contact", ContactPage],
+    ["Complaints", ComplaintsPage],
+    ["Refunds and cancellation", ReturnsCancellationPage],
+    ["Privacy policy", PrivacyPage],
+  ] as const)("%s gives customer care's phone, email and hours, with no days", (_name, Page) => {
+    const { container } = render(<Page />);
+    expect(screen.getByRole("link", { name: "+91 99119 70955" })).toHaveAttribute(
+      "href",
+      "tel:+919911970955",
+    );
+    expect(screen.getByRole("link", { name: "aarvionpharmaceuticals@gmail.com" })).toHaveAttribute(
+      "href",
+      "mailto:aarvionpharmaceuticals@gmail.com",
+    );
+    expect(container.textContent).toContain("9 AM to 5 PM");
+    expect(container.textContent).not.toMatch(
+      /\b(Mon|Tues|Satur|Sun)day|weekday|working days? only/i,
+    );
+  });
+
+  it("contact: the licence, the GSTIN, no postal address, a Complaints link", () => {
     expect(contactMetadata.title).toBe("Contact");
     const { container } = render(<ContactPage />);
-    for (const line of SITE_CONFIG.address) expect(container.textContent).toContain(line);
-    expect(container.querySelectorAll(".pending").length).toBeGreaterThanOrEqual(2);
+    expect(container.textContent).toContain("Drug licence no.: WLF21B2025DL000397");
+    expect(container.textContent).toContain("GSTIN: 07AROPK1998E1ZD");
+    expect(container.textContent).not.toMatch(/Plot No|retail licence/i);
+    expect(container.querySelector(".pending")).toBeNull();
     expect(container.textContent).toContain("For an order question, include your order number.");
-    expect(screen.getByRole("link", { name: "Grievances" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Complaints" }).getAttribute("href")).toBe(
       ROUTES.legal.grievance,
     );
   });
@@ -260,7 +295,7 @@ describe("Terms of use", () => {
     const { container } = render(<TermsPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Terms of use" })).toBeInTheDocument();
     expect(container.querySelector(".band-sub")?.textContent).toBe(sub);
-    expect(container.textContent).toContain("Last updated 17 November 2026");
+    expect(container.textContent).toContain("Last updated 19 December 2026");
     expect(termsMetadata).toEqual({ title: "Terms of use", description: sub });
   });
 
@@ -276,7 +311,7 @@ describe("Terms of use", () => {
       "Cancellations and returns",
       "No medical advice",
       "Liability and governing law",
-      "Grievances",
+      "Complaints",
       "Changes",
     ]);
   });
@@ -289,15 +324,31 @@ describe("Terms of use", () => {
     expect(text).toContain("registered medical practitioner");
     expect(text).toContain("confirmed, packed and shipped");
     expect(text).toContain("Aarvion staff will never ask you for it");
-    expect(container.querySelectorAll(".pending").length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelector(".pending")).toBeNull();
   });
 
-  it("links to the privacy, refunds and grievance pages", () => {
+  it("limits liability without excluding what the law protects, under Indian law", () => {
+    const text = render(<TermsPage />).container.textContent!;
+    for (const kept of [
+      "death or injury",
+      "fraud",
+      "defective medicine",
+      "Consumer Protection Act, 2019",
+    ])
+      expect(text).toContain(kept);
+    expect(text).toContain("Nothing in these terms limits or excludes");
+    expect(text).toContain("Indian law applies to these terms.");
+    expect(text).toContain("courts at Delhi");
+    // A consumer may file where they live or work: a Delhi clause must not read as removing that.
+    expect(text).toContain("consumer commission where you live or work");
+  });
+
+  it("links to the privacy, refunds and complaints pages", () => {
     render(<TermsPage />);
     const href = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
     expect(href("Privacy policy")).toBe(ROUTES.legal.privacy);
     expect(href("Refunds and cancellation")).toBe(ROUTES.legal.returns);
-    expect(href("Grievances")).toBe(ROUTES.legal.grievance);
+    expect(href("Complaints")).toBe(ROUTES.legal.grievance);
   });
 
   it("names online payment only once onlinePayments is on, as the footer does", () => {
