@@ -475,14 +475,13 @@ describe("isPending (a signed-in cart that has not loaded yet, V2 m1)", () => {
     expect(heard).toHaveBeenCalled();
   });
 
-  it("a load that finds nobody signed in drops the hint and stops pending, with a notify", () => {
+  it("a load that finds nobody signed in stops pending, with a notify", () => {
     localStorage.setItem(CART_SIGNED_IN_HINT_KEY, "1");
     expect(cartStore.isPending()).toBe(true);
     const heard = vi.fn();
     cartStore.subscribe(heard);
     cartStore.toGuest(true);
     expect(cartStore.isPending()).toBe(false);
-    expect(localStorage.getItem(CART_SIGNED_IN_HINT_KEY)).toBeNull();
     expect(heard).toHaveBeenCalled();
   });
 
@@ -618,6 +617,7 @@ describe("user mode", () => {
     cartStore.dispatch(inc("b"));
     expect(m.addItem).toHaveBeenCalledTimes(1);
     expect(stored()).toEqual({ lines: [{ slug: "b", qty: 1 }] });
+    expect(localStorage.getItem(CART_SIGNED_IN_HINT_KEY)).toBeNull(); // the next load is not pending
   });
 
   it("a 401 on a change says once that the shopper was signed out", async () => {

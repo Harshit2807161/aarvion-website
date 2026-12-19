@@ -531,7 +531,7 @@ Awaiting owner approval. Plain wording, no medical claims.
 - [ ] `head.rx.sub`, changed: "A pharmacist is checking that your prescription covers each medicine." (was "They’re checking …", which had no subject).
 - [ ] Product page: at a limit, the existing spoken sentence now also shows under the stepper ("An order can hold up to 20 packs." or "You can order up to 10 packs of <name>.").
 - [ ] Cart pill while a signed-in cart loads: its accessible name is "Cart" (no count) until the cart is known.
-- [ ] Add to cart pressed while a signed-in cart is still loading (`CART_SENTENCES.loading`), NEW, spoken: "Your cart is still loading. Try again in a moment."
+- [ ] Add to cart pressed while a signed-in cart is still loading (`CART_SENTENCES.loading`), NEW, spoken: "Your cart is still loading."
 
 ## Final pass, fix PR C: staff admin and order labels (2026-12-19)
 

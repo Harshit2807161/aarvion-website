@@ -90,13 +90,14 @@ describe("CartSyncLoader", () => {
   });
 
   it.each([
-    ["the session cannot be read", () => session.mockResolvedValue({ state: "unknown" })],
-    ["nobody is signed in", () => session.mockResolvedValue({ state: "out" })],
+    ["the session cannot be read", "1", () => session.mockResolvedValue({ state: "unknown" })],
+    ["nobody is signed in", null, () => session.mockResolvedValue({ state: "out" })],
     [
       "the cart cannot be loaded",
+      "1",
       () => vi.mocked(getCart).mockResolvedValue({ ok: false, error: "network" } as never),
     ],
-  ])("a pending cart stops waiting when %s, so Add to cart works again", async (_, arrange) => {
+  ])("a pending cart stops waiting when %s (hint then: %s)", async (_, hint, arrange) => {
     arrange();
     localStorage.setItem(CART_SIGNED_IN_HINT_KEY, "1");
     expect(cartStore.isPending()).toBe(true);
@@ -104,6 +105,8 @@ describe("CartSyncLoader", () => {
     await settle();
     expect(cartStore.getMode()).not.toBe("user");
     expect(cartStore.isPending()).toBe(false);
+    // Only a sure "signed out" drops the hint: a failed check says nothing about the next load.
+    expect(localStorage.getItem(CART_SIGNED_IN_HINT_KEY)).toBe(hint);
   });
 
   it("a pending cart whose check hangs stops waiting after 4 s", async () => {

@@ -91,12 +91,6 @@ export function AccountPill() {
     void fetchSession().then(setUser);
   }, []);
   useEffect(() => whenIdle(refresh), [refresh]);
-  // The pill lives in the persistent layout, so a sign-in on the /login page (which then soft-
-  // navigates) never remounts it: ask again whenever anyone announces a sign-in.
-  useEffect(() => {
-    window.addEventListener(SIGNED_IN_EVENT, refresh);
-    return () => window.removeEventListener(SIGNED_IN_EVENT, refresh);
-  }, [refresh]);
 
   const show = useCallback(async (nextPath?: string, returnFocusId?: string) => {
     loading.current ??= loadLoginDialog();
@@ -113,8 +107,14 @@ export function AccountPill() {
       void show(detail?.next, detail?.returnFocusId);
     };
     window.addEventListener(LOGIN_EVENT, onRequest);
-    return () => window.removeEventListener(LOGIN_EVENT, onRequest);
-  }, [show]);
+    // The pill lives in the persistent layout, so a sign-in on the /login page (which then soft-
+    // navigates) never remounts it: ask again whenever anyone announces a sign-in.
+    window.addEventListener(SIGNED_IN_EVENT, refresh);
+    return () => {
+      window.removeEventListener(LOGIN_EVENT, onRequest);
+      window.removeEventListener(SIGNED_IN_EVENT, refresh);
+    };
+  }, [show, refresh]);
 
   function onClick(e: MouseEvent<HTMLAnchorElement>) {
     // A modified or non-primary click keeps the link's own meaning (a new tab of /login).

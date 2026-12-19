@@ -53,7 +53,7 @@ describe("a signed-in cart that has not loaded yet (V2 m1)", () => {
     expect(add()).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(add());
     expect(cartStore.getSnapshot()).toEqual({});
-    expect(await spoken()).toBe("Your cart is still loading. Try again in a moment.");
+    expect(await spoken()).toBe("Your cart is still loading.");
 
     // Nobody is signed in after all: the guest cart stands and Add works.
     act(() => cartStore.toGuest(true));

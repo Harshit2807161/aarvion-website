@@ -137,14 +137,6 @@ function scheduleQuote(): void {
     .catch(() => globalThis.addEventListener?.("online", scheduleQuote, { once: true }));
 }
 
-/** Sets or clears the signed-in hint (`CART_SIGNED_IN_HINT_KEY`); blocked storage just skips it. */
-function hint(on: boolean): void {
-  try {
-    if (on) localStorage.setItem(HINT, "1");
-    else localStorage.removeItem(HINT);
-  } catch {}
-}
-
 /** What the lazily loaded user mode may change here. */
 const host: Host = {
   setLines(lines) {
@@ -152,7 +144,6 @@ const host: Host = {
   },
   setMode(m) {
     mode = m;
-    hint(true); // user mode only sets "user"
   },
   setView(v) {
     view = v;
@@ -276,7 +267,6 @@ export const cartStore = {
   toGuest(keepLines = false): void {
     if (keepLines && mode === "user") return;
     mode = "guest";
-    hint(false);
     user?.abandon();
     cache = keepLines ? (cache ?? readGuest()) : toRecord([]);
     if (!keepLines) writeGuest(cache);

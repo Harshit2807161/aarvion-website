@@ -6,6 +6,7 @@ import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { announce } from "@/components/feedback/live-region";
 import { cartStore, type CartIssue } from "@/lib/cart/store";
 import { CART_LIMITS } from "@/lib/cart/cart";
+import { setSignedInHint } from "@/lib/cart/signed-in-hint";
 import { CART_SENTENCES } from "./cart-sentences";
 
 /**
@@ -120,6 +121,7 @@ export function CartSync({ slugs }: { slugs: readonly string[] }) {
         }
         retryUnknown = false;
         cartStore.toGuest(true); // a no-op if a sign-in finished while this answer was on its way
+        if (cartStore.getMode() === "guest") setSignedInHint(false);
         if (dropUnsold(new Set(known.current))) say(COPY.removed);
       });
     check();
