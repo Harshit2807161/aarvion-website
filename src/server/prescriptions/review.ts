@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PersonName } from "../auth/login.ts";
+import type { StaffRole } from "../auth/roles.ts";
 import {
   addCalendarMonthsIst,
   isRxValidOn,
@@ -32,15 +33,22 @@ export const RX_DECLARATION_TEXT =
   "This is a valid prescription from a registered doctor, written for the patient named above.";
 
 /**
- * Who decided: the staff user id, the name staff screens showed for them and their pharmacist
- * registration number, as they were at the decision (a later profile edit does not rewrite them).
+ * Who decided: the staff user id, the name staff screens showed for them, their role and their
+ * pharmacist registration number, as they were at the decision (a later profile edit does not
+ * rewrite them). The number is null for an admin who has none; `byRole` is absent on a decision
+ * recorded before it was stored (2026-12-19).
  */
-type RxReviewer = { by: string; byName: string; pharmacistRegNo: string };
+type RxReviewer = {
+  by: string;
+  byName: string;
+  byRole?: StaffRole;
+  pharmacistRegNo: string | null;
+};
 
 export type RxReview =
   | (RxReviewer & {
       kind: "approved";
-      /** The pharmacist confirmed the approval's attestation (always true on an approval). */
+      /** The reviewer confirmed the approval's attestation (always true on an approval). */
       attested: true;
       at: Date;
       doctorName: string;
@@ -112,14 +120,14 @@ export type RxReviewAction =
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The pharmacist's decision as a state change. Approve only from `pending`; reject from
+ * A staff decision as a state change. Approve only from `pending`; reject from
  * `pending` or from `approved` (a revoke, `revoked: true`, which keeps `rxDate` and
  * `validUntil` for the record); `rejected` is final. The caller applies `set` with a
  * conditional update on `{ _id, status: from }`.
  *
- * An approval needs `ctx.attested` (the pharmacist ticked the attestation), checked after the
+ * An approval needs `ctx.attested` (the reviewer ticked the attestation), checked after the
  * status: `attestation_required`. Both kinds record the reviewer (`by`, `byName`,
- * `pharmacistRegNo`); an approval also records `attested: true`.
+ * `byRole`, `pharmacistRegNo`); an approval also records `attested: true`.
  *
  * Approve rules, all on IST days: `rxDate` is not after today; `at` is before rxDate + 6
  * calendar months; the stored `validUntil` is the instant after the last valid day (so a day
@@ -129,9 +137,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function reviewRx(
   rx: { status: RxStatus },
   action: RxReviewAction,
-  ctx: { at: Date; by: string; byName: string; pharmacistRegNo: string; attested?: true },
+  ctx: { at: Date; attested?: true } & Required<RxReviewer>,
 ): { ok: true; from: RxStatus; set: RxReviewSet } | { ok: false; error: RxReviewError } {
-  const who: RxReviewer = { by: ctx.by, byName: ctx.byName, pharmacistRegNo: ctx.pharmacistRegNo };
+  const who: RxReviewer = {
+    by: ctx.by,
+    byName: ctx.byName,
+    byRole: ctx.byRole,
+    pharmacistRegNo: ctx.pharmacistRegNo,
+  };
   if (rx.status === "rejected") return { ok: false, error: "final" };
   // Fail closed on a status this module does not know (corrupt data): never a `from` to match.
   if (rx.status !== "pending" && rx.status !== "approved") {

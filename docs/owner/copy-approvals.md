@@ -564,3 +564,12 @@ Facts are the owner's (handoff rows 7, 23, 24, 36); the wording is new and await
 - [ ] Privacy policy: who we are (licence, GSTIN), bulk-enquiry data, the named providers (MSG91, Resend, Vercel, MongoDB Atlas, Google, Razorpay), where data is stored, "We delete most personal data within 6 months (180 days)…" and one line per kind of data (`src/server/privacy/inventory.ts`)
 - [ ] Terms, "Liability and governing law": what we are responsible for, what we are not, the limit of the order's amount where the law allows one, the rights nothing limits (death or injury, fraud, a defective medicine, the Consumer Protection Act, 2019), Indian law, the courts at Delhi, and the consumer commission
 - [ ] Home, example shipping label: "Aarvion Pharmaceuticals, New Delhi" (was "…, Patparganj, New Delhi 110092")
+
+## Build D4: the admin role and the hold message (2026-12-19)
+
+All awaiting owner approval. Staff strings are in `src/components/admin/admin-copy.ts` (`rx.review`).
+- [ ] SMS `rx_rejected`, reworded: "Aarvion: we could not approve the prescription for order {#var#}, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}"
+- [ ] Email `rx_rejected`, reworded: "Order <number> is cancelled"; "We could not approve the prescription for your order, so the order is cancelled. If you paid online, we will refund the full amount to the account you paid from. If you chose cash on delivery, there is nothing to pay."; "The order page says why. You can order again with a new prescription."
+- [ ] `on_hold` (SMS and email), NEW type with the words `rx_rejected` had: "Aarvion: order {#var#} is on hold and needs your attention. See what to do next: {#var#}"; staff label "On hold" (`messages.types`)
+- [ ] Staff, a pharmacist account with no number: "A pharmacist account needs a registration number before it can decide prescriptions. Ask an admin to add it." (was "Only a registered pharmacist can decide prescriptions.")
+- [ ] Staff, decided already: "Someone else has already decided this prescription." (was "Another pharmacist …"); the record's label "Decided by" (was "Pharmacist") with "<name> (<role>)" and ", reg. <number>" only when there is one

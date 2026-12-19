@@ -60,7 +60,8 @@ Do this on each database (`aarvion_preview`, `aarvion_prod`) after `pnpm db:inde
   pass `--name`, `--reg-no` or `--no-reg-no`. A role change signs them out everywhere; they sign
   in again to get the new role.
 - `--role operations` (orders, queues, returns, notifications) and `--role admin` (everything)
-  work the same way; a registration number is optional for them.
+  work the same way. An admin decides prescriptions too, with no registration number: the decision
+  records their name and role, and a number only if one is set.
 
 ## Change a name or registration number
 

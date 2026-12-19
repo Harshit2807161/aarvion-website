@@ -65,16 +65,15 @@ describe("GET /api/admin/me", () => {
     });
   });
 
-  it("gives an admin with a registration number all twelve capabilities", async () => {
-    const { cookie } = await seedStaff("admin", { regNo: "DMC-99" });
+  it("gives an admin every capability, without a registration number", async () => {
+    const { cookie } = await seedStaff("admin");
     expect((await (await me(cookie)).json()).caps).toEqual([...STAFF_CAPS]);
   });
 
-  it("leaves rx.decide out for staff without a registration number", async () => {
-    const { cookie } = await seedStaff("admin");
+  it("leaves rx.decide out for a pharmacist without a registration number", async () => {
+    const { cookie } = await seedStaff("pharmacist", { regNo: null });
     const caps = (await (await me(cookie)).json()).caps as string[];
-    expect(caps).toHaveLength(13);
-    expect(caps).not.toContain("rx.decide");
+    expect(caps).toEqual(["dashboard.read", "rx.read", "rx.file", "orders.read"]);
   });
 
   it("falls back to the user's name, then a fixed label, without a staff profile", async () => {
@@ -124,7 +123,7 @@ describe("requireStaff", () => {
   });
 
   // D1 review carry: the guard reads the staff profile from the stored user, so rx.decide works.
-  it("uses the stored staff profile: rx.decide needs a registration number", async () => {
+  it("uses the stored staff profile: a pharmacist needs a registration number for rx.decide, an admin does not", async () => {
     const reg = await seedStaff("pharmacist", { regNo: "DMC-12345" });
     expect((await requireStaff(req(reg.cookie), "rx.decide")).role).toBe("pharmacist");
     const unreg = await seedStaff("pharmacist", { regNo: null });
@@ -132,12 +131,10 @@ describe("requireStaff", () => {
       status: 403,
     });
     expect((await requireStaff(req(unreg.cookie), "rx.read")).role).toBe("pharmacist");
-    const admin = await seedStaff("admin");
-    await expect(requireStaff(req(admin.cookie), "rx.decide")).rejects.toMatchObject({
-      status: 403,
-    });
     // A registration number added later counts on the next request (read fresh).
-    await rawSet(admin.user, { staff: { displayName: "A", pharmacistRegNo: "DMC-7" } });
+    await rawSet(unreg.user, { staff: { displayName: "A", pharmacistRegNo: "DMC-7" } });
+    expect((await requireStaff(req(unreg.cookie), "rx.decide")).role).toBe("pharmacist");
+    const admin = await seedStaff("admin");
     expect((await requireStaff(req(admin.cookie), "rx.decide")).role).toBe("admin");
   });
 });

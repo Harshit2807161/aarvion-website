@@ -59,12 +59,13 @@ describe("vercelBuildNotes (H16 m2)", () => {
       "refunded",
       "out_of_stock",
       "returned_to_sender",
+      "on_hold",
     ].map((t) => [t, `${t.replace(/_/g, "").slice(0, 6)}Tmpl01`]),
   );
   it("names each SMS template missing from MSG91_TEMPLATES in production, never an id", () => {
     const notes = vercelBuildNotes(GOOD_PROD);
     expect(notes).toHaveLength(1);
-    expect(notes[0]).toMatch(/MSG91_TEMPLATES has no id for: order_placed, .*returned_to_sender/);
+    expect(notes[0]).toMatch(/MSG91_TEMPLATES has no id for: order_placed, .*on_hold/);
     expect(notes[0]).not.toContain("otpTemplate0001");
   });
   it("says nothing when every template is there, outside production, or without msg91", () => {

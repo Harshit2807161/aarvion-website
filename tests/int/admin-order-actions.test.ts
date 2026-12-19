@@ -350,7 +350,7 @@ describe("stale screens and double clicks", () => {
 });
 
 describe("hold", () => {
-  it("puts an order on hold for an Rx query: one status row and an rx_rejected message pair", async () => {
+  it("puts an order on hold for an Rx query: one status row and an on_hold message pair", async () => {
     const staff = await staffCtx();
     const o = await seedOrder({ status: "confirmed" });
     const res = await actOnOrder({
@@ -363,7 +363,7 @@ describe("hold", () => {
     const stored = await reread(o);
     expect(stored.status).toBe("on_hold");
     expect(stored.statusHistory.at(-1)).toMatchObject({ reason: "rx_query", by: "staff" });
-    expect(await outbox(stored)).toEqual(["rx_rejected:email", "rx_rejected:sms"]);
+    expect(await outbox(stored)).toEqual(["on_hold:email", "on_hold:sms"]);
   });
 
   it("refuses a hold on an order that needs no Rx (R8), writing nothing", async () => {
