@@ -110,9 +110,7 @@ describe("CategoryBento (static composition, C3)", () => {
   it("has no coming-soon tile while every area is live, and lists them in a non-link tile otherwise", () => {
     expect(setup().querySelector(".tile-soon")).toBeNull();
     const soon = setup(
-      CATEGORY_LIST.map((c) =>
-        c.slug === "urology" ? { ...c, status: "coming_soon" as const } : c,
-      ),
+      CATEGORY_LIST.map((c) => (c.slug === "urology" ? { ...c, status: "coming_soon" as const } : c)),
     ).querySelector(".tile-soon");
     expect(soon?.tagName).toBe("DIV");
     expect(soon?.getAttribute("data-in")).toBe(".16 .37 out");

@@ -62,9 +62,7 @@ describe("tileList", () => {
   });
 
   it("strips the Eye Drops suffix", () => {
-    expect(tileList(group("ophthalmology"))).toBe(
-      "Hyloage, Hyloage-PG, Sysnet Ultra, Caftop and 1 more",
-    );
+    expect(tileList(group("ophthalmology"))).toBe("Hyloage, Hyloage-PG, Sysnet Ultra, Caftop and 1 more");
   });
 
   it("names every product of a short list whole", () => {
@@ -141,12 +139,7 @@ describe("bentoTiles", () => {
 
   it("spans the extra cells so each row of four is full", () => {
     const without = (slugs: string[]) =>
-      bentoTiles(
-        homeModel(
-          products.filter((p) => !slugs.includes(p.category)),
-          CATEGORY_LIST,
-        ),
-      )
+      bentoTiles(homeModel(products.filter((p) => !slugs.includes(p.category)), CATEGORY_LIST))
         .filter((t) => t.tile.startsWith("tile-more"))
         .map((t) => t.tile.replace("tile-more ", ""));
     expect(without(["urology"])).toEqual(["tile-span-2", "tile-span-2"]);
