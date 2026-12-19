@@ -7,7 +7,7 @@ import { announce } from "@/components/feedback/live-region";
 import { ROUTES } from "@/config/routes";
 import { cartCount } from "@/lib/cart/cart";
 import { cartStore } from "@/lib/cart/store";
-import { useCartLines } from "@/lib/cart/use-cart-lines";
+import { useCartLines, useCartPending } from "@/lib/cart/use-cart-lines";
 import { CART_SENTENCES } from "./cart-sentences";
 
 // The drawer loads through the CartSync chunk's `import()`, which first-load code already has, so
@@ -50,6 +50,8 @@ function Opening() {
  */
 export function CartPill() {
   const count = cartCount(useCartLines());
+  // A signed-in cart still loading is named just "Cart", with no count, never "empty" (V2 m1).
+  const pending = useCartPending();
   const countRef = useRef<HTMLSpanElement>(null);
   const ref = useRef<HTMLAnchorElement>(null);
   // undefined until the first open: only then is the drawer mounted (and its chunk loaded).
@@ -83,7 +85,11 @@ export function CartPill() {
         href={ROUTES.cart}
         onClick={onClick}
         aria-label={
-          count === 0 ? "Cart, empty" : `Cart, ${count} ${count === 1 ? "pack" : "packs"}`
+          pending
+            ? "Cart"
+            : count === 0
+              ? "Cart, empty"
+              : `Cart, ${count} ${count === 1 ? "pack" : "packs"}`
         }
       >
         <Icon name="cart" />
@@ -94,7 +100,9 @@ export function CartPill() {
         <span
           ref={countRef}
           className="cart-count"
-          data-count={count}
+          data-count={pending ? "" : count}
+          // No badge rather than a wrong "0"; hidden, not removed, so the pill keeps its width.
+          style={pending ? { visibility: "hidden" } : undefined}
           aria-hidden="true"
           onAnimationEnd={(e) => e.currentTarget.classList.remove("bump")}
         />

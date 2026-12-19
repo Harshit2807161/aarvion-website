@@ -23,6 +23,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchSessionState } from "@/components/auth/session-state";
 import { buttonClass } from "@/components/base/button-class";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
@@ -227,14 +228,23 @@ export function CheckoutPage() {
   /**
    * Reads the checkout. `silent` is a re-read behind a form the customer is filling in: it never
    * shows the loading or failed panels (they would unmount the form and lose what was typed), and
-   * a failed one changes nothing.
+   * a failed one changes nothing. The first read asks for the session first, so a guest gets
+   * the sign-in panel without a 401 from the checkout API in the console (V1 6); "could not find
+   * out" still tries the checkout.
    */
   const read = useCallback(
     (silent = false) => {
       reading.current?.abort();
       const ctrl = new AbortController();
       reading.current = ctrl;
-      void getCheckout().then((r) => {
+      const session = silent ? Promise.resolve(null) : fetchSessionState();
+      void session.then(async (s) => {
+        if (ctrl.signal.aborted) return;
+        if (s?.state === "out") {
+          report(null);
+          return setLoad({ kind: "out" });
+        }
+        const r = await getCheckout();
         if (ctrl.signal.aborted) return;
         if (silent && !r.ok) return;
         report(r.ok ? readOf(r.view) : null);
@@ -301,7 +311,7 @@ export function CheckoutPage() {
   if (load.kind === "out") {
     return (
       <EmptyState
-        count="In"
+        icon="user"
         title={C.signInTitle}
         actions={
           <Link className={buttonClass()} href={LOGIN_HREF}>

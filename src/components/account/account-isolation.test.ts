@@ -15,7 +15,7 @@ const root = path.resolve(import.meta.dirname, "../../..");
  */
 const LAZY_BODIES = new Map([
   ["src/components/rx/rx-page.tsx", ["sign-in-panel", "use-signed-out-watch"]],
-  ["src/components/orders/order-list.tsx", ["use-signed-out-watch"]],
+  ["src/components/orders/order-list.tsx", ["sign-in-panel", "use-signed-out-watch"]],
   ["src/components/orders/order-detail.tsx", ["use-signed-out-watch"]],
 ]);
 const BODY_IMPORTERS = new Map([

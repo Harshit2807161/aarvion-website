@@ -20,7 +20,11 @@
 .toast.is-leaving { opacity: 0; transform: translateY(12px); transition-duration: 220ms; }
 @starting-style { .toast { opacity: 0; transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { @starting-style { .toast { transform: none; } } .toast.is-leaving { transform: none; } }
-/* Above the /cart phone dock while it shows (the prototype's `body.dock-on`, flows.css line 849), read
-   from the dock itself with :has() so no script sets a body class. The cart drawer needs no offset:
-   nothing raises a toast while it is open (its Checkout closes it before the sign-in dialog opens). */
-@media (max-width: 720px) { body:has(.dock.is-shown) .toasts { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); } }
+/* Phones: at the top, entering from above, so a toast never covers the primary button of a bottom
+   sheet, a form or the /cart dock (V2 m8; deviation from the prototype's bottom-centre, whose
+   `body.dock-on` lift this replaces). */
+@media (max-width: 720px) { .toasts { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; } }
+@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
+  @starting-style { .toast { transform: translateY(-100%); } }
+  .toast.is-leaving { transform: translateY(-12px); }
+}
