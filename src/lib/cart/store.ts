@@ -4,6 +4,7 @@ import type { createQuoter } from "./guest-quote";
 import type { Host, UserMode } from "./user-mode";
 import {
   CART_GUEST_STORAGE_KEY,
+  CART_SIGNED_IN_HINT_KEY as HINT,
   applyCart,
   type CartAction,
   type CartBlock,
@@ -72,6 +73,7 @@ let quoteSeq = 0; // bumped on every cart change: a quote reply for an older gen
 let quoter: ReturnType<typeof createQuoter> | null = null; // loaded on demand, see guest-quote.ts
 let loadingQuoter: Promise<ReturnType<typeof createQuoter>> | null = null;
 let mode: CartMode = "unknown";
+let settled = false; // the page's first session check has ended, whatever it found (`settle`)
 let user: UserMode | null = null; // the signed-in half, loaded on demand (user-mode.ts)
 let loadingUser: Promise<UserMode> | null = null;
 let signInPromise: Promise<SignInResult> | null = null;
@@ -191,6 +193,24 @@ export const cartStore = {
   getMode(): CartMode {
     return mode;
   },
+  /**
+   * True while a cart that was signed in on this device's last visit has not loaded yet: the UI
+   * shows a neutral wait, never "empty" (V2 m1). A guest who never signed in is never pending, and
+   * it ends at `settle()` even if the cart never loaded (offline, a failed sign-in or chunk).
+   */
+  isPending(): boolean {
+    try {
+      return !settled && mode === "unknown" && localStorage.getItem(HINT) === "1";
+    } catch {
+      return false;
+    }
+  },
+  /** Ends `isPending` for this page view: called once the first session check is over, or on a timeout. */
+  settle(): void {
+    if (settled) return;
+    settled = true;
+    notify();
+  },
   /** The last priced view (the server's when signed in, else a quote of the guest lines), or null before one exists. Check `isViewStale()` before showing totals as current. */
   getView(): CartView | null {
     return view;
@@ -280,6 +300,7 @@ export function resetCartStore(): void {
   viewStale = false;
   quoteSeq++;
   mode = "unknown";
+  settled = false;
   user?.abandon();
   user = null;
   loadingUser = null;

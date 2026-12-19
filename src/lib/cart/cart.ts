@@ -20,6 +20,13 @@ export type { CartBlock };
 /** sessionStorage key for the guest cart, `{ "lines": [{ "slug", "qty" }] }`. The "v1" is the shape version: bump it, never reinterpret. */
 export const CART_GUEST_STORAGE_KEY = "aarv-cart-guest-v1";
 
+/**
+ * localStorage flag ("1") set when a signed-in cart loads and cleared when the store drops to
+ * guest. It holds nothing personal: on the next load it only says "this cart is probably a
+ * signed-in one", so the header and Add to cart wait for it instead of showing it as empty.
+ */
+export const CART_SIGNED_IN_HINT_KEY = "aarv-cart-user";
+
 /** Packs per product slug. Absent means none; a stored 0 is never kept. */
 export type CartLines = Readonly<Record<string, number>>;
 

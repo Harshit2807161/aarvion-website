@@ -10,10 +10,13 @@ import { pricedLine } from "../../../tests/helpers/cart";
 import { addressView } from "../../../tests/helpers/address";
 import { rxListItem } from "../../../tests/helpers/rx-list-item";
 import type { RxUploadFormProps } from "@/components/rx/rx-upload-form";
+import { fetchSessionState } from "@/components/auth/session-state";
 import { addAddress, getCheckout } from "./checkout-api";
 
 vi.mock("./checkout-api", () => ({ getCheckout: vi.fn(), addAddress: vi.fn() }));
 const get = vi.mocked(getCheckout);
+vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
+const session = vi.mocked(fetchSessionState);
 
 // R6's form has its own tests; here a stand-in that reports one upload.
 const UPLOADED = rxListItem({ id: "ffffffffffffffffffffffff", patientName: "Meera Iyer" });
@@ -45,6 +48,7 @@ const text = () => document.body.textContent!.replace(/\s+/g, " ");
 
 beforeEach(() => {
   vi.resetAllMocks();
+  session.mockResolvedValue({ state: "in", name: "Asha", id: "aaa" });
 });
 
 describe("/checkout page shell", () => {
@@ -80,6 +84,24 @@ describe("CheckoutPage", () => {
     const link = await screen.findByRole("link", { name: "Sign in" });
     expect(link.getAttribute("href")).toBe("/login?next=%2Fcheckout");
     expect(document.querySelector(".co-grid")).toBeNull();
+  });
+
+  it("a guest gets the panel from the session alone: no 401 from the checkout API (V1 6)", async () => {
+    session.mockResolvedValue({ state: "out" });
+    page();
+    expect(await screen.findByRole("link", { name: "Sign in" })).toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+    // A person glyph in the well, not the letters "In".
+    const well = document.querySelector(".well--empty")!;
+    expect(well.textContent).toBe("");
+    expect(well.querySelector("svg")).not.toBeNull();
+  });
+
+  it("a session that could not be read still tries the checkout", async () => {
+    session.mockResolvedValue({ state: "unknown" });
+    loaded();
+    page();
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
   });
 
   it("an empty cart: the empty state with a link to the cart", async () => {

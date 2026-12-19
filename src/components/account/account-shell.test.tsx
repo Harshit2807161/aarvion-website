@@ -5,6 +5,7 @@ import { findClaims } from "../../../tests/helpers/claims";
 import { ACCOUNT_COPY } from "./account-copy";
 import { ACCOUNT_ROUTES, ACCOUNT_SECTIONS, type AccountSection } from "./account-routes";
 import { AccountShell } from "./account-shell";
+import { SignInPanel } from "./sign-in-panel";
 
 vi.mock("@/components/auth/sign-out-button", () => ({
   SignOutButton: ({ className }: { className?: string }) => (
@@ -101,5 +102,45 @@ describe("AccountShell", () => {
     );
     expect(container.querySelector("[aria-live]")).toBeNull();
     expect(container.querySelector("[role=status], [role=alert]")).toBeNull();
+  });
+});
+
+describe("AccountShell signed out (V2 m6)", () => {
+  it("leaves Sign out out while the section shows its sign-in panel, and brings it back after", () => {
+    const { rerender } = render(
+      <AccountShell current="profile">
+        <SignInPanel next="/account" />
+      </AccountShell>,
+    );
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(screen.getByRole("navigation", { name: ACCOUNT_COPY.rail })).toBeInTheDocument();
+    rerender(
+      <AccountShell current="profile">
+        <p>signed in</p>
+      </AccountShell>,
+    );
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+});
+
+describe("AccountShell on a phone (V2 m9)", () => {
+  it("scrolls the row of tabs so the current one is in view, centred", () => {
+    const proto = HTMLElement.prototype;
+    const spies = [
+      vi.spyOn(proto, "scrollWidth", "get").mockReturnValue(600),
+      vi.spyOn(proto, "clientWidth", "get").mockReturnValue(390),
+      vi.spyOn(proto, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const current = this.getAttribute("aria-current") === "page";
+        return { left: current ? 420 : 0, width: current ? 90 : 390 } as DOMRect;
+      }),
+    ];
+    render(
+      <AccountShell current="orders">
+        <p>body</p>
+      </AccountShell>,
+    );
+    const row = screen.getByRole("navigation", { name: ACCOUNT_COPY.rail });
+    expect(row.scrollLeft).toBe(420 - (390 - 90) / 2);
+    spies.forEach((s) => s.mockRestore());
   });
 });

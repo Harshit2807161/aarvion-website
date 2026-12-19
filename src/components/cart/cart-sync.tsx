@@ -6,6 +6,7 @@ import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { announce } from "@/components/feedback/live-region";
 import { cartStore, type CartIssue } from "@/lib/cart/store";
 import { CART_LIMITS } from "@/lib/cart/cart";
+import { setSignedInHint } from "@/lib/cart/signed-in-hint";
 import { CART_SENTENCES } from "./cart-sentences";
 
 /**
@@ -102,6 +103,8 @@ export function CartSync({ slugs }: { slugs: readonly string[] }) {
 
     const signIn = () => {
       void cartStore.signIn().then((r) => {
+        // The cart is loaded, or it failed: either way a "pending" cart must not wait any longer.
+        cartStore.settle();
         // The code or the network failed: try once more when the tab wakes up or the network returns.
         // A 401 (signed out) is not retried.
         if (alive && r.retry) retrySignIn = true;
@@ -111,12 +114,14 @@ export function CartSync({ slugs }: { slugs: readonly string[] }) {
       void fetchSessionState().then((session) => {
         if (!alive) return;
         if (session.state === "in") return signIn();
+        cartStore.settle(); // nobody, or could not find out: the guest cart stands for now
         if (session.state === "unknown") {
           retryUnknown = true; // ask once more the next time the tab wakes up or the network returns
           return;
         }
         retryUnknown = false;
         cartStore.toGuest(true); // a no-op if a sign-in finished while this answer was on its way
+        if (cartStore.getMode() === "guest") setSignedInHint(false);
         if (dropUnsold(new Set(known.current))) say(COPY.removed);
       });
     check();

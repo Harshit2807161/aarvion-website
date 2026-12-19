@@ -520,6 +520,19 @@ The site now shows only the owner's own Aarvion pack photos, so copy about Win2A
 - [x] Removed: the home FAQ item "Why do some packs say Win2Age Pharma?" and the footer link "Why some packs say Win2Age" (no product photo on the site shows a Win2Age pack).
 - [x] Eye drops banner (`src/lib/catalogue/banners.ts`), NEW: the line "Hyloage, Hyloage-PG and Sysnet Ultra." (was "Hyloage, Sysnet Ultra, Caftop and Oloage-KT.") and the image's alt text "Hyloage and Hyloage-PG eye drop packs on a stone pedestal, Sysnet Ultra on a taller one behind".
 
+## Fix PR A: sign-in, account, checkout and order pages (2026-12-19 vision pass)
+
+Awaiting owner approval. Plain wording, no medical claims.
+- [ ] Code step after a resend cooldown (`login-copy.ts`, `codeSentEarlier` + `codeSentEarlierTail`), NEW: "We sent a code to <number or email> a moment ago. Use that code, or ask for a new one when the timer ends." (replaces "We sent a 6-digit code to …" when no code went out this time).
+- [ ] The /login page now also shows the existing toast "Signed in as <first name>" after a sign-in (same words as the header dialog's).
+- [ ] Order page after an online payment that did not go through (`order-copy.ts`, `head.payFailed`), NEW: title "Your payment didn’t go through"; line "If money left your account, it will be applied to this order or refunded. To pay now, use Pay now: an order that is not paid within 60 minutes is cancelled." Shown only while the server has no payment recorded for the order; it never claims no money was taken (a late UPI capture is applied by the webhook or reconcile job, or refunded).
+- [ ] Packed order (`actions.packedWhy`, `actions.help`), NEW: "This order is packed, so it can’t be cancelled now." with the link "Contact us for help" (to /contact).
+- [ ] Delivered cash-on-delivery order with the cash recorded (`payment.paidCash`, `payment.paidCashNote`), NEW: tag "Paid in cash"; note "You paid ₹X in cash on delivery."
+- [ ] `head.rx.sub`, changed: "A pharmacist is checking that your prescription covers each medicine." (was "They’re checking …", which had no subject).
+- [ ] Product page: at a limit, the existing spoken sentence now also shows under the stepper ("An order can hold up to 20 packs." or "You can order up to 10 packs of <name>.").
+- [ ] Cart pill while a signed-in cart loads: its accessible name is "Cart" (no count) until the cart is known.
+- [ ] Add to cart pressed while a signed-in cart is still loading (`CART_SENTENCES.loading`), NEW, spoken: "Your cart is still loading."
+
 ## Storefront phone polish (final pass, PR B), awaiting owner approval
 
 - [ ] Removed: the header search's "Strength 50 / 100 / 200" chip row (it showed Sacuwin's strengths whatever was searched). A strength is typed in the search instead ("sacuwin 100").
