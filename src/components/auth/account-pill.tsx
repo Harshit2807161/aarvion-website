@@ -4,7 +4,8 @@
  * The header's account control (prototype `.sh-acct`, styles in src/styles/header.css), passed to
  * `StoreHeader`'s `account` slot by `withStoreChrome`. It renders signed out first (a real link to
  * /login, so it works without JS and for a modified click), asks `fetchSession()` once the page
- * is idle, and then shows either "Sign in" or the account with the shopper's initial; the 7.5rem
+ * is idle (and again on every `SIGNED_IN_EVENT`, such as the /login page's), and then shows
+ * either "Sign in" or the account with the shopper's initial; the 7.5rem
  * width is the same either way, so the header never shifts.
  *
  * A plain click on "Sign in" opens the sign-in dialog instead of leaving the page. The dialog and
@@ -25,6 +26,7 @@ import {
 import { Icon } from "@/components/base/icon";
 import { ROUTES } from "@/config/routes";
 import { fetchSession } from "./api";
+import { SIGNED_IN_EVENT } from "./events";
 import { loadLoginDialog } from "./load-login-dialog";
 import type { LoginDialogProps } from "./login-dialog";
 
@@ -89,6 +91,12 @@ export function AccountPill() {
     void fetchSession().then(setUser);
   }, []);
   useEffect(() => whenIdle(refresh), [refresh]);
+  // The pill lives in the persistent layout, so a sign-in on the /login page (which then soft-
+  // navigates) never remounts it: ask again whenever anyone announces a sign-in.
+  useEffect(() => {
+    window.addEventListener(SIGNED_IN_EVENT, refresh);
+    return () => window.removeEventListener(SIGNED_IN_EVENT, refresh);
+  }, [refresh]);
 
   const show = useCallback(async (nextPath?: string, returnFocusId?: string) => {
     loading.current ??= loadLoginDialog();
@@ -149,13 +157,7 @@ export function AccountPill() {
         </Link>
       )}
       {Dialog ? (
-        <Dialog
-          open={open}
-          onOpenChange={setOpen}
-          next={next}
-          onSignedIn={refresh}
-          returnFocusTo={returnTo}
-        />
+        <Dialog open={open} onOpenChange={setOpen} next={next} returnFocusTo={returnTo} />
       ) : null}
     </>
   );

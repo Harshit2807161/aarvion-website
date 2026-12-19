@@ -42,6 +42,10 @@ export const LOGIN_COPY = {
   sending: "Sending code…",
   codeTitle: "Enter the code",
   codeSent: "We sent a 6-digit code to",
+  // Added in fix PR A (V2 m7), awaiting the owner's approval: a send refused for the 30 s resend
+  // cooldown sends nothing, so the step must not say a code was just sent.
+  codeSentEarlier: "We sent a code to",
+  codeSentEarlierTail: "a moment ago. Use that code, or ask for a new one when the timer ends.",
   change: "Change",
   codeLabel: "6-digit code",
   codeHint: "The code works for 5 minutes. You can paste it.",

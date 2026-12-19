@@ -4,6 +4,7 @@ import type { createQuoter } from "./guest-quote";
 import type { Host, UserMode } from "./user-mode";
 import {
   CART_GUEST_STORAGE_KEY,
+  CART_SIGNED_IN_HINT_KEY as HINT,
   applyCart,
   type CartAction,
   type CartBlock,
@@ -135,6 +136,14 @@ function scheduleQuote(): void {
     .catch(() => globalThis.addEventListener?.("online", scheduleQuote, { once: true }));
 }
 
+/** Sets or clears the signed-in hint (`CART_SIGNED_IN_HINT_KEY`); blocked storage just skips it. */
+function hint(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(HINT, "1");
+    else localStorage.removeItem(HINT);
+  } catch {}
+}
+
 /** What the lazily loaded user mode may change here. */
 const host: Host = {
   setLines(lines) {
@@ -142,6 +151,7 @@ const host: Host = {
   },
   setMode(m) {
     mode = m;
+    hint(true); // user mode only sets "user"
   },
   setView(v) {
     view = v;
@@ -190,6 +200,17 @@ export const cartStore = {
   },
   getMode(): CartMode {
     return mode;
+  },
+  /**
+   * True while a cart that was signed in on this device's last visit has not loaded yet: the UI
+   * shows a neutral wait, never "empty" (V2 m1). A guest who never signed in is never pending.
+   */
+  isPending(): boolean {
+    try {
+      return mode === "unknown" && localStorage.getItem(HINT) === "1";
+    } catch {
+      return false;
+    }
   },
   /** The last priced view (the server's when signed in, else a quote of the guest lines), or null before one exists. Check `isViewStale()` before showing totals as current. */
   getView(): CartView | null {
@@ -247,6 +268,7 @@ export const cartStore = {
   toGuest(keepLines = false): void {
     if (keepLines && mode === "user") return;
     mode = "guest";
+    hint(false);
     user?.abandon();
     cache = keepLines ? (cache ?? readGuest()) : toRecord([]);
     if (!keepLines) writeGuest(cache);

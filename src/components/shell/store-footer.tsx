@@ -26,14 +26,19 @@ function FootLink({ href, children }: { href: string; children: string }) {
 
 /**
  * The store footer, ported from the prototype's chromeFoot. A server component: pass the
- * live categories (the root layout reads them from the cached catalogue).
+ * live categories (the root layout reads them from the cached catalogue) and `onlinePayments`,
+ * the same switch the checkout reads (`onlinePaymentsEnabled()`, passed in by the app layouts
+ * because components never import that server module), so the "Pay with" line never disagrees
+ * with what checkout offers (V2 m11). Without it, `config.onlinePayments` stands.
  */
 export function StoreFooter({
   categories,
   config = SITE_CONFIG,
+  onlinePayments = config.onlinePayments,
 }: {
   categories: readonly Category[];
   config?: SiteConfig;
+  onlinePayments?: boolean;
 }) {
   const { legalName, address, copyrightYear, customerCare: care } = config;
   // Licence numbers may be several; print them as one comma-separated line.
@@ -133,7 +138,7 @@ export function StoreFooter({
         </dl>
       </div>
       <div className="wrap foot-pay">
-        {config.onlinePayments ? (
+        {onlinePayments ? (
           <>
             <p className="foot-pay-label">Pay with</p>
             <ul className="pay">

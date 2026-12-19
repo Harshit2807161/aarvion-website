@@ -199,7 +199,14 @@ describe("sending", () => {
       sentAt: T + 22_000 - 30_000,
       error: null,
       busy: false,
+      // No code went out now: the step must say the earlier one is the one to use (V2 m7).
+      sentEarlier: true,
     });
+    const resent = loginReducer(loginReducer(s, { type: "resendStart" }), {
+      type: "sendOk",
+      now: T + 22_000,
+    });
+    expect(resent).toMatchObject({ step: "code", sentEarlier: false });
     const noWait = loginReducer(sending(), { type: "sendFail", error: "resend_cooldown", now: T });
     expect(noWait).toMatchObject({ step: "code", resendAt: T + 30_000 });
     expect(JSON.stringify(noWait)).not.toContain("NaN");

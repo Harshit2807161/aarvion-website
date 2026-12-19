@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "./api";
-import { CART_GUEST_STORAGE_KEY, CART_LIMITS, cartCount } from "./cart";
+import { CART_GUEST_STORAGE_KEY, CART_LIMITS, CART_SIGNED_IN_HINT_KEY, cartCount } from "./cart";
 import { cartStore, resetCartStore, type CartIssue } from "./store";
 
 vi.mock("./api", () => ({
@@ -46,6 +46,12 @@ beforeEach(() => {
     setItem: (k: string, v: string) => void data.set(k, v),
     removeItem: (k: string) => void data.delete(k),
     clear: () => data.clear(),
+  });
+  const local = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => local.get(k) ?? null,
+    setItem: (k: string, v: string) => void local.set(k, v),
+    removeItem: (k: string) => void local.delete(k),
   });
   vi.useFakeTimers();
   vi.resetAllMocks();
@@ -444,6 +450,49 @@ describe("signIn", () => {
     cartStore.toGuest(true);
     expect(cartStore.getMode()).toBe("user");
     expect(cartStore.getSnapshot()).toEqual({ a: 3 });
+  });
+});
+
+describe("isPending (a signed-in cart that has not loaded yet, V2 m1)", () => {
+  it("a guest who never signed in is not pending: the empty cart shows at once", () => {
+    expect(cartStore.getMode()).toBe("unknown");
+    expect(cartStore.isPending()).toBe(false);
+  });
+
+  it("after a sign-in on this device the next load is pending until the cart loads", async () => {
+    m.getCart.mockReturnValueOnce(ok({ a: 2 }));
+    await cartStore.signIn();
+    expect(localStorage.getItem(CART_SIGNED_IN_HINT_KEY)).toBe("1");
+    expect(cartStore.isPending()).toBe(false); // loaded
+
+    resetCartStore(); // a new page load: the hint survives, the cart is not known yet
+    expect(cartStore.isPending()).toBe(true);
+    const heard = vi.fn();
+    cartStore.subscribe(heard);
+    m.getCart.mockReturnValueOnce(ok({ a: 2 }));
+    await cartStore.signIn();
+    expect(cartStore.isPending()).toBe(false);
+    expect(heard).toHaveBeenCalled();
+  });
+
+  it("a load that finds nobody signed in drops the hint and stops pending, with a notify", () => {
+    localStorage.setItem(CART_SIGNED_IN_HINT_KEY, "1");
+    expect(cartStore.isPending()).toBe(true);
+    const heard = vi.fn();
+    cartStore.subscribe(heard);
+    cartStore.toGuest(true);
+    expect(cartStore.isPending()).toBe(false);
+    expect(localStorage.getItem(CART_SIGNED_IN_HINT_KEY)).toBeNull();
+    expect(heard).toHaveBeenCalled();
+  });
+
+  it("blocked storage is never pending", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+    });
+    expect(cartStore.isPending()).toBe(false);
   });
 });
 
