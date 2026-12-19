@@ -8,10 +8,10 @@ import { ObjectId, type Filter, type Sort } from "mongodb";
 import type { StaffRole } from "../auth/roles.ts";
 import { getDb } from "../db/client.ts";
 import { HttpError } from "../http.ts";
-import { RX_STATUS_AWAITING_CONFIRM } from "./rules.ts";
+import { RX_STATUS_AWAITING_CONFIRM, rxRejectEffect, type RxRejectEffect } from "./rules.ts";
 import { ORDERS_COLLECTION, type OrderDoc } from "../orders/orders.ts";
-import type { OrderStatus, PaymentMethod } from "../orders/status.ts";
 import { stripsOf } from "../orders/rules.ts";
+import type { OrderStatus, PaymentMethod, PaymentStatus } from "../orders/status.ts";
 import { itemsLabel } from "../orders/view.ts";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc, getRxById } from "../prescriptions/prescriptions.ts";
 import type { RxReview, RxStatus } from "../prescriptions/review.ts";
@@ -74,6 +74,11 @@ export type RxStaffView = Omit<RxQueueRow, "orders"> & {
   orders: {
     number: string;
     status: OrderStatus;
+    /** What rejecting (or revoking) now does to it, and its payment, for the staff confirmation. */
+    onReject: RxRejectEffect;
+    method: PaymentMethod;
+    paymentStatus: PaymentStatus;
+    payablePaise: number;
     lines: { name: string; packLabel: string; stripsPerPack: number; qty: number }[];
   }[];
 };
@@ -204,6 +209,10 @@ export async function getRxForStaff(id: ObjectId, now: Date): Promise<RxStaffVie
     orders: orders.map((o) => ({
       number: o.number,
       status: o.status,
+      onReject: rxRejectEffect(o.status),
+      method: o.payment.method,
+      paymentStatus: o.payment.status,
+      payablePaise: o.totals.payablePaise,
       lines: o.lines.map((l) => ({
         name: l.name,
         packLabel: l.packLabel,

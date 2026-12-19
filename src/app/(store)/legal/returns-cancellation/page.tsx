@@ -29,9 +29,9 @@ export default function ReturnsCancellationPage() {
 
       <LegalSection title="If your prescription is rejected">
         <p>
-          If the pharmacist rejects your prescription, the order is put on hold. If you paid online,
-          the order is refunded to the original payment method in 5–7 working days. A cash on
-          delivery order owes nothing. See the{" "}
+          If we cannot approve your prescription, the order is cancelled. If you paid online, the
+          full amount is refunded to the original payment method in 5–7 working days. A cash on
+          delivery order owes nothing. You can order again with a new prescription. See the{" "}
           <Link href={ROUTES.legal.prescription}>Prescription policy</Link>.
         </p>
       </LegalSection>

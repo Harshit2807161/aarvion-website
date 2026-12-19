@@ -8,6 +8,7 @@ import { cartStore } from "@/lib/cart/store";
 import { findClaims } from "../../../tests/helpers/claims";
 import { mockParams } from "../../../tests/helpers/navigation-mocks";
 import { ORDER_NUMBER, orderViewOf } from "../../../tests/helpers/order-view";
+import type { OrderView } from "@/server/orders/view";
 import { OrderDetail, POLL_MAX, POLL_MS } from "./order-detail";
 import { notifyClause, ORDER_COPY } from "./order-copy";
 import { cancelOrder, getOrder, payOrder, reorder } from "./orders-api";
@@ -496,6 +497,35 @@ describe("an online order", () => {
     expect(text()).toContain("Paid online");
     expect(text()).toContain("If the pharmacist can’t approve this order, you get a full refund.");
     expect(screen.queryByRole("button", { name: "Pay now" })).toBeNull();
+  });
+
+  it("cancelled by a rejected prescription: says so, why, the refund and how to order again (build D4)", async () => {
+    const base = orderViewOf("on_hold").rx!;
+    const view = (reason: "unreadable" | "other", payment: OrderView["payment"]) =>
+      orderViewOf("cancelled", {
+        payment,
+        canCancel: false,
+        cancel: { reason: "prescription_rejected", by: "staff" },
+        rx: { ...base, rejection: { reason, note: null } },
+      });
+    const { payment } = prepaid("placed");
+    await show(view("unreadable", { ...payment, status: "refund_pending" }));
+    const sub = document.querySelector(".band-sub")!.textContent!;
+    expect(sub).toMatch(
+      /^We couldn’t approve the prescription for this order\. ₹.* on its way back/,
+    );
+    expect(text()).toContain("We couldn’t approve your prescription, so this order is cancelled.");
+    expect(text()).toContain("We couldn’t read the prescription clearly.");
+    expect(text()).toContain("To order again, upload a new prescription");
+    expect(text()).not.toMatch(/pharmacist/i);
+    expect(findClaims(text())).toEqual([]);
+    expect(screen.getByRole("link", { name: "Upload a new prescription" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Re-order" })).toBeInTheDocument();
+    document.body.innerHTML = "";
+    await show(view("other", orderViewOf("placed").payment));
+    expect(document.querySelector(".band-sub")!.textContent).toBe(
+      "We couldn’t approve the prescription for this order. Nothing was charged.",
+    );
   });
 
   it("cancelled with a refund under way, then refunded", async () => {

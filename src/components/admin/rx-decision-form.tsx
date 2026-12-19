@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/base/button";
 import { Checkbox } from "@/components/form/checkbox";
 import { ErrorSummary, type SummaryError } from "@/components/form/error-summary";
 import { TextField } from "@/components/form/text-field";
 import { formatIstDay } from "@/components/rx/rx-page-copy";
+import { formatRupees } from "@/lib/format/rupees";
 import type { CascadeReport } from "@/server/admin/rx-review";
 import type { RxStaffView } from "@/server/admin/rx-queue";
 import type { RxRejectReason } from "@/server/prescriptions/review";
@@ -246,7 +247,21 @@ function ApproveForm({ send: sender, viewerStatus }: Wiring) {
 
 const REASONS = Object.keys(COPY.reasons) as RxRejectReason[];
 
-/** The reject form; for an approved Rx it is the revoke form (the heading and the button say so). */
+/** What rejecting does to a linked order and its money, as the server said when the page loaded. */
+function outcome(o: RxStaffView["orders"][number]): string {
+  const A = COPY.ask;
+  const prepaid = o.method === "prepaid";
+  const paid = prepaid && (o.paymentStatus === "paid" || o.paymentStatus === "refund_pending");
+  if (o.onReject === "hold") return A.hold(o.number, paid);
+  if (o.onReject === null) return A.stays(o.number, COPY.orderStatus[o.status]);
+  if (paid) return A.cancelRefund(o.number, formatRupees(o.payablePaise));
+  return prepaid ? A.cancelUnpaid(o.number) : A.cancelCod(o.number);
+}
+
+/**
+ * The reject form; for an approved Rx it is the revoke form (the heading and the button say so).
+ * Its button asks first, naming each order and any refund; only the answer sends the decision.
+ */
 function RejectForm({ rx, send: sender }: Wiring) {
   const revoke = rx.status === "approved";
   const [reason, setReason] = useState<RxRejectReason | "">("");
@@ -254,6 +269,17 @@ function RejectForm({ rx, send: sender }: Wiring) {
   const [errors, setErrors] = useState<SummaryError[]>([]);
   const [tries, setTries] = useState(0);
   const { busy, error, send } = sender;
+  const [asking, setAsking] = useState(false);
+  const question = useRef<HTMLParagraphElement>(null);
+  const open = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  // The pressed button is replaced: focus goes to the question, and back to the button on "Not now".
+  useEffect(() => {
+    if (asking) question.current?.focus();
+    else if (asked.current) open.current?.focus();
+    asked.current = asking;
+  }, [asking]);
+  const orders = rx.orders.filter((o) => o.status !== "cancelled");
   const group = useId();
   const reasonError = errors.find((e) => e.id === `rx-reason-${REASONS[0]}`)?.message;
   return (
@@ -265,9 +291,11 @@ function RejectForm({ rx, send: sender }: Wiring) {
         setTries((n) => n + 1);
         if (!reason) {
           setErrors([{ id: `rx-reason-${REASONS[0]}`, message: COPY.errors.reason }]);
+          setAsking(false);
           return;
         }
         setErrors([]);
+        if (!asking) return setAsking(true);
         void send({ decision: "reject", reason, ...(note.trim() ? { note: note.trim() } : {}) });
       }}
     >
@@ -315,12 +343,35 @@ function RejectForm({ rx, send: sender }: Wiring) {
           {error}
         </p>
       )}
-      <div className="decision-foot">
-        <p className="consequence">{revoke ? COPY.revokeConsequence : COPY.rejectConsequence}</p>
-        <Button variant="quiet" className="danger" type="submit" busy={busy && COPY.busy}>
-          {revoke ? COPY.revoke : COPY.reject}
-        </Button>
-      </div>
+      {asking ? (
+        <div className="reject-ask" role="group" aria-labelledby={`${group}-ask`}>
+          <p id={`${group}-ask`} ref={question} tabIndex={-1}>
+            <strong>{revoke ? COPY.ask.revoke : COPY.ask.reject}</strong>
+          </p>
+          <ul>
+            {orders.map((o) => (
+              <li key={o.number}>{outcome(o)}</li>
+            ))}
+            {orders.length === 0 && <li>{COPY.ask.none}</li>}
+          </ul>
+          {orders.some((o) => o.onReject !== null) && <p>{COPY.ask.message}</p>}
+          <div className="action-row">
+            <Button variant="quiet" className="danger" type="submit" busy={busy && COPY.busy}>
+              {revoke ? COPY.ask.yesRevoke : COPY.ask.yesReject}
+            </Button>
+            <Button variant="quiet" type="button" disabled={busy} onClick={() => setAsking(false)}>
+              {COPY.ask.back}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="decision-foot">
+          <p className="consequence">{COPY.rejectConsequence}</p>
+          <Button ref={open} variant="quiet" className="danger" type="submit">
+            {revoke ? COPY.revoke : COPY.reject}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

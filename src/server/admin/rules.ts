@@ -15,15 +15,26 @@ export const STAFF_HOLD_REASONS = ["rx_query"] as const;
 export type StaffHoldReason = (typeof STAFF_HOLD_REASONS)[number];
 
 /**
- * The hold reasons the system writes (never chosen by hand): the decision's cascade (`rejected`,
- * `revoked`) and a capture or COD placement that finds its Rx rejected (`notApproved`, which is
- * `orders.ts` `RX_NOT_APPROVED_HOLD_REASON`; a hold with it is cancelled and refunded after 7 days).
+ * The hold reasons never chosen by hand. `revoked` is the cascade's, for an order already confirmed
+ * or packed. `rejected` and `notApproved` are on orders held before a rejection cancelled them at
+ * once (2026-12-19); like any hold they are cancelled, and refunded if paid, after 7 days.
  */
 export const RX_HOLD_REASON = {
   rejected: "rx_rejected",
   revoked: "rx_revoked",
   notApproved: "prescription_not_approved",
 } as const;
+
+/**
+ * What rejecting a prescription does to an order on it, by the order's status (owner, 2026-12-19):
+ * one still waiting on it is cancelled at once; one already confirmed or packed (a revoked
+ * approval) is held; null is left as it is. The cascade and the staff confirmation both read this.
+ */
+export type RxRejectEffect = "cancel" | "hold" | null;
+export function rxRejectEffect(status: OrderStatus): RxRejectEffect {
+  if (status === "pending_payment" || status === "placed" || status === "on_hold") return "cancel";
+  return status === "confirmed" || status === "packed" ? "hold" : null;
+}
 
 /** The staff-only cancel codes; `orders.ts` `CANCEL_CODES` includes them. */
 export const STAFF_CANCEL_CODES = ["customer_request", "out_of_stock", "undeliverable"] as const;

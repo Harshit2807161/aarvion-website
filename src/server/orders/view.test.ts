@@ -149,6 +149,37 @@ describe("orderTimeline", () => {
     expect(steps.find((s) => s.key === "delivered")!.state).toBe("current");
   });
 
+  it("an order its rejected prescription cancelled shows the Rx step as rejected then", () => {
+    const o = order({
+      status: "cancelled",
+      cancel: { reason: "prescription_rejected", note: null, by: "staff" },
+      statusHistory: [h("placed", "cancelled", 30)],
+    });
+    expect(orderTimeline(o, rxListItem()).map((s) => [s.key, s.state, s.rx, s.at])).toEqual([
+      ["placed", "done", undefined, T0.toISOString()],
+      ["rx", "bad", "rejected", at(30).toISOString()],
+      ["cancelled", "bad", undefined, at(30).toISOString()],
+    ]);
+  });
+
+  it("orders a cancelled order's steps by time: confirmed, then the prescription rejected", () => {
+    const o = order({
+      status: "cancelled",
+      cancel: { reason: "prescription_rejected", note: null, by: "staff" },
+      statusHistory: [
+        h("placed", "confirmed", 10),
+        h("confirmed", "on_hold", 20),
+        h("on_hold", "cancelled", 30),
+      ],
+    });
+    expect(orderTimeline(o, rxListItem()).map((s) => s.key)).toEqual([
+      "placed",
+      "confirmed",
+      "rx",
+      "cancelled",
+    ]);
+  });
+
   it("a cancelled order ends at a bad cancelled step with no later steps", () => {
     const o = order({
       status: "cancelled",
