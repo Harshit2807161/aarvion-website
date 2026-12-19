@@ -31,6 +31,7 @@ describe("constants", () => {
       "refunded",
       "out_of_stock",
       "returned_to_sender",
+      "on_hold",
     ]);
     expect(NOTIFY_CHANNELS).toEqual(["sms", "email"]);
     expect(SMS_TEMPLATES).toEqual(["otp", ...NOTIFY_TYPES]);
@@ -50,9 +51,9 @@ describe("notifyTypeFor", () => {
     ["pending_payment", "placed", "order_placed"],
     ["placed", "confirmed", "rx_approved"],
     ["on_hold", "confirmed", "rx_approved"],
-    ["placed", "on_hold", "rx_rejected"],
-    ["confirmed", "on_hold", "rx_rejected"],
-    ["packed", "on_hold", "rx_rejected"],
+    ["placed", "on_hold", "on_hold"],
+    ["confirmed", "on_hold", "on_hold"],
+    ["packed", "on_hold", "on_hold"],
     ["packed", "shipped", "shipped"],
     ["shipped", "delivered", "delivered"],
     ["placed", "cancelled", "cancelled"],

@@ -563,7 +563,7 @@ const RX_LOCKED_EVENTS: ReadonlySet<OrderStoreEvent["type"]> = new Set([
 /**
  * The hold reason the store writes when an order goes live on an Rx that reads rejected (a
  * payment captured, or a COD placement committed, after the pharmacist's rejection). Reconcile's
- * 7-day auto-cancel with refund applies to it like any hold, and the customer gets `rx_rejected`.
+ * 7-day auto-cancel with refund applies to it like any hold, and the customer gets `on_hold`.
  */
 export const RX_NOT_APPROVED_HOLD_REASON = "prescription_not_approved";
 
@@ -718,7 +718,7 @@ export async function applyTransition(i: {
 /**
  * Holds `order` (just made `placed`, in `session`'s transaction) because its Rx reads rejected:
  * `hold` by `system` with `RX_NOT_APPROVED_HOLD_REASON`, through `applyTransition`, so the hold
- * writes its own `order.status` row and `rx_rejected` message, and a paid order is flagged
+ * writes its own `order.status` row and `on_hold` message, and a paid order is flagged
  * `refund_pending`. Throws if the hold is refused or conflicts (nothing of the caller's
  * transaction then commits): a `placed` order always has a hold edge.
  */

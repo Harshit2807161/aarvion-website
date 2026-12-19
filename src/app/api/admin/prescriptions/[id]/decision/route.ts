@@ -12,7 +12,7 @@ const UNCONFIRMED_RETRY_SEC = 5;
 
 /**
  * `POST /api/admin/prescriptions/[id]/decision` (`RxDecisionBody`). The guard is `rx.read`, not
- * `rx.decide` (ruling R5): a staff member without a registration number gets `decideRx`'s own 403
+ * `rx.decide` (ruling R5): a pharmacist without a registration number gets `decideRx`'s own 403
  * `pharmacist_reg_required`, which the page words. 200 `{ status, revoked, cascade }`; 404
  * `not_found`; 409 `decision_conflict` (the Rx is no longer in the body's `from` status: a stale screen or
  * another decision won) or `already_reviewed` (the conditional write missed after the check); 400 with the

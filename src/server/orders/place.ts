@@ -261,7 +261,7 @@ const isKeyReplay = (e: unknown) =>
  *    COD order on an Rx also reads that Rx under its lock (`lockRx`), so a pharmacist's decision
  *    committing meanwhile conflicts with the placement: if the Rx reads rejected here (rejected
  *    after the checks), the order is held at once (`holdForRejectedRx`, by `system`, with its
- *    `rx_rejected` message) and returned held; otherwise the decision's cascade sees it. An
+ *    `on_hold` message) and returned held; otherwise the decision's cascade sees it. An
  *    E11000 on the idempotency index is a concurrent call with the same key (the index is per
  *    user, so another user's key never collides): the first order is returned as a replay. Any other
  *    error, an unknown commit result included, is rethrown; a retry with the same key replays.

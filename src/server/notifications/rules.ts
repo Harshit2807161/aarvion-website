@@ -9,6 +9,7 @@ import type { OrderStatus } from "@/server/orders/status";
 export const NOTIFY_TYPES = [
   "order_placed",
   "rx_approved",
+  /** The prescription was rejected, so the order is cancelled (owner, 2026-12-19). */
   "rx_rejected",
   "shipped",
   "delivered",
@@ -18,6 +19,8 @@ export const NOTIFY_TYPES = [
   "out_of_stock",
   /** A shipped order the courier returned to us, cancelled `rto` (D24 I2). */
   "returned_to_sender",
+  /** Put on hold by staff, or a revoked approval: the customer must act. */
+  "on_hold",
 ] as const;
 export type NotifyType = (typeof NOTIFY_TYPES)[number];
 
@@ -49,7 +52,7 @@ export function notifyTypeFor(i: {
     case "confirmed":
       return i.rxRequired ? "rx_approved" : null;
     case "on_hold":
-      return "rx_rejected";
+      return "on_hold";
     case "shipped":
       return "shipped";
     case "delivered":

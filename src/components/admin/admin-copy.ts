@@ -140,7 +140,8 @@ export const ADMIN_COPY = {
       revokeTitle: "Revoke this approval?", // plan
       revoke: "Revoke", // plan
       noOrders: "No orders are linked to this prescription.", // awaiting owner approval
-      onlyPharmacist: "Only a registered pharmacist can decide prescriptions.", // prototype
+      needsRegNo:
+        "A pharmacist account needs a registration number before it can decide prescriptions. Ask an admin to add it.", // awaiting owner approval (build D4)
       doctorName: "Doctor's name", // plan
       doctorRegNo: "Doctor's registration no.", // plan
       rxDate: "Prescription date", // plan
@@ -190,17 +191,18 @@ export const ADMIN_COPY = {
         valid_until_out_of_range:
           "Valid until must be after today and no more than 6 months after the prescription date.",
         invalid_date: "One of the dates is not a real date.",
-        pharmacist_reg_required: "Only a registered pharmacist can decide prescriptions.",
-      } as Record<string, string>, // awaiting owner approval, except the last (prototype)
+        pharmacist_reg_required:
+          "A pharmacist account needs a registration number before it can decide prescriptions.",
+      } as Record<string, string>, // awaiting owner approval
       invalid: "The decision was refused. Check the details and try again.", // awaiting owner approval
-      alreadyDecided: "Another pharmacist has already decided this prescription.", // plan (awaiting owner approval)
+      alreadyDecided: "Someone else has already decided this prescription.", // awaiting owner approval (build D4)
       busy: "Sending…", // awaiting owner approval
       record: {
         doctor: "Doctor", // prototype
         doctorRegNo: "Doctor reg. no.", // prototype
         rxDate: "Rx date", // prototype
         validUntil: "Valid until", // prototype
-        pharmacist: "Pharmacist", // prototype
+        decidedBy: "Decided by", // awaiting owner approval (build D4)
         checked: "Checked", // prototype
         checkedValue: "Patient, medicines and strengths match the order items", // prototype
         decided: "Decided", // prototype
@@ -208,7 +210,9 @@ export const ADMIN_COPY = {
         note: "Note shown to the customer", // awaiting owner approval (was "Note sent": no message carries it)
         revoked: "Revoked", // awaiting owner approval
         noNote: "No note", // awaiting owner approval
-        regNo: (name: string, reg: string) => `${name}, reg. ${reg}`, // prototype
+        // The role is unknown on an old record, and only some reviewers have a number.
+        reviewer: (name: string, role: string | null, reg: string | null) =>
+          `${name}${role ? ` (${role})` : ""}${reg ? `, reg. ${reg}` : ""}`, // awaiting owner approval (build D4)
         expired: "This approval has expired. Orders cannot be confirmed, packed or shipped on it.", // awaiting owner approval
         final: "Decisions are final here and are written to the audit trail.", // prototype
       },
@@ -1236,13 +1240,14 @@ export const ADMIN_COPY = {
     types: {
       order_placed: "Order placed",
       rx_approved: "Prescription approved",
-      rx_rejected: "Prescription rejected",
+      rx_rejected: "Cancelled: prescription rejected", // build D4
       shipped: "Shipped",
       delivered: "Delivered",
       cancelled: "Cancelled",
       refunded: "Refunded",
       out_of_stock: "Cancelled: out of stock", // NEW (D24 I2)
       returned_to_sender: "Cancelled: returned to sender", // NEW (D24 I2)
+      on_hold: "On hold", // build D4
     } satisfies Record<NotifyType, string>, // awaiting owner approval
     channels: { sms: "SMS", email: "Email" } satisfies Record<NotifyChannel, string>, // awaiting owner approval
     status: {

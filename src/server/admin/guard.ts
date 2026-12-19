@@ -27,7 +27,7 @@ const isStaffRole = (role: string): role is StaffRole =>
  * 401 `unauthenticated` without a live session (idle, expired, revoked or suspended: `getAuth`),
  * then 403 `forbidden` unless the session is staff-kind (a customer session of a user promoted
  * since needs a fresh sign-in), the role read fresh from the database is a staff role, and that
- * user `can` use `cap`. `can` gets the stored staff profile, so `rx.decide` sees the pharmacist's
+ * user `can` use `cap`. `can` gets the stored staff profile, so `rx.decide` sees a pharmacist's
  * registration number. Writes no audit row.
  */
 export async function requireStaff(req: Request, cap: StaffCap): Promise<StaffContext> {

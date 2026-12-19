@@ -59,7 +59,7 @@ describe("can", () => {
     expect(can({ role: "operations" }, "orders.act")).toBe(true);
   });
 
-  it("lets only a staff member with a registration number decide a prescription", () => {
+  it("lets a pharmacist decide a prescription only with a registration number", () => {
     expect(can({ role: "pharmacist", ...reg(null) }, "rx.decide")).toBe(false);
     expect(can({ role: "pharmacist" }, "rx.decide")).toBe(false);
     expect(can({ role: "pharmacist", ...reg("") }, "rx.decide")).toBe(false);
@@ -69,10 +69,13 @@ describe("can", () => {
     expect(can({ role: "pharmacist", ...reg(null) }, "rx.file")).toBe(true);
   });
 
-  it("gives an admin every capability but rx.decide without a registration number", () => {
-    expect(can({ role: "admin", ...reg(null) }, "rx.decide")).toBe(false);
-    expect(can({ role: "admin", ...reg("DMC-12345") }, "rx.decide")).toBe(true);
-    expect(can({ role: "admin", ...reg(null) }, "products.edit")).toBe(true);
+  it("gives an admin every capability, deciding included, without a registration number", () => {
+    for (const cap of STAFF_CAPS) {
+      expect(can({ role: "admin" }, cap)).toBe(true);
+      expect(can({ role: "admin", ...reg(null) }, cap)).toBe(true);
+    }
+    // Operations keep their limits, with or without a number.
+    expect(can({ role: "operations", ...reg("DMC-12345") }, "rx.decide")).toBe(false);
   });
 
   it("never grants a customer anything, even with a staff profile", () => {
