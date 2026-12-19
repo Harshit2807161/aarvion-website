@@ -115,6 +115,24 @@ describe("the table", () => {
     expect(screen.getByText("Clear a filter to see all 3.")).toBeInTheDocument();
   });
 
+  it("searches the loaded products by name or slug, together with the filters (V3 m10)", async () => {
+    const { calls } = mockProductsApi();
+    await mountProducts();
+    const before = calls.length;
+    const box = screen.getByLabelText("Search");
+    fireEvent.change(box, { target: { value: "  bempt " } });
+    expect(bodyRows()).toHaveLength(1);
+    expect(within(bodyRows()[0]!).getByText("Bemptor 180")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "CAFTOP" } }); // the slug or the name, any case
+    expect(names()).toEqual(["CaftopFilm-coated tablet"]);
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "on" } });
+    expect(screen.getByText("No products match.")).toBeInTheDocument();
+    expect(screen.getByText("Clear the search or a filter to see all 3.")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "" } });
+    expect(bodyRows()).toHaveLength(2);
+    expect(calls.length).toBe(before); // a filter here, not another request
+  });
+
   it("moves between rows with the arrow keys (one row in the tab order)", async () => {
     mockProductsApi();
     await mountProducts();

@@ -68,6 +68,8 @@ function Products() {
   const [hiding, setHiding] = useState<StaffProductRow | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [cursor, setCursor] = useState(0);
+  // The name or slug being looked for: every product is already loaded, so this filters here (V3 m10).
+  const [query, setQuery] = useState("");
   const opener = useRef<HTMLElement | null>(null); // the switch or row that opened the hide question or the edit panel
   const body = useRef<HTMLTableSectionElement>(null);
 
@@ -91,8 +93,10 @@ function Products() {
   const areaName = useMemo(() => new Map(areas.map((c) => [c.slug, c.name])), [areas]);
   const all = rows ?? [];
   const swapCount = all.filter((r) => r.needsPhotoSwap).length;
+  const needle = query.trim().toLowerCase();
   const shown = all.filter(
     (r) =>
+      (!needle || r.name.toLowerCase().includes(needle) || r.slug.includes(needle)) &&
       (!area || r.category === area) &&
       (!status || (status === "on") === r.active) &&
       (!swapOnly || r.needsPhotoSwap),
@@ -198,6 +202,21 @@ function Products() {
         {COPY.gridHint}
       </p>
       <div className="toolbar">
+        <div className="field">
+          <label htmlFor="pd-search">{COPY.searchLabel}</label>
+          <input
+            id="pd-search"
+            className="input"
+            type="search"
+            autoComplete="off"
+            placeholder={COPY.searchPlaceholder}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setCursor(0);
+            }}
+          />
+        </div>
         <div className="field">
           <label htmlFor="pd-area">{COPY.areaLabel}</label>
           <select
@@ -376,7 +395,7 @@ function Products() {
                 <tr>
                   <td colSpan={9} className="empty">
                     <strong>{COPY.emptyTitle}</strong>
-                    {COPY.emptyHint(all.length)}
+                    {needle ? COPY.emptySearchHint(all.length) : COPY.emptyHint(all.length)}
                   </td>
                 </tr>
               )}

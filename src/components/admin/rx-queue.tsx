@@ -144,7 +144,7 @@ function Queue() {
             <thead>
               <tr>
                 <th scope="col">{COPY.cols.rx}</th>
-                <th scope="col">{COPY.cols.customer}</th>
+                <th scope="col">{COPY.cols.patient}</th>
                 <th scope="col">{COPY.cols.order}</th>
                 <th scope="col">{COPY.cols.file}</th>
                 <th scope="col">{COPY.cols.uploaded}</th>

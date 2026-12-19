@@ -100,6 +100,8 @@ export const ADMIN_COPY = {
     tableLabel: "Prescription queue, scrollable", // prototype
     cols: {
       rx: "Rx",
+      // The name typed on the prescription at upload, not the account holder's (V3 m9).
+      patient: "Patient", // awaiting owner approval
       customer: "Customer",
       order: "Order",
       file: "File",
@@ -288,6 +290,7 @@ export const ADMIN_COPY = {
     }, // awaiting owner approval
     cols: {
       rx: "Rx",
+      patient: "Patient", // awaiting owner approval (the Rx table's name is the prescription's patient)
       customer: "Customer",
       order: "Order",
       waiting: "Waiting",
@@ -773,6 +776,8 @@ export const ADMIN_COPY = {
     title: "Products", // prototype
     sub: "Selling price is always MRP minus ₹20 and is never stored. MRP edits are written to the audit trail.", // prototype
     noAccess: "Your role cannot edit products.", // awaiting owner approval
+    searchLabel: "Search", // awaiting owner approval (V3 m10)
+    searchPlaceholder: "Name or slug", // awaiting owner approval
     areaLabel: "Therapy area", // prototype
     allAreas: "All", // prototype
     statusLabel: "Status", // prototype
@@ -795,6 +800,7 @@ export const ADMIN_COPY = {
     foot: "Up and down move · Enter edits · Esc closes", // prototype (without the search key)
     emptyTitle: "No products match.", // prototype
     emptyHint: (total: number) => `Clear a filter to see all ${total}.`, // prototype
+    emptySearchHint: (total: number) => `Clear the search or a filter to see all ${total}.`, // awaiting owner approval
     swapChip: "Needs swap", // prototype
     sources: {
       aarvion: "Aarvion pack",

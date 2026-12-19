@@ -183,6 +183,9 @@ describe("Dashboard tables", () => {
     expect(callsTo(fn, "/api/admin/orders")[0]![0]).toBe("/api/admin/orders?status=confirmed");
     const rx = screen.getByRole("region", { name: /Prescriptions waiting longest, scrollable/ });
     expect(within(rx).getByRole("cell", { name: "Asha Verma" })).toBeInTheDocument();
+    // A prescription's name is its patient; an order's is the customer (V3 m9).
+    expect(within(rx).getByRole("columnheader", { name: "Patient" })).toBeInTheDocument();
+    expect(within(rx).queryByRole("columnheader", { name: "Customer" })).toBeNull();
     expect(within(rx).getByText("2h 05m")).toBeInTheDocument();
     expect(within(rx).getByText("+1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open queue" })).toHaveAttribute(
@@ -192,6 +195,7 @@ describe("Dashboard tables", () => {
     const pack = screen.getByRole("region", { name: /Orders ready to pack, scrollable/ });
     expect(within(pack).getByText("AAR-2026-00050")).toBeInTheDocument();
     expect(within(pack).getByText("Karan Shah")).toBeInTheDocument();
+    expect(within(pack).getByRole("columnheader", { name: "Customer" })).toBeInTheDocument();
     expect(within(pack).getByText("12m")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open orders" })).toHaveAttribute(
       "href",
