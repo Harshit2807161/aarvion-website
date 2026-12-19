@@ -101,11 +101,12 @@ export function mrpNeedsConfirm(fromPaise: number, toPaise: number): boolean {
 }
 
 /**
- * True when a new pack label changes how many strips one pack holds, and with them its price and
- * what staff pack. Asked like a large MRP change (`confirmLargeMrpChange`).
+ * True when a new pack label changes the strips in a pack, and with them its price and what staff
+ * pack, or the tablets in a strip, which customers are shown. Asked like a large MRP change (`confirmLargeMrpChange`).
  */
 export function packNeedsConfirm(fromLabel: string, toLabel: string): boolean {
-  return readPack(fromLabel)?.strips !== readPack(toLabel)?.strips;
+  const [from, to] = [readPack(fromLabel), readPack(toLabel)];
+  return from?.strips !== to?.strips || from?.count !== to?.count;
 }
 
 /**
