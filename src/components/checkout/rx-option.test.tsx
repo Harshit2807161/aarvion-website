@@ -67,7 +67,7 @@ describe("RxOption", () => {
   it("disables a rejected prescription and says the pharmacist could not accept it", () => {
     const r = card(REJECTED);
     expect(r.radio.disabled).toBe(true);
-    expect(r.why?.textContent).toBe("The pharmacist couldn’t accept this prescription.");
+    expect(r.why?.textContent).toBe("We couldn’t accept this prescription.");
     expect(r.label.querySelector(".tag")?.textContent).toBe("Rejected");
   });
   it("follows the server's usable flag even for an approved status", () => {

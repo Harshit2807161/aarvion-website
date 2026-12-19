@@ -118,7 +118,7 @@ export const CHECKOUT_COPY = {
     // NEW (awaiting owner approval): everything below.
     // Same words as R6's `RX_COPY.sentFor`, which first-load code may not import.
     sent: (name: string) => `Prescription for ${name} sent for review.`,
-    rejectedWhy: "The pharmacist couldn’t accept this prescription.",
+    rejectedWhy: "We couldn’t accept this prescription.",
     formLoading: "Loading the upload form…",
     formFailed: "We couldn’t load the upload form. Check your connection and try again.",
   },

@@ -147,11 +147,22 @@ test("a prepaid order: an admin rejects its Rx, which cancels and refunds it at 
     await rx.getByRole("tab", { name: "Reject" }).click();
     await rx.getByRole("radio", { name: "Illegible or blurry" }).check();
     await rx.getByRole("button", { name: "Reject", exact: true }).click();
+    // It asks first, naming the order and the refund; nothing is sent until the answer.
+    const ask = rx.getByRole("group", { name: "Reject this prescription?" });
+    await expect(
+      ask.getByText(new RegExp(`^${number} is cancelled and ₹.* refunded`)),
+    ).toBeVisible();
+    await ask.getByRole("button", { name: "Yes, reject" }).click();
     await expect(rx.getByText(new RegExp(`^Cancelled ${number}\\. Refund`))).toBeVisible();
     await expect(rx.getByText(/^E2E Admin \(Admin\), /)).toBeVisible();
 
     await page.goto(`/order/${number}`);
     await expect(page.getByRole("heading", { name: "Order cancelled" })).toBeVisible();
+    await expect(page.getByText("We couldn’t approve your prescription, so")).toBeVisible();
+    await expect(
+      page.getByText("We couldn’t read the prescription clearly.").first(),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Upload a new prescription" })).toBeVisible();
     await expect(page.getByText(/^(Refund in progress|Refunded)$/).first()).toBeVisible();
 
     for (const seen of [admin.violations, violations]) expect(seen()).toEqual([]);

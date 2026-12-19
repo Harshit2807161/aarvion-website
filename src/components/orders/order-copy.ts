@@ -85,6 +85,8 @@ export const ORDER_COPY = {
         `${amount} is on its way back to the account you paid from. It takes 5–7 working days.`,
       refunded: (amount: string) =>
         `We refunded ${amount} to the account you paid from. It can take 5–7 working days to show there.`,
+      // NEW (build D4): said before the money sentence when a rejected prescription cancelled it.
+      rxRejected: "We couldn’t approve the prescription for this order.",
       // NEW: cash on delivery only. A prepaid order whose payment is not confirmed paid never says
       // this: a payment may have been taken (unconfirmed, or a late UPI one), so it says `maybePaid`.
       nothingCharged: "Nothing was charged.",
@@ -117,7 +119,10 @@ export const ORDER_COPY = {
     // one in progress, not one reached, so it keeps its plain title and is not said to be done.
     inProgress: ", in progress",
     rxChecking: "A pharmacist is checking your prescription against this order.",
-    rxHoldText: "Upload a newer one and the pharmacist will check it again.",
+    rxHoldText: "Upload a newer one and we will check it again.",
+    // NEW (build D4): the rx and cancelled steps of an order a rejected prescription cancelled.
+    rxRejected: "Prescription not approved",
+    rxRejectedWhy: "We couldn’t approve the prescription, so the order was cancelled.",
     validUntil: (day: string) => `Valid until ${day}.`,
     paidOnline: (amount: string) => `Paid ${amount} online`,
     cod: (amount: string) => `Cash on delivery, ${amount}`,
@@ -237,9 +242,15 @@ export const ORDER_COPY = {
   hold: {
     lead: "Your order is on hold.",
     // Prototype, with the prepaid half only for an online order.
-    body: "The pharmacist couldn’t approve it, so nothing has been packed.",
+    body: "We couldn’t approve it, so nothing has been packed.",
     safe: " Your payment is safe: upload a valid prescription to continue, or cancel for a full refund.",
     codNext: " Upload a valid prescription to continue, or cancel the order.",
+  },
+
+  /** NEW (build D4): the note on an order a rejected prescription cancelled. */
+  rxRejected: {
+    lead: "We couldn’t approve your prescription, so this order is cancelled.",
+    again: "To order again, upload a new prescription, then use Re-order on this page.",
   },
 
   cancel: {

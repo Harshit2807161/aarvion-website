@@ -64,6 +64,10 @@ const PENDING: RxStaffView = {
     {
       number: "AAR-2026-00041",
       status: "placed",
+      onReject: "cancel",
+      method: "prepaid",
+      paymentStatus: "paid",
+      payablePaise: 77_400,
       lines: [
         { name: "Minoxidil 5%", packLabel: "60 ml bottle", qty: 2 },
         { name: "Bemptor-R40", packLabel: "Strip of 10 tablets", qty: 1 },
@@ -72,6 +76,10 @@ const PENDING: RxStaffView = {
     {
       number: "AAR-2026-00042",
       status: "pending_payment",
+      onReject: "cancel",
+      method: "prepaid",
+      paymentStatus: "pending",
+      payablePaise: 38_700,
       lines: [{ name: "Finasteride 1 mg", packLabel: "Strip of 15 tablets", qty: 1 }],
     },
   ],
@@ -373,7 +381,7 @@ describe("rejecting and revoking", () => {
     expect(posts(fn)).toHaveLength(0);
   });
 
-  it("posts the reason and note, then says what happened to each order and its refund", async () => {
+  it("names each order and refund before it sends, posts the reason and note, then says what happened", async () => {
     let shown: RxStaffView = PENDING;
     const fn = mockApi({
       view: () => shown,
@@ -401,6 +409,23 @@ describe("rejecting and revoking", () => {
     fireEvent.click(screen.getByLabelText("Illegible or blurry"));
     type("Note to the customer (optional)", "Please send a clearer photo.");
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    const ask = screen.getByRole("group", { name: "Reject this prescription?" });
+    expect(screen.getByText("Reject this prescription?").parentElement).toHaveFocus();
+    expect(
+      within(ask)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "AAR-2026-00041 is cancelled and ₹774 is refunded to the customer.",
+      "AAR-2026-00042 is cancelled. It is not paid yet; a payment that arrives later is refunded.",
+    ]);
+    expect(posts(fn)).toHaveLength(0);
+    // "Not now" sends nothing and gives the focus back.
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(posts(fn)).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Reject" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, reject" }));
     const done = await screen.findByText("Cancelled AAR-2026-00041. Refunded.");
     expect(body(fn)).toEqual({
       decision: "reject",
@@ -419,8 +444,15 @@ describe("rejecting and revoking", () => {
   });
 
   it("an approved prescription can be revoked, from approved", async () => {
+    const row = APPROVED.orders[0]!;
+    const orders: RxStaffView["orders"] = [
+      { ...row, number: "AAR-2026-00051", status: "confirmed", onReject: "hold" },
+      { ...row, number: "AAR-2026-00052", method: "cod", paymentStatus: "pending" },
+      { ...row, number: "AAR-2026-00053", status: "shipped", onReject: null },
+      { ...row, number: "AAR-2026-00054", status: "cancelled", onReject: null },
+    ];
     const fn = mockApi({
-      view: () => APPROVED,
+      view: () => ({ ...APPROVED, orders }),
       decide: () => json(200, { status: "rejected", revoked: true, cascade: EMPTY }),
     });
     await mount();
@@ -430,6 +462,18 @@ describe("rejecting and revoking", () => {
     expect(screen.queryByLabelText("Doctor's name")).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Other (explain in the note)"));
     fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    const ask = screen.getByRole("group", { name: "Revoke this approval?" });
+    expect(
+      within(ask)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "AAR-2026-00051 is already confirmed, so it goes on hold. If nothing is resolved in 7 days it is cancelled and refunded.",
+      "AAR-2026-00052 is cancelled. It is cash on delivery, so nothing has been paid.",
+      "AAR-2026-00053 is not changed (Shipped).",
+    ]);
+    expect(posts(fn)).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Yes, revoke" }));
     await waitFor(() => expect(posts(fn)).toHaveLength(1));
     expect(body(fn)).toEqual({ decision: "reject", from: "approved", reason: "other" });
   });

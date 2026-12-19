@@ -164,9 +164,26 @@ export const ADMIN_COPY = {
         other: "Other (explain in the note)", // prototype
       } satisfies Record<RxRejectReason, string>,
       approveConsequence: "Moves the linked orders to Confirmed.", // prototype
-      rejectConsequence: "Linked orders are cancelled, and refunded if paid.", // awaiting owner approval (build D4)
-      revokeConsequence:
-        "Linked orders not yet confirmed are cancelled, and refunded if paid. Confirmed and packed ones go On hold.", // awaiting owner approval (build D4)
+      rejectConsequence: "Next you see what happens to each linked order.", // awaiting owner approval (build D4)
+      // The question before a rejection is sent: what it does to each order and its money (build D4).
+      ask: {
+        reject: "Reject this prescription?",
+        revoke: "Revoke this approval?",
+        none: "No open order is linked to it.",
+        cancelRefund: (n: string, amount: string) =>
+          `${n} is cancelled and ${amount} is refunded to the customer.`,
+        cancelUnpaid: (n: string) =>
+          `${n} is cancelled. It is not paid yet; a payment that arrives later is refunded.`,
+        cancelCod: (n: string) =>
+          `${n} is cancelled. It is cash on delivery, so nothing has been paid.`,
+        hold: (n: string, paid: boolean) =>
+          `${n} is already confirmed, so it goes on hold. If nothing is resolved in 7 days it is cancelled${paid ? " and refunded" : ""}.`,
+        stays: (n: string, status: string) => `${n} is not changed (${status}).`,
+        message: "The customer gets one message for each order. This cannot be undone.",
+        yesReject: "Yes, reject",
+        yesRevoke: "Yes, revoke",
+        back: "Not now",
+      }, // awaiting owner approval (build D4)
       errors: {
         doctorName: "Enter the doctor's name as printed.", // prototype
         doctorRegNo: "Enter the doctor's registration number.", // awaiting owner approval
