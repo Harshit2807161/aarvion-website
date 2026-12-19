@@ -164,6 +164,16 @@ describe("LoginFlow: id step", () => {
 });
 
 describe("LoginFlow: code step", () => {
+  it("a send refused for the resend cooldown says the earlier code, not a new one (V2 m7)", async () => {
+    reply(SEND, { status: 429, body: { error: "resend_cooldown", retryAfterSec: 20 } });
+    await toCodeStep();
+    const sent = document.getElementById("pg-sent")!;
+    expect(sent.textContent).toBe(
+      `${LOGIN_COPY.codeSentEarlier} +91 98765 43210 ${LOGIN_COPY.codeSentEarlierTail}`,
+    );
+    expect(sent.textContent).not.toContain(LOGIN_COPY.codeSent);
+  });
+
   it("shows where the code went and counts down to Send a new code", async () => {
     const { container } = await toCodeStep();
     expect(container.textContent).toContain("+91 98765 43210");

@@ -69,6 +69,8 @@ test("a new address signs up, then signs in again without the profile step", asy
   await page.goto("/login?next=/legal/terms");
   const before = await outboxCount(request, email);
   await sendByEmail(page, email);
+  // No code went out this time, and the page says so rather than "We sent a code" (V2 m7).
+  await expect(page.getByText(/a moment ago\. Use that code/)).toBeVisible();
   await page.getByRole("button", { name: "Send a new code" }).click({ timeout: 40_000 });
   await page.getByLabel("6-digit code").fill(await lastCode(request, email, before));
   await expect(page.getByRole("heading", { name: "You’re signed in" })).toBeVisible();
