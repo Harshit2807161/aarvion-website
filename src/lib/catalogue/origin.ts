@@ -9,6 +9,7 @@ export const INDIAN_ADDRESS_MARKERS = [
   "Haridwar",
   "Uttarakhand",
   "(HP)",
+  "(H.P.)",
   "Himachal",
   "(Pb.)",
   "Punjab",

@@ -123,9 +123,9 @@ re-runs report everything as `existing`. A product missing from the manifest exi
 slug. Consequence: a change to an existing product or category in the JSON or code does not reach
 a database that already has it. Ship such a change with a **catalogue migration**
 (`src/server/catalogue/migrations.ts`, run by `pnpm catalogue:migrate`; today
-`catalogue-xlsx-2026-12-17` and `catalogue-owner-photos-2026-12-19`, which puts Caftop and
-Oloage-KT on the placeholder): per product, a field
-group (`active`, `mrp`, `composition`, `photos`, `notes`) and the old values the database must
+`catalogue-xlsx-2026-12-17`, `catalogue-owner-photos-2026-12-19`, which puts Caftop and
+Oloage-KT on the placeholder, and `catalogue-store-facts-2026-12-19`, which adds four manufacturers): per product, a field
+group (`active`, `mrp`, `composition`, `manufacturer`, `photos`, `notes`) and the old values the database must
 still hold; the new values come from the seed's own document. A document already at the new
 values is `done`, one at the old values is updated (`updatedAt` moves on, a `product.update`
 audit row from the system actor names the migration), anything else is a `conflict` left for a
