@@ -122,3 +122,25 @@ describe("AccountShell signed out (V2 m6)", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 });
+
+describe("AccountShell on a phone (V2 m9)", () => {
+  it("scrolls the row of tabs so the current one is in view, centred", () => {
+    const proto = HTMLElement.prototype;
+    const spies = [
+      vi.spyOn(proto, "scrollWidth", "get").mockReturnValue(600),
+      vi.spyOn(proto, "clientWidth", "get").mockReturnValue(390),
+      vi.spyOn(proto, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const current = this.getAttribute("aria-current") === "page";
+        return { left: current ? 420 : 0, width: current ? 90 : 390 } as DOMRect;
+      }),
+    ];
+    render(
+      <AccountShell current="orders">
+        <p>body</p>
+      </AccountShell>,
+    );
+    const row = screen.getByRole("navigation", { name: ACCOUNT_COPY.rail });
+    expect(row.scrollLeft).toBe(420 - (390 - 90) / 2);
+    spies.forEach((s) => s.mockRestore());
+  });
+});
