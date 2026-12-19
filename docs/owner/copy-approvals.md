@@ -610,4 +610,15 @@ All awaiting owner approval.
 - [ ] Prescription policy, how long it is valid: "You cannot change the prescription on an order you have placed: to use a new one, order again." (was "That includes a replacement prescription that the pharmacist approves."; no such step exists)
 - [ ] Home FAQ and ordering steps: "... we cancel the order and refund your payment. We tell you by SMS or email; the order page says why." and, without online payment, "... we cancel the order. We tell you by SMS or email; the order page says why."
 - [ ] Order page, unpaid order on a rejected prescription: "Prescription not approved"; "We couldn’t approve the prescription for this order, so it can’t be paid for. We’ll cancel it once we’ve checked its payment."
-- [ ] Staff report: "Cancelled <order>. Not paid yet; a late payment is refunded."; "the gateway could not say whether it was paid. The customer can no longer pay for it. It is cancelled automatically within about an hour; if it is listed under Queues, cancel it there."; "a payment was found that does not match the order, and it is not refunded automatically. Settle it under Queues, Payment mismatches."
+- [ ] Staff report: "Cancelled <order>. Not paid yet; a late payment is refunded."; "the gateway could not say whether it was paid. A payment already under way is refunded. It is cancelled automatically once the gateway answers."; "a payment was found that does not match the order, and it is not refunded automatically. Settle it under Queues, Payment mismatches. If the order is also listed there as unpaid, then use Cancel unpaid."
+
+## Held orders: what really settles a hold (2026-12-19)
+
+All awaiting owner approval. Nothing attaches a new prescription to a placed order, so no text asks for an upload on one.
+- [ ] Order page on hold (`order-copy.ts`): "Your order is on hold"; "We have a question about your prescription. Nothing has been sent." (was "We need a new prescription"; "Nothing has been packed. Upload a valid prescription to continue.")
+- [ ] Its note: "We have a question about your prescription. <the reason, if it was rejected> Contact customer care with your order number. If it is not settled by <date, time>, the order is cancelled." or, paid online, "... the order is cancelled and your payment is refunded in full."; "You can also order again with a new prescription."; button "Contact customer care" (was "Upload a new prescription")
+- [ ] Timeline: "On hold: a question about your prescription"; "Contact customer care to settle it." (was "On hold: prescription not approved"; "Upload a newer one and we will check it again.")
+- [ ] A paid order on hold is tagged "Paid online" (was "Refund in progress": the refund starts only if the order is cancelled)
+- [ ] Staff: "The customer is asked to contact customer care." in the put-on-hold question, its answer and the lapsed-prescription hint (was "asked for a new prescription")
+- [ ] Order page, unpaid online order on a rejected prescription: status tag "Prescription not approved", payment tag "Payment not confirmed", and one timeline step, "Checking its payment" / "This order can’t be paid for." (was "Awaiting payment", "Waiting for payment", "<amount> to pay online")
+- Unchanged: the `on_hold` SMS and email. They say to see the order page or contact us, which is still right.

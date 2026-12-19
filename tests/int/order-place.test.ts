@@ -20,7 +20,7 @@ import {
 import { GatewayError } from "@/server/providers/types";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
-import { placeInput, seedOrder, seedShopper, type Shopper } from "../helpers/orders";
+import { placeInput, seedOrder, seedRx, seedShopper, type Shopper } from "../helpers/orders";
 
 /**
  * `hooks.beforeNumber` runs as placement takes its number: after every check, before the
@@ -337,6 +337,27 @@ describe("placeOrder: at most one unpaid order per cart revision (I1)", () => {
     const res = await place(await input({ method: "prepaid" }));
     expect(res).toMatchObject({ ok: true, order: { status: "pending_payment" } });
     expect((await reread(a)).cancel?.reason).toBe("superseded");
+  });
+
+  it("superseding an order whose prescription was rejected tells the customer that, once", async () => {
+    const a = await first();
+    const rxs = (await getDb()).collection(PRESCRIPTIONS_COLLECTION);
+    await rxs.updateOne({ _id: a.rxId! }, { $set: { status: "rejected" } });
+    const fresh = await seedRx(s.user._id); // ordering again with a new prescription
+    const res = await place(await input({ method: "prepaid", rxId: fresh._id.toHexString() }));
+    expect(res).toMatchObject({ ok: true, order: { status: "pending_payment" } });
+    expect((await reread(a)).cancel).toEqual({
+      reason: "prescription_rejected",
+      note: null,
+      by: "system",
+    });
+    const sent = await (
+      await getDb()
+    )
+      .collection("notifications")
+      .find({ orderId: a._id })
+      .toArray();
+    expect(sent.map((n) => `${n.type}:${n.channel}`)).toEqual(["rx_rejected:sms"]);
   });
 
   it("a late capture on the superseded order is refunded, not kept", async () => {

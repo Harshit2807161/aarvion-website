@@ -200,7 +200,7 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   [admin/rules.ts](src/server/admin/rules.ts) is the one table. Refunds run after the commit through
   `executeRefund`; every unpaid order with a gateway order is asked about first
   (`checkBeforeCancel`), never cancelled blind. An order left because of that cannot be paid for
-  (`ensureGatewayOrder`), and any later `payment_not_completed` cancel of it becomes
+  (`ensureGatewayOrder`), and any later staff or system cancel of it becomes
   `prescription_rejected` (`applyTransition`), so its customer is told. Never write a review without its cascade, and never catch a write conflict in
   it: the driver retries the whole decision. Each review records who decided (`by`, `byName`,
   `byRole`, and `pharmacistRegNo` or null); an approval needs `attested: true`. A pharmacist needs a
