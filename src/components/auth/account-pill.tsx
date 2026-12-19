@@ -26,7 +26,10 @@ import {
 import { Icon } from "@/components/base/icon";
 import { ROUTES } from "@/config/routes";
 import { fetchSession } from "./session-call";
+<<<<<<< HEAD
 import { SIGNED_IN_EVENT } from "./events";
+=======
+>>>>>>> origin/main
 import { loadLoginDialog } from "./load-login-dialog";
 import type { LoginDialogProps } from "./login-dialog";
 
