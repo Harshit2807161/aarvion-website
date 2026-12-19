@@ -19,6 +19,7 @@ const THREE = [
   hit("sacuwin-100", "Sacuwin 100"),
   hit("sacuwin-200", "Sacuwin 200"),
 ];
+const NEAR = THREE.map((h): SearchResult => ({ ...h, approximate: true }));
 
 let fetchMock: ReturnType<typeof vi.fn>;
 const urls = () => fetchMock.mock.calls.map((c) => c[0] as string);
@@ -31,6 +32,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   fetchMock = vi.fn(async (url: string) => {
     if (url.includes("zzz")) return reply(200, []);
+    if (url.includes("sacuwn")) return reply(200, NEAR);
     return reply(200, THREE);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -56,10 +58,10 @@ async function typeQuery(v: string) {
   await settle();
 }
 
-function setup(chips = ["50", "100", "200"]) {
+function setup() {
   return render(
     <>
-      <HeaderSearch chips={chips} />
+      <HeaderSearch />
       <LiveRegion />
     </>,
   );
@@ -77,32 +79,18 @@ describe("HeaderSearch", () => {
     expect(screen.getByRole("search")).toHaveAttribute("action");
   });
 
-  it("keeps focus in the input when a chip is pressed, so the panel survives mousedown", () => {
-    setup();
-    fireEvent.focus(input());
-    const chip = screen.getByRole("button", { name: "100" });
-    expect(fireEvent.pointerDown(chip)).toBe(false);
-    expect(fireEvent.mouseDown(chip)).toBe(false);
-    fireEvent.click(chip);
-    expect(chip).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("focusing opens the panel with the chips first, then the hint", () => {
+  it("focusing opens the panel with the hint and no strength chips", () => {
     setup();
     const panel = document.querySelector(".sugg-panel") as HTMLElement;
     expect(panel).toHaveAttribute("hidden");
     fireEvent.focus(input());
     expect(panel).not.toHaveAttribute("hidden");
-    expect(screen.getAllByRole("button", { pressed: false }).map((b) => b.textContent)).toEqual([
-      "50",
-      "100",
-      "200",
-    ]);
-    expect(screen.getByText("Strength")).toBeInTheDocument();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.queryByText("Strength")).toBeNull();
     expect(document.getElementById("sugg-hint")).toHaveTextContent(
       "Type a brand such as Sacuwin or a salt such as Valsartan.",
     );
-    expect(panel.firstElementChild).toHaveClass("chips");
+    expect(panel.firstElementChild).toHaveAttribute("id", "sugg-hint");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -234,32 +222,6 @@ describe("HeaderSearch", () => {
     expect(document.getElementById("live")).toHaveTextContent("No medicine matches");
   });
 
-  it("shows no chips row when there are no chips", () => {
-    setup([]);
-    fireEvent.focus(input());
-    expect(screen.queryByText("Strength")).toBeNull();
-  });
-
-  it("a chip toggles aria-pressed and fetches with its strength", async () => {
-    setup();
-    fireEvent.focus(input());
-    fireEvent.click(screen.getByRole("button", { name: "100" }));
-    expect(screen.getByRole("button", { name: "100" })).toHaveAttribute("aria-pressed", "true");
-    await settle();
-    expect(urls()).toEqual(["/api/products?q=&strength=100"]);
-    fireEvent.click(screen.getByRole("button", { name: "200" }));
-    expect(screen.getByRole("button", { name: "100" })).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(screen.getByRole("button", { name: "200" }));
-    expect(screen.getByRole("button", { name: "200" })).toHaveAttribute("aria-pressed", "false");
-    expect(document.getElementById("sugg-hint")).not.toBeNull();
-  });
-
-  it("ignores a chip that is not a strength", () => {
-    setup(["50", "5x", "1234567"]);
-    fireEvent.focus(input());
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["50"]);
-  });
-
   it("Escape closes the list, then clears the field, and never propagates the first press", async () => {
     setup();
     const outer = vi.fn();
@@ -343,12 +305,42 @@ describe("HeaderSearch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("Escape on a chip closes the panel and returns focus to the field", () => {
-    setup();
-    fireEvent.focus(input());
-    const chip = screen.getByRole("button", { name: "50" });
-    fireEvent.keyDown(chip, { key: "Escape" });
-    expect(document.querySelector(".sugg-panel")).toHaveAttribute("hidden");
-    expect(document.activeElement).toBe(input());
+  describe("typo matches (approximate)", () => {
+    const NOTICE = "No exact match for “sacuwn”. Did you mean:";
+
+    it("says there is no exact match, on screen and through #live, never a plain count", async () => {
+      setup();
+      await typeQuery("sacuwn");
+      expect(screen.getByText(NOTICE)).toBeInTheDocument();
+      expect(screen.getByRole("listbox")).toHaveAccessibleDescription(NOTICE);
+      await settle(); // announce() writes 50 ms after the list draws
+      expect(document.getElementById("live")).toHaveTextContent(
+        `${NOTICE} Sacuwin 50, Sacuwin 100, Sacuwin 200`,
+      );
+    });
+
+    it("Enter and submit open nothing until an option is picked", async () => {
+      setup();
+      await typeQuery("sacuwn");
+      fireEvent.keyDown(input(), { key: "Enter" });
+      fireEvent.submit(screen.getByRole("search"));
+      await settle();
+      expect(routerSpies.push).not.toHaveBeenCalled();
+      expect(document.querySelector(".sugg-panel")).not.toHaveAttribute("hidden");
+      fireEvent.keyDown(input(), { key: "ArrowDown" });
+      fireEvent.keyDown(input(), { key: "ArrowDown" });
+      fireEvent.keyDown(input(), { key: "Enter" });
+      expect(routerSpies.push).toHaveBeenCalledWith("/product/sacuwin-100");
+    });
+
+    it("an Enter remembered while loading opens nothing either", async () => {
+      setup();
+      await typeQuery("sacuwin"); // the list chunk is in
+      fireEvent.change(input(), { target: { value: "sacuwn" } });
+      fireEvent.submit(screen.getByRole("search"));
+      await settle();
+      expect(screen.getByText(NOTICE)).toBeInTheDocument();
+      expect(routerSpies.push).not.toHaveBeenCalled();
+    });
   });
 });

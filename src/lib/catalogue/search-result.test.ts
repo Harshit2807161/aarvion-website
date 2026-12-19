@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { publicCatalogue } from "../../../tests/helpers/catalogue";
-import { MAX_RESULTS, searchProducts, toSearchResult } from "./search-result";
+import { MAX_RESULTS, searchProducts, toSearchResult, withinOneEdit } from "./search-result";
 
 const NB = "\u00a0";
 const product = (slug: string) => {
@@ -67,5 +67,40 @@ describe("searchProducts", () => {
 
   it("gives nothing for no query and no strength", () => {
     expect(searchProducts(many, " .* ", null)).toEqual([]);
+  });
+
+  const slugs = (q: string) => searchProducts(publicCatalogue(), q, null).map((r) => r.slug);
+
+  it("offers brands one typo away when the exact search finds nothing", () => {
+    expect(slugs("sacuwn")).toEqual(["sacuwin-50", "sacuwin-100", "sacuwin-200"]);
+    expect(slugs("hyloge")).toEqual(["hyloage", "hyloage-pg"]);
+    expect(slugs("scauwin 100")).toEqual(["sacuwin-100"]);
+  });
+
+  it("keeps the typo fallback narrow: exact hits win, short words and unknown words stay empty", () => {
+    // "hylo" matches exactly; a typo is judged against the whole brand, so "hylx" is not near it.
+    expect(slugs("hylo")).toEqual(["hyloage", "hyloage-pg"]);
+    expect(slugs("hylx")).toEqual([]);
+    // Only the brand counts, not the form: "drips" is not offered every eye drop.
+    expect(slugs("drips")).toEqual([]);
+    expect(slugs("xqzzv")).toEqual([]);
+    expect(slugs("sacuwxyz")).toEqual([]);
+  });
+
+  it("flags every typo match, which can be a different medicine, and no exact match", () => {
+    const near = searchProducts(publicCatalogue(), "hloage", null);
+    expect(near.map((r) => r.slug)).toContain("oloage-kt");
+    expect(near.every((r) => r.approximate)).toBe(true);
+    const exact = searchProducts(publicCatalogue(), "hyloage", null);
+    expect(exact.length).toBeGreaterThan(0);
+    expect(exact.some((r) => "approximate" in r)).toBe(false);
+  });
+});
+
+describe("withinOneEdit", () => {
+  it("allows one substitution, insertion, deletion or swap of neighbours, and no more", () => {
+    for (const q of ["sacuwin", "sacuwn", "sacuwiin", "sacuwon", "scauwin"])
+      expect(withinOneEdit(q, "sacuwin"), q).toBe(true);
+    for (const q of ["scuwn", "sacuwinxx"]) expect(withinOneEdit(q, "sacuwin"), q).toBe(false);
   });
 });

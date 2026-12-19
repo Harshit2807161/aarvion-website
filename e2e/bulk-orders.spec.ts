@@ -95,3 +95,19 @@ for (const viewport of [
     expect(await axe(page)).toEqual([]);
   });
 }
+
+test("text typed before the page is ready stays, and the account fills the rest", async ({
+  page,
+}) => {
+  const user = { id: "x", role: "customer", name: "Asha", phone: "+919876543210", email: null };
+  await page.route("**/api/auth/session", (r) => r.fulfill({ json: { user } }));
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/_next/static/chunks/**", (r) => held.then(() => r.continue()));
+  await page.goto("/bulk-orders?product=sacuwin-100", { waitUntil: "commit" });
+  await page.getByLabel("Your name").fill("Bob Early");
+  release();
+  await expect(page.getByLabel("Mobile number")).toHaveValue("9876543210");
+  await expect(page.getByLabel("Your name")).toHaveValue("Bob Early");
+  await expect(page.getByLabel("What do you need?")).toHaveValue(/^Product: Sacuwin 100/);
+});

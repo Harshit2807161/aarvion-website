@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { PriceInline } from "@/components/base/stamp-price";
+import { announce } from "@/components/feedback/live-region";
 import type { SearchResult } from "@/lib/catalogue/search-result";
 import { highlight } from "./highlight";
 
@@ -20,16 +21,30 @@ type Props = {
   optionId: (i: number) => string;
 };
 
+/**
+ * The options, or `emptyText`. Typo matches (`approximate`) can be a different medicine, so a line
+ * above them says the query had no exact match; it and their names go to the live region.
+ */
+export function SuggestionList({ query, ...list }: Props & { query: string }) {
+  const { id, items } = list;
+  const notice = items[0]?.approximate && `No exact match for “${query.trim()}”. Did you mean:`;
+  useEffect(() => {
+    if (notice) announce(`${notice} ${items.map((p) => p.name).join(", ")}`);
+  }, [notice, items]);
+  return (
+    <>
+      {notice && (
+        <p className="sugg-near" id={`${id}-near`}>
+          {notice}
+        </p>
+      )}
+      <Options {...list} />
+    </>
+  );
+}
+
 /** Shelf order, as the API sent it: no re-sorting here. */
-export function SuggestionList({
-  id,
-  items,
-  tokens,
-  active,
-  onChoose,
-  emptyText,
-  optionId,
-}: Props) {
+function Options({ id, items, tokens, active, onChoose, emptyText, optionId }: Props) {
   const listRef = useRef<HTMLUListElement>(null);
   // aria-activedescendant does not scroll: bring the active option into view when it changes.
   useEffect(() => {
@@ -40,7 +55,14 @@ export function SuggestionList({
   if (items.length === 0) return <p className="sugg-empty">{emptyText}</p>;
   // No aria-live or role=status: the page has one live region and the count goes through announce().
   return (
-    <ul ref={listRef} id={id} role="listbox" aria-label="Medicines" className="sugg">
+    <ul
+      ref={listRef}
+      id={id}
+      role="listbox"
+      aria-label="Medicines"
+      aria-describedby={items[0]!.approximate && `${id}-near`}
+      className="sugg"
+    >
       {items.map((p, i) => (
         <li
           key={p.slug}

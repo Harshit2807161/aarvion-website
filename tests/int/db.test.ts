@@ -20,9 +20,11 @@ describe("ensureIndexes", () => {
   it("creates indexes once and is a no-op the second time", async () => {
     const db = await getDb();
     const first = await ensureIndexes(db);
-    expect(first).toEqual([{ collection: "things", created: ["sku_1", "createdAt_-1"] }]);
+    expect(first).toEqual([
+      { collection: "things", created: ["sku_1", "createdAt_-1"], dropped: [] },
+    ]);
     const second = await ensureIndexes(db);
-    expect(second).toEqual([{ collection: "things", created: [] }]);
+    expect(second).toEqual([{ collection: "things", created: [], dropped: [] }]);
   });
 
   it("resolves for two concurrent calls", async () => {

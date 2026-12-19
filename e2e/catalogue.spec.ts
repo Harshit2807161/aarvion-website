@@ -35,6 +35,7 @@ test("an unknown product is a 404 on the first hit with one copy of the chrome",
   await expect(page.getByRole("heading", { name: "We can’t find that page" })).toBeVisible();
   await expect(page.locator("header")).toHaveCount(1);
   await expect(page.locator("#q")).toHaveCount(1);
+  await expect(page).toHaveTitle("Page not found · Aarvion Pharmaceuticals");
 });
 
 test("a product page has its own title, description, canonical link and one JSON-LD block", async ({
@@ -68,7 +69,6 @@ test("robots.txt disallows everything outside production, and the sitemap lists 
   expect(sitemap).toContain("/product/sacuwin-100</loc>");
   expect(sitemap).not.toMatch(/\/(login|dev|api)\b/);
 });
-
 
 test("a pocket name on the home page leads to its product page", async ({ page }) => {
   await page.goto("/");
