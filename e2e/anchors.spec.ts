@@ -27,16 +27,10 @@ test("every fragment link on / resolves to an element", async ({ page }) => {
   const fragments = await homeFragments(page);
   // The links the rails and the chrome are known to carry, so an empty crawl cannot pass.
   expect(fragments).toEqual(
-    expect.arrayContaining([
-      "medicines",
-      "heart-care",
-      "eye-care",
-      "how",
-      "questions",
-      "faq-win2age",
-      "q",
-    ]),
+    expect.arrayContaining(["medicines", "heart-care", "eye-care", "how", "questions", "q"]),
   );
+  // The Win2Age FAQ is gone (no product photo shows a Win2Age pack), so nothing may link to it.
+  expect(fragments).not.toContain("faq-win2age");
   for (const id of fragments) {
     const found = await page.evaluate((x) => document.getElementById(x) !== null, id);
     expect(

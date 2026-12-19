@@ -3,10 +3,11 @@ import { SITE_CONFIG } from "@/config/site";
 import { FaqHashOpen } from "./faq-hash-open";
 
 /**
- * "Questions": the home FAQ (spec C3), the six questions of design/prototype/src/index.src.html
- * (lines 238-268) in native `<details>`/`<summary>`: no live region. The section id
- * `questions` and the item ids `faq-returns` and `faq-win2age` are link targets (ROUTES.questions,
- * ROUTES.faqWin2age, the footer and the policy pages); do not rename them. `FaqHashOpen` (the only
+ * "Questions": the home FAQ (spec C3), the questions of design/prototype/src/index.src.html
+ * (lines 238-268) in native `<details>`/`<summary>`: no live region. The prototype's sixth, on
+ * Win2Age packs, was removed on 2026-12-19: no product photo shows one. The section id
+ * `questions` and the item id `faq-returns` are link targets (ROUTES.questions, the footer and the
+ * policy pages); do not rename them. `FaqHashOpen` (the only
  * script here) opens the item a hash points at. Styles are in
  * src/styles/faq-close.css.
  *
@@ -48,11 +49,6 @@ export function Faq({
       id: "faq-returns",
       q: "Can I cancel or return an order?",
       a: "You can cancel any time before the order is packed. Medicines can be returned only if they arrive damaged, wrong or expired.",
-    },
-    {
-      id: "faq-win2age",
-      q: "Why do some packs say Win2Age Pharma?",
-      a: "Win2Age Pharma is Aarvion’s earlier marketing name. Some product photos still show packs printed under it until photos of the Aarvion packs are ready.",
     },
   ];
   return (

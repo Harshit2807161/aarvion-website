@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 /**
  * Opens the FAQ `<details>` a hash points at. Browsers scroll to a closed `<details>` without
- * opening it, so the footer's `/#faq-win2age` and `/#faq-returns` would land on a shut answer.
+ * opening it, so a link to `/#faq-returns` would land on a shut answer.
  * Runs on load and on `hashchange`; a hash that is not a `<details>` is ignored. Renders nothing.
  */
 export function FaqHashOpen() {
