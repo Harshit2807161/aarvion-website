@@ -204,19 +204,32 @@ describe("a COD placement whose Rx is rejected after the checks", () => {
     expect((await rxDoc(s.rx._id)).lockRev).toBe(1);
   });
 
-  it("does not lock the Rx for a prepaid placement (its capture does)", async () => {
+  it.each([
+    ["usable", false],
+    ["rejected after the checks", true],
+  ] as const)("a prepaid placement locks its Rx too: %s", async (_, reject) => {
     process.env.ONLINE_PAYMENTS_PREVIEW = "1";
     try {
       const { resetEnvForTests } = await import("@/server/env");
       resetEnvForTests();
       const s = await seedShopper();
+      if (reject) hooks.beforeNumber = () => rejectRx(s.rx._id).then(() => undefined);
       const res = await placeOrder({
         user: s.user,
         input: await placeInput(s, { method: "prepaid" }),
         now: clock.now(),
       });
-      expect(res.ok && res.order.status).toBe("pending_payment");
-      expect((await rxDoc(s.rx._id)).lockRev).toBeUndefined();
+      if (!res.ok) throw new Error(res.error);
+      expect((await rxDoc(s.rx._id)).lockRev).toBe(1);
+      if (!reject) return expect(res.order.status).toBe("pending_payment");
+      // Never sent to pay: cancelled in the placement, told once, the cart kept to order again.
+      expect(res.order).toMatchObject({
+        status: "cancelled",
+        cancel: { reason: "prescription_rejected", by: "system" },
+        payment: { status: "pending", gatewayOrderId: null },
+      });
+      expect(await outbox(res.order._id)).toEqual(["rx_rejected:sms"]);
+      expect((await readCart(s.user._id))!.lines).toHaveLength(1);
     } finally {
       delete process.env.ONLINE_PAYMENTS_PREVIEW;
       (await import("@/server/env")).resetEnvForTests();

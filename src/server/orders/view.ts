@@ -180,7 +180,10 @@ export function toOrderView(
     timeline: orderTimeline(order, rx),
     canCancel: canCustomerCancel(order.status),
     canPay:
-      order.payment.method === "prepaid" && order.status === "pending_payment" && onlineEnabled,
+      order.payment.method === "prepaid" &&
+      order.status === "pending_payment" &&
+      rx?.status !== "rejected" &&
+      onlineEnabled,
     notify: {
       sms: verifiedDestination(user, "sms") !== null,
       email: verifiedDestination(user, "email") !== null,
