@@ -94,8 +94,9 @@ jobs:
       # The upload routes must ship pdf-lib, sharp and the PDF worker (scripts/check-rx-trace.ts).
       - run: pnpm check:rx-trace
 
-  # The staff prescription viewer on WebKit (Safari's engine) and Firefox (D16): same server, same
-  # database setup as e2e, only e2e/admin-viewer.spec.ts. The full suite stays on Chromium.
+  # The staff prescription viewer (D16) and the home rails' widths on WebKit (Safari's engine) and
+  # Firefox: same server, same database setup as e2e, only e2e/admin-viewer.spec.ts and
+  # e2e/rails-layout.spec.ts. The full suite stays on Chromium.
   e2e-browsers:
     runs-on: ubuntu-latest
     timeout-minutes: 25
