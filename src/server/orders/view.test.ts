@@ -5,7 +5,7 @@ import type { OrderDoc } from "./orders";
 import type { StatusHistoryEntry } from "./status";
 import { rxListItem } from "../../../tests/helpers/rx-list-item";
 import { pricedLine } from "../../../tests/helpers/cart";
-import { orderTimeline, toOrderSummary, toOrderView } from "./view";
+import { itemsLabel, orderTimeline, toOrderSummary, toOrderView } from "./view";
 
 const T0 = new Date("2026-11-16T05:00:00Z");
 const at = (min: number) => new Date(T0.getTime() + min * 60_000);
@@ -250,6 +250,14 @@ describe("toOrderView", () => {
     for (const leak of ["SECRET1", String(o.userId), String(o.rxId), "idempotency"]) {
       expect(s).not.toContain(leak);
     }
+  });
+});
+
+describe("itemsLabel", () => {
+  it("adds the strips only where a pack holds several", () => {
+    const line = { name: "Sacuwin 100", qty: 2 };
+    expect(itemsLabel([{ ...line, stripsPerPack: 3 }])).toBe("Sacuwin 100 × 2 (6 strips)");
+    expect(itemsLabel([line])).toBe("Sacuwin 100 × 2");
   });
 });
 

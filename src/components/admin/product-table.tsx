@@ -4,7 +4,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { formatRupees } from "@/lib/format/rupees";
 import type { StaffProductRow } from "@/server/catalogue/admin";
-import { sellingPricePaise } from "@/server/catalogue/pricing";
 import type { Category } from "@/server/catalogue/schema";
 import { TableScroll } from "./table-scroll";
 import { adminFetch } from "./admin-api";
@@ -15,7 +14,7 @@ import { CategoryEdit } from "./category-edit";
 import { ProductCreate } from "./product-create";
 import { ProductEdit } from "./product-edit";
 import { ProductPhotos } from "./product-photos";
-import { Confirm, failureText } from "./product-parts";
+import { Confirm, failureText, priceText } from "./product-parts";
 
 const COPY = ADMIN_COPY.products;
 
@@ -344,7 +343,7 @@ function Products() {
                     </td>
                     <td className="r">
                       <strong style={{ fontWeight: 600 }}>
-                        {formatRupees(sellingPricePaise(r.mrpPaise))}
+                        {priceText(r.mrpPaise, r.packLabel)}
                       </strong>
                     </td>
                     <td>{areaName.get(r.category) ?? r.category}</td>

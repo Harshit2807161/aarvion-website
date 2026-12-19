@@ -22,6 +22,8 @@ export const CART_COPY = {
   summary: {
     mrpTotal: "MRP total",
     discount: "Aarvion discount",
+    // NEW (owner approval needed): the caption under it, "30% off MRP".
+    percentOff: (percent: number) => `${percent}% off MRP`,
     delivery: "Delivery",
     free: "Free",
     payable: "Total payable",

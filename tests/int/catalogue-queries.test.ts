@@ -7,6 +7,7 @@ import {
   getCategoryBySlug,
   getFamily,
   getProductBySlug,
+  getPurchasableBySlugs,
   listProducts,
   listVisibleCategories,
 } from "@/server/catalogue/queries";
@@ -99,6 +100,18 @@ describe("getProductBySlug", () => {
       .collection(PRODUCTS_COLLECTION)
       .updateOne({ slug: "sacuwin-100" }, { $set: { active: false } });
     expect(await getProductBySlug("sacuwin-100")).toBeNull();
+  });
+
+  it("hides a product whose strip label cannot be read, everywhere it could be sold", async () => {
+    await (
+      await getDb()
+    )
+      .collection(PRODUCTS_COLLECTION)
+      .updateOne({ slug: "sacuwin-100" }, { $set: { packLabel: "Strip of 14 tabs" } });
+    expect(await getProductBySlug("sacuwin-100")).toBeNull();
+    expect(slugs(await getFamily("sacuwin"))).toEqual(["sacuwin-50", "sacuwin-200"]);
+    expect(slugs(await listProducts({ q: "sacuwin" }))).toEqual(["sacuwin-50", "sacuwin-200"]);
+    expect((await getPurchasableBySlugs(["sacuwin-100", "sacuwin-50"])).size).toBe(1);
   });
 
   it("hides products whose category is not live", async () => {

@@ -5,13 +5,8 @@ import { RxBadge } from "@/components/base/badge";
 import { StampPrice } from "@/components/base/stamp-price";
 import { CartControl } from "@/components/cart/cart-control";
 import { ROUTES } from "@/config/routes";
-import {
-  actives,
-  fullComposition,
-  packDisplay,
-  pocketImage,
-  type PocketProduct,
-} from "@/lib/catalogue/display";
+import { actives, fullComposition, pocketImage, type PocketProduct } from "@/lib/catalogue/display";
+import { packDisplay } from "@/lib/catalogue/pack";
 
 /**
  * The foil pocket, the storefront's product card (v2 prototype `build.mjs` `pocket()`): the pack
@@ -79,7 +74,7 @@ export function Pocket({
           </p>
           <p className="pocket-pack">{packDisplay(product)}</p>
           <div className="pocket-foot">
-            <StampPrice mrpPaise={product.mrpPaise} />
+            <StampPrice mrpPaise={product.mrpPaise} packLabel={product.packLabel} />
             <CartControl slug={product.slug} name={product.name} />
           </div>
         </div>

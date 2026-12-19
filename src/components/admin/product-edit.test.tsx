@@ -51,6 +51,21 @@ describe("the MRP field", () => {
     expect(within(dlg).getByText("₹384.50")).toBeInTheDocument();
   });
 
+  it("asks for a strip label it can count, and shows no price until it has one", async () => {
+    const { calls } = mockProductsApi();
+    await mountProducts();
+    const dlg = await openAlpha();
+    const pack = within(dlg).getByLabelText("Pack");
+    type(pack, "Strip of ten tablets");
+    expect(within(dlg).getByText("Cannot compute yet")).toBeInTheDocument();
+    await save(dlg);
+    expect(pack).toBeInvalid();
+    expect(
+      within(dlg).getByText("Write a strip as Strip of 10 tablets or Strip of 10 capsules."),
+    ).toBeInTheDocument();
+    expect(patches(calls)).toHaveLength(0);
+  });
+
   it("refuses an MRP under ₹21 or not a number, and sends nothing", async () => {
     const { calls } = mockProductsApi();
     await mountProducts();

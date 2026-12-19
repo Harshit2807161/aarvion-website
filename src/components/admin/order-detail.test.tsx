@@ -213,6 +213,7 @@ describe("the order detail", () => {
     expect(steps[2]).toContain("Staff");
     expect(steps.at(-1)).toContain("Packed");
     expect(screen.getByText("Minoxidil 5%")).toBeInTheDocument();
+    expect(screen.getByText("2 × 60 ml")).toBeInTheDocument();
     expect(screen.getAllByText((_, el) => el?.textContent === "₹1,299").length).toBeGreaterThan(0);
     expect(screen.getByText(/12 Park Road/)).toBeInTheDocument();
     expect(screen.getByText(/Karnataka/)).toBeInTheDocument();

@@ -3,7 +3,7 @@ import type { CartTotals } from "../catalogue/cart-totals.ts";
 import { verifiedDestination } from "../notifications/rules.ts";
 import type { RxListItem } from "../prescriptions/review.ts";
 import type { OrderDoc } from "./orders.ts";
-import { canCustomerCancel, type OrderLine } from "./rules.ts";
+import { canCustomerCancel, stripsOf, type OrderLine } from "./rules.ts";
 import type { Actor, OrderStatus, PaymentMethod, PaymentStatus } from "./status.ts";
 
 /**
@@ -183,14 +183,22 @@ export type OrderSummary = {
   number: string;
   status: OrderStatus;
   placedAt: string;
-  /** "Sacuwin 100 × 2, Hyloage Eye Drops × 1", the prototype's form. */
+  /** "Sacuwin 100 × 2 (6 strips), Hyloage Eye Drops × 1". */
   itemsLabel: string;
   packs: number;
   payablePaise: number;
 };
 
-export function itemsLabel(lines: readonly { name: string; qty: number }[]): string {
-  return lines.map((l) => `${l.name} × ${l.qty}`).join(", ");
+/** One line per medicine; a pack of several strips also says the strips, which is what is packed. */
+export function itemsLabel(
+  lines: readonly { name: string; qty: number; stripsPerPack?: number }[],
+): string {
+  return lines
+    .map((l) => {
+      const strips = stripsOf(l) > 1 ? ` (${l.qty * stripsOf(l)} strips)` : "";
+      return `${l.name} × ${l.qty}${strips}`;
+    })
+    .join(", ");
 }
 
 export function toOrderSummary(order: OrderDoc): OrderSummary {

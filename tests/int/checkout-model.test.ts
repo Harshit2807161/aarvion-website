@@ -5,7 +5,7 @@ import { CARTS_COLLECTION } from "@/server/cart/carts";
 import { addToCart } from "@/server/cart/service";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/collections";
-import { DEFAULT_MRP_PAISE, sellingPricePaise } from "@/server/catalogue/pricing";
+import { DEFAULT_MRP_PAISE, saleUnit } from "@/server/catalogue/pricing";
 import { CatalogueJson } from "@/server/catalogue/schema";
 import { seedCatalogue, toProductDoc } from "@/server/catalogue/seed";
 import { USERS_COLLECTION } from "@/server/auth/users";
@@ -25,8 +25,10 @@ const catalogue = CatalogueJson.parse(JSON.parse(readFileSync("data/products.jso
 const manifest = JSON.parse(readFileSync("data/product-images.json", "utf8")) as ImageManifest;
 const SEEDED = new Date("2026-11-17T00:00:00Z");
 const DAY = 86_400_000;
-const price = (slug: string) =>
-  sellingPricePaise(catalogue.products.find((p) => p.slug === slug)!.mrpPaise!);
+const price = (slug: string) => {
+  const { mrpPaise, packLabel } = catalogue.products.find((p) => p.slug === slug)!;
+  return saleUnit({ mrpPaise: mrpPaise!, packLabel }).unitPaise;
+};
 /** Runs once, during the next price read: where a second tab's edit lands in the tests. */
 let duringPricing: (() => Promise<void>) | null = null;
 vi.mock("@/server/catalogue/queries", async (orig) => {

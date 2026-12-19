@@ -31,6 +31,7 @@ function isResult(v: unknown): v is SearchResult {
     typeof r.name === "string" &&
     typeof r.salt === "string" &&
     typeof r.pack === "string" &&
+    typeof r.packLabel === "string" &&
     typeof r.mrpPaise === "number" &&
     (r.image === null ||
       (typeof r.image === "object" && typeof (r.image as { src?: unknown }).src === "string"))

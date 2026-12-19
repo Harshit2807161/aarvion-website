@@ -30,6 +30,7 @@ const STATUS = {
   invalid_image: 400,
   rx_rule: 400,
   claims_not_allowed: 400,
+  pack_unreadable: 400,
 } as const;
 
 /**
@@ -37,7 +38,7 @@ const STATUS = {
  * hour): adds a product, always inactive (`ProductCreateBody`; upload its photos first with
  * `POST /api/admin/products/[slug]/photos`). 201 `{ product }`; 400 `invalid_request`,
  * `image_missing`, `invalid_image`, `rx_rule` (Schedule H or H1 without `rxRequired`),
- * `claims_not_allowed`; 409 `slug_taken`; 401; 403; 429. The catalogue cache is expired only
+ * `claims_not_allowed`, `pack_unreadable`; 409 `slug_taken`; 401; 403; 429. The catalogue cache is expired only
  * after the commit.
  */
 export const POST = withErrors(async (req) => {

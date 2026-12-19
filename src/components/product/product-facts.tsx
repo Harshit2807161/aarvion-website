@@ -2,7 +2,7 @@ import { Rupees } from "@/components/base/rupees";
 import { Fact } from "@/components/legal/legal-page";
 import { SITE_CONFIG } from "@/config/site";
 import { countryOfOrigin } from "@/lib/catalogue/origin";
-import { packDisplay } from "@/lib/catalogue/display";
+import { packDisplay } from "@/lib/catalogue/pack";
 import type { PublicProduct } from "@/server/catalogue/queries";
 
 export type FactsProduct = Pick<

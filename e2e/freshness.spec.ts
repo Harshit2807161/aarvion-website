@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { MongoClient } from "mongodb";
-import { MRP_DISCOUNT_PAISE, percentOff } from "../src/server/catalogue/pricing";
+import { percentOff, saleUnit } from "../src/server/catalogue/pricing";
 import { e2eDbName } from "./helpers/db";
 
 /**
@@ -36,7 +36,13 @@ test("the product page and the home rails show a changed MRP after the catalogue
   baseURL,
 }) => {
   const client = new MongoClient(URI, { serverSelectionTimeoutMS: 5_000 });
-  type Doc = { slug: string; mrpPaise: number; mrpSource: string; updatedAt: Date };
+  type Doc = {
+    slug: string;
+    packLabel: string;
+    mrpPaise: number;
+    mrpSource: string;
+    updatedAt: Date;
+  };
   let original: Doc | null = null;
   const products = () => client.db(DB).collection<Doc>("products");
   // The cache expiry goes through the request context, not the page, so it still works when
@@ -51,13 +57,15 @@ test("the product page and the home rails show a changed MRP after the catalogue
     await client.connect();
     original = await products().findOne({ slug: SLUG });
     expect(original, `${SLUG} is seeded in ${DB}`).not.toBeNull();
-    const { mrpPaise: before } = original!;
+    const { mrpPaise: before, packLabel } = original!;
+    const unit = (mrpPaise: number) => saleUnit({ mrpPaise, packLabel });
+    const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
 
     await page.goto("/");
-    await expect(price(page)).toContainText(`₹${(before - MRP_DISCOUNT_PAISE) / 100}`);
+    await expect(price(page)).toContainText(rupees(unit(before).unitPaise));
     await page.goto(`/product/${SLUG}`);
     await expect(page.locator("[data-hierarchy=price] .stamp-price")).toContainText(
-      `₹${(before - MRP_DISCOUNT_PAISE) / 100}`,
+      rupees(unit(before).unitPaise),
     );
 
     const mrpPaise = before + 1000;
@@ -68,21 +76,21 @@ test("the product page and the home rails show a changed MRP after the catalogue
     // Still the old price: the page is served from the cache until it is expired.
     await page.goto(`/product/${SLUG}`);
     await expect(page.locator("[data-hierarchy=price] .stamp-price")).toContainText(
-      `₹${(before - MRP_DISCOUNT_PAISE) / 100}`,
+      rupees(unit(before).unitPaise),
     );
     await expire();
 
     await page.goto(`/product/${SLUG}`);
     const buy = page.locator("[data-hierarchy=price]");
-    await expect(buy.locator(".stamp-mrp")).toContainText(`MRP ₹${mrpPaise / 100}`);
-    await expect(buy.locator(".off")).toContainText(`${percentOff(mrpPaise)}% off`);
-    await expect(buy.locator(".stamp-price")).toContainText(
-      `₹${(mrpPaise - MRP_DISCOUNT_PAISE) / 100}`,
-    );
+    await expect(buy.locator(".stamp-mrp")).toContainText(`MRP ${rupees(unit(mrpPaise).mrpPaise)}`);
+    await expect(buy.locator(".off")).toContainText(`${percentOff(unit(mrpPaise).mrpPaise)}% off`);
+    await expect(buy.locator(".stamp-price")).toContainText(rupees(unit(mrpPaise).unitPaise));
 
     await page.goto("/");
-    await expect(page.locator(`#p-${SLUG} .stamp-mrp`)).toContainText(`₹${mrpPaise / 100}`);
-    await expect(price(page)).toContainText(`₹${(mrpPaise - MRP_DISCOUNT_PAISE) / 100}`);
+    await expect(page.locator(`#p-${SLUG} .stamp-mrp`)).toContainText(
+      rupees(unit(mrpPaise).mrpPaise),
+    );
+    await expect(price(page)).toContainText(rupees(unit(mrpPaise).unitPaise));
   } finally {
     // Three independent steps: each runs even if the one before it throws.
     try {

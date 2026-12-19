@@ -280,7 +280,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
     const res = await patch("bemptor-r40", {
       expectedUpdatedAt: SEEDED_AT,
       name: "Bemptor R40 tablets",
-      packLabel: "Strip of 10",
+      packLabel: "Strip of 15 tablets",
       dosageForm: "Tablet",
       composition: [{ ingredient: "Example ingredient", strength: "40 mg" }],
       category: "diabetology",
@@ -289,7 +289,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
     const doc = (await productDoc("bemptor-r40"))!;
     expect(doc).toMatchObject({
       name: "Bemptor R40 tablets",
-      packLabel: "Strip of 10",
+      packLabel: "Strip of 15 tablets",
       dosageForm: "Tablet",
       category: "diabetology",
       mrpPaise: 65000,
@@ -379,7 +379,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
     // A visible accent is stored as typed.
     const ok = await patch("bemptor-r40", {
       expectedUpdatedAt: SEEDED_AT,
-      packLabel: "Caf\u00e9 strip",
+      packLabel: "Caf\u00e9 pack",
     });
     expect(ok.status).toBe(200);
   });
@@ -429,6 +429,17 @@ describe("PATCH /api/admin/products/[slug]", () => {
     expect((await productDoc("caftop"))!.active).toBe(true);
     expect(await auditOf("product.update")).toHaveLength(0);
     expect(nextCache.revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("refuses a strip label it cannot count (400 pack_unreadable) and writes nothing", async () => {
+    const edit = (packLabel: string) =>
+      patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, packLabel });
+    const res = await edit("Strip of 10 tabs");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "pack_unreadable" });
+    expect((await productDoc("bemptor-r40"))!.packLabel).toBe("Strip of 10 tablets");
+    expect(await auditOf("product.update")).toHaveLength(0);
+    expect((await edit("Strip of 15 tablets")).status).toBe(200);
   });
 
   it("keeps a placed order's line as it was when the MRP is edited", async () => {

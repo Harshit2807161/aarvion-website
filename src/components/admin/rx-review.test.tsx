@@ -65,14 +65,16 @@ const PENDING: RxStaffView = {
       number: "AAR-2026-00041",
       status: "placed",
       lines: [
-        { name: "Minoxidil 5%", packLabel: "60 ml bottle", qty: 2 },
-        { name: "Bemptor-R40", packLabel: "Strip of 10 tablets", qty: 1 },
+        { name: "Minoxidil 5%", packLabel: "60 ml bottle", stripsPerPack: 1, qty: 2 },
+        { name: "Bemptor-R40", packLabel: "Strip of 10 tablets", stripsPerPack: 3, qty: 2 },
       ],
     },
     {
       number: "AAR-2026-00042",
       status: "pending_payment",
-      lines: [{ name: "Finasteride 1 mg", packLabel: "Strip of 15 tablets", qty: 1 }],
+      lines: [
+        { name: "Finasteride 1 mg", packLabel: "Strip of 15 tablets", stripsPerPack: 1, qty: 1 },
+      ],
     },
   ],
 };

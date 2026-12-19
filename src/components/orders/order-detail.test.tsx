@@ -67,6 +67,18 @@ describe("the test's show()", () => {
 });
 
 describe("the order page", () => {
+  it("says what one pack holds, and one strip for an order placed before packs", async () => {
+    const strip = { packLabel: "Strip of 10 tablets" };
+    const o = orderViewOf("placed");
+    await show({ ...o, lines: [{ ...o.lines[0]!, ...strip, stripsPerPack: 3 }] });
+    expect(document.querySelector(".line-pack")?.textContent).toBe(
+      "Pack of 3\u00a0strips (30\u00a0tablets)",
+    );
+    document.body.innerHTML = "";
+    await show({ ...o, lines: [{ ...o.lines[0]!, ...strip }] });
+    expect(document.querySelector(".line-pack")?.textContent).toBe("Strip of 10\u00a0tablets");
+  });
+
   it("a line of several packs shows the price each, as the prototype does; one pack shows none", async () => {
     await show();
     expect(document.querySelector(".line-price .each")?.textContent).toBe("₹387 each");

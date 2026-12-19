@@ -2,7 +2,8 @@ import type { PublicProduct } from "@/server/catalogue/queries";
 import type { CompositionItem, ProductImage } from "@/server/catalogue/schema";
 
 // How the storefront words catalogue data: pure string helpers, ported from the v2 prototype's
-// design/prototype/src/build.mjs. Client-safe: only type imports from src/server.
+// design/prototype/src/build.mjs. Client-safe: only type imports from src/server, because the header search (first-load code) uses
+// `plural`. The pack line needs the pricing module, so it is in pack.ts.
 
 /** U+00A0: keeps a quantity on one line with its unit ("26 mg", "14 tablets"). */
 const NBSP = " ";
@@ -38,12 +39,6 @@ export function actives(c: CompositionItem[]): { name: string; strength: string 
       name: ingredient.replace(/\s*\(.*?\)/g, ""),
       strength: strength.replace(/ /g, NBSP),
     }));
-}
-
-/** The pack line: eye drops name their bottle ("10 ml bottle"); a number keeps its unit. */
-export function packDisplay(p: Pick<PublicProduct, "packLabel" | "dosageForm">): string {
-  const pack = p.dosageForm === "Eye drops" ? `${p.packLabel} bottle` : p.packLabel;
-  return pack.replace(/(\d) (?=[A-Za-zµ%])/g, `$1${NBSP}`);
 }
 
 /** The numbers in a variant label, decimals whole: "R40" gives ["40"], "12.5/500" ["12.5", "500"]. */

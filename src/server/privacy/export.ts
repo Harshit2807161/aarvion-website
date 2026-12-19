@@ -14,6 +14,7 @@ import { HttpError } from "../http.ts";
 import { log } from "../log.ts";
 import { NOTIFICATIONS_COLLECTION, type NotificationDoc } from "../notifications/outbox.ts";
 import { listOrdersForUser, type OrderDoc } from "../orders/orders.ts";
+import { stripsOf } from "../orders/rules.ts";
 import { listRxForUser, type RxDoc } from "../prescriptions/prescriptions.ts";
 
 // DPDP right of access: everything the store holds about one customer, as plain JSON. Pure
@@ -70,7 +71,14 @@ export type PersonalExport = {
     number: string;
     status: string;
     createdAt: string;
-    lines: { name: string; packLabel: string; qty: number; unitPaise: number }[];
+    lines: {
+      name: string;
+      packLabel: string;
+      /** Strips (or bottles) in one of the `qty` packs; `unitPaise` is the price of one pack. */
+      stripsPerPack: number;
+      qty: number;
+      unitPaise: number;
+    }[];
     totals: CartTotals;
     address: AddressSnapshot;
     payment: { method: string; status: string };
@@ -120,6 +128,7 @@ function exportOrder(o: OrderDoc): PersonalExport["orders"][number] {
     lines: o.lines.map((l) => ({
       name: l.name,
       packLabel: l.packLabel,
+      stripsPerPack: stripsOf(l),
       qty: l.qty,
       unitPaise: l.unitPaise,
     })),

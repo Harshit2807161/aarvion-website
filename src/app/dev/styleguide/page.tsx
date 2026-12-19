@@ -130,13 +130,13 @@ export default async function StyleguidePage() {
         </h2>
         <div className="flex flex-wrap items-center gap-3">
           {MRPS.map((mrp) => (
-            <StampPrice key={mrp} mrpPaise={mrp} />
+            <StampPrice key={mrp} mrpPaise={mrp} packLabel="Strip of 10 tablets" />
           ))}
         </div>
         <h3 className="mt-6 mb-3 font-semibold">Inline price</h3>
         <div className="flex flex-wrap items-center gap-3">
           {MRPS.map((mrp) => (
-            <PriceInline key={mrp} mrpPaise={mrp} />
+            <PriceInline key={mrp} mrpPaise={mrp} packLabel="Strip of 10 tablets" />
           ))}
         </div>
       </section>

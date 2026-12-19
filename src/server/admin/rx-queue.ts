@@ -10,6 +10,7 @@ import { HttpError } from "../http.ts";
 import { RX_STATUS_AWAITING_CONFIRM } from "./rules.ts";
 import { ORDERS_COLLECTION, type OrderDoc } from "../orders/orders.ts";
 import type { OrderStatus, PaymentMethod } from "../orders/status.ts";
+import { stripsOf } from "../orders/rules.ts";
 import { itemsLabel } from "../orders/view.ts";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc, getRxById } from "../prescriptions/prescriptions.ts";
 import type { RxReview, RxStatus } from "../prescriptions/review.ts";
@@ -69,7 +70,7 @@ export type RxStaffView = Omit<RxQueueRow, "orders"> & {
   orders: {
     number: string;
     status: OrderStatus;
-    lines: { name: string; packLabel: string; qty: number }[];
+    lines: { name: string; packLabel: string; stripsPerPack: number; qty: number }[];
   }[];
 };
 
@@ -198,7 +199,12 @@ export async function getRxForStaff(id: ObjectId, now: Date): Promise<RxStaffVie
     orders: orders.map((o) => ({
       number: o.number,
       status: o.status,
-      lines: o.lines.map((l) => ({ name: l.name, packLabel: l.packLabel, qty: l.qty })),
+      lines: o.lines.map((l) => ({
+        name: l.name,
+        packLabel: l.packLabel,
+        stripsPerPack: stripsOf(l),
+        qty: l.qty,
+      })),
     })),
   };
 }

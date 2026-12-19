@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Rupees } from "@/components/base/rupees";
+import { packText } from "@/server/catalogue/pricing";
+import { pickText, stripsOf } from "@/server/orders/rules";
 import { formatIstStamp } from "@/components/orders/order-time";
 import type { StaffOrderView } from "@/server/admin/orders";
 import { adminFetch } from "./admin-api";
@@ -331,6 +333,7 @@ export function OrderDetail({ number }: { number: string }) {
                     <th scope="col" className="r">
                       {COPY.cols2.qty}
                     </th>
+                    <th scope="col">{COPY.cols2.pick}</th>
                     <th scope="col" className="r">
                       {COPY.cols2.amount}
                     </th>
@@ -342,11 +345,14 @@ export function OrderDetail({ number }: { number: string }) {
                       <td>
                         <strong>{l.name}</strong>
                         <span className="muted" style={{ display: "block", fontSize: "0.75rem" }}>
-                          {l.packLabel} · MRP <Rupees paise={l.mrpPaise} />, price{" "}
-                          <Rupees paise={l.unitPaise} />
+                          {packText(l.packLabel, stripsOf(l))} · MRP <Rupees paise={l.mrpPaise} />,
+                          price <Rupees paise={l.unitPaise} />
                         </span>
                       </td>
                       <td className="r">{l.qty}</td>
+                      <td>
+                        <strong>{pickText(l)}</strong>
+                      </td>
                       <td className="r">
                         <Rupees paise={l.unitPaise * l.qty} />
                       </td>
@@ -355,23 +361,23 @@ export function OrderDetail({ number }: { number: string }) {
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td colSpan={2}>{COPY.totals.mrp}</td>
+                    <td colSpan={3}>{COPY.totals.mrp}</td>
                     <td className="r">
                       <Rupees paise={order.totals.mrpPaise} />
                     </td>
                   </tr>
                   <tr>
-                    <td colSpan={2}>{COPY.totals.discount}</td>
+                    <td colSpan={3}>{COPY.totals.discount}</td>
                     <td className="r">
                       −<Rupees paise={order.totals.discountPaise} />
                     </td>
                   </tr>
                   <tr>
-                    <td colSpan={2}>{COPY.totals.delivery}</td>
+                    <td colSpan={3}>{COPY.totals.delivery}</td>
                     <td className="r">{COPY.totals.free}</td>
                   </tr>
                   <tr>
-                    <td colSpan={2}>{COPY.totals.total}</td>
+                    <td colSpan={3}>{COPY.totals.total}</td>
                     <td className="r">
                       <Rupees paise={order.totals.payablePaise} />
                     </td>

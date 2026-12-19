@@ -83,7 +83,9 @@ describe("addToCart", () => {
   it("stores slugs and quantities only and prices the view from the catalogue", async () => {
     const res = await addToCart(uid, "sacuwin-100", 2, clock.now());
     expect(res.ok).toBe(true);
-    expect(res.cart.totals).toEqual(cartTotals([{ mrpPaise: 40700, qty: 2 }]));
+    expect(res.cart.totals).toEqual(
+      cartTotals([{ mrpPaise: 40700, packLabel: "Strip of 14 tablets", qty: 2 }]),
+    );
     expect(res.cart.lines.map((l) => [l.slug, l.qty])).toEqual([["sacuwin-100", 2]]);
     const stored = await doc();
     expect(stored!.lines).toEqual([L("sacuwin-100", 2)]);
@@ -294,7 +296,9 @@ describe("getCart reprices from Mongo", () => {
       .collection(PRODUCTS_COLLECTION)
       .updateOne({ slug: "sacuwin-100" }, { $set: { mrpPaise: 50000 } });
     const cart = await getCart(uid, clock.now());
-    expect(cart.totals).toEqual(cartTotals([{ mrpPaise: 50000, qty: 2 }]));
+    expect(cart.totals).toEqual(
+      cartTotals([{ mrpPaise: 50000, packLabel: "Strip of 14 tablets", qty: 2 }]),
+    );
   });
 
   it("drops a retired product once, in the same write, and says so once", async () => {
@@ -358,7 +362,9 @@ describe("mergeGuestCart", () => {
 describe("quoteLines", () => {
   it("prices without writing a cart and lists non-purchasable slugs as removed", async () => {
     const view = await quoteLines([L("sacuwin-100", 2), L("ghost", 1)]);
-    expect(view.totals).toEqual(cartTotals([{ mrpPaise: 40700, qty: 2 }]));
+    expect(view.totals).toEqual(
+      cartTotals([{ mrpPaise: 40700, packLabel: "Strip of 14 tablets", qty: 2 }]),
+    );
     expect(view.removed).toEqual(["ghost"]);
     expect(slugsOf(view.lines)).toEqual(["sacuwin-100"]);
     const db = await getDb();

@@ -10,6 +10,7 @@ const hit = (slug: string): SearchResult => ({
   name: slug,
   salt: "salt",
   pack: "10 tablets",
+  packLabel: "Strip of 10 tablets",
   mrpPaise: 10000,
   pricePaise: 8000,
   image: null,
