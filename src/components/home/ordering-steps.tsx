@@ -49,8 +49,8 @@ export function OrderingSteps({
                 A registered pharmacist matches your order against the prescription before anything
                 is packed.{" "}
                 {onlinePayments
-                  ? "If it can’t be approved, we tell you why by SMS or email and refund your payment."
-                  : "If it can’t be approved, we tell you why by SMS or email, and the order is not packed."}
+                  ? "If it can’t be approved, we cancel the order and refund your payment. We tell you by SMS or email; the order page says why."
+                  : "If it can’t be approved, we cancel the order. We tell you by SMS or email; the order page says why."}
               </p>
             </li>
             <li className="step">

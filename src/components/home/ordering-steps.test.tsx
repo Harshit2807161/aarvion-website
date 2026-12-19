@@ -34,9 +34,13 @@ describe("OrderingSteps (static composition, C3)", () => {
 
   it("promises a refund only while online payments are live", () => {
     const on = [...setup(true).querySelectorAll("li.step")][1]?.querySelector("p")?.textContent;
-    expect(on).toContain("we tell you why by SMS or email and refund your payment.");
+    expect(on).toContain(
+      "we cancel the order and refund your payment. We tell you by SMS or email; the order page says why.",
+    );
     const off = [...setup(false).querySelectorAll("li.step")][1]?.querySelector("p")?.textContent;
-    expect(off).toContain("we tell you why by SMS or email, and the order is not packed.");
+    expect(off).toContain(
+      "we cancel the order. We tell you by SMS or email; the order page says why.",
+    );
     expect(off).not.toMatch(/refund|payment/i);
   });
 

@@ -45,8 +45,8 @@ export default function PrescriptionPolicyPage() {
           <li>Under review.</li>
           <li>Approved, valid until a date shown on it.</li>
           <li>
-            Rejected, with a reason, which we send by SMS or email. If you paid online, the order is
-            refunded.
+            Rejected. The order is cancelled, and refunded in full if you paid online. We tell you
+            by SMS or email; the order page says why.
           </li>
         </ul>
         <p>
