@@ -49,7 +49,7 @@ function isPending(value: SiteConfig[LegalField]): boolean {
   if (value === null) return true;
   if (typeof value === "string") return value.trim() === "";
   if (Array.isArray(value)) return value.length === 0;
-  // Partial customer care details (say, only a phone) are still pending.
+  // Partial customer care details (only a phone, or only an email) are still pending.
   const care = value as NonNullable<SiteConfig["customerCare"]>;
   return !care.phone?.trim() || !care.email?.trim() || !care.hours?.trim();
 }

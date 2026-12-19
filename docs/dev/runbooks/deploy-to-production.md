@@ -54,8 +54,6 @@ handoff row numbers). Tick them off here, in the PR or issue tracking the launch
 - `FILE_STORE=blob` and `BLOB_READ_WRITE_TOKEN` (the Production store's) must be set **before any
   `pnpm privacy erase`**: against production it refuses without both
   (`file_store_required`), because the files are not reachable from a laptop otherwise.
-- `ENQUIRY_INBOX` is `aarvionpharmaceuticals@gmail.com`. The store deletes an enquiry after 180 days, but
-  not its copy in that mailbox: the privacy policy says so, and the owner clears old ones by hand.
 - The privacy policy says the database is Atlas in Mumbai. If that changes, change the policy first.
 - Confirm the Vercel project runs `pnpm vercel-build` with no dashboard override, and that
   `check:rx-trace` stays a required CI check (handoff row 27).

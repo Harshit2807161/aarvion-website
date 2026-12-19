@@ -15,8 +15,7 @@ test("an unknown URL is a 404 inside the store chrome", async ({ page }) => {
   const legal = page.locator(".foot-legal dd");
   await expect(legal).toHaveText(["WLF21B2025DL000397", "07AROPK1998E1ZD"]);
   await page.setViewportSize({ width: 390, height: 844 }); // the email must wrap, not widen the page
-  const root = page.locator("html");
-  expect(await root.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  expect(await page.locator("html").evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
   await expect(page.locator("#live")).toHaveCount(1);
   expect(errors()).toEqual([]);
 });
