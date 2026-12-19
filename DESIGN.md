@@ -872,7 +872,7 @@ Shipping-label paper with a perforated total.
 - **Reduced motion:** no movement, opacity over 200ms.
 
 ### Toasts
-- **Customer:** one at a time, bottom-centre (lifted above the phone dock), forest-900, 16px radius, at least 52px tall, a leaf-300 icon, Geist 500 0.9375rem and an optional sand action (Undo). It enters from below via `@starting-style` (400ms) and leaves with a fade and a 12px drop (220ms). It stays 4.6s, pauses on hover and focus, resumes with 2.4s, and is announced through the polite live region. Under reduced motion it does not translate.
+- **Customer:** one at a time, bottom-centre (at the top on phones, up to 720px, entering from above, so it never covers a sheet's, form's or the cart dock's primary button), forest-900, 16px radius, at least 52px tall, a leaf-300 icon, Geist 500 0.9375rem and an optional sand action (Undo). It enters from below via `@starting-style` (400ms) and leaves with a fade and a 12px drop (220ms). It stays 4.6s, pauses on hover and focus, resumes with 2.4s, and is announced through the polite live region. Under reduced motion it does not translate.
 - **Admin:** bottom-right stack, `min(24rem)` wide, forest-950, 10px radius, shadow md, a title plus a muted sub, sand action buttons, an amber icon for warnings. It enters over 240ms (10px rise, scale 0.98) and leaves over 160ms; the default is 4.8s. The idle warning is sticky, with a live mono countdown and Stay signed in / Sign out now.
 
 ### Admin Shell, Tables and Drawer
