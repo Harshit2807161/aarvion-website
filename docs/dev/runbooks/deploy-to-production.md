@@ -186,8 +186,23 @@ change; confirm with `pnpm smoke:prod`). Then follow
 [handle-a-failed-deploy.md](handle-a-failed-deploy.md): fix forward on a `fix/` branch or open a
 revert PR; never force-push or reset `main`. After an Instant Rollback Vercel stops auto-assigning
 production domains to new deployments (check Vercel's current docs), so the fix-forward deploy
-will not go live until you **Promote** it too. Promote does not undo database changes: indexes are
-only ever added (a changed index gets a new name), so an older deployment keeps working.
+will not go live until you **Promote** it too. Promote does not undo database changes. Most index
+changes only add, so an older deployment keeps working.
+
+**Rolling back the 180-day retention (D1).** A revert alone leaves both TTL indexes deleting rows for
+good, and the older code's `pnpm db:indexes` then fails with `IndexOptionsConflict`. In this order:
+
+1. Stop the deletion first. Run each command by itself, once per database:
+
+   ```
+   mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); d.audit_logs.dropIndex("at_ttl_account_180d")'
+   mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); d.privacy_requests.dropIndex("closedAt_ttl_180d")'
+   ```
+
+2. Promote the older deployment: its retention cron uses the older, longer prescription period.
+3. Revert the PRs, then run `pnpm db:indexes` from the reverted checkout. It creates the 3-year
+   `closedAt_ttl` again. `pnpm db:indexes --check` must then report no differences.
+4. Change `/legal/privacy` back too (the revert does). Rows already deleted come back only from a backup.
 
 ## Launch checklist
 

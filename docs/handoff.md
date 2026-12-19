@@ -281,6 +281,7 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 44 | **Pricing, sale unit, prepaid discount, delivery (owner, 2026-12-19):** builds D2 and D3 in [the final-pass page](review/2026-12-19-final-pass.md) | the price rule is shown on every product and in the terms | launch |
 | 45 | ~~Banner provenance out of `public/`~~ **Done 2026-12-19 (build D5):** the banner and foil sidecars are in `assets/{banners,foil}/provenance/`, and a test fails if any JSON is under `public/` | — | — |
 | 46 | **Show the courier AWB on the customer order page? (owner decision, fix PR C, V3 m11)** Today the AWB is in the shipped SMS and email only; the customer order page shows the courier and the tracking link (rulings: kept off the customer view) | a customer whose staff left the tracking link empty has no number to give the courier on the page | — |
+| 47 | **Log retention against the DPDP Rules, 2025 (counsel, raised by the D1 review).** Sign-in, contact-change and data-download log rows, staff sign-ins included, go after 180 days, as the owner asked. Secondary sources, to be confirmed: rule 8(3) sets a one-year minimum for certain personal data, traffic data and logs, for the purposes in the Rules' Seventh Schedule, and commentary puts its start 18 months after notification, about 13 May 2027. With counsel, raise these periods before then (`ACCOUNT_AUDIT_TTL_SEC` and the other 180-day periods in `src/server/privacy/inventory.ts`) | a legal minimum; deleted rows do not come back | May 2027 |
 
 ## What is next
 
