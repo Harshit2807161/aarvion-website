@@ -16,6 +16,7 @@ import type { DashboardCounts, StaffOrderRow } from "@/server/admin/orders";
 import type { StaffCap } from "@/server/admin/permissions";
 import type { MismatchRow } from "@/server/admin/queues";
 import type { StaffQueue } from "@/server/orders/orders";
+import { TableScroll } from "./table-scroll";
 import { adminFetch } from "./admin-api";
 import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
@@ -157,7 +158,7 @@ function Section({
       )}
       {list.rows?.length === 0 && <p className="empty">{COPY.empty}</p>}
       {!!list.rows?.length && (
-        <div
+        <TableScroll
           className="tbl-wrap flush"
           // On a phone the rows are cards and nothing scrolls: no extra tab stop or region.
           {...(phone
@@ -176,7 +177,7 @@ function Section({
             </thead>
             <tbody>{children}</tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       {list.more && <p className="q-more">{more ?? COPY.more}</p>}
     </section>

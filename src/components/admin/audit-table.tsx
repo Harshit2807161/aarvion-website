@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { AuditRowView } from "@/server/admin/audit-view";
 import { normaliseRecordId, recordIdFits, type AuditTargetType } from "@/lib/audit-record";
+import { TableScroll } from "./table-scroll";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 
@@ -255,7 +256,7 @@ export function AuditTable() {
         </div>
       )}
       {(rows !== null || failure === null) && (
-        <div
+        <TableScroll
           className="tbl-wrap flush"
           tabIndex={0}
           role="region"
@@ -357,7 +358,7 @@ export function AuditTable() {
             )}
             <span>{COPY.foot}</span>
           </div>
-        </div>
+        </TableScroll>
       )}
     </section>
   );

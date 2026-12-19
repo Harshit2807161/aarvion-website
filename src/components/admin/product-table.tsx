@@ -6,6 +6,7 @@ import { formatRupees } from "@/lib/format/rupees";
 import type { StaffProductRow } from "@/server/catalogue/admin";
 import { sellingPricePaise } from "@/server/catalogue/pricing";
 import type { Category } from "@/server/catalogue/schema";
+import { TableScroll } from "./table-scroll";
 import { adminFetch } from "./admin-api";
 import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
@@ -265,7 +266,7 @@ function Products() {
         </div>
       )}
       {state === "ready" && (
-        <div className="tbl-wrap" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
+        <TableScroll className="tbl-wrap" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
           <table className="tbl" aria-describedby="pd-grid-hint" style={{ minWidth: "56rem" }}>
             <thead>
               <tr>
@@ -385,7 +386,7 @@ function Products() {
             <span>{COPY.count(shown.length, all.length)}</span>
             <span>{COPY.foot}</span>
           </div>
-        </div>
+        </TableScroll>
       )}
 
       {row && (

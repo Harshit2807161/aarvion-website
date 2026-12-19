@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { DashboardCounts, StaffOrderRow } from "@/server/admin/orders";
 import type { RxQueueRow } from "@/server/admin/rx-queue";
+import { TableScroll } from "./table-scroll";
 import { adminFetch } from "./admin-api";
 import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
@@ -217,7 +218,7 @@ export function Dashboard() {
                   {COPY.rxFailed}
                 </p>
               )}
-              <div
+              <TableScroll
                 className="tbl-wrap flush"
                 hidden={data?.rxFailed && !data.rx}
                 tabIndex={0}
@@ -278,7 +279,7 @@ export function Dashboard() {
                     )}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             </section>
           )}
           {canOrders && (
@@ -294,7 +295,7 @@ export function Dashboard() {
                   {COPY.packFailed}
                 </p>
               )}
-              <div
+              <TableScroll
                 className="tbl-wrap flush"
                 hidden={data?.ordersFailed && !data.orders}
                 tabIndex={0}
@@ -340,7 +341,7 @@ export function Dashboard() {
                     )}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             </section>
           )}
         </div>

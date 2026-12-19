@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { RxQueueRow } from "@/server/admin/rx-queue";
 import type { RxStatus } from "@/server/prescriptions/review";
+import { TableScroll } from "./table-scroll";
 import { adminFetch } from "./admin-api";
 import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
@@ -132,7 +133,7 @@ function Queue() {
       )}
       {state === "loading" && !data && <p role="status">{COPY.loading}</p>}
       {data && (
-        <div
+        <TableScroll
           className="tbl-wrap"
           tabIndex={0}
           role="region"
@@ -228,7 +229,7 @@ function Queue() {
             )}
             <span>{COPY.foot}</span>
           </div>
-        </div>
+        </TableScroll>
       )}
     </>
   );

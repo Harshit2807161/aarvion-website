@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StaffNotificationRow } from "@/server/notifications/staff";
+import { TableScroll } from "./table-scroll";
 import { adminFetch } from "./admin-api";
 import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
@@ -155,7 +156,12 @@ function Panel(props: Props & { canAct: boolean }) {
           <span>{readFailureText(ADMIN_COPY.readFailure.subjects.messages, failed)}</span>
         </div>
       )}
-      <div className="tbl-wrap flush" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
+      <TableScroll
+        className="tbl-wrap flush"
+        tabIndex={0}
+        role="region"
+        aria-label={COPY.tableLabel}
+      >
         <table className="tbl" style={{ minWidth: "54rem" }}>
           <thead>
             <tr>
@@ -235,7 +241,7 @@ function Panel(props: Props & { canAct: boolean }) {
             </button>
           )}
         </div>
-      </div>
+      </TableScroll>
     </section>
   );
 }
