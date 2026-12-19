@@ -513,9 +513,9 @@ export const ADMIN_COPY = {
       cancelled: "Cancelled",
     }, // prototype (Awaiting payment is new)
     searchLabel: "Order number", // awaiting owner approval (the prototype's box also searched names)
-    searchPlaceholder: "AAR-2026-00041", // awaiting owner approval
+    searchPlaceholder: "AAR-2612-00041", // awaiting owner approval
     searchButton: "Find", // awaiting owner approval
-    searchInvalid: "Enter the full order number, like AAR-2026-00041.", // awaiting owner approval
+    searchInvalid: "Enter the full order number, like AAR-2612-00041.", // awaiting owner approval
     paymentLabel: "Payment", // prototype
     paymentOptions: { all: "All", prepaid: "Online", cod: "COD" }, // prototype
     queueLabel: "Queue", // awaiting owner approval
@@ -1052,7 +1052,7 @@ export const ADMIN_COPY = {
     recordPlaceholder: "Number, slug or id", // awaiting owner approval
     needType: "Choose a record type to look this id up in, then press Filter.", // awaiting owner approval
     idInvalid: {
-      order: "Enter an order number such as AAR-2026-00041.",
+      order: "Enter an order number such as AAR-2612-00041.",
       product: "Enter the product's slug, such as sacuwin-100, in lower case.",
       category: "Enter the category's slug, such as hair-care, in lower case.",
       id: "Enter the record's 24-character id.",
