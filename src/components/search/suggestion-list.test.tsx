@@ -26,6 +26,7 @@ describe("SuggestionList", () => {
         id="l"
         items={[item(), item({ slug: "b", name: "Beta", image: null })]}
         tokens={["entr"]}
+        query="q"
         active={-1}
         onChoose={() => {}}
         emptyText="Nothing"
@@ -53,6 +54,7 @@ describe("SuggestionList", () => {
         id="l"
         items={[item(), item({ slug: "b" })]}
         tokens={[]}
+        query="q"
         active={1}
         onChoose={() => {}}
         emptyText="x"
@@ -71,6 +73,7 @@ describe("SuggestionList", () => {
         id="l"
         items={[item()]}
         tokens={[]}
+        query="q"
         active={-1}
         onChoose={onChoose}
         emptyText="x"
@@ -89,6 +92,7 @@ describe("SuggestionList", () => {
         id="l"
         items={[]}
         tokens={[]}
+        query="q"
         active={-1}
         onChoose={() => {}}
         emptyText="No medicines found"
@@ -105,6 +109,7 @@ describe("SuggestionList", () => {
         id="l"
         items={[item()]}
         tokens={[]}
+        query="q"
         active={-1}
         onChoose={() => {}}
         emptyText="x"
@@ -121,6 +126,7 @@ describe("SuggestionList", () => {
       id: "l",
       items: [item(), item({ slug: "b" }), item({ slug: "c" })],
       tokens: [],
+      query: "",
       onChoose: () => {},
       emptyText: "x",
       optionId: (i: number) => `o${i}`,

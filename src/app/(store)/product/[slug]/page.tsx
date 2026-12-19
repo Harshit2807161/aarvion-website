@@ -25,7 +25,8 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const product = await getCachedProduct((await params).slug);
-  return product ? productMetadata(product) : {};
+  // An unknown slug renders the 404, so it takes the 404's title, not the home page's.
+  return product ? productMetadata(product) : { title: "Page not found" };
 }
 
 /**

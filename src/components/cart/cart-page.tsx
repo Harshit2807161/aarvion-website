@@ -101,6 +101,16 @@ export function CartPage({
   }, [hasLines]);
   const dockShown = hasLines && !anchorSeen;
 
+  // The page keeps room for the dock at its end (cart.css) only while this page is on show. A left
+  // route stays in the DOM, hidden (Cache Components), so `:has(.dock)` would pad every other page;
+  // hiding it runs this cleanup.
+  const dock = hasLines && !loading;
+  useEffect(() => {
+    if (!dock) return;
+    document.body.classList.add("has-dock");
+    return () => document.body.classList.remove("has-dock");
+  }, [dock]);
+
   if (loading) return <CartLoading />;
 
   if (!hasLines) {

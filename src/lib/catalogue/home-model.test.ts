@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { publicCatalogue } from "../../../tests/helpers/catalogue";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
-import { BENTO_LAYOUT, bentoTiles, homeModel, railPlan, tileList } from "./home-model";
+import {
+  BENTO_LAYOUT,
+  bentoTiles,
+  homeModel,
+  railPlan,
+  shortTileList,
+  tileList,
+} from "./home-model";
 
 const products = publicCatalogue();
 const model = homeModel(products, CATEGORY_LIST);
@@ -68,6 +75,19 @@ describe("tileList", () => {
       "Vildage-M 50/500 and 50/1000, Glyciwin-M1, Glyciwin-M2, Istaglip 50 and 100, Istaglip D 10/100 and 20 more",
     );
     expect(tileList(group("diabetology"), 100)).not.toContain("more");
+  });
+});
+
+describe("shortTileList (a half-width tile on a phone)", () => {
+  it("names two families then the count, so the count is never cut off", () => {
+    expect(shortTileList(group("diabetology"))).toBe(
+      "Vildage-M 50/500 and 50/1000, Glyciwin-M1, Glyciwin-M2 and 23 more",
+    );
+  });
+
+  it("names a short shelf of up to three families whole", () => {
+    expect(shortTileList(group("respiratory"))).toBe("Mucohelp, Erdogem, Erdogem-AB");
+    expect(shortTileList(group("urology"))).toBe("Silonice 8, Silonice D8");
   });
 });
 

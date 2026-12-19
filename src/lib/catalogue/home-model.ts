@@ -54,6 +54,8 @@ export type BentoTile = {
   /** Products in the category (the tile's "5 medicines"). */
   count: number;
   list: string;
+  /** The list for a half-width tile on a phone (shortTileList). */
+  listShort: string;
 };
 
 /** How many of the 4 columns each `tile-more` cell spans, for a row of 1 to 4 of them. */
@@ -84,6 +86,7 @@ export function bentoTiles(model: HomeModel): BentoTile[] {
         art,
         count: products.length,
         list: tileList(products),
+        listShort: shortTileList(products),
       };
     })
     .map((t, _i, all) => {
@@ -134,6 +137,15 @@ export function tileList(products: PublicProduct[], maxFamilies = TILE_LIST_FAMI
   const rest = families.slice(maxFamilies).reduce((n, f) => n + f.length, 0);
   const list = named.map(familyPhrase).join(", ");
   return rest > 0 ? `${list} and ${rest} more` : list;
+}
+
+/**
+ * The list for a half-width tile on a phone, about 160px wide: a shelf of up to three families
+ * whole, else two families and the count of the rest, so the whole list fits without a clamp.
+ */
+export function shortTileList(products: PublicProduct[]): string {
+  const families = new Set(products.map((p) => p.familySlug)).size;
+  return tileList(products, families <= 3 ? 3 : 2);
 }
 
 /** How far (px) each rail rises into place as it scrolls in; the rails take them in turn. */
