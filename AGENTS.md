@@ -6,7 +6,7 @@ before you change anything. It links to the detail rather than repeating it.
 ## What this is
 
 The online store of Aarvion Pharmaceuticals (New Delhi). Customers in India log in with an OTP,
-upload a prescription, and buy Aarvion's own prescription medicines at **MRP − ₹20** with free
+upload a prescription, and buy Aarvion's own prescription medicines at **30% off MRP** with free
 delivery; a pharmacist checks every prescription before an order ships. Staff work in an admin
 dashboard. Product facts: [PRODUCT.md](PRODUCT.md), [docs/requirements.md](docs/requirements.md).
 
@@ -165,18 +165,25 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 
 **Prices**
 
-- Selling price = MRP − ₹20, in integer paise, computed only by `saleUnit({ mrpPaise, packLabel })`
-  in [src/server/catalogue/pricing.ts](src/server/catalogue/pricing.ts). It is derived at read
-  time and never stored (an order line freezes it). MRP must be at least ₹21 (2100 paise).
+- Selling price = 30% off MRP, rounded down to a whole rupee on the whole pack (never more than 70%
+  of its MRP), in integer paise, computed only by `saleUnit({ mrpPaise, packLabel })` in
+  [src/server/catalogue/pricing.ts](src/server/catalogue/pricing.ts). It is derived at read time and
+  never stored (an order line freezes it). MRP must be at least ₹21 (2100 paise).
+- **Minimum 30 tablets:** "Strip of N tablets|capsules" sells as a pack of ceil(30 / N) strips (15 → 2,
+  10 → 3, 7 → 5); bottles and anything else sell singly. A cart quantity counts packs, so 1 is
+  already the minimum; the limits (10 of a medicine, 20 an order) count packs too.
 - A product's `mrpPaise` and `packLabel` are per strip or bottle. What a customer buys is the sale
-  unit: `saleUnit` gives its strips, MRP and price, and every price, MRP, line and total goes through
+  unit (a pack): `saleUnit` gives its strips, MRP and price, and every price, MRP, line and total goes through
   it. A label that names a strip but not as "Strip of N tablets|capsules" is refused (`readPack`).
   Staff see strips to pack (`pickText`), never only the number of packs. A line stored without
   `stripsPerPack` is one strip.
-- A pack whose MRP is unknown gets ₹404 (`DEFAULT_MRP_PAISE = 40400`, price ₹384), with
+- A pack whose MRP is unknown gets ₹404 (`DEFAULT_MRP_PAISE = 40400`), with
   `mrpSource: "default"`.
-- % off is floored, never rounded up: use `percentOff(mrpPaise)` in `pricing.ts`, never inline the maths in UI code. No headline, banner, section or
-  meta title leads with the ₹20.
+- A struck MRP and the price beside it are always for the same pack. The tag is `PERCENT_OFF`; never
+  inline the maths in UI code. No headline, banner, section or meta title leads with the discount.
+- An order keeps what it was sold at: never reprice a stored line or total. `totals.payablePaise` is
+  what the customer is charged (gateway, webhook check, refund, cash); `discountPaise` is the MRP
+  discount alone. A stored cart holds quantities only, read as packs at today's price.
 
 **Prescriptions** ([validity.ts](src/server/prescriptions/validity.ts))
 
@@ -483,7 +490,7 @@ A change is done only when all of these hold:
 ## Do not
 
 - Do not store, hard-code or recompute a price outside `saleUnit()`; never write
-  `- 2000` in UI code.
+  discount arithmetic in UI code.
 - Do not let mocks, `/dev/*` routes or `ALLOW_MOCKS_IN_PROD_BUILD` reach production.
 - Do not log codes, tokens, phone numbers, emails or prescription content, and do not call
   `console` in server code: use `log`, which redacts by shape. Never add a `no-console`

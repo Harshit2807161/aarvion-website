@@ -22,13 +22,13 @@ Next.js 16 (App Router) + TypeScript, Node runtime, MongoDB, hosted on Vercel (o
 
 ## Product Purpose
 
-An online store for Aarvion Pharmaceuticals' own medicines. Every pack sells at **MRP − ₹20**, delivery is **free across India**, and every order is **checked by a pharmacist against a valid prescription** before it ships. Success means:
+An online store for Aarvion Pharmaceuticals' own medicines. Every pack sells at **30% off MRP**, strips in packs of at least 30 tablets, delivery is **free across India**, and every order is **checked by a pharmacist against a valid prescription** before it ships. Success means:
 - a customer goes from landing to placed order (with prescription) on a phone without confusion;
 - staff verify and fulfil orders safely.
 
 ## Positioning
 
-The marketer of the medicines sells them directly: genuine packs, a fixed ₹20 below printed MRP, free delivery, pharmacist-checked. No marketplace of third-party sellers and no deep-discount churn.
+The marketer of the medicines sells them directly: genuine packs, a flat 30% below MRP, free delivery, pharmacist-checked. No marketplace of third-party sellers.
 
 ## Operating Context
 
@@ -45,7 +45,7 @@ The marketer of the medicines sells them directly: genuine packs, a fixed ₹20 
 ## Capabilities and Constraints
 
 - 51 products listed in 7 therapy areas (Cardiology, Diabetology, Eye care/Ophthalmology, Respiratory, Gastroenterology, Orthopaedics, Urology), from the owner's product list of 2026-12-17 ([docs/catalogue.md](docs/catalogue.md)). 21 of them show a neutral Aarvion placeholder pack until their photo arrives.
-- Price is always derived as MRP − ₹20 and never stored. MRP defaults to ₹404 when it can't be read from the pack.
+- Price is always derived as 30% off the MRP of the pack sold, rounded down to a whole rupee, and never stored. A strip of 10 sells as a pack of 3, a strip of 15 as a pack of 2 (at least 30 tablets); bottles sell singly. MRP defaults to ₹404 when it can't be read from the pack.
 - Product photos: 30 products show the owner's Aarvion-branded pack photos (2026-12-17); the rest show the placeholder pack. Only the owner's own photos are on the site (owner, 2026-12-19): Oloage-KT's Win2Age-printed pack and Caftop's unbranded pack were taken off, so they are on the placeholder too.
 - **Business rules (proposed defaults, accepted by the owner):**
   - Rx valid 6 months;

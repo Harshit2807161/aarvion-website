@@ -4,7 +4,7 @@
 
 **Listed on the website: all 51.** 30 show a pack photo from the owner's photo set of 2026-12-17; **21 show the shared placeholder pack**, Caftop and Oloage-KT included (their earlier unbranded and Win2Age packs came off the site on 2026-12-19, as the owner asked for only their own photos), until their photo arrives ([missing-products.md](missing-products.md)). A placeholder is allowed: it is one neutral Aarvion-branded carton with no product text, the page names the product and strength around it, and staff see it as "Needs photo swap". Swap it with [the swap-a-product-photo runbook](dev/runbooks/swap-a-product-photo.md).
 
-Every product is Allopathy, Schedule H, prescription only. Price = MRP − ₹20.
+Every product is Allopathy, Schedule H, prescription only. MRPs here are for one strip or bottle. It sells at 30% off, strips in packs of at least 30 tablets.
 
 ## Cardiology (Heart care, 9)
 
