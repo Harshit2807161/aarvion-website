@@ -72,7 +72,7 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     personal: true,
     retention: { kind: "kept", why: "account" },
     notice:
-      "Your account (your name, the number or email you sign in with, your saved addresses and your consents) is kept for as long as you have the account. If you ask us to delete the account, we delete it.",
+      "Your account (your name, the number or email you sign in with, your saved addresses and your consents) is kept for as long as you have the account. If you ask us to delete the account, we do so once no order or refund is open, unless the law requires us to keep it.",
   },
   {
     collection: "sessions",
