@@ -500,7 +500,9 @@ describe("an online order", () => {
     document.body.innerHTML = "";
     await show(cancelled("refunded"));
     expect(text()).toContain("Refunded");
-    expect(text()).toContain("₹774 was refunded to the account you paid from.");
+    expect(text()).toContain(
+      "We refunded ₹774 to the account you paid from. It can take 5–7 working days to show there.",
+    );
   });
 
   it("an unconfirmed payment shows confirming, never Pay now or payment failed, then follows the order", async () => {

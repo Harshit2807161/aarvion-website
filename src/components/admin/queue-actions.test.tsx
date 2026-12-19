@@ -18,12 +18,14 @@ const NO_FLAGS = {
   checkBlocked: false,
   refundBlocked: null,
   codToCollect: false,
+  codCollected: false,
   returnOpen: false,
 };
 const ROW: QueueRow = {
   number: "AAR-2026-00041",
   rev: 7,
   method: "prepaid",
+  paymentStatus: "paid",
   payablePaise: 129900,
   flags: NO_FLAGS,
 };
@@ -310,6 +312,15 @@ describe("the questions name what is at stake", () => {
     await click("Put on hold: Prescription query");
     expect(screen.getByRole("group")).toHaveTextContent(/refund waits/);
     expect(screen.getByRole("group")).toHaveTextContent(/7 days/);
+  });
+
+  it("the hold of an unpaid COD order says there is nothing to refund (V3 m6)", async () => {
+    mockApi();
+    const cod: QueueRow = { ...ROW, method: "cod", paymentStatus: "pending" };
+    render(<Group>{(a) => <SimpleAction row={cod} act={a} kind="hold" />}</Group>);
+    await click("Put on hold: Prescription query");
+    expect(screen.getByRole("group")).toHaveTextContent(/nothing to refund/);
+    expect(screen.getByRole("group")).not.toHaveTextContent(/refund waits|cancelled and refunded/);
   });
 
   it("a 401 says the session ended, not the connection", () => {

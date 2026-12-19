@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StaffRow } from "@/server/admin/staff";
+import { TableScroll } from "./table-scroll";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
@@ -101,7 +102,7 @@ function StaffTable() {
         </div>
       )}
       {(rows !== null || !failed) && (
-        <div className="tbl-wrap" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
+        <TableScroll className="tbl-wrap" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
           <table className="tbl" style={{ minWidth: "40rem" }}>
             <thead>
               <tr>
@@ -164,7 +165,7 @@ function StaffTable() {
                 : ""}
             </span>
           </div>
-        </div>
+        </TableScroll>
       )}
     </>
   );

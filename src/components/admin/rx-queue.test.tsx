@@ -94,7 +94,8 @@ describe("the queue", () => {
     await mount();
     expect(fn.mock.calls[0]![0]).toMatch(/^\/api\/admin\/prescriptions\?status=pending/);
     const heads = screen.getAllByRole("columnheader").map((h) => h.textContent);
-    expect(heads).toEqual(["Rx", "Customer", "Order", "File", "Uploaded", "Waiting", "Status"]);
+    // The name column is the prescription's patient, typed at upload: not the account holder (V3 m9).
+    expect(heads).toEqual(["Rx", "Patient", "Order", "File", "Uploaded", "Waiting", "Status"]);
     const first = within(bodyRows()[0]!);
     expect(first.getByText("Patient 1")).toBeInTheDocument();
     expect(first.getByText("+1")).toBeInTheDocument();
