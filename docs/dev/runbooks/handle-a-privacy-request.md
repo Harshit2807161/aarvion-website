@@ -32,7 +32,7 @@ account": send them to the account page.
 | the cart | the audit rows (ids and counts only) |
 | every notification sent to them | the `privacy_requests` row (ids and states), for 180 days after it closes |
 | every prescription **no** order references, and its file | |
-| every bulk-order enquiry whose phone **and** email are both the account's verified ones (B1); its copy in the `ENQUIRY_INBOX` mailbox is deleted by hand (step 4) | an enquiry that shares only one of them: the erase removes that phone or email from it (set to null) and keeps the rest, another person's record; its inbox copy still shows the contact, so it is deleted by hand too (step 4) |
+| every bulk-order enquiry whose phone **and** email are both the account's verified ones (B1), and its emails in the outbox; its copy in the `ENQUIRY_INBOX` mailbox is deleted by hand (step 4) | an enquiry that shares only one of them: the erase removes that phone or email from it (set to null), deletes the acknowledgement row if the email was theirs, and keeps the rest, another person's record; its inbox copy still shows the contact, so it is deleted by hand too (step 4) |
 
 The same phone or email can sign up again afterwards; it is a new account with a new id.
 
