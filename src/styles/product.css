@@ -5,8 +5,10 @@
 .gallery-track::-webkit-scrollbar { display: none; }
 .gallery figure { flex: 0 0 100%; margin: 0; scroll-snap-align: start; aspect-ratio: 1 / 1; max-height: 640px; }
 .gallery figure img { width: 100%; height: 100%; object-fit: contain; }
+.gallery figure a { display: block; height: 100%; cursor: zoom-in; }
 .gallery-thumbs { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; }
 .gallery-thumbs a { display: block; width: 64px; height: 64px; border-radius: var(--radius-sm); border: 1px solid var(--color-neutral-200); background: var(--color-white); overflow: hidden; }
+.gallery-thumbs a[aria-current="true"] { border-color: var(--color-forest-700); box-shadow: inset 0 0 0 1px var(--color-forest-700); }
 .gallery-thumbs img { width: 100%; height: 100%; object-fit: contain; }
 .gallery-note { margin: 0; font-size: var(--text-xs); line-height: var(--text-xs--line-height); color: var(--color-neutral-600); }
 .buy { display: grid; gap: 14px; align-content: start; min-width: 0; }
