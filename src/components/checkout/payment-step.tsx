@@ -8,7 +8,7 @@
  * says so and offers no Continue (the customer removes packs in the cart). The server enforces the
  * same rules (`cod_limit`, `online_payments_disabled`).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
 import { formatRupees } from "@/lib/format/rupees";
@@ -41,12 +41,15 @@ export function PaymentStep({
   payment,
   payablePaise,
   chosen = null,
+  onPicked,
   onChosen,
 }: {
   payment: CheckoutView["payment"];
   payablePaise: number;
   /** The method already chosen (coming back to this step). */
   chosen?: Method | null;
+  /** The option selected now, the preselected one included, so the summary shows its total. */
+  onPicked?(method: Method | null): void;
   onChosen(method: Method): void;
 }) {
   const online = payment.onlineEnabled;
@@ -55,6 +58,7 @@ export function PaymentStep({
   const [picked, setPicked] = useState<Method | null>(() =>
     allowed(chosen) ? chosen : online ? "prepaid" : codOk ? "cod" : null,
   );
+  useEffect(() => onPicked?.(picked), [picked, onPicked]);
   const limit = formatRupees(payment.codLimitPaise);
   const total = formatRupees(payablePaise);
 

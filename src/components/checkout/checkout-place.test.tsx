@@ -181,6 +181,20 @@ describe("payment and review in the page", () => {
     expect(place.mock.lastCall![0]).toMatchObject({ method: "cod", expectedPayablePaise: 170_800 });
   });
 
+  it("the summary follows the selected option before Continue, so one total is on screen", async () => {
+    get.mockResolvedValue({ ok: true, view: viewOf() });
+    render(<CheckoutRoute />);
+    await screen.findByText("Total payable");
+    const total = () => document.querySelector(".co-aside .sum-total")!.textContent;
+    expect(total()).toContain("₹1,708");
+    await click("Deliver to this address");
+    const online = await screen.findByRole("radio", { name: /Pay online/ });
+    expect((online as HTMLInputElement).checked).toBe(true);
+    await waitFor(() => expect(total()).toContain("₹1,537"));
+    await userEvent.click(screen.getByRole("radio", { name: /Cash on delivery/ }));
+    expect(total()).toContain("₹1,708");
+  });
+
   it("a changed price on an online order states and resends the server's online total", async () => {
     const lines = [pricedLine(2, { mrpPaise: 50_000 })];
     const cart = { lines, totals: cartTotals(lines), removed: [] };
