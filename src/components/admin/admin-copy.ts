@@ -1050,7 +1050,7 @@ export const ADMIN_COPY = {
     }, // awaiting owner approval
     recordLabel: "Record id", // prototype ("Record id, person or action")
     recordPlaceholder: "Number, slug or id", // awaiting owner approval
-    needType: "Choose a record type first.", // awaiting owner approval
+    needType: "Choose a record type to look this id up in, then press Filter.", // awaiting owner approval
     idInvalid: {
       order: "Enter an order number such as AAR-2026-00041.",
       product: "Enter the product's slug, such as sacuwin-100, in lower case.",
@@ -1079,6 +1079,76 @@ export const ADMIN_COPY = {
     emptyHint: "Try another action or a record id.", // awaiting owner approval
     loading: "Loading the audit trail…", // awaiting owner approval
     loadFailed: "The audit trail could not be loaded. Check your connection and try again.", // awaiting owner approval
+    // What staff read under an entry instead of its internal keys (V3 m3)
+    meta: {
+      keys: {
+        amountPaise: "Amount",
+        capturedPaise: "Captured",
+        expectedPaise: "Expected",
+        totalPaise: "Order total",
+        payablePaise: "Order total",
+        mrpPaise: "MRP",
+        paymentId: "Payment id",
+        source: "Source",
+        reason: "Reason",
+        resolution: "Resolution",
+        why: "Why",
+        channel: "Channel",
+        method: "Payment",
+        packs: "Packs",
+        type: "Message",
+        category: "Category",
+        mrpSource: "MRP from",
+        imageSource: "Photos from",
+        count: "Count",
+        status: "Showing",
+        decision: "Decision",
+        settlement: "Settlement",
+        kind: "File",
+        pages: "Pages",
+        slug: "Product",
+        migration: "Migration",
+        group: "Group",
+        errors: "Failed checks",
+        code: "Code",
+        examined: "Examined",
+        deleted: "Deleted",
+        kept: "Kept",
+        files: "Files",
+        moved: "Orders moved",
+        untouched: "Orders unchanged",
+        field: "Changed",
+      } as Record<string, string>,
+      changed: "Changed", // awaiting owner approval
+      range: (from: string, to: string) => `${from} to ${to}`, // awaiting owner approval
+      mrpRange: (from: string, to: string) => `MRP ${from} to ${to}`, // awaiting owner approval
+      by: "By", // awaiting owner approval
+      via: { cli: "From the command line" } as Record<string, string>, // awaiting owner approval
+      flags: {
+        isNewUser: { true: "New account", false: "Existing account" },
+        revoked: { true: "Revoked", false: null },
+        late: { true: "Paid late", false: null },
+        cutout: { true: "With a cutout", false: "No cutout" },
+        confirmedUnknown: { true: "Delivery unknown, resent", false: null },
+        regNoSet: { true: "Registration number set", false: "Registration number cleared" },
+        optedIn: { true: "Opted in", false: "Opted out" },
+        active: { true: "Now visible", false: "Now hidden" },
+      } as Record<string, { true: string | null; false: string | null }>,
+      fields: {
+        name: "name",
+        composition: "composition",
+        dosageForm: "form",
+        packLabel: "pack size",
+        mrpPaise: "MRP",
+        category: "category",
+        active: "visibility",
+        status: "status",
+      } as Record<string, string>, // awaiting owner approval
+      // Keys that only repeat what the Record column shows, or a cursor: left out.
+      hidden: ["ids", "after", "notificationId", "copyId", "reportedAt"],
+      yes: "yes", // awaiting owner approval
+      no: "no", // awaiting owner approval
+    },
     actions: {
       "auth.login": "Signed in",
       "auth.logout": "Signed out",

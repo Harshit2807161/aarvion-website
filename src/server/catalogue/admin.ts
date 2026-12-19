@@ -308,6 +308,8 @@ export async function updateProduct(i: {
           slug: i.slug,
           fields: changed.join(","),
           ...(mrpChanged ? { mrpFrom: current.mrpPaise, mrpTo: body.mrpPaise! } : {}),
+          // So the trail can say hidden or shown, not only that visibility changed.
+          ...(changed.includes("active") ? { active: body.active! } : {}),
         },
       },
       { session },

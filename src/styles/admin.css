@@ -427,3 +427,5 @@
 .admin-root .tbl-scroll::after { right: 0; background: linear-gradient(to left, rgb(16 42 30 / 0.2), rgb(16 42 30 / 0)); border-top-right-radius: var(--radius-md); border-bottom-right-radius: var(--radius-md) }
 .admin-root .tbl-scroll[data-more-start="true"]::before, .admin-root .tbl-scroll[data-more-end="true"]::after { opacity: 1 }
 @media (prefers-reduced-motion: reduce) { .admin-root .tbl-scroll::before, .admin-root .tbl-scroll::after { transition: none } }
+/* The audit filter's record id problem sits on its own line under the filters, not squeezed beside the field (V3 m2). */
+.admin-root .audit-filter .id-err { flex-basis: 100%; margin: 0; font-size: 0.8125rem; font-weight: 500; color: var(--adm-danger) }
