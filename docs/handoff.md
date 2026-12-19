@@ -52,7 +52,7 @@ The owner answered the launch questions after talking to counsel in India.
   buyer an acknowledgement email**; operations visibility as built.
 - **Copy, banners, logo (rows 18, 19, 30, 42):** approved. **Placeholder caption (row 34):** none.
   Small calls delegated (rows 21, 35): Sacuwin stays first; the "Looking for another" card stays out.
-- **Banner provenance JSON:** move out of `public/` (new row 45).
+- **Banner provenance JSON:** moved out of `public/` (row 45, done).
 - **Pending on the owner:** HSN codes and GST rates (do not block launch), Schedule H vs OTC (row 33),
   the Atlas tier and backups (row 43), DLT registration of two templates (row 41), photos (row 15),
   manufacturer names (rows 13, 15), list-vs-photo checks (row 14), product information copy (row 20),
@@ -210,8 +210,8 @@ Everything here must be true before the first production deploy (the step-by-ste
 7. **Online payments stay hidden** while `SITE_CONFIG.onlinePayments` is false (no UPI or card
    claims; the ordering steps, FAQ, footer, trust strip and Terms already branch on it). Flip it
    only with live Razorpay keys.
-8. **Repo hygiene before launch:** the provenance sidecars in `public/**/*.json` and the
-   "Where everything lives" table below name the owner's Figma file key (access still needs
+8. **Repo hygiene before launch:** the provenance sidecars are out of `public/` (row 45); the
+   "Where everything lives" table below still names the owner's Figma file key (access needs
    Figma permission): move or redact; decide log retention for the search `q` parameter (it
    travels in the URL).
 9. **Watch after launch:** search, `/api/products`, OTP send and the guest cart quote
@@ -280,7 +280,7 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 
 | 43 | **Pending (owner, 2026-12-19: "will do"):** choose the Atlas production tier (dedicated M10+ with Continuous Cloud Backup recommended; Flex keeps one snapshot a day), set snapshot retention, run one restore drill into a scratch cluster, and name who receives Atlas alerts and reads error logs; then the [H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist) | the orders and prescriptions exist only in this database | launch |
 | 44 | **Pricing, sale unit, prepaid discount, delivery (owner, 2026-12-19):** builds D2 and D3 in [the final-pass page](review/2026-12-19-final-pass.md) | the price rule is shown on every product and in the terms | launch |
-| 45 | **Banner provenance out of `public/` (owner, 2026-12-19):** move `public/banners/*.webp.json` to a non-public folder (build D5) | the sidecars name the Figma file and the AI generator and are downloadable today | — |
+| 45 | ~~Banner provenance out of `public/`~~ **Done 2026-12-19 (build D5):** the banner and foil sidecars are in `assets/{banners,foil}/provenance/`, and a test fails if any JSON is under `public/` | — | — |
 | 46 | **Show the courier AWB on the customer order page? (owner decision, fix PR C, V3 m11)** Today the AWB is in the shipped SMS and email only; the customer order page shows the courier and the tracking link (rulings: kept off the customer view) | a customer whose staff left the tracking link empty has no number to give the courier on the page | — |
 
 ## What is next

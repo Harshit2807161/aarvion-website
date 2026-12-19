@@ -143,7 +143,7 @@ the budgets, the URLs, the SEO rule, the gate, the host pin and both workflows' 
 `pnpm pr-size origin/main` sums added and deleted lines from `git diff --numstat
 origin/main...HEAD`, skipping:
 
-- `pnpm-lock.yaml`, `data/**`, `docs/superpowers/**`, `docs/decisions/**`, `public/**` (since #48),
+- `pnpm-lock.yaml`, `data/**`, `docs/superpowers/**`, `docs/decisions/**`, `public/**` (since #48), `assets/*/provenance/*.json`,
   `assets/fonts/*.txt` (font licences, since #57);
 - `**/*.webp`, `**/*.png`, `**/*.svg` and binary rows;
 - files whose first line contains `@generated shadcn`.
