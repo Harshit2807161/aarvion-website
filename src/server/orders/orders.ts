@@ -653,11 +653,13 @@ export async function applyTransition(i: {
 
   const run = async (session: ClientSession): Promise<ApplyTransitionResult> => {
     const rx = order.rxRequired ? await rxForDecision(order.rxId, parsed.type, session) : null;
-    // An unpaid order ended by the cron or staff while its Rx is rejected (the decision could not
-    // check its payment, so it left it): the rejection is the reason, and the customer is told.
+    // An unpaid order ended by anyone but its customer while its Rx is rejected (the decision could
+    // not check its payment, so it left it): whatever reason was given (the cron's expiry, a staff
+    // choice, a re-order that supersedes it), the rejection is the reason, and the customer is told.
     const event: OrderStoreEvent =
       parsed.type === "cancel" &&
-      parsed.reason === "payment_not_completed" &&
+      order.status === "pending_payment" &&
+      i.by !== "customer" &&
       rx?.status === "rejected"
         ? { ...parsed, reason: RX_REJECTED_CANCEL_REASON }
         : parsed;
