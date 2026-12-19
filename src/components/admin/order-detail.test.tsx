@@ -42,7 +42,13 @@ function view(over: Partial<StaffOrderView> = {}): StaffOrderView {
     method: "prepaid",
     paymentStatus: "paid",
     rxStatus: "approved",
-    flags: { checkBlocked: false, refundBlocked: null, codToCollect: false, returnOpen: false },
+    flags: {
+      checkBlocked: false,
+      refundBlocked: null,
+      codToCollect: false,
+      codCollected: false,
+      returnOpen: false,
+    },
     updatedAt: at(4),
     rev: 4,
     lines: [

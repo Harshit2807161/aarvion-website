@@ -75,7 +75,13 @@ const ORDER_ROWS = [
     method: "prepaid",
     paymentStatus: "paid",
     rxStatus: null,
-    flags: { checkBlocked: false, refundBlocked: null, codToCollect: false, returnOpen: false },
+    flags: {
+      checkBlocked: false,
+      refundBlocked: null,
+      codToCollect: false,
+      codCollected: false,
+      returnOpen: false,
+    },
     updatedAt: "2026-12-12T08:48:00.000Z", // 12m before the clock
     rev: 3,
   },

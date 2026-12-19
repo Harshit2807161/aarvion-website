@@ -549,7 +549,7 @@ export const ADMIN_COPY = {
       refund_pending: "Refund due",
       refunded: "Refunded",
       codDue: "To collect",
-      codCollected: "Collected",
+      codCollected: "Cash collected", // awaiting owner approval
     }, // prototype (Unpaid is new)
     rx: {
       under_review: "Under review",

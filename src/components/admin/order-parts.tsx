@@ -32,7 +32,13 @@ export function RxChip({ status }: { status: StaffOrderRow["rxStatus"] }) {
 export function payWords(o: Pick<StaffOrderRow, "method" | "paymentStatus" | "flags">): string {
   const method = o.method === "cod" ? COPY.cod : COPY.online;
   if (o.method === "cod" && o.paymentStatus === "pending") {
-    return `${method} · ${o.flags.codToCollect ? COPY.pay.codDue : COPY.pay.pending}`;
+    // A COD order's payment stays "pending" even after the cash is recorded (`codCollectedAt`).
+    const state = o.flags.codCollected
+      ? COPY.pay.codCollected
+      : o.flags.codToCollect
+        ? COPY.pay.codDue
+        : COPY.pay.pending;
+    return `${method} · ${state}`;
   }
   return `${method} · ${COPY.pay[o.paymentStatus]}`;
 }
@@ -43,7 +49,7 @@ export function PayChip({
   order: Pick<StaffOrderRow, "method" | "paymentStatus" | "flags">;
 }) {
   const tone =
-    order.paymentStatus === "paid"
+    order.paymentStatus === "paid" || order.flags.codCollected
       ? "ok"
       : order.paymentStatus === "refund_pending" || order.flags.codToCollect
         ? "warn"

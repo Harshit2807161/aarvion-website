@@ -33,6 +33,7 @@ const NO_FLAGS = {
   checkBlocked: false,
   refundBlocked: null,
   codToCollect: false,
+  codCollected: false,
   returnOpen: false,
 };
 function row(n: number, over: Partial<StaffOrderRow> = {}): StaffOrderRow {

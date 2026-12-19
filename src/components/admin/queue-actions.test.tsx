@@ -18,6 +18,7 @@ const NO_FLAGS = {
   checkBlocked: false,
   refundBlocked: null,
   codToCollect: false,
+  codCollected: false,
   returnOpen: false,
 };
 const ROW: QueueRow = {
