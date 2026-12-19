@@ -86,3 +86,33 @@ test.describe("home banner on a phone", () => {
       .toContain("sacuwin-m.webp");
   });
 });
+
+for (const width of [360, 430]) {
+  test(`the Eye care tile's three packs sit inside the tile at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    const tile = page.locator(".tile-eye .tile-in");
+    await tile.scrollIntoViewIfNeeded();
+    const packs = tile.locator("img.ta");
+    await expect(packs).toHaveCount(3);
+    await expect
+      .poll(() =>
+        packs.evaluateAll((els) => els.every((e) => (e as HTMLImageElement).naturalWidth > 0)),
+      )
+      .toBe(true);
+    const gaps = await tile.evaluate((el) => {
+      const t = el.getBoundingClientRect();
+      const list = el.querySelector(".tile-list")!.getBoundingClientRect();
+      return [...el.querySelectorAll("img.ta")].map((img) => {
+        const r = img.getBoundingClientRect();
+        return Math.min(
+          r.left - t.left,
+          t.right - r.right,
+          t.bottom - r.bottom,
+          r.top - list.bottom,
+        );
+      });
+    });
+    for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(8);
+  });
+}
