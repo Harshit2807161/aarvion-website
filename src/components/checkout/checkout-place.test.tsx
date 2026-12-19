@@ -195,7 +195,11 @@ describe("payment and review in the page", () => {
     await toReview(viewOf(), "Pay online");
     get.mockReturnValue(new Promise(() => {}));
     await click("Place order");
-    await screen.findByText(/The total changed to ₹1,890/);
+    const note = await screen.findByText(/The total is ₹1,890/);
+    // Each price in the note is the pack's own; only the total has the online discount.
+    expect(note.closest("p")).toHaveTextContent(
+      "Sacuwin 100: Pack of 3 strips (42 tablets), ₹1,050",
+    );
     expect(document.querySelector(".co-aside .sum-total")!.textContent).toContain("₹1,890");
     await click("Place order");
     expect(place.mock.lastCall![0]).toMatchObject({ cartRev: 4, expectedPayablePaise: 189_000 });
