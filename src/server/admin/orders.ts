@@ -332,6 +332,8 @@ export type StaffOrderRow = {
     checkBlocked: boolean;
     refundBlocked: RefundBlock | null;
     codToCollect: boolean;
+    /** A delivered COD order whose cash is recorded: its `payment.status` stays "pending" by design. */
+    codCollected: boolean;
     returnOpen: boolean;
   };
   updatedAt: string;
@@ -355,6 +357,7 @@ function toRow(o: OrderDoc, rxStatus: RxListItem["status"] | null): StaffOrderRo
       refundBlocked: o.payment.refund?.blocked ?? null,
       codToCollect:
         o.status === "delivered" && o.payment.method === "cod" && o.payment.codCollectedAt === null,
+      codCollected: o.payment.method === "cod" && o.payment.codCollectedAt !== null,
       returnOpen: o.status === "delivered" && o.return?.status === "open",
     },
     updatedAt: o.updatedAt.toISOString(),

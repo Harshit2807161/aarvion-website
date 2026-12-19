@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StaffEnquiryRow } from "@/server/admin/enquiries";
+import { TableScroll } from "./table-scroll";
 import { adminFetch, type AdminResult } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
@@ -133,7 +134,12 @@ function Panel({ canAct }: { canAct: boolean }) {
         </div>
       )}
       {(rows !== null || !failed) && (
-        <div className="tbl-wrap flush" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
+        <TableScroll
+          className="tbl-wrap flush"
+          tabIndex={0}
+          role="region"
+          aria-label={COPY.tableLabel}
+        >
           <table className="tbl" style={{ minWidth: "56rem" }}>
             <thead>
               <tr>
@@ -233,7 +239,7 @@ function Panel({ canAct }: { canAct: boolean }) {
               </button>
             )}
           </div>
-        </div>
+        </TableScroll>
       )}
     </section>
   );

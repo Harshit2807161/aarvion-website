@@ -272,7 +272,8 @@ describe("PATCH /api/admin/products/[slug]", () => {
     expect(await getProductBySlug("caftop")).toBeNull();
     expect(nextCache.revalidateTag.mock.calls).toEqual([["catalogue", { expire: 0 }]]);
     const rows = await auditOf("product.update");
-    expect(rows[0]!.meta).toEqual({ slug: "caftop", fields: "active" });
+    // The new value rides along, so the trail can say hidden, not only that visibility changed (V3 m3).
+    expect(rows[0]!.meta).toEqual({ slug: "caftop", fields: "active", active: false });
   });
 
   it("edits copy fields and lists them by name only in the audit row", async () => {

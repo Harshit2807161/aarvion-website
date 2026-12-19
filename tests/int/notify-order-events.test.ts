@@ -13,6 +13,7 @@ import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { resetEnvForTests } from "@/server/env";
 import { enqueueOrderNotifications } from "@/server/notifications/enqueue";
 import { NOTIFICATIONS_COLLECTION, type NotificationDoc } from "@/server/notifications/outbox";
+import { sendDueNotifications } from "@/server/notifications/send";
 import { notifyVarsSchema } from "@/server/notifications/rules";
 import { cancelOrderByCustomer } from "@/server/orders/customer";
 import {
@@ -34,7 +35,13 @@ import type { GatewayRefund, PaymentGateway } from "@/server/providers/types";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
-import { placeInput, seedOrder, seedShopper, type Shopper } from "../helpers/orders";
+import {
+  addVerifiedEmail,
+  placeInput,
+  seedOrder,
+  seedShopper,
+  type Shopper,
+} from "../helpers/orders";
 
 /**
  * Task N9: every order change that notifies enqueues its messages in the change's own
@@ -75,6 +82,7 @@ beforeEach(async () => {
     ...[AUDIT, FAKE_GATEWAY_COLLECTION, NOTIFICATIONS_COLLECTION],
   );
   s = await seedShopper();
+  await addVerifiedEmail(s.user._id); // both channels, unless a test says otherwise
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -154,6 +162,33 @@ describe("placement and capture", () => {
         trackingUrl: null,
       },
     });
+  });
+
+  it("queues only the channels the account has: a phone-only customer gets no email row (V3 m12)", async () => {
+    // A fresh phone-only account: no email on it at all.
+    const phoneOnly = await seedShopper();
+    const input = await placeInput(phoneOnly);
+    const first = await placeOrder({ user: phoneOnly.user, input, now: clock.now() });
+    if (!first.ok) throw new Error("not placed");
+    const own = (await messages({ userId: phoneOnly.user._id })).map((d) => d.dedupeKey);
+    expect(own).toEqual([`order:${first.order._id.toHexString()}:placed:sms`]);
+    // A later change for the same customer follows the same rule.
+    await staff(first.order, { type: "confirm" });
+    const later = await messages({ userId: phoneOnly.user._id, type: "rx_approved" });
+    expect(later.map((d) => d.channel)).toEqual(["sms"]);
+    // Nothing is left for the sender to skip or report as dead for the missing email.
+    await sendDueNotifications({ now: clock.now() });
+    const rows = await messages({ userId: phoneOnly.user._id });
+    expect(rows.filter((d) => d.status === "dead" || d.status === "skipped")).toEqual([]);
+    expect(rows.every((d) => d.channel === "sms")).toBe(true);
+  });
+
+  it("queues nothing for an account that has been erased", async () => {
+    const order = await codOrder();
+    await (await getDb()).collection("users").deleteOne({ _id: s.user._id });
+    const before = (await messages()).length;
+    expect((await staff(order, { type: "confirm" })).ok).toBe(true);
+    expect((await messages()).length).toBe(before);
   });
 
   it("a prepaid placement sends nothing until capture; three parallel captures enqueue one per channel", async () => {

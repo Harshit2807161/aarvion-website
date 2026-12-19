@@ -281,6 +281,7 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 43 | **Pending (owner, 2026-12-19: "will do"):** choose the Atlas production tier (dedicated M10+ with Continuous Cloud Backup recommended; Flex keeps one snapshot a day), set snapshot retention, run one restore drill into a scratch cluster, and name who receives Atlas alerts and reads error logs; then the [H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist) | the orders and prescriptions exist only in this database | launch |
 | 44 | **Pricing, sale unit, prepaid discount, delivery (owner, 2026-12-19):** builds D2 and D3 in [the final-pass page](review/2026-12-19-final-pass.md) | the price rule is shown on every product and in the terms | launch |
 | 45 | **Banner provenance out of `public/` (owner, 2026-12-19):** move `public/banners/*.webp.json` to a non-public folder (build D5) | the sidecars name the Figma file and the AI generator and are downloadable today | — |
+| 46 | **Show the courier AWB on the customer order page? (owner decision, fix PR C, V3 m11)** Today the AWB is in the shipped SMS and email only; the customer order page shows the courier and the tracking link (rulings: kept off the customer view) | a customer whose staff left the tracking link empty has no number to give the courier on the page | — |
 
 ## What is next
 

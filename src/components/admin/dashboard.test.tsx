@@ -75,7 +75,13 @@ const ORDER_ROWS = [
     method: "prepaid",
     paymentStatus: "paid",
     rxStatus: null,
-    flags: { checkBlocked: false, refundBlocked: null, codToCollect: false, returnOpen: false },
+    flags: {
+      checkBlocked: false,
+      refundBlocked: null,
+      codToCollect: false,
+      codCollected: false,
+      returnOpen: false,
+    },
     updatedAt: "2026-12-12T08:48:00.000Z", // 12m before the clock
     rev: 3,
   },
@@ -177,6 +183,9 @@ describe("Dashboard tables", () => {
     expect(callsTo(fn, "/api/admin/orders")[0]![0]).toBe("/api/admin/orders?status=confirmed");
     const rx = screen.getByRole("region", { name: /Prescriptions waiting longest, scrollable/ });
     expect(within(rx).getByRole("cell", { name: "Asha Verma" })).toBeInTheDocument();
+    // A prescription's name is its patient; an order's is the customer (V3 m9).
+    expect(within(rx).getByRole("columnheader", { name: "Patient" })).toBeInTheDocument();
+    expect(within(rx).queryByRole("columnheader", { name: "Customer" })).toBeNull();
     expect(within(rx).getByText("2h 05m")).toBeInTheDocument();
     expect(within(rx).getByText("+1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open queue" })).toHaveAttribute(
@@ -186,6 +195,7 @@ describe("Dashboard tables", () => {
     const pack = screen.getByRole("region", { name: /Orders ready to pack, scrollable/ });
     expect(within(pack).getByText("AAR-2026-00050")).toBeInTheDocument();
     expect(within(pack).getByText("Karan Shah")).toBeInTheDocument();
+    expect(within(pack).getByRole("columnheader", { name: "Customer" })).toBeInTheDocument();
     expect(within(pack).getByText("12m")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open orders" })).toHaveAttribute(
       "href",
@@ -241,6 +251,22 @@ describe("Dashboard tables", () => {
     await mount();
     expect(screen.getByText("No prescriptions waiting.")).toBeInTheDocument();
     expect(screen.getByText("Nothing to pack.")).toBeInTheDocument();
+  });
+});
+
+describe("Dashboard layout", () => {
+  it("gives the tables the whole width when there is no Needs attention panel to sit beside (V3 m14)", async () => {
+    mockApi();
+    await mount(); // a pharmacist has no queues
+    expect(document.querySelector(".dash-grid")).toHaveClass("solo");
+    expect(screen.queryByRole("heading", { name: "Needs attention" })).toBeNull();
+  });
+
+  it("keeps the two columns for staff who have the Needs attention panel", async () => {
+    mockApi();
+    await mount(OPERATIONS);
+    expect(document.querySelector(".dash-grid")).not.toHaveClass("solo");
+    expect(screen.getByRole("heading", { name: "Needs attention" })).toBeInTheDocument();
   });
 });
 

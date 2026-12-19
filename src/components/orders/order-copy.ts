@@ -76,7 +76,8 @@ export const ORDER_COPY = {
       // Prototype, prepaid.
       refunding: (amount: string) =>
         `${amount} is on its way back to the account you paid from. It takes 5–7 working days.`,
-      refunded: (amount: string) => `${amount} was refunded to the account you paid from.`,
+      refunded: (amount: string) =>
+        `We refunded ${amount} to the account you paid from. It can take 5–7 working days to show there.`,
       // NEW: cash on delivery only. A prepaid order whose payment is not confirmed paid never says
       // this: a payment may have been taken (unconfirmed, or a late UPI one), so it says `maybePaid`.
       nothingCharged: "Nothing was charged.",
