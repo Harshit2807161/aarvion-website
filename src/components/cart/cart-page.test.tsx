@@ -340,4 +340,14 @@ describe("CartPage without lines", () => {
     expect(busy()).toBeUndefined();
     expect(empty()).not.toBeNull();
   });
+
+  it("pads the page for the dock only while the cart page is on show", async () => {
+    seedGuest({ "sacuwin-100": 2 });
+    quotes(SACU);
+    const { unmount } = renderPage();
+    await settle();
+    expect(document.body).toHaveClass("has-dock");
+    unmount();
+    expect(document.body).not.toHaveClass("has-dock");
+  });
 });

@@ -282,3 +282,21 @@ test("the header pill opens the cart drawer: a side drawer at 1440, a bottom she
     .toBe(844);
   expect(errors()).toEqual([]);
 });
+
+test("the phone dock's room at the end of /cart does not follow the shopper home", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/product/sacuwin-100");
+  await page.getByRole("button", { name: "Add to cart: Sacuwin 100" }).click();
+  await page.goto("/cart");
+  const padding = () => page.evaluate(() => getComputedStyle(document.body).paddingBottom);
+  await expect.poll(padding).toBe("80px");
+  // A client navigation: the cart route stays in the DOM, hidden.
+  await page.locator("header .brand").click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("#areas")).toBeVisible();
+  await expect.poll(padding).toBe("0px");
+  await page.goBack();
+  await expect.poll(padding).toBe("80px");
+});

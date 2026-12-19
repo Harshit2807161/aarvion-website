@@ -110,8 +110,9 @@
   .group-head { padding: 16px; }
   .receipt { padding: 20px; }
   .dock { display: flex; }
-  /* The fixed dock (80px plus the home indicator) must never cover the end of the page. */
-  body:has(.dock) { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  /* The fixed dock (80px plus the home indicator) must never cover the end of the page. CartPage
+     sets the class only while /cart is on show. */
+  body.has-dock { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .line.is-leaving { transform: none; }
