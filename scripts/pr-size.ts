@@ -14,6 +14,7 @@ export const DEFAULT_EXCLUDES = [
   "docs/decisions/**",
   "assets/fonts/*.txt",
   "public/**",
+  "assets/*/provenance/*.json",
 ];
 
 const GENERATED_MARKER = "@generated shadcn";

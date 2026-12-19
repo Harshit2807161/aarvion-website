@@ -3,10 +3,13 @@ import path from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 
-// Only public/foil and public/banners carry per-file provenance sidecars here.
+// The served rasters' provenance (Figma file, generator, command) lives in
+// assets/<dir>/provenance/, never under public/, where anyone could download it.
 // public/brand/** has its own README and public/products is handled by
-// sync-product-images, so neither is checked by this test.
-const root = path.resolve(import.meta.dirname, "..", "public");
+// sync-product-images, so neither has sidecars here.
+const repo = path.resolve(import.meta.dirname, "..");
+const root = path.join(repo, "public");
+const provenance = (dir: string) => path.join(repo, "assets", dir, "provenance");
 
 const FOIL = [
   "foil-plate",
@@ -31,8 +34,27 @@ function rasters(dir: string): string[] {
 }
 
 function sidecar(dir: string, file: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(path.join(root, dir, `${file}.json`), "utf8"));
+  return JSON.parse(readFileSync(path.join(provenance(dir), `${file}.json`), "utf8"));
 }
+
+describe("public/ serves no provenance", () => {
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) =>
+    statSync(path.join(root, f)).isFile(),
+  );
+
+  it("holds no JSON file", () => {
+    expect(files.filter((f) => f.toLowerCase().endsWith(".json"))).toEqual([]);
+  });
+
+  it("names no Figma file or image generator inside any file", () => {
+    const leaks = files.filter((f) =>
+      /figmaFile|dlvnZAbqR9Vbnk3Sg7Eixi|gpt-image|composite_store_banners|render_foil/.test(
+        readFileSync(path.join(root, f), "latin1"),
+      ),
+    );
+    expect(leaks).toEqual([]);
+  });
+});
 
 describe.each([
   ["foil", FOIL],
@@ -42,14 +64,15 @@ describe.each([
     expect(rasters(dir)).toEqual([...expected].sort());
   });
 
-  it("has no stray files besides rasters and their sidecars", () => {
-    const names = readdirSync(path.join(root, dir)).sort();
-    const allowed = expected.flatMap((f) => [f, `${f}.json`]).sort();
-    expect(names).toEqual(allowed);
+  it("serves only rasters, with one sidecar each in the provenance folder", () => {
+    expect(readdirSync(path.join(root, dir)).sort()).toEqual([...expected].sort());
+    expect(readdirSync(provenance(dir)).sort()).toEqual(
+      expected.map((f) => `${f}.json`).sort(),
+    );
   });
 
   it.each(expected)("%s has a provenance sidecar", (file) => {
-    expect(existsSync(path.join(root, dir, `${file}.json`))).toBe(true);
+    expect(existsSync(path.join(provenance(dir), `${file}.json`))).toBe(true);
     const meta = sidecar(dir, file);
     expect(typeof meta.prompt).toBe("string");
     expect(typeof meta.createdAt).toBe("string");
