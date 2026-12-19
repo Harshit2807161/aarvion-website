@@ -83,8 +83,7 @@ export function initialStatus(method: PaymentMethod): OrderStatus {
  * Rx, and `confirm` again from on_hold once a replacement is approved.
  *
  * Actors: `payment_captured` is `system` only; `confirm`, `pack`, `ship` and `deliver` are
- * `staff` only; `hold` is `staff` or `system` (the store holds an order that goes live on a
- * rejected Rx: a capture or a COD placement, `orders.ts` `RX_NOT_APPROVED_HOLD_REASON`); `cancel` is open to any
+ * `staff` only; `hold` is `staff` or `system`; `cancel` is open to any
  * actor (the customer-facing "cancel until packed" window is the cancel edges themselves, less the late cancels, which are staff's). The actor is checked after the edge and before the
  * guards.
  *
@@ -117,6 +116,12 @@ export const LATE_CANCEL_REASON = Object.freeze({
   packed: "out_of_stock",
   shipped: "rto",
 } as const);
+
+/**
+ * The cancel reason of an order ended by a rejected prescription (owner, 2026-12-19). Written by
+ * the decision's cascade and by an order that goes live on a rejected Rx; nobody picks it by hand.
+ */
+export const RX_REJECTED_CANCEL_REASON = "prescription_rejected" as const;
 
 /**
  * Whether `event` is a cancel the late-cancel rule refuses: from packed or shipped, anything but

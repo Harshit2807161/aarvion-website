@@ -579,3 +579,11 @@ All awaiting owner approval. Staff strings are in `src/components/admin/admin-co
 - [ ] `on_hold` (SMS and email), NEW type with the words `rx_rejected` had: "Aarvion: order {#var#} is on hold and needs your attention. See what to do next: {#var#}"; staff label "On hold" (`messages.types`)
 - [ ] Staff, a pharmacist account with no number: "A pharmacist account needs a registration number before it can decide prescriptions. Ask an admin to add it." (was "Only a registered pharmacist can decide prescriptions.")
 - [ ] Staff, decided already: "Someone else has already decided this prescription." (was "Another pharmacist …"); the record's label "Decided by" (was "Pharmacist") with "<name> (<role>)" and ", reg. <number>" only when there is one
+
+## Build D4: a rejected prescription cancels the order (2026-12-19)
+
+All awaiting owner approval.
+- [ ] Refunds and cancellation page: "If we cannot approve your prescription, the order is cancelled. If you paid online, the full amount is refunded to the original payment method in 5–7 working days. A cash on delivery order owes nothing. You can order again with a new prescription." (was "… the order is put on hold …")
+- [ ] Terms: "If we cannot approve the prescription, the order is cancelled and your payment is refunded in full." and, without online payment, "If we cannot approve the prescription, the order is cancelled."
+- [ ] Staff report after a decision (`rx.review.report`): "Cancelled <order>. Refund requested." (or the other refund words), "Cancelled <order>. No payment to refund."; not cancelled: "the gateway could not say whether it was paid. If a payment arrives, the order is cancelled and refunded. Check it under Queues."
+- [ ] Staff labels: reason "Prescription rejected"; message "Cancelled: prescription rejected"

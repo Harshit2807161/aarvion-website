@@ -69,6 +69,14 @@ describe("notifyTypeFor", () => {
     expect(notifyTypeFor({ from, to, rxRequired: true })).toBe(expected);
   });
 
+  it("says why a rejected prescription cancelled an order, paid yet or not (build D4)", () => {
+    for (const from of ["pending_payment", "placed", "on_hold"] as const) {
+      expect(notifyTypeFor({ from, to: "cancelled", rxRequired: true, rxRejected: true })).toBe(
+        "rx_rejected",
+      );
+    }
+  });
+
   it("does not send rx_approved for an order with no prescription", () => {
     expect(notifyTypeFor({ from: "placed", to: "confirmed", rxRequired: false })).toBeNull();
     expect(notifyTypeFor({ from: "on_hold", to: "confirmed", rxRequired: false })).toBeNull();

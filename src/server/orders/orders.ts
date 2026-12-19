@@ -19,6 +19,7 @@ import {
 } from "../admin/rules.ts";
 import {
   LATE_CANCEL_REASON,
+  RX_REJECTED_CANCEL_REASON,
   transition,
   type Actor,
   type OrderEffect,
@@ -55,7 +56,7 @@ registerIndexes(ORDERS_COLLECTION, [
     unique: true,
     partialFilterExpression: { "payment.gatewayOrderId": { $type: "string" } },
   },
-  // The orders an Rx is attached to (a pharmacist's rejection holds them, phase D).
+  // The orders an Rx is attached to (a rejection cancels or holds them, `admin/rx-review.ts`).
   { key: { rxId: 1, status: 1 }, name: "rxId_status" },
   // Partial: only orders that ever had a return. The staff return queues (`return_open`,
   // `returns_cash_due`) read it in their keyset order; their filters carry `$type: "string"`.
@@ -409,13 +410,13 @@ export async function getRxSnapshots(ids: readonly ObjectId[]): Promise<Map<stri
 }
 
 /**
- * The orders attached to Rx `rxId` in one of `statuses`, oldest first (`rxId_status`), read in
- * `session`'s transaction: the pharmacist's decision cascades onto them (`admin/rx-review.ts`).
+ * The orders attached to Rx `rxId` in one of `statuses`, oldest first (`rxId_status`), with
+ * `session` read in its transaction: the staff decision cascades onto them (`admin/rx-review.ts`).
  */
 export async function listOrdersForRx(
   rxId: ObjectId,
   statuses: readonly OrderStatus[],
-  session: ClientSession,
+  session?: ClientSession,
 ): Promise<OrderDoc[]> {
   return (await orders())
     .find({ rxId, status: { $in: [...statuses] } }, { session })
@@ -453,8 +454,9 @@ export async function getRxSnapshot(
 /**
  * Why an order was cancelled: the customer's reason codes, the three the system uses
  * (`superseded`: a newer placement of the same cart replaced it unpaid), the staff codes
- * (`admin/rules.ts` `STAFF_CANCEL_CODES`) and `rto`, a shipped order the courier returned to
- * sender (staff "Returned to sender", `LATE_CANCEL_REASON`).
+ * (`admin/rules.ts` `STAFF_CANCEL_CODES`), `rto`, a shipped order the courier returned to sender
+ * (staff "Returned to sender", `LATE_CANCEL_REASON`), and `prescription_rejected`
+ * (`RX_REJECTED_CANCEL_REASON`).
  */
 export const CANCEL_CODES = [
   ...CANCEL_REASONS,
@@ -463,6 +465,7 @@ export const CANCEL_CODES = [
   "superseded",
   ...STAFF_CANCEL_CODES,
   LATE_CANCEL_REASON.shipped,
+  RX_REJECTED_CANCEL_REASON,
 ] as const;
 
 /**
@@ -551,7 +554,7 @@ function effectSet(order: OrderDoc, effects: readonly OrderEffect[]): Record<str
 
 /**
  * The events that read the attached Rx under its lock: `transition()`'s confirm, pack and ship
- * judge it, and `payment_captured` holds the order it places when the Rx reads rejected.
+ * judge it, and `payment_captured` cancels the order it places when the Rx reads rejected.
  */
 const RX_LOCKED_EVENTS: ReadonlySet<OrderStoreEvent["type"]> = new Set([
   "confirm",
@@ -559,13 +562,6 @@ const RX_LOCKED_EVENTS: ReadonlySet<OrderStoreEvent["type"]> = new Set([
   "ship",
   "payment_captured",
 ]);
-
-/**
- * The hold reason the store writes when an order goes live on an Rx that reads rejected (a
- * payment captured, or a COD placement committed, after the pharmacist's rejection). Reconcile's
- * 7-day auto-cancel with refund applies to it like any hold, and the customer gets `on_hold`.
- */
-export const RX_NOT_APPROVED_HOLD_REASON = "prescription_not_approved";
 
 /**
  * The Rx snapshot a transition decides on, inside its transaction. For an event that judges the
@@ -696,13 +692,14 @@ export async function applyTransition(i: {
       },
       { session },
     );
-    await enqueueOrderNotifications({ order: updated, from: order.status, now, session });
-    // A payment captured on a rejected Rx: the order it placed is held at once, in this
-    // transaction (D4 review I1), so it never sits `placed` on a rejected Rx.
+    // A payment captured on a rejected Rx: the order it placed is cancelled at once, in this
+    // transaction, with its refund due, so it never sits `placed` on a rejected Rx. The customer
+    // gets that one message, not "order received" as well.
     if (event.type === "payment_captured" && rx?.status === "rejected") {
-      const held = await holdForRejectedRx(updated, i.actor, now, session);
-      return { ok: true, order: held.order, effects: [...effects, ...held.effects] };
+      const ended = await cancelForRejectedRx(updated, i.actor, now, session);
+      return { ok: true, order: ended.order, effects: [...effects, ...ended.effects] };
     }
+    await enqueueOrderNotifications({ order: updated, from: order.status, now, session });
     return { ok: true, order: updated, effects };
   };
 
@@ -716,13 +713,14 @@ export async function applyTransition(i: {
 }
 
 /**
- * Holds `order` (just made `placed`, in `session`'s transaction) because its Rx reads rejected:
- * `hold` by `system` with `RX_NOT_APPROVED_HOLD_REASON`, through `applyTransition`, so the hold
- * writes its own `order.status` row and `on_hold` message, and a paid order is flagged
- * `refund_pending`. Throws if the hold is refused or conflicts (nothing of the caller's
- * transaction then commits): a `placed` order always has a hold edge.
+ * Cancels `order` (just made `placed`, in `session`'s transaction) because its Rx reads rejected:
+ * `cancel` by `system` with `RX_REJECTED_CANCEL_REASON`, through `applyTransition`, so it writes
+ * its own `order.status` row and `rx_rejected` message. A paid order's `refund` effect is the
+ * caller's to run after the commit (`executeRefund`); the cron finishes it otherwise. Throws if
+ * the cancel is refused or conflicts (nothing of the caller's transaction then commits): a
+ * `placed` order always has a cancel edge.
  */
-export async function holdForRejectedRx(
+export async function cancelForRejectedRx(
   order: OrderDoc,
   actor: AuditEntry["actor"],
   now: Date,
@@ -730,13 +728,13 @@ export async function holdForRejectedRx(
 ): Promise<{ order: OrderDoc; effects: OrderEffect[] }> {
   const res = await applyTransition({
     order,
-    event: { type: "hold", reason: RX_NOT_APPROVED_HOLD_REASON },
+    event: { type: "cancel", reason: RX_REJECTED_CANCEL_REASON },
     by: "system",
     actor,
     now,
     session,
   });
-  if (!res.ok) throw new Error(`holdForRejectedRx: ${res.error}`);
+  if (!res.ok) throw new Error(`cancelForRejectedRx: ${res.error}`);
   return { order: res.order, effects: res.effects };
 }
 
@@ -1108,7 +1106,14 @@ export async function clearFailedRefund(i: {
 export async function setLatePaymentRefund(i: {
   orderId: ObjectId;
   paymentId: string;
-  source: "checkout" | "webhook" | "reconcile" | "staff" | "customer_cancel" | "placement";
+  source:
+    | "checkout"
+    | "webhook"
+    | "reconcile"
+    | "staff"
+    | "customer_cancel"
+    | "placement"
+    | "rx_rejected";
   amountPaise: number;
   now: Date;
 }): Promise<boolean> {

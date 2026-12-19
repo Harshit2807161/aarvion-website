@@ -35,7 +35,7 @@ export type SmsTemplate = (typeof SMS_TEMPLATES)[number];
  * The trigger table, read off the status change an order just made. Status changes only: `refunded`
  * is raised by `enqueueRefunded` when `payment.status` becomes `refunded`, never here.
  * An abandoned payment (`pending_payment -> cancelled`) sends nothing: the customer never saw
- * "placed". Merged `ORDER_EDGES` reach `on_hold` from placed, confirmed and packed, and
+ * "placed". A cancel because the prescription was rejected is `rx_rejected` whatever it left. Merged `ORDER_EDGES` reach `on_hold` from placed, confirmed and packed, and
  * `cancelled` from pending_payment, placed, on_hold, confirmed, packed and shipped; all of those
  * are covered. A cancel after packing has one reason per status (`LATE_CANCEL_REASON`), so its
  * own words follow from the status it left: packed is `out_of_stock`, shipped `returned_to_sender`.
@@ -45,6 +45,8 @@ export function notifyTypeFor(i: {
   to: OrderStatus;
   /** `OrderDoc.rxRequired`: an order with no prescription is confirmed without any Rx approval. */
   rxRequired: boolean;
+  /** The cancel's reason is `RX_REJECTED_CANCEL_REASON`. */
+  rxRejected?: boolean;
 }): NotifyType | null {
   switch (i.to) {
     case "placed":
@@ -58,6 +60,7 @@ export function notifyTypeFor(i: {
     case "delivered":
       return "delivered";
     case "cancelled":
+      if (i.rxRejected) return "rx_rejected";
       if (i.from === "packed") return "out_of_stock";
       if (i.from === "shipped") return "returned_to_sender";
       return i.from === "pending_payment" ? null : "cancelled";

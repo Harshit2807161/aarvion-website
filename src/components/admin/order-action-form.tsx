@@ -20,7 +20,7 @@ const COPY = ADMIN_COPY.orders;
 export type ActionResult = { kind: "ok" | "error"; text: string; reload: boolean };
 
 /** The refund outcome of a cancel in words (null when no refund is involved). */
-function refundWords(outcome: RefundOutcome | null): string | null {
+export function refundWords(outcome: RefundOutcome | null): string | null {
   switch (outcome) {
     case "requested":
       return COPY.refundWords.requested;
