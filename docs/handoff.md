@@ -48,8 +48,8 @@ The owner answered the launch questions after talking to counsel in India.
 - **Rejected prescription on a held order (row 42):** cancel (and refund if paid) **immediately**.
 - **Roles (row 40):** one simple **admin role with full access**, including prescription decisions;
   the sandboxed viewer and command-line role changes stay as built.
-- **Bulk enquiries (row 36):** inbox `aarvionpharmaceuticals@gmail.com`; keep 6 months; **send the
-  buyer an acknowledgement email**; operations visibility as built.
+- **Bulk enquiries (row 36):** inbox `aarvionpharmaceuticals@gmail.com`; keep 6 months; the buyer
+  gets an acknowledgement email (built, D1); operations visibility as built.
 - **Copy, banners, logo (rows 18, 19, 30, 42):** approved. **Placeholder caption (row 34):** none.
   Small calls delegated (rows 21, 35): Sacuwin stays first; the "Looking for another" card stays out.
 - **Banner provenance JSON:** moved out of `public/` (row 45, done).
@@ -269,7 +269,7 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 33 | **Pending (owner, 2026-12-19: "leave for now"):** Schedule H or OTC for Imecal-XT, Qraft and the lubricant eye drops (Hyloage, Hyloage-PG, Sysnet Ultra); they stay Rx (`rxRequired: true`) until the owner confirms each pack | a wrong schedule blocks a legal sale or sells an Rx medicine without one | catalogue accuracy |
 | 34 | **Decided 2026-12-19 (owner): no caption** on placeholder products | — | — |
 | 35 | **Decided 2026-12-19 (controller, delegated):** the "Looking for another Aarvion medicine?" card stays out; header search and the footer's contact links cover it | — | — |
-| 36 | **Decided 2026-12-19:** (a) inbox `aarvionpharmaceuticals@gmail.com` (set `ENQUIRY_INBOX` in Production); (b) keep 6 months (180 days, unchanged); (c) **send the buyer an acknowledgement email** (build D1, second PR). The mailbox keeps its copy of each enquiry until someone deletes it: clear ones older than 180 days; (d) copy approved; (e) operations visibility kept as built (owner: flexible) | — | launch |
+| 36 | **Decided 2026-12-19:** (a) inbox `aarvionpharmaceuticals@gmail.com` (set `ENQUIRY_INBOX` in Production); (b) keep 6 months (180 days, unchanged); (c) **the buyer gets an acknowledgement email** (built, D1: one a day per address, under the inbox cap). The mailbox keeps its copy of each enquiry until someone deletes it: clear ones older than 180 days; (d) copy approved; (e) operations visibility kept as built (owner: flexible) | — | launch |
 | 37 | **Grant the first admin on each database** (local, each Preview, `aarvion_prod`): `pnpm -s staff grant --id <phone or email> --role admin --name "<name>"` against that database after `pnpm db:indexes` and `pnpm seed` (add `--confirm-production` on `aarvion_prod`; the person need not have an account yet), then they sign in with the OTP; grant pharmacists and operations staff the same way ([runbook](dev/runbooks/manage-staff.md)). Roles change only from the command line (ruling); the CLI refuses to demote or suspend the last active admin | nobody can open `/admin` until a role is granted | staff work on every database |
 | 38 | **Done (2026-12-19, build D4):** no pharmacist is shown, and an admin decides prescriptions without a registration number; each decision records the name and role (and a number only if there is one) | — | — |
 | 39 | **Real Safari check of the admin Rx viewer** on the first Preview (distinct from row 29's customer file route): open a photo and a multi-page PDF on `/admin/prescriptions/[id]` in Safari on a Mac and an iPhone; `curl -sI <preview>/admin-viewer/pdfjs/pdf.min.mjs` answers 200; `curl -sI <preview>/admin/x` shows exactly one `Content-Security-Policy` with a fresh nonce per call (H16 preview smoke) | CI runs the viewer in Chromium, Firefox and WebKit, not real Safari; two CSPs would stop the admin from loading | production deploy |

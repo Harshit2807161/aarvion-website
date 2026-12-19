@@ -50,6 +50,12 @@ registerIndexes(NOTIFICATIONS_COLLECTION, [
  */
 export const ENQUIRY_NOTIFY_TYPE = "bulk_enquiry";
 
+/**
+ * The buyer's acknowledgement of their enquiry (D1), emailed once to the address they gave. Like the
+ * inbox email its row holds only the enquiry's id.
+ */
+export const ENQUIRY_ACK_TYPE = "bulk_enquiry_ack";
+
 /** The filter of order messages: staff lists, counts and resends cover these only. */
 export const ORDER_MESSAGES = { orderId: { $exists: true } } as const;
 
@@ -74,10 +80,13 @@ export type NotificationDoc = OutboxFields & {
   vars: NotifyVars;
 };
 
-/** A bulk-order enquiry's email to the inbox; `dedupeKey` is `enquiry:<enquiryIdHex>:email`. */
+/**
+ * A bulk-order enquiry's email: to the inbox (`enquiry:<enquiryIdHex>:email`) or the buyer's
+ * acknowledgement (`enquiry:<enquiryIdHex>:ack`).
+ */
 export type EnquiryNotificationDoc = OutboxFields & {
   dedupeKey: string;
-  type: typeof ENQUIRY_NOTIFY_TYPE;
+  type: typeof ENQUIRY_NOTIFY_TYPE | typeof ENQUIRY_ACK_TYPE;
   channel: "email";
   enquiryId: ObjectId;
 };
@@ -178,19 +187,37 @@ export async function enqueueNotification(i: {
   }
 }
 
+const enquiryKey = (id: ObjectId, type: EnquiryNotificationDoc["type"]) =>
+  `enquiry:${id.toHexString()}:${type === ENQUIRY_ACK_TYPE ? "ack" : "email"}`;
+
 /**
- * Queues the email that tells the inbox about enquiry `enquiryId`, in the caller's transaction
- * (the enquiry's insert), as an upsert on its `dedupeKey` like every other message.
+ * Deletes the emails of these types about these enquiries (the privacy erase), in the caller's
+ * transaction. A sent acknowledgement keeps a masked form of the buyer's address, so it goes with it.
+ */
+export async function deleteEnquiryEmails(
+  ids: readonly ObjectId[],
+  types: readonly EnquiryNotificationDoc["type"][],
+  session: ClientSession,
+): Promise<void> {
+  if (ids.length === 0) return;
+  const keys = ids.flatMap((id) => types.map((t) => enquiryKey(id, t)));
+  await (await notifications()).deleteMany({ dedupeKey: { $in: keys } }, { session });
+}
+
+/**
+ * Queues an email about enquiry `enquiryId`, in the caller's transaction (the enquiry's insert), as
+ * an upsert on its `dedupeKey` like every other message: to the inbox, or the buyer's acknowledgement.
  */
 export async function enqueueEnquiryEmail(i: {
   enquiryId: ObjectId;
+  type: EnquiryNotificationDoc["type"];
   now: Date;
   session: ClientSession;
 }): Promise<void> {
-  const key = `enquiry:${i.enquiryId.toHexString()}:email`;
+  const key = enquiryKey(i.enquiryId, i.type);
   const doc: Omit<EnquiryNotificationDoc, "_id"> = {
     dedupeKey: key,
-    type: ENQUIRY_NOTIFY_TYPE,
+    type: i.type,
     channel: "email",
     enquiryId: i.enquiryId,
     status: "pending",

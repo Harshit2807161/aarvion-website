@@ -564,6 +564,7 @@ Facts are the owner's (handoff rows 7, 23, 24, 36); the wording is new and await
 - [ ] Privacy policy: who we are (licence, GSTIN), bulk-enquiry data, the named providers (MSG91, Resend, Vercel, MongoDB Atlas, Google, Razorpay), where data is stored, "We delete most personal data within 6 months (180 days)…" and one line per kind of data (`src/server/privacy/inventory.ts`)
 - [ ] Terms, "Liability and governing law": what we are responsible for, what we are not, the limit of the order's amount where the law allows one, the rights nothing limits (death or injury, fraud, a defective medicine, the Consumer Protection Act, 2019), Indian law, the courts at Delhi, and the consumer commission
 - [ ] Home, example shipping label: "Aarvion Pharmaceuticals, New Delhi" (was "…, Patparganj, New Delhi 110092")
+- [ ] Acknowledgement email (`renderEnquiryAck`): subject "We have received your bulk-order enquiry"; "Hello <first name>," (or "Hello,"); "Thank you for your bulk-order enquiry. We will contact you on the mobile number or email address you gave."; "Customer care: <email>, <phone>, <hours>."; "If you did not send this enquiry, you can ignore this email."; footer "Sent because this email address was entered in the bulk-order form on the Aarvion store."
 
 ## Build D1, review round: unused prescriptions and the terms (2026-12-19)
 

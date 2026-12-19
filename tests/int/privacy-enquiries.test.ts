@@ -120,6 +120,28 @@ describe("enquiries in the privacy export and erase", () => {
     expect(doc).toMatchObject({ _id: id, phone: "+919000000001", email: null });
   });
 
+  it("the erase removes the messages that could reach or name the person, and no one else's", async () => {
+    const user = await customer();
+    const make = async (phone: string, email: string) =>
+      (
+        await createBulkEnquiry(
+          { name: "Asha Verma", phone, email, request: "Forty packs a month, please." },
+          clock.now(),
+          { notify: true, acknowledge: true },
+        )
+      ).toHexString();
+    await make(PHONE, "asha@example.com"); // own: both rows go with the enquiry
+    const byEmail = await make("+919000000001", "asha@example.com"); // their address: no ack stays
+    const byPhone = await make(PHONE, "clinic@example.com"); // another person's address: kept
+    await erase(user._id);
+    const keys = (await (await getDb()).collection(NOTIFICATIONS_COLLECTION).find().toArray())
+      .map((m) => m.dedupeKey as string)
+      .toSorted();
+    expect(keys).toEqual(
+      [`enquiry:${byEmail}:email`, `enquiry:${byPhone}:ack`, `enquiry:${byPhone}:email`].toSorted(),
+    );
+  });
+
   it("matches nothing on an unverified contact", async () => {
     const { user } = await signedIn({ phone: PHONE });
     await (

@@ -59,6 +59,10 @@ test("an enquiry from a product page reaches the inbox", async ({ page, request 
   );
   expect(sent.payload.subject).toBe("New bulk-order enquiry: sacuwin-100");
   expect(sent.payload.text).toContain("Forty packs a month for our clinic.");
+  const ack = await cronUntilDelivered(request, email, (m) => m.channel === "email");
+  expect(ack.payload.subject).toBe("We have received your bulk-order enquiry");
+  expect(ack.payload.text).toContain("Hello Asha,");
+  expect(ack.payload.text).not.toContain("Forty packs");
   expect(errors()).toEqual([]);
   expect(csp()).toEqual([]);
 });
