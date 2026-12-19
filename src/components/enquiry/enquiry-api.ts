@@ -3,7 +3,7 @@
  * timeout, or an answer without a plain error code is `network`. Nothing is logged: the body is
  * the buyer's personal data.
  */
-import { call, type Json } from "@/components/auth/api";
+import { call, type Json } from "@/components/auth/session-call";
 import type { BulkEnquiryBody } from "@/server/enquiries/rules";
 
 export type EnquiryResult = { ok: true } | { ok: false; error: string; retryAfterSec?: number };

@@ -9,6 +9,7 @@
  * (docs/decisions/db.md), and a changed period or notice bumps `POLICY_VERSION`.
  */
 import type { AuditAction } from "../audit.ts";
+import { RX_UNUSED_MS } from "../prescriptions/validity.ts";
 
 const YEAR_SEC = 31_557_600; // 365.25 days
 const DAY_SEC = 86_400;
@@ -32,7 +33,13 @@ export const CART_TTL_SEC = MAX_PERSONAL_SEC;
 /** A closed deletion request is deleted after 180 days; its audit rows (ids only) outlive it. */
 export const PRIVACY_REQUEST_TTL_SEC = MAX_PERSONAL_SEC;
 /** A reviewed prescription no order references is deleted 180 days after it was uploaded. */
-export const RX_RETENTION_MS = MAX_PERSONAL_SEC * 1000; // 15,552,000,000
+export const RX_RETENTION_MS = RX_UNUSED_MS; // 15,552,000,000
+/**
+ * An unused prescription nobody reviewed goes a day later. A prepaid placement does not write the
+ * Rx, so the delete cannot see one in flight; `rxUsableAt` refuses it from `RX_UNUSED_MS` on, and
+ * the day between lets every order judged before that commit.
+ */
+export const RX_PENDING_RETENTION_MS = RX_RETENTION_MS + DAY_SEC * 1000;
 /**
  * A bulk-order enquiry is deleted this many days after it was sent (B1). Each
  * enquiry stores its own `expiresAt`, so a change applies to new enquiries without a new index.
@@ -72,7 +79,7 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     personal: true,
     retention: { kind: "kept", why: "account" },
     notice:
-      "Your account (your name, the number or email you sign in with, your saved addresses and your consents) is kept for as long as you have the account. If you ask us to delete the account, we delete it.",
+      "Your account (your name, the number or email you sign in with, your saved addresses and your consents) is kept for as long as you have the account. If you ask us to delete the account, we do so once no order or refund is open, unless the law requires us to keep it.",
   },
   {
     collection: "sessions",
@@ -99,7 +106,7 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     personal: true,
     retention: { kind: "job", job: "prescriptions", ms: RX_RETENTION_MS },
     notice:
-      "A prescription that no order uses is deleted, with its file, 180 days after you upload it. If it is approved and still valid then, it is kept until it expires; if it is still waiting for our review, it is kept until we have reviewed it. A prescription that an order uses is kept with that order, as our dispensing record, for as long as tax and pharmacy law requires.",
+      "A prescription that no order uses is deleted, with its file, 180 days after you upload it, or a day later if we have not reviewed it. If it is approved and still valid then, it is kept until it expires. A prescription that an order uses is kept with that order, as our dispensing record, for as long as tax and pharmacy law requires.",
   },
   {
     collection: "rx_staging",

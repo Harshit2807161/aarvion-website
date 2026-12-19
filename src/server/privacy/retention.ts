@@ -4,14 +4,13 @@ import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
 import { log } from "../log.ts";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
-import { RX_RETENTION_MS } from "./inventory.ts";
 import { rxReferencedByOrder, unreferencedRxCandidates } from "./kept.ts";
 
 /**
- * The prescription retention run (H10), `GET /api/cron/retention`. A prescription that was
- * reviewed (not `pending`) and is older than `RX_RETENTION_MS` is deleted with its file, unless
- * an order references it: that is the dispensing record, kept by `rxReferencedByOrder`, the same
- * rule the erase uses (provisional until owner gate G9). A `pending` prescription is never touched.
+ * The prescription retention run (H10), `GET /api/cron/retention`. A prescription older
+ * than `RX_RETENTION_MS` (a day more while `pending`) is deleted with its file, unless it is approved
+ * and still valid or an order references it: that is the dispensing record, kept by `rxReferencedByOrder`, the same
+ * rule the erase uses (provisional until owner gate G9).
  * Deleting a medical record cannot be undone, so the run fails closed: the reference is checked
  * again inside the delete's own transaction (an order placed after the read still wins), the
  * delete is conditional on the status as read, and any database error ends the run before any
@@ -36,11 +35,7 @@ export async function runRetention(
 ): Promise<RetentionResult> {
   const { budgetMs = RETENTION_BUDGET_MS, batch = RETENTION_BATCH } = opts;
   const start = performance.now();
-  const rows = await unreferencedRxCandidates(
-    new Date(now.getTime() - RX_RETENTION_MS),
-    batch,
-    now,
-  );
+  const rows = await unreferencedRxCandidates(batch, now);
   const res: RetentionResult = { examined: 0, deleted: 0, kept: 0, files: 0, stopped: "done" };
 
   try {
