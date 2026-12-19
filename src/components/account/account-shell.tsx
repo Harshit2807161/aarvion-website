@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "@/components/base/icon";
 import { OperateShell } from "@/components/shell/operate-shell";
 import { ACCOUNT_COPY } from "./account-copy";
-import { AccountSignOut } from "./account-sign-out";
+import { AccountRail } from "./account-rail";
 import { ACCOUNT_ROUTES, ACCOUNT_SECTIONS, type AccountSection } from "./account-routes";
 
 const ICONS: Record<AccountSection, IconName> = {
@@ -45,7 +45,7 @@ export function AccountShell({
               </Link>
             ))}
           </nav>
-          <AccountSignOut className="acct-signout" />
+          <AccountRail className="acct-signout" />
         </div>
         <div className="tab-panel">{children}</div>
       </div>

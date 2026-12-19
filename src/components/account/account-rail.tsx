@@ -12,7 +12,7 @@ import { useSignedOutPanelShown } from "./sign-in-panel";
  * - Sign out under the rail, left out while the section shows its signed-out panel: nobody is
  *   signed in then, so there is nothing to sign out of (V2 m6).
  */
-export function AccountSignOut({ className }: { className?: string }) {
+export function AccountRail({ className }: { className?: string }) {
   useEffect(() => {
     const current = document.querySelector<HTMLElement>(".acct-side .tabs [aria-current='page']");
     const row = current?.parentElement;
