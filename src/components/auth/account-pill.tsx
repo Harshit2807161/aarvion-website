@@ -24,7 +24,7 @@ import {
 } from "react";
 import { Icon } from "@/components/base/icon";
 import { ROUTES } from "@/config/routes";
-import { fetchSession } from "./api";
+import { fetchSession } from "./session-call";
 import { loadLoginDialog } from "./load-login-dialog";
 import type { LoginDialogProps } from "./login-dialog";
 

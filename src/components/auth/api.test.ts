@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SignupInput } from "@/server/auth/login";
 import { PAY_CONFIRMING_STORAGE_KEY } from "@/components/orders/pay-attempt";
 import { CART_GUEST_STORAGE_KEY } from "@/lib/cart/cart";
-import { fetchSession, sendCode, signOut, verifyCode, type SignupPayload } from "./api.ts";
+import { sendCode, signOut, verifyCode, type SignupPayload } from "./api.ts";
+import { fetchSession } from "./session-call.ts";
 
 // Type-level pin in both directions: a field the server adds, drops or renames fails typecheck.
 export const _check: z.input<typeof SignupInput> = {} as SignupPayload;

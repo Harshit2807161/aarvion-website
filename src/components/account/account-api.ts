@@ -7,7 +7,7 @@
  * route answered; a route's own codes are listed per function. Nothing here logs: a name, phone
  * and email are personal data. P7 to P9 add their functions below. An address is personal data too.
  */
-import { call } from "@/components/auth/api";
+import { call } from "@/components/auth/session-call";
 import type { AddressInput, AddressView } from "@/server/account/addresses";
 import type { ProfileView } from "@/server/account/profile";
 import type { DeleteRequestView } from "@/server/privacy/requests";
