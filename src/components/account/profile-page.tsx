@@ -164,7 +164,7 @@ export function ProfilePage() {
   const { view, update, retry, signedOut } = useAccountView(readProfile, IDS);
 
   if (view.kind === "loading") return <ProfileLoading />;
-  if (view.kind === "out") return <SignInPanel next={NEXT} count="In" returnFocusId={HEADING_ID} />;
+  if (view.kind === "out") return <SignInPanel next={NEXT} returnFocusId={HEADING_ID} />;
   if (view.kind === "failed") return <AccountFailed id={IDS.failed} onRetry={retry} />;
 
   // Only the user a form or row belongs to may change the profile: a stale closure must not bring a
