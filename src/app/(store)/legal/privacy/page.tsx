@@ -1,14 +1,14 @@
 import Link from "next/link";
 import {
-  Fact,
+  CustomerCare,
+  LegalDetails,
   LegalPage,
   LegalSection,
   legalMetadata,
-  Pending,
 } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
 import { SITE_CONFIG } from "@/config/site";
-import { PERSONAL_DATA, RETENTION_NOTICE_APPROVED } from "@/server/privacy/inventory";
+import { PERSONAL_DATA } from "@/server/privacy/inventory";
 
 const SUB = "How Aarvion Pharmaceuticals collects, uses and protects your personal data.";
 
@@ -16,22 +16,21 @@ export const metadata = legalMetadata("Privacy policy", SUB);
 
 /**
  * /legal/privacy. Every statement comes from docs/requirements.md (§5, §9 Security, §10
- * Privacy), the rulings and the auth code as built; facts the owner has not supplied render
- * Pending. Change the copy only from those sources, and bump POLICY_VERSION when it changes in
+ * Privacy), the rulings and the auth code as built; the retention
+ * list is the data inventory itself, so it cannot drift from what the store deletes. Say nothing
+ * about a deployment choice that is not made yet (the Blob region). Change the copy only from those sources, and bump POLICY_VERSION when it changes in
  * substance.
  */
 export default function PrivacyPage() {
-  const { legalName, address, grievanceOfficer, customerCare } = SITE_CONFIG;
+  const { storeName, city } = SITE_CONFIG;
   return (
     <LegalPage title="Privacy policy" sub={SUB}>
       <LegalSection title="Who we are">
         <p>
-          The Aarvion store is run by {legalName}, {address.join(" ")}. In this policy, “Aarvion”,
-          “we” and “us” mean {legalName}.
+          The Aarvion store is run by {storeName}, {city}. In this policy, “Aarvion”, “we” and “us”
+          mean {storeName}.
         </p>
-        <p>
-          Grievance officer: <Fact value={grievanceOfficer} />
-        </p>
+        <LegalDetails />
       </LegalSection>
 
       <LegalSection title="What we collect">
@@ -39,7 +38,11 @@ export default function PrivacyPage() {
           <li>The mobile number or email address you sign in with, and your name.</li>
           <li>The delivery addresses you save, with the name and phone number for each.</li>
           <li>The prescriptions you upload, and the patient name you enter with each one.</li>
-          <li>Your orders and their payment status.</li>
+          <li>Your orders and their payment status, and the medicines in your cart.</li>
+          <li>
+            What you send us in a bulk-order enquiry: your name, mobile number, email address and
+            request.
+          </li>
           <li>The session cookie and the IP address we use to keep accounts secure.</li>
         </ul>
         <p>
@@ -54,6 +57,7 @@ export default function PrivacyPage() {
           <li>So that a registered pharmacist can check your prescriptions.</li>
           <li>To process and deliver your orders.</li>
           <li>To send you order updates by SMS and email.</li>
+          <li>To reply to a bulk-order enquiry.</li>
           <li>To prevent abuse of the store, such as repeated sign-in attempts.</li>
           <li>To send you marketing messages, only if you opt in. Marketing is off by default.</li>
         </ul>
@@ -77,8 +81,9 @@ export default function PrivacyPage() {
           <li>Aarvion’s pharmacists and staff, to check prescriptions and fulfil orders.</li>
           <li>The courier, who receives the name, address and phone number for delivery.</li>
           <li>Razorpay, if you pay online.</li>
-          <li>The providers that deliver our SMS and email.</li>
-          <li>The providers that host the store and its database.</li>
+          <li>MSG91, which delivers our SMS, and Resend, which delivers our email.</li>
+          <li>Vercel, which hosts the store, and MongoDB Atlas, which hosts its database.</li>
+          <li>Google, whose Gmail runs our customer care mailbox.</li>
         </ul>
         <p>
           We never sell your personal data. Our SMS and email messages never include the contents of
@@ -87,23 +92,31 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="Where it is stored and for how long">
+        <p>Where your data is stored:</p>
+        <ul>
+          <li>
+            Your account, orders and other records are in a MongoDB Atlas database in Mumbai, India.
+          </li>
+          <li>
+            Prescription files are in private Vercel Blob storage. We choose India as the region
+            wherever Vercel offers it.
+          </li>
+          <li>
+            MSG91, Resend, Google and, if you pay online, Razorpay hold what they need to do their
+            part, under their own policies. Some of them may handle it outside India.
+          </li>
+        </ul>
         <p>
-          Where your data is stored: <Pending />
+          We delete most personal data within 6 months (180 days). We keep your account for as long
+          as you have one, and we keep some records longer because tax and pharmacy law requires it.
+          For each kind of data:
         </p>
-        {RETENTION_NOTICE_APPROVED ? (
-          <>
-            <p>How long we keep each kind of data:</p>
-            <ul>
-              {PERSONAL_DATA.filter((e) => e.personal && !e.devOnly).map((e) => (
-                <li key={e.collection}>{e.notice}</li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <p>
-            How long we keep each kind of data: <Pending />
-          </p>
-        )}
+        <ul>
+          {PERSONAL_DATA.filter((e) => e.personal && !e.devOnly).map((e) => (
+            <li key={e.collection}>{e.notice}</li>
+          ))}
+        </ul>
+        <p>Backups of the database can hold deleted data until the backups themselves expire.</p>
       </LegalSection>
 
       <LegalSection title="How we protect it">
@@ -128,8 +141,8 @@ export default function PrivacyPage() {
           <li>have your personal data corrected, completed or updated;</li>
           <li>have your personal data erased;</li>
           <li>
-            have a grievance about your data addressed (see{" "}
-            <Link href={ROUTES.legal.grievance}>Grievances</Link>);
+            have a complaint about your data addressed (see{" "}
+            <Link href={ROUTES.legal.grievance}>Complaints</Link>);
           </li>
           <li>
             nominate another person to exercise these rights for you if you die or become unable to.
@@ -152,14 +165,10 @@ export default function PrivacyPage() {
         <p>When this policy changes, we update this page and the date at the top.</p>
         <p>
           To raise a complaint about how we handle your data, see{" "}
-          <Link href={ROUTES.legal.grievance}>Grievances</Link>.
+          <Link href={ROUTES.legal.grievance}>Complaints</Link>.
         </p>
-        <p>
-          Customer care phone: <Fact value={customerCare?.phone} />
-        </p>
-        <p>
-          Customer care email: <Fact value={customerCare?.email} />
-        </p>
+        <p>You can also reach customer care:</p>
+        <CustomerCare />
       </LegalSection>
     </LegalPage>
   );

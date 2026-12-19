@@ -33,6 +33,7 @@ async function main() {
     const results = await ensureIndexes(db);
     if (results.length === 0) console.log("No indexes registered.");
     for (const r of results) {
+      if (r.dropped.length) console.log(`${r.collection}: dropped ${r.dropped.join(", ")}`);
       console.log(
         `${r.collection}: ${r.created.length ? `created ${r.created.join(", ")}` : "up to date"}`,
       );
