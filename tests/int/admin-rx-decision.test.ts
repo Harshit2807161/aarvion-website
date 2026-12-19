@@ -45,7 +45,7 @@ vi.mock("@/server/orders/order-number", async (orig) => {
 
 /** The pharmacist's decision (Task D4): the review, its audit row and the order cascade, in one transaction. */
 const AUDIT = "audit_logs";
-const SEEDED_PAYABLE = 77_400; // `seedOrder`: Sacuwin 100 x 2
+const SEEDED_PAYABLE = 170_800; // `seedOrder`: Sacuwin 100 x 2
 const PATIENT = "Test Patient";
 const DOCTOR = "Dr Meera Iyer";
 const DOCTOR_REG = "KMC/55555";
