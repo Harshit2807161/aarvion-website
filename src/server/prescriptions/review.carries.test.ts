@@ -15,6 +15,7 @@ const at = (iso: string) => ({
   at: new Date(iso),
   by: "s",
   byName: "S",
+  byRole: "pharmacist" as const,
   pharmacistRegNo: "PH/1",
   attested: true as const,
 });

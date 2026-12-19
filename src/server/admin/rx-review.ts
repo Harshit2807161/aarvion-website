@@ -1,9 +1,9 @@
 /**
- * The pharmacist's prescription decision (Phase D, Task D4): the review, the order cascade and the
+ * The staff decision on a prescription (Phase D, Task D4): the review, the order cascade and the
  * audit row, in one transaction. A decision moves its linked orders in the same transaction, so
  * no order is ever confirmed, packed or shipped on an Rx whose rejection has committed, unless it
  * was shipped before that commit. Server only; nothing here logs (an Rx holds a patient name, a
- * review a doctor's and a pharmacist's registration number).
+ * review a doctor's and perhaps a pharmacist's registration number).
  */
 import type { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -84,14 +84,14 @@ const REPORTED: readonly OrderStatus[] = ["pending_payment", "on_hold", "shipped
 class AlreadyReviewed extends Error {}
 
 /**
- * Decides Rx `rxId`. A staff member without `rx.decide` (no pharmacist registration number) is
- * refused before any read: `pharmacist_reg_required` (ruling R5; the route lets them in on
- * `rx.read`). Then, inside one `withTransaction`:
+ * Decides Rx `rxId`. A staff member without `rx.decide` (a pharmacist with no registration number;
+ * an admin needs none) is refused before any read: `pharmacist_reg_required` (ruling R5; the route
+ * lets them in on `rx.read`). Then, inside one `withTransaction`:
  *
  * 1. read the Rx (missing: `not_found`); its status must be the body's `from` (else
  *    `decision_conflict`, nothing written: ruling R5's refinement). The check is inside the
  *    transaction, so the driver's write-conflict retry re-checks it against the winner;
- * 2. `reviewRx` with the pharmacist recorded; `not_pending` and `final` stay `already_reviewed`
+ * 2. `reviewRx` with the reviewer recorded (name, role, and a registration number if they have one); `not_pending` and `final` stay `already_reviewed`
  *    (R5; with `from` checked first they are out of reach), any other refusal is returned as it is;
  *    nothing is written on a refusal;
  * 3. `applyRxReview` conditional on the status read; a miss throws, aborting: `already_reviewed`;
@@ -124,8 +124,7 @@ export async function decideRx(i: {
   now: Date;
 }): Promise<DecideRxResult> {
   const { rxId, body, staff, now } = i;
-  const regNo = staff.user.staff?.pharmacistRegNo?.trim() ?? "";
-  if (!can(staff.user, "rx.decide") || regNo === "") {
+  if (!can(staff.user, "rx.decide")) {
     return { ok: false, error: "pharmacist_reg_required" };
   }
   const action: RxReviewAction =
@@ -154,7 +153,9 @@ export async function decideRx(i: {
         at: now,
         by: staff.user._id.toHexString(),
         byName: staff.displayName,
-        pharmacistRegNo: regNo,
+        byRole: staff.role,
+        // Never a blank or invented number: an admin without one is recorded with none.
+        pharmacistRegNo: staff.user.staff?.pharmacistRegNo?.trim() || null,
         ...(body.decision === "approve" ? { attested: body.attested } : {}),
       });
       if (!reviewed.ok) {
