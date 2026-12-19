@@ -51,7 +51,7 @@ import { formatRupees } from "@/lib/format/rupees";
 import type { OrderView } from "@/server/orders/view";
 import { CancelDialog } from "./cancel-dialog";
 import { notifyClause, ORDER_COPY as C, STATUS_TONE } from "./order-copy";
-import { formatIstDate } from "./order-time";
+import { formatIstDate, formatIstStamp } from "./order-time";
 import { OrderTimeline } from "./order-timeline";
 import { getOrder, payOrder, reorder } from "./orders-api";
 import { clearConfirming, isConfirming, wasTried } from "./pay-attempt";
@@ -152,6 +152,8 @@ function paymentTag(o: OrderView, confirming: boolean): { tone: StatusTone; labe
     case "paid":
       return { tone: "ok", label: P.paid };
     case "refund_pending":
+      // On hold the refund only waits: it starts if the order is cancelled.
+      if (o.status === "on_hold") return { tone: "ok", label: P.paid };
       return { tone: "off", label: P.refunding };
     case "refunded":
       return { tone: "off", label: P.refunded };
@@ -545,14 +547,18 @@ export function OrderDetail() {
                   <div>
                     <b>{C.hold.lead}</b>{" "}
                     {order.rx?.rejection ? RX_REJECT_REASONS[order.rx.rejection.reason] + " " : ""}
-                    {C.hold.body}
-                    {prepaid(order) ? C.hold.safe : C.hold.codNext}
+                    {C.hold.contact}{" "}
+                    {C.hold.ends(
+                      order.holdEndsAt ? formatIstStamp(order.holdEndsAt) : null,
+                      prepaid(order),
+                    )}{" "}
+                    {C.hold.again}
                     <div className="note-actions">
                       <Link
                         className={buttonClass({ variant: "forest", size: "sm" })}
-                        href={ROUTES.uploadRx}
+                        href={ROUTES.contact}
                       >
-                        {C.actions.uploadRx}
+                        {C.hold.contactLink}
                       </Link>
                       {order.canCancel ? (
                         <Button

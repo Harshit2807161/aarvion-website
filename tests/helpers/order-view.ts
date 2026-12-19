@@ -93,6 +93,7 @@ export function orderViewOf(
     timeline: timelineOf(status),
     canCancel: ["pending_payment", "placed", "on_hold", "confirmed"].includes(status),
     canPay: false,
+    holdEndsAt: status === "on_hold" ? "2026-12-17T06:45:00.000Z" : null, // LATER + 7 days
     notify: { sms: true, email: true },
     cancel: status === "cancelled" ? { reason: "ordered_by_mistake", by: "customer" } : null,
     ...over,

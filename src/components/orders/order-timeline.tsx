@@ -115,7 +115,7 @@ function Step({
     } else if (step.rx === "rejected") {
       title = S.steps.rxHold;
       icon = "hold";
-      body = S.rxHoldText;
+      body = order.status === "on_hold" ? S.rxHoldText : null;
     } else if (step.rx === "approved") {
       title = S.steps.rxApproved;
       body = order.rx?.validUntilDay ? S.validUntil(formatIstDay(order.rx.validUntilDay)) : null;

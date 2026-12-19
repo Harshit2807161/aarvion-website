@@ -79,9 +79,10 @@ export const ORDER_COPY = {
     },
     // Prototype, without its invoice clause (no invoice exists yet).
     delivered: { title: "Delivered", sub: (when: string) => `Delivered on ${when}.` },
+    // NEW (held-order wording): an upload never reaches a placed order, so none is asked for.
     hold: {
-      title: "We need a new prescription",
-      sub: "Nothing has been packed. Upload a valid prescription to continue.",
+      title: "Your order is on hold",
+      sub: "We have a question about your prescription. Nothing has been sent.",
     },
     cancelled: {
       title: "Order cancelled",
@@ -110,7 +111,7 @@ export const ORDER_COPY = {
       awaitingPayment: "Waiting for payment",
       rx: "Pharmacist checking this order",
       rxApproved: "Approved for this order",
-      rxHold: "On hold: prescription not approved",
+      rxHold: "On hold: a question about your prescription",
       confirmed: "Order confirmed",
       packed: "Packed",
       shipped: "Shipped",
@@ -124,7 +125,7 @@ export const ORDER_COPY = {
     // one in progress, not one reached, so it keeps its plain title and is not said to be done.
     inProgress: ", in progress",
     rxChecking: "A pharmacist is checking your prescription against this order.",
-    rxHoldText: "Upload a newer one and we will check it again.",
+    rxHoldText: "Contact customer care to settle it.",
     // NEW (build D4): the rx and cancelled steps of an order a rejected prescription cancelled.
     rxRejected: "Prescription not approved",
     rxRejectedWhy: "We couldn’t approve the prescription, so the order was cancelled.",
@@ -245,11 +246,14 @@ export const ORDER_COPY = {
     checkAgain: "Check again",
   },
   hold: {
-    lead: "Your order is on hold.",
-    // Prototype, with the prepaid half only for an online order.
-    body: "We couldn’t approve it, so nothing has been packed.",
-    safe: " Your payment is safe: upload a valid prescription to continue, or cancel for a full refund.",
-    codNext: " Upload a valid prescription to continue, or cancel the order.",
+    // NEW (held-order wording): what really settles a hold, and what happens if nothing does.
+    lead: "We have a question about your prescription.",
+    contact: "Contact customer care with your order number.",
+    /** `when` is the instant staff see too; null only for an old order with no recorded hold time. */
+    ends: (when: string | null, paid: boolean) =>
+      `If it is not settled ${when ? `by ${when}` : "within 7 days"}, the order is cancelled${paid ? " and your payment is refunded in full" : ""}.`,
+    again: "You can also order again with a new prescription.",
+    contactLink: "Contact customer care",
   },
 
   /** NEW (build D4): the note on an order a rejected prescription cancelled. */
