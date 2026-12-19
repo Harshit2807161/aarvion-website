@@ -17,7 +17,7 @@ import {
   findOrderByKey,
   applyTransition,
   findOrderForUser,
-  holdForRejectedRx,
+  cancelForRejectedRx,
   insertOrder,
   listUnpaidForCartRev,
   lockRx,
@@ -265,10 +265,10 @@ const isKeyReplay = (e: unknown) =>
  *    clears it; prepaid marks it `placing` and keeps the lines), whose miss (a cart edited since
  *    the checks, or deleted by an erase) aborts it as `cart_changed`, with the fresh cart and its
  *    `rev`; and the `order.place` audit row (method, packs and payable only). A
- *    COD order on an Rx also reads that Rx under its lock (`lockRx`), so a pharmacist's decision
+ *    COD order on an Rx also reads that Rx under its lock (`lockRx`), so a staff decision
  *    committing meanwhile conflicts with the placement: if the Rx reads rejected here (rejected
- *    after the checks), the order is held at once (`holdForRejectedRx`, by `system`, with its
- *    `on_hold` message) and returned held; otherwise the decision's cascade sees it. An
+ *    after the checks), the order is cancelled at once (`cancelForRejectedRx`, by `system`, with
+ *    its one `rx_rejected` message) and returned cancelled; otherwise the decision's cascade sees it. An
  *    E11000 on the idempotency index is a concurrent call with the same key (the index is per
  *    user, so another user's key never collides): the first order is returned as a replay. Any other
  *    error, an unknown commit result included, is rethrown; a retry with the same key replays.
@@ -385,12 +385,12 @@ export async function placeOrder(i: {
         },
         { session },
       );
+      if (rx?.status === "rejected") {
+        return (await cancelForRejectedRx(order, { type: "system" }, now, session)).order;
+      }
       // A COD order is placed now (a prepaid one is placed by its capture): `order_placed`.
       if (input.method === "cod") {
         await enqueueOrderNotifications({ order, from: null, now, session });
-      }
-      if (rx?.status === "rejected") {
-        return (await holdForRejectedRx(order, { type: "system" }, now, session)).order;
       }
       return order;
     });

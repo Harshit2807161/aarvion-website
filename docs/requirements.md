@@ -112,7 +112,7 @@ Aarvion staff use an admin dashboard to verify prescriptions and fulfil orders. 
 ### 5.6 Orders
 - **Order list and detail** with a status timeline:
   - Placed;
-  - Prescription under review / approved / rejected (on hold);
+  - Prescription under review / approved / rejected (the order is cancelled, and refunded if paid; owner, 2026-12-19);
   - Confirmed;
   - Packed;
   - Shipped (courier + tracking link);
@@ -134,7 +134,7 @@ Aarvion staff use an admin dashboard to verify prescriptions and fulfil orders. 
   - approve with doctor name, doctor registration no., Rx date and valid-until;
   - or reject with a reason and a note to the customer.
   - Approval moves linked orders to **Confirmed**.
-  - Rejection puts them **On hold** and, if prepaid, flags a refund.
+  - Rejection **cancels** the orders still waiting on it at once and refunds a paid one in full; revoking an approval puts confirmed and packed orders **On hold** for 7 days (owner, 2026-12-19).
 - **Orders:**
   - filter by status;
   - move to the next allowed status only;

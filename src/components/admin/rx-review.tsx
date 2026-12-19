@@ -11,6 +11,7 @@ import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { formatAge } from "./dashboard";
+import { refundWords } from "./order-action-form";
 import { DecisionForms, type DecisionResult } from "./rx-decision-form";
 import { formatWhen } from "./format";
 import { PickCell } from "./order-parts";
@@ -236,9 +237,11 @@ function Report({ done }: { done: DecisionResult }) {
           <li key={m.number}>
             {m.to === "confirmed"
               ? R.confirmed(m.number)
-              : m.to === "on_hold"
-                ? R.onHold(m.number)
-                : R.moved(m.number, COPY.orderStatus[m.to])}
+              : m.to === "cancelled"
+                ? R.cancelled(m.number, refundWords(m.refund ?? null))
+                : m.to === "on_hold"
+                  ? R.onHold(m.number)
+                  : R.moved(m.number, COPY.orderStatus[m.to])}
           </li>
         ))}
         {untouched.map((u) => (
