@@ -36,7 +36,7 @@ describe("register()", () => {
     const err = await register().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ProductionGateError);
     expect((err as InstanceType<typeof ProductionGateError>).keys).toEqual(
-      expect.arrayContaining(["APP_URL", "SMS_PROVIDER", "SITE_CONFIG"]),
+      expect.arrayContaining(["APP_URL", "SMS_PROVIDER"]),
     );
     expect(imported.count).toBe(1);
   });

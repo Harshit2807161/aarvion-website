@@ -561,3 +561,22 @@ Staff-facing unless noted; all awaiting owner approval. Strings are in `src/comp
 - [ ] Prescription review items (`rx.review.cols`): the column "In all" (was "Qty"), the same counts
 - [ ] Order lists: a pack of several strips also says them, "Sacuwin 100 × 2 (6 strips)"
 - [ ] Product editor and Add product (`products.errPackStrip`): "Write a strip as Strip of 10 tablets or Strip of 10 capsules."; the table's price cell for a product with such a label (`products.packFix`): "Fix the pack"
+
+## Build D1: legal details, policies and the enquiry acknowledgement (2026-12-19)
+
+Facts are the owner's (handoff rows 7, 23, 24, 36); the wording is new and awaits approval. Contractual: counsel may review.
+- [ ] Footer (`store-footer.tsx`): "Hours 9 AM to 5 PM"; "Drug licence no. WLF21B2025DL000397"; "GSTIN 07AROPK1998E1ZD"; the address reads "Aarvion Pharmaceuticals, New Delhi"; the link "Complaints" (was "Grievances"). Registered pharmacist and grievance officer are gone
+- [ ] Contact: sections "Customer care" (phone, email, hours), "Who you are buying from" (name, city, licence, GSTIN) and "Complaints"; the street address is gone
+- [ ] Complaints (`/legal/grievance`): "Call or email customer care."; what to include; "If a medicine arrived damaged, wrong or expired, tell us within 48 hours of delivery."; "Complaints about your personal data": "Raise these the same way."
+- [ ] Privacy policy: who we are (licence, GSTIN), bulk-enquiry data, the named providers (MSG91, Resend, Vercel, MongoDB Atlas, Google, Razorpay), where data is stored, "We delete most personal data within 6 months (180 days)…" and one line per kind of data (`src/server/privacy/inventory.ts`)
+- [ ] Terms, "Liability and governing law": what we are responsible for, what we are not, the limit of the order's amount where the law allows one, the rights nothing limits (death or injury, fraud, a defective medicine, the Consumer Protection Act, 2019), Indian law, the courts at Delhi, and the consumer commission
+- [ ] Home, example shipping label: "Aarvion Pharmaceuticals, New Delhi" (was "…, Patparganj, New Delhi 110092")
+
+## Build D4: the admin role and the hold message (2026-12-19)
+
+All awaiting owner approval. Staff strings are in `src/components/admin/admin-copy.ts` (`rx.review`).
+- [ ] SMS `rx_rejected`, reworded: "Aarvion: we could not approve the prescription for order {#var#}, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}"
+- [ ] Email `rx_rejected`, reworded: "Order <number> is cancelled"; "We could not approve the prescription for your order, so the order is cancelled. If you paid online, we will refund the full amount to the account you paid from. If you chose cash on delivery, there is nothing to pay."; "The order page says why. You can order again with a new prescription."
+- [ ] `on_hold` (SMS and email), NEW type with the words `rx_rejected` had: "Aarvion: order {#var#} is on hold and needs your attention. See what to do next: {#var#}"; staff label "On hold" (`messages.types`)
+- [ ] Staff, a pharmacist account with no number: "A pharmacist account needs a registration number before it can decide prescriptions. Ask an admin to add it." (was "Only a registered pharmacist can decide prescriptions.")
+- [ ] Staff, decided already: "Someone else has already decided this prescription." (was "Another pharmacist …"); the record's label "Decided by" (was "Pharmacist") with "<name> (<role>)" and ", reg. <number>" only when there is one

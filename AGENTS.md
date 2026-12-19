@@ -49,7 +49,7 @@ src/app/            Next.js routes: api/{health,products,auth/**,cart/**,prescri
                     globals.css (Tailwind 4 @theme tokens)
 src/styles/         ported prototype CSS, one file per area (31 stylesheets: base.css is one @layer base, the rest are imported by globals.css into layer(components); see docs/dev/architecture.md) and the token and CSS tests; no selector repeats across files (css-hygiene.test.ts)
 src/lib/            helpers: cn, format/, cart/ (the cart store: guest lines in sessionStorage, the server cart when signed in, the API client and the quote), catalogue/ (display.ts wording helpers and home-model.ts for the home bento and rails, client-safe; cached.ts reads, server only), next-url.ts, site-url.ts (server only), claims and price-source tests
-src/config/         site.ts (legal facts, "To be added" until supplied) and routes.ts (ROUTES, PENDING_ROUTES, PENDING_ANCHORS)
+src/config/         site.ts (legal facts as the owner gave them; never add a pharmacist, grievance officer or registered name and address) and routes.ts (ROUTES, PENDING_ROUTES, PENDING_ANCHORS)
 src/components/     React components (base/, home/, film/, overlay/, form/, feedback/, shell/, legal/, cart/, catalogue/, product/, search/, auth/, rx/, checkout/, orders/, enquiry/)
 src/components/ui/  shadcn primitives (generated, then edited; `// @generated shadcn` on line 1); see docs/dev/architecture.md
 src/components/overlay/  dialog and side sheet: `Overlay` (dialog and side sheet), the drag thresholds and `useDragDismiss`
@@ -196,8 +196,10 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   ([rx-review.ts](src/server/admin/rx-review.ts), `decideRx`): approve confirms `placed` and
   `on_hold` orders; reject or revoke holds `placed`, `confirmed` and `packed` ones (`rx_rejected`
   / `rx_revoked`). Never write a review without its cascade, and never catch a write conflict in
-  it: the driver retries the whole decision. Each review records the pharmacist (`by`, `byName`,
-  `pharmacistRegNo`); an approval needs `attested: true`. Never log or audit the patient, the
+  it: the driver retries the whole decision. Each review records who decided (`by`, `byName`,
+  `byRole`, and `pharmacistRegNo` or null); an approval needs `attested: true`. A pharmacist needs a
+  registration number to decide; an admin does not (owner, 2026-12-19) and is never called a
+  pharmacist in any text. Never log or audit the patient, the
   doctor or either registration number.
 
 **Order state machine** ([status.ts](src/server/orders/status.ts), pure, no DB, no clock)
@@ -241,7 +243,7 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 **Notifications** ([rules.ts](src/server/notifications/rules.ts), pure)
 
 - Triggers (`notifyTypeFor`, the only table; `rx_approved` only if the order has an Rx): to `placed` from nothing (COD) or `pending_payment` →
-  `order_placed`; to `confirmed` → `rx_approved`; to `on_hold` → `rx_rejected`; to `shipped`,
+  `order_placed`; to `confirmed` → `rx_approved`; to `on_hold` → `on_hold`; to `shipped`,
   `delivered` → the same name; to `cancelled` from `packed` → `out_of_stock`, from `shipped` →
   `returned_to_sender`, from anything else but `pending_payment` → `cancelled`;
   `payment.status` becoming `refunded` → `refunded` (not a status change). Nothing else notifies.

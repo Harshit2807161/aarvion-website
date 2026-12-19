@@ -1,5 +1,5 @@
-import { cartTotals } from "../../src/server/catalogue/cart-totals";
-import type { OrderLine } from "../../src/server/orders/rules";
+import { snapshotLines, type OrderLine } from "../../src/server/orders/rules";
+import { pricedLine } from "./cart";
 import type { OrderDoc } from "../../src/server/orders/orders";
 import type { OrderStatus, StatusHistoryEntry } from "../../src/server/orders/status";
 import { orderTimeline, type OrderView, type TimelineStep } from "../../src/server/orders/view";
@@ -8,15 +8,10 @@ export const ORDER_NUMBER = "AAR-2612-00042";
 const PLACED = "2026-12-10T05:12:00.000Z"; // 10:42 am IST
 const LATER = "2026-12-10T06:45:00.000Z"; // 12:15 pm IST
 
+/** Two packs of Sacuwin 100, frozen as the placement freezes them. */
+const placed = snapshotLines([pricedLine(2)]);
 export const orderLine = (over: Partial<OrderLine> = {}): OrderLine => ({
-  slug: "sacuwin-100",
-  name: "Sacuwin 100",
-  packLabel: "30 tablets",
-  rxRequired: true,
-  mrpPaise: 40700,
-  unitPaise: 38700,
-  qty: 2,
-  image: { src: "/products/sacuwin-100/cutout-abcdef12.webp", width: 400, height: 400, alt: "" },
+  ...placed.lines[0]!,
   ...over,
 });
 
@@ -62,13 +57,12 @@ export function orderViewOf(
   status: OrderStatus = "placed",
   over: Partial<OrderView> = {},
 ): OrderView {
-  const lines = [orderLine()];
   return {
     number: ORDER_NUMBER,
     status,
     placedAt: PLACED,
-    lines,
-    totals: cartTotals(lines),
+    lines: placed.lines,
+    totals: placed.totals,
     payment: { method: "cod", status: "pending", codCollected: false },
     address: {
       name: "Priya Sharma",

@@ -31,8 +31,8 @@ handoff row numbers). Tick them off here, in the PR or issue tracking the launch
 | G4 Atlas (Mumbai), Preview and Production databases seeded and indexed | any build |
 | G5 two private Blob stores, `FILE_STORE=blob` per scope, the residency call | uploads |
 | G6 Razorpay live keys, webhook, `onlinePayments` flip | online payments only; COD launches without it |
-| G7 licence numbers, pharmacist, grievance officer, GSTIN, customer care; legal sign-off on Schedule H | the production gate's `SITE_CONFIG` check |
-| G8 privacy and terms facts approved | flipping `RETENTION_NOTICE_APPROVED` (step 2) |
+| G7 licence, GSTIN and customer care: in `SITE_CONFIG` since D1. Still open: counsel on whether the `WLF21B` licence covers retail sale, and on Schedule H online | launch |
+| G8 privacy and terms: decided by the owner and published (D1); counsel may review | — |
 | G9 lawyer's view of what an erase keeps | the first real erase |
 | G10 copy approvals ([copy-approvals.md](../../owner/copy-approvals.md)) | launch |
 | G11 Safari / iOS and Android check, Preview upload smoke | step 6 |
@@ -54,9 +54,7 @@ handoff row numbers). Tick them off here, in the PR or issue tracking the launch
 - `FILE_STORE=blob` and `BLOB_READ_WRITE_TOKEN` (the Production store's) must be set **before any
   `pnpm privacy erase`**: against production it refuses without both
   (`file_store_required`), because the files are not reachable from a laptop otherwise.
-- `RETENTION_NOTICE_APPROVED` (in `src/server/privacy/inventory.ts`, not an env var) stays
-  `false` until owner gate **G8** approves the retention periods and a legal review of the
-  privacy policy. While it is false the privacy page shows "To be added" for retention.
+- The privacy policy says the database is Atlas in Mumbai. If that changes, change the policy first.
 - Confirm the Vercel project runs `pnpm vercel-build` with no dashboard override, and that
   `check:rx-trace` stays a required CI check (handoff row 27).
 - Confirm the project's region setting matches `vercel.json` (`"regions": ["bom1"]`).
@@ -204,7 +202,7 @@ tick in the launch issue.
 - [ ] Deployed from `main`; build gate green; `pnpm smoke:prod` all PASS (steps 5, 6).
 - [ ] Preview checks: one CSP on admin, `/admin-viewer/pdfjs/` served, real Safari viewer (step 6).
 - [ ] Manual smoke done; week-one watch on OTP volume and 429s scheduled.
-- [ ] `RETENTION_NOTICE_APPROVED` still `false` unless G8 is signed off.
+- [ ] `/legal/privacy` still true of this deploy: the Atlas region, and Vercel Blob, MSG91, Resend and Razorpay as named.
 - [ ] KR8 M4: `CART_UI_STORAGE_KEY` and `forgetLegacy` removed (done in the PR that added this
       runbook: the pre-launch cart-key cleanup is no longer needed once nobody holds the key).
 - [ ] CHANGELOG updated, [handoff.md](../../handoff.md) current, this runbook corrected.
@@ -221,9 +219,9 @@ Production refuses to build or boot until section B is right and until section E
 2. **Resend** (G2): add the domain, verify SPF, DKIM and DMARC, turn **open and click tracking
    off**, and create a sending-only API key.
 3. **MSG91 and DLT** (G2): register the entity and the six-letter header; register the
-   **10 templates** word for word from [register-sms-templates.md](register-sms-templates.md)
+   **11 templates** word for word from [register-sms-templates.md](register-sms-templates.md)
    (`otp`, `order_placed`, `rx_approved`, `rx_rejected`, `shipped`, `delivered`, `cancelled`,
-   `refunded`, `out_of_stock`, `returned_to_sender`); whitelist `https://<domain>/order/`. Only
+   `refunded`, `out_of_stock`, `returned_to_sender`, `on_hold`); whitelist `https://<domain>/order/`. Only
    `otp` is enforced by the gate: a missing order template silently skips that SMS.
 4. **Vercel Pro team** linked to GitHub (G3): Deployment Protection on Previews and Git Fork
    Protection on (never authorize a fork deployment without reading its `.github/` diff); the build
@@ -255,7 +253,7 @@ Preview gets its own, different values; the full rules are the gate table in
 | `MONGODB_URI` | the Atlas production URI (a path database, if any, must be `aarvion_prod`) |
 | `MONGODB_DB` | `aarvion_prod` |
 | `CRON_SECRET`, `OTP_PEPPER` | each `openssl rand -hex 32` (at least 32 characters), different from Preview |
-| `SMS_PROVIDER` | `msg91`, with `MSG91_AUTH_KEY`, `MSG91_SENDER_ID` (six capitals) and `MSG91_TEMPLATES` (JSON with `otp` and all 10 templates) |
+| `SMS_PROVIDER` | `msg91`, with `MSG91_AUTH_KEY`, `MSG91_SENDER_ID` (six capitals) and `MSG91_TEMPLATES` (JSON with `otp` and all 11 templates) |
 | `EMAIL_PROVIDER` | `resend`, with `RESEND_API_KEY` (`re_…`) and `EMAIL_FROM` = `Name <address@your-domain>` (not `resend.dev`). `EMAIL_REPLY_TO` is optional but must be a valid email if set: the gate refuses any key the env schema refuses |
 | `PAYMENTS_PROVIDER` | `none` at a cash-on-delivery launch, or `razorpay` with `RAZORPAY_KEY_ID` (`rzp_live_…` once online payments are on), `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` |
 | `ENQUIRY_INBOX` | the inbox for bulk-order enquiries (handoff row 36) |
@@ -276,7 +274,7 @@ or `NEXT_PUBLIC_DEBUG` containing `blob`. `VERCEL_ENV` and `NODE_ENV` come from 
 4. `pnpm db:indexes --check` again: it must be clean.
 5. The first admin: `pnpm -s staff grant … --confirm-production` (ideally two admins and the G13
    person; [manage-staff.md](manage-staff.md)).
-6. Each pharmacist's name and registration number: `pnpm -s staff profile`.
+6. If you use pharmacist accounts, each one's name and registration number: `pnpm -s staff profile`.
 
 **D. Preview checks, before production** (step 6.2)
 
@@ -295,17 +293,15 @@ or `NEXT_PUBLIC_DEBUG` containing `blob`. `VERCEL_ENV` and `NODE_ENV` come from 
 
 **E. Legal, content and decisions** (G7–G10, G14)
 
-1. **G7, the gate's last refusal (`SITE_CONFIG`):** drug licence numbers, registered pharmacist,
-   grievance officer, GSTIN, customer care phone and email; and the legal confirmation for selling
-   Schedule H medicines online.
-2. **G8:** the privacy policy's storage locations and retention periods for every store and
-   processor (Mongo, Atlas snapshots, Blob, the enquiry mailbox, MSG91, Resend, Razorpay, Vercel);
-   the terms' liability and governing law; a legal review of both. Then flip
-   `RETENTION_NOTICE_APPROVED` and bump `POLICY_VERSION`.
+1. **G7:** the licence number, GSTIN and customer care are on the site (D1). Counsel still confirms
+   that licence `WLF21B2025DL000397` covers retail sale, and selling Schedule H medicines online.
+2. **G8:** the privacy policy's storage and retention, and the terms' liability and governing law,
+   are published on the owner's decisions of 2026-12-19 (D1). Counsel may review; a change of
+   substance bumps `POLICY_VERSION`.
 3. **G9:** the lawyer's view of what an erase keeps (orders, referenced prescriptions, audit rows
-   for 8 years, closed requests for 3 years) and how long backups may keep erased data; whether a
-   demoted pharmacist may be erased; that the daily retention job already runs on the provisional
-   2-year rule (nothing qualifies before late 2028); and what the data export must include (today
+   for 8 years, closed requests for 180 days) and how long backups may keep erased data; whether a
+   demoted pharmacist may be erased; that the daily retention job deletes an unused,
+   reviewed prescription after 180 days; and what the data export must include (today
    it omits cancel reasons and notes, shipment, payment and refund dates, the Rx declaration and
    the consent history).
 4. **G10 copy approvals** ([copy-approvals.md](../../owner/copy-approvals.md)), including the

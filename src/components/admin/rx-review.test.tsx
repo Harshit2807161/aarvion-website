@@ -42,7 +42,7 @@ const PHARMACIST: StaffMe = {
   caps: ["dashboard.read", "rx.read", "rx.file", "rx.decide", "orders.read"],
   idleMs: 1_800_000,
 };
-const NO_REG: StaffMe = { ...PHARMACIST, role: "admin", caps: ["dashboard.read", "rx.read"] };
+const NO_REG: StaffMe = { ...PHARMACIST, caps: ["dashboard.read", "rx.read"] };
 const OPERATIONS: StaffMe = {
   ...PHARMACIST,
   role: "operations",
@@ -84,6 +84,7 @@ const APPROVED: RxStaffView = {
   review: {
     kind: "approved",
     byName: "Dr Meera Rao",
+    byRole: "pharmacist",
     pharmacistRegNo: "MH-12345",
     at: "2026-12-12T08:00:00.000Z",
     doctorName: "Dr Anil Mehta",
@@ -98,6 +99,7 @@ const REJECTED: RxStaffView = {
   review: {
     kind: "rejected",
     byName: "Dr Meera Rao",
+    byRole: "pharmacist",
     pharmacistRegNo: "MH-12345",
     at: "2026-12-12T08:00:00.000Z",
     reason: "unreadable",
@@ -207,14 +209,27 @@ describe("the review page", () => {
     expect(screen.queryByTestId("viewer")).not.toBeInTheDocument();
   });
 
-  it("an admin without a registration number sees no forms, only why", async () => {
+  it("a pharmacist without a registration number sees no forms, only why", async () => {
     mockApi();
     await mount(NO_REG);
     expect(
-      await screen.findByText("Only a registered pharmacist can decide prescriptions."),
+      await screen.findByText(/A pharmacist account needs a registration number/),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["pharmacist", "MH-12345", "Dr Meera Rao (Pharmacist), reg. MH-12345"],
+    ["admin", null, "Dr Meera Rao (Admin)"],
+    ["admin", "MH-12345", "Dr Meera Rao (Admin), reg. MH-12345"],
+    [null, "MH-12345", "Dr Meera Rao, reg. MH-12345"],
+  ] as const)("records a decision by %s with number %s", async (byRole, reg, words) => {
+    const review = { ...APPROVED.review!, byRole, pharmacistRegNo: reg };
+    mockApi({ view: () => ({ ...APPROVED, review }) });
+    await mount();
+    expect(await screen.findByText("Decided by")).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
   });
 
   it("uses no therapeutic claim in its words", async () => {
@@ -305,7 +320,7 @@ describe("approving", () => {
   });
 
   it.each(["already_reviewed", "decision_conflict"])(
-    "a 409 %s reloads and says another pharmacist already decided",
+    "a 409 %s reloads and says someone else already decided",
     async (code) => {
       let shown: RxStaffView = PENDING;
       const fn = mockApi({
@@ -320,7 +335,7 @@ describe("approving", () => {
       fillApprove();
       fireEvent.click(screen.getByRole("button", { name: "Approve" }));
       expect(
-        await screen.findByText("Another pharmacist has already decided this prescription."),
+        await screen.findByText("Someone else has already decided this prescription."),
       ).toBeInTheDocument();
       expect(fn.mock.calls.filter((c) => c[1]?.method !== "POST")).toHaveLength(2); // loaded, then reloaded
       expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
@@ -507,7 +522,7 @@ describe("one decision at a time", () => {
     await screen.findByTestId("viewer");
     fillApprove();
     fireEvent.click(approveButton());
-    expect(await screen.findByText(/Another pharmacist has already decided/)).toBeInTheDocument();
+    expect(await screen.findByText(/Someone else has already decided/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
     release(json(200, REJECTED));
     expect(await screen.findByText("Please send a clearer photo.")).toBeInTheDocument();
@@ -600,7 +615,7 @@ describe("focus after a decision", () => {
     for (let n = 0; n < 2; n++) {
       fillApprove();
       fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-      const region = (await screen.findByText(/Another pharmacist has already decided/)).closest(
+      const region = (await screen.findByText(/Someone else has already decided/)).closest(
         "[role=status]",
       ) as HTMLElement;
       await waitFor(() => expect(document.activeElement).toBe(region));

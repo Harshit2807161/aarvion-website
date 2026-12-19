@@ -222,10 +222,10 @@ describe("productionGateProblems", () => {
   });
 
   it("names each pending legal field in one SITE_CONFIG problem", () => {
-    const ctx = { ...READY, legalPending: ["gstin", "grievanceOfficer"] };
+    const ctx = { ...READY, legalPending: ["gstin", "customerCare"] };
     const problems = productionGateProblems(GOOD, ctx);
     expect(problems.map((p) => p.key)).toEqual(["SITE_CONFIG"]);
-    expect(problems[0]?.message).toMatch(/gstin.*grievanceOfficer/);
+    expect(problems[0]?.message).toMatch(/gstin.*customerCare/);
   });
 
   it("lists problems in the Business-values order", () => {
@@ -250,10 +250,10 @@ describe("productionGateProblems", () => {
     ]);
   });
 
-  it("uses the real config by default: no route is pending (P9), but the legal fields refuse production", () => {
+  it("uses the real config by default: no route and no legal field is pending (P9, D1)", () => {
     const keys = productionGateProblems(GOOD).map((p) => p.key);
     expect(keys).not.toContain("PENDING_ROUTES");
-    expect(keys).toContain("SITE_CONFIG");
+    expect(keys).not.toContain("SITE_CONFIG");
   });
 
   // Review Focus 4: a Preview env copied wholesale into Production.
@@ -308,7 +308,7 @@ describe("assertProductionReady", () => {
     expect(err.keys).toEqual(expect.arrayContaining(["CRON_SECRET", "SMS_PROVIDER"]));
     expect(err.message).toContain("CRON_SECRET");
     // M4: each key is printed once per line, never "KEY: KEY rule".
-    for (const key of ["CRON_SECRET", "SMS_PROVIDER", "SITE_CONFIG"]) {
+    for (const key of ["CRON_SECRET", "SMS_PROVIDER"]) {
       expect(err.message.split(key).length - 1).toBe(1);
     }
     for (const key of ["CRON_SECRET", "OTP_PEPPER", "MONGODB_URI", "APP_URL"]) {
