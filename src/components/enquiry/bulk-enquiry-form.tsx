@@ -66,11 +66,11 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
-  // The product arrives after the first render, or changes: an untouched request follows it.
+  // The product arrives late (an untouched request follows it) or changes (it always does).
   if (start !== request) {
     setStart(request);
     setSent(false);
-    setValues((v) => (v.request === start ? { ...v, request } : v));
+    setValues((v) => ((start && request) || v.request === start ? { ...v, request } : v));
   }
   // Send stays disabled in the prerendered HTML: a click before hydration would submit the form
   // natively and drop what was typed.
