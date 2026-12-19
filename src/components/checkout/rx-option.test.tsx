@@ -57,6 +57,13 @@ describe("RxOption", () => {
     expect(e.why?.textContent).toBe("Prescriptions stay valid for 6 months from their date.");
     expect(e.label.querySelector(".tag")?.textContent).toBe("Expired on 28 Aug 2026");
   });
+  it("disables one never checked within 180 days, and does not call it expired", () => {
+    const s = card({ ...PENDING, usable: false });
+    expect(s.radio.disabled).toBe(true);
+    expect(s.why?.textContent).toBe(
+      "You uploaded this 180 days ago or more and it was never checked. Upload a newer one.",
+    );
+  });
   it("disables a rejected prescription and says the pharmacist could not accept it", () => {
     const r = card(REJECTED);
     expect(r.radio.disabled).toBe(true);

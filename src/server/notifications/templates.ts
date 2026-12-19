@@ -1,5 +1,6 @@
 /**
- * The words of every customer message: the eleven DLT SMS texts and the ten order emails.
+ * The words of every customer message: the eleven DLT SMS texts, the ten order emails and the
+ * bulk-enquiry acknowledgement.
  * Pure: no env, no clock, no I/O. Every text is pinned and awaits owner approval
  * (`docs/owner/copy-approvals.md`); the SMS texts are registered with DLT word for word, so a
  * change here is a re-registration (`docs/dev/runbooks/register-sms-templates.md`).
@@ -274,6 +275,36 @@ export function renderEmail(
  * the dev outbox (`/dev/outbox?to=`). The `.test` domain cannot receive mail.
  */
 export const DEV_ENQUIRY_INBOX = "bulk-enquiries@aarvion.test";
+
+const ACK_FOOTER =
+  "Sent because this email address was entered in the bulk-order form on the Aarvion store.";
+/** One plain name: letters and marks, with an apostrophe or hyphen inside. No dots, digits or "@". */
+const FIRST_NAME = /^\p{L}[\p{L}\p{M}]*(?:['’-][\p{L}\p{M}]+)*$/u;
+
+/**
+ * The buyer's acknowledgement of a bulk-order enquiry (D1). Anyone can type someone else's address
+ * into the form, so nothing typed is echoed but the first name, and that only when it is one plain
+ * name of at most 30 characters: never the request, a link or a product.
+ */
+export function renderEnquiryAck(e: { name: string }): {
+  subject: string;
+  html: string;
+  text: string;
+} {
+  const first = e.name.trim().split(/\s+/)[0] ?? "";
+  const named = first.length <= 30 && FIRST_NAME.test(first);
+  const subject = "We have received your bulk-order enquiry";
+  const care = SITE_CONFIG.customerCare;
+  const paragraphs = [
+    named ? `Hello ${first},` : "Hello,",
+    "Thank you for your bulk-order enquiry. We will contact you on the mobile number or email address you gave.",
+    ...(care ? [`Customer care: ${care.email}, ${care.phone}, ${care.hours}.`] : []),
+    "If you did not send this enquiry, you can ignore this email.",
+  ];
+  const html = layout(subject, paragraphs, [], ACK_FOOTER);
+  const text = [subject, ...paragraphs, `${ACK_FOOTER}\n${SITE_CONFIG.storeName}`].join("\n\n");
+  return { subject, html, text };
+}
 
 /** What the inbox email shows of an enquiry: the buyer's own words, so every value is escaped. */
 export type EnquiryEmailVars = {

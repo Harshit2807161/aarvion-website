@@ -60,15 +60,22 @@ describe("rxNeeded", () => {
 
 describe("rxUsableAt", () => {
   const rxDate = istMidnight("2026-05-28");
-  const approved = { status: "approved", rxDate, validUntil: null } as const;
+  const createdAt = rxDate;
+  const approved = { status: "approved", rxDate, validUntil: null, createdAt } as const;
   it("is ok up to the last millisecond of the sixth month, expired from the instant after", () => {
     expect(rxUsableAt(approved, new Date("2026-11-27T18:29:59.999Z"))).toBe("ok");
     expect(rxUsableAt(approved, new Date("2026-11-27T18:30:00.000Z"))).toBe("rx_expired");
   });
-  it("treats pending as usable and rejected as rejected", () => {
+  it("treats pending as usable for 180 days after the upload, then as expired", () => {
+    const pending = { status: "pending", rxDate: null, validUntil: null, createdAt } as const;
+    const end = createdAt.getTime() + 180 * 86_400_000;
+    expect(rxUsableAt(pending, new Date(end - 1))).toBe("ok");
+    expect(rxUsableAt(pending, new Date(end))).toBe("rx_expired");
+  });
+  it("treats rejected as rejected, whatever its age", () => {
     const at = new Date("2026-11-27T18:30:00.000Z");
-    expect(rxUsableAt({ status: "pending", rxDate: null, validUntil: null }, at)).toBe("ok");
-    expect(rxUsableAt({ status: "rejected", rxDate, validUntil: null }, at)).toBe("rx_rejected");
+    const rejected = { status: "rejected", rxDate, validUntil: null, createdAt } as const;
+    expect(rxUsableAt(rejected, at)).toBe("rx_rejected");
   });
 });
 

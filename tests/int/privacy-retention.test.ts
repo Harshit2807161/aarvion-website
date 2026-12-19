@@ -8,6 +8,7 @@ import "@/server/db/register-all";
 import { getDeps, resetDepsForTests } from "@/server/deps";
 import { resetEnvForTests } from "@/server/env";
 import { ORDERS_COLLECTION } from "@/server/orders/orders";
+import { rxUsableAt } from "@/server/orders/rules";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import { RX_RETENTION_MS } from "@/server/privacy/inventory";
 import { runRetention } from "@/server/privacy/retention";
@@ -152,12 +153,28 @@ describe("runRetention", () => {
     expect(await exists(ended._id)).toBe(false);
   });
 
-  it("never touches a pending Rx, however old", async () => {
-    const old = await rx(36, "pending");
-    const res = await runRetention(clock.now());
-    expect(res).toMatchObject({ examined: 0, deleted: 0 });
+  it("deletes an unused pending Rx a day after it stops being usable, with its file", async () => {
+    const days = (n: number) => new Date(clock.now().getTime() - n * 86_400_000);
+    const seed = async (createdAt: Date) => {
+      const doc = await seedRx(new ObjectId(), { status: "pending", rxDate: null, createdAt });
+      await getDeps().files.put(doc.file.key, new Uint8Array([1]), "image/webp");
+      return doc;
+    };
+    const gone = await seed(days(181));
+    // Refused for new orders since day 180, but an order judged just before may still be committing.
+    const margin = await seed(new Date(days(181).getTime() + 1));
+    expect(rxUsableAt(margin, clock.now())).toBe("rx_expired");
+    expect(await runRetention(clock.now())).toMatchObject({ examined: 1, deleted: 1, files: 1 });
+    expect([await exists(gone._id), await exists(margin._id)]).toEqual([false, true]);
+    expect(await fileExists(gone.file.key)).toBe(false);
+  });
+
+  it("keeps a pending Rx an order uses, however old", async () => {
+    const userId = new ObjectId();
+    const old = await rx(36, "pending", userId);
+    await seedOrder({ userId, rxId: old._id, status: "placed" });
+    expect(await runRetention(clock.now())).toMatchObject({ examined: 0, deleted: 0 });
     expect(await exists(old._id)).toBe(true);
-    expect(await fileExists(old.file.key)).toBe(true);
   });
 
   it("leaves a rejected Rx from 5 months ago alone", async () => {
