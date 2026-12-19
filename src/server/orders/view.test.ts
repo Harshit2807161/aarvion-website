@@ -162,6 +162,13 @@ describe("orderTimeline", () => {
     ]);
   });
 
+  it("says when an order on hold is cancelled: 7 days after the hold, null otherwise", () => {
+    const held = order({ status: "on_hold", statusHistory: [h("placed", "on_hold", 10)] });
+    const ends = (o: OrderDoc) => toOrderView(o, rxListItem(), NOW, true, {}).holdEndsAt;
+    expect(ends(held)).toBe(at(10 + 7 * 24 * 60).toISOString());
+    expect(ends(order())).toBeNull();
+  });
+
   it("an unpaid order can be paid, unless its prescription is rejected", () => {
     const o = order({ status: "pending_payment" });
     o.payment.method = "prepaid";
