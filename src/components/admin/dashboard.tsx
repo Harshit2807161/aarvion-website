@@ -203,7 +203,8 @@ export function Dashboard() {
           </Link>
         </li>
       </ul>
-      <div className="dash-grid">
+      {/* Without the attention panel (a pharmacist has no queues) the tables take the whole width (V3 m14). */}
+      <div className={canQueues ? "dash-grid" : "dash-grid solo"}>
         <div className="stack">
           {canRx && (
             <section className="panel" aria-labelledby="h-rx">

@@ -254,6 +254,22 @@ describe("Dashboard tables", () => {
   });
 });
 
+describe("Dashboard layout", () => {
+  it("gives the tables the whole width when there is no Needs attention panel to sit beside (V3 m14)", async () => {
+    mockApi();
+    await mount(); // a pharmacist has no queues
+    expect(document.querySelector(".dash-grid")).toHaveClass("solo");
+    expect(screen.queryByRole("heading", { name: "Needs attention" })).toBeNull();
+  });
+
+  it("keeps the two columns for staff who have the Needs attention panel", async () => {
+    mockApi();
+    await mount(OPERATIONS);
+    expect(document.querySelector(".dash-grid")).not.toHaveClass("solo");
+    expect(screen.getByRole("heading", { name: "Needs attention" })).toBeInTheDocument();
+  });
+});
+
 describe("Dashboard: Needs attention", () => {
   it("lists only the non-zero queues, each linking to its anchor on the queues page", async () => {
     mockApi();

@@ -219,6 +219,8 @@
 .admin-root .count-n { font: 600 2.25rem/1.05 var(--font-mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--color-forest-900) }
 .admin-root .count-s { font-size: 0.75rem; color: var(--color-text-muted); min-height: 1rem }
 .admin-root .dash-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.25rem; align-items: start }
+.admin-root .dash-grid.solo { grid-template-columns: minmax(0, 1fr) }
+.admin-root .dash-grid.solo > .stack:empty { display: none }
 .admin-root .stack { display: grid; gap: 1.25rem }
 .admin-root .dash-grid > *, .admin-root .stack > * { min-width: 0 }
 .admin-root .tbl-wrap.flush { border: 0; border-radius: 0 0 var(--radius-md) var(--radius-md) }
@@ -429,3 +431,5 @@
 @media (prefers-reduced-motion: reduce) { .admin-root .tbl-scroll::before, .admin-root .tbl-scroll::after { transition: none } }
 /* The audit filter's record id problem sits on its own line under the filters, not squeezed beside the field (V3 m2). */
 .admin-root .audit-filter .id-err { flex-basis: 100%; margin: 0; font-size: 0.8125rem; font-weight: 500; color: var(--adm-danger) }
+/* An empty-table row: the cell rules above (no padding, fixed height) must not flatten it against the card edge (V3 m14). */
+.admin-root .tbl td.empty { display: table-cell; height: auto; padding: 2rem 1rem; white-space: normal }
