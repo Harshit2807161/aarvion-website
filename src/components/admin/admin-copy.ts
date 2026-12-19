@@ -1157,7 +1157,7 @@ export const ADMIN_COPY = {
         status: "status",
       } as Record<string, string>, // awaiting owner approval
       // Keys that only repeat what the Record column shows, or a cursor: left out.
-      hidden: ["ids", "after", "notificationId", "copyId", "reportedAt"],
+      hidden: ["ids", "after", "notificationId", "copyId", "reportedAt"] as string[],
       yes: "yes", // awaiting owner approval
       no: "no", // awaiting owner approval
     },
