@@ -53,16 +53,14 @@ describe("BulkEnquiryForm", () => {
     const container = document.createElement("div");
     document.body.append(container);
     container.innerHTML = renderToString(<BulkEnquiryForm />);
-    container.querySelector<HTMLInputElement>("#bo-name")!.value = "Bob Early";
-    container.querySelector<HTMLTextAreaElement>("#bo-request")!.value = "Forty packs a month.";
+    const typed = { name: "Bob Early", request: "Forty packs a month." };
+    container.querySelector<HTMLInputElement>("#bo-name")!.value = typed.name;
+    container.querySelector<HTMLTextAreaElement>("#bo-request")!.value = typed.request;
     await act(async () => void render(<BulkEnquiryForm />, { container, hydrate: true }));
-    expect(screen.getByLabelText("Your name")).toHaveValue("Bob Early");
+    expect(screen.getByLabelText("Your name")).toHaveValue(typed.name);
     expect(screen.getByLabelText("Mobile number")).toHaveValue("9876543210");
     await send();
-    expect(post.mock.calls[0]![0]).toMatchObject({
-      name: "Bob Early",
-      request: "Forty packs a month.",
-    });
+    expect(post.mock.calls[0]![0]).toMatchObject(typed);
   });
 
   it("labels every field and ties the hints to them", () => {
