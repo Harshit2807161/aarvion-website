@@ -141,6 +141,20 @@ describe("BulkEnquiryForm", () => {
     });
   });
 
+  it("a second product replaces the first in an edited request, so one enquiry never names two", async () => {
+    post.mockResolvedValue({ ok: true });
+    const { rerender } = render(
+      <BulkEnquiryForm product={{ slug: "sacuwin-100", name: "Sacuwin 100" }} />,
+    );
+    await fillAll();
+    rerender(<BulkEnquiryForm product={{ slug: "hyloage", name: "Hyloage" }} />);
+    expect(screen.getByLabelText("What do you need?")).toHaveValue("Product: Hyloage\n");
+    // Without a product the buyer's own words stay.
+    await fillAll();
+    rerender(<BulkEnquiryForm />);
+    expect(screen.getByLabelText("What do you need?")).not.toHaveValue("");
+  });
+
   it.each([
     [
       { ok: false, error: "rate_limited", retryAfterSec: 1800 },
