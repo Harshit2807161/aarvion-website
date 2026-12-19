@@ -34,11 +34,11 @@ export const ORDER_COPY = {
 
   /** The headline and the line under it, by what the order is waiting for. */
   head: {
-    // Prototype (`review`). The prototype's "We’ll text and email you when…" sentence is
+    // Prototype (`review`), with "They" given its subject (fix PR A, V2 m12). The prototype's "We’ll text and email you when…" sentence is
     // `notifyClause`, said only for the channels the customer has; with none, `subNoMessage` stands.
     rx: {
       title: "We’re checking your prescription",
-      sub: "They’re checking that your prescription covers each medicine.",
+      sub: "A pharmacist is checking that your prescription covers each medicine.",
       subNoMessage: "When your order is approved, we pack your medicines.",
     },
     // NEW: placed, no prescription to check.
@@ -50,6 +50,13 @@ export const ORDER_COPY = {
     awaitingPayment: {
       title: "Waiting for your payment",
       sub: "Your order is saved. Pay to place it: an order that is not paid within 60 minutes is cancelled.",
+    },
+    // NEW (fix PR A, V2 m2): pending_payment and still unpaid on the server after this tab opened
+    // the gateway. It never says no money was taken: a UPI payment approved after the window
+    // closed is captured later (webhook, reconcile), so the line says what then happens to it.
+    payFailed: {
+      title: "Your payment didn’t go through",
+      sub: "If money left your account, it will be applied to this order or refunded. To pay now, use Pay now: an order that is not paid within 60 minutes is cancelled.",
     },
     // NEW: pending_payment with a payment sent from this tab that the server has not confirmed.
     confirming: {
@@ -183,6 +190,9 @@ export const ORDER_COPY = {
     paidRefundNote: " If the pharmacist can’t approve this order, you get a full refund.",
     // Prototype.
     codNote: (amount: string) => `Cash on delivery. Keep ${amount} ready for the courier.`,
+    // NEW (fix PR A, V3 M1): a delivered cash-on-delivery order whose cash staff have recorded.
+    paidCash: "Paid in cash",
+    paidCashNote: (amount: string) => `You paid ${amount} in cash on delivery.`,
     // NEW
     unpaidNote: "Not paid yet. Pay now to place the order.",
     confirmingNote: "The payment was sent. We’re waiting for the gateway to confirm it.",
@@ -202,6 +212,9 @@ export const ORDER_COPY = {
     // Prototype.
     cancelWhy: "You can cancel until the order is packed.",
     shippedWhy: "This order has shipped, so it can’t be cancelled now.",
+    // NEW (fix PR A, V2 m3): a packed order has no Cancel; say why and where to get help.
+    packedWhy: "This order is packed, so it can’t be cancelled now.",
+    help: "Contact us for help",
     reorder: "Re-order",
     // NEW: the busy label while a re-order is sent.
     reordering: "Adding to your cart…",

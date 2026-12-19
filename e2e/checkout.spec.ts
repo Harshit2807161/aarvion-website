@@ -63,6 +63,8 @@ test("prepaid: Pay on the fake gateway page places the order as paid online", as
   const shopper = await newShopper(page, baseURL);
   await seedCart(page, shopper, 2);
   await reachReview(page, "online");
+  // The footer offers what checkout offers (V2 m11): this server has online payments on.
+  await expect(page.locator(".foot-pay")).toContainText("UPI");
 
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
@@ -94,8 +96,13 @@ test("prepaid: a failed payment leaves an unpaid order that Pay now completes", 
   await page.getByRole("button", { name: "Place order" }).click();
   await pressOnFakeGateway(page, "Fail");
   await page.waitForURL(/\/order\/AAR-\d{4}-\d{5,}$/);
+  // The failure is named, from what the server has: no payment recorded yet (V2 m2). A late UPI
+  // capture is still possible, so the page says where such money goes, never that none was taken.
   await expect(
-    page.getByRole("heading", { name: "Waiting for your payment", level: 1 }),
+    page.getByRole("heading", { name: "Your payment didn’t go through", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/^If money left your account, it will be applied to this order or refunded\./),
   ).toBeVisible();
   const payNow = page.getByRole("button", { name: "Pay now" });
   await expect(payNow).toBeVisible();

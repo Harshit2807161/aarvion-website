@@ -69,7 +69,7 @@ export function orderViewOf(
     placedAt: PLACED,
     lines,
     totals: cartTotals(lines),
-    payment: { method: "cod", status: "pending" },
+    payment: { method: "cod", status: "pending", codCollected: false },
     address: {
       name: "Priya Sharma",
       mobile: "9876543210",

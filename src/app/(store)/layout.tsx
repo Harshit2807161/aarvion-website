@@ -1,4 +1,5 @@
 import { withStoreChrome } from "@/components/shell/store-chrome";
+import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
 /**
  * Layout for every customer-facing route. The chrome (skip link, announcement line, header,
@@ -6,5 +7,5 @@ import { withStoreChrome } from "@/components/shell/store-chrome";
  * mounted here, not in the root layout, so admin, staff and /dev routes get none of it.
  */
 export default async function StoreLayout({ children }: { children: React.ReactNode }) {
-  return withStoreChrome(children);
+  return withStoreChrome(children, { onlinePayments: onlinePaymentsOffered() });
 }

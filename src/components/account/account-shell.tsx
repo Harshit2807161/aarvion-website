@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "@/components/base/icon";
-import { SignOutButton } from "@/components/auth/sign-out-button";
 import { OperateShell } from "@/components/shell/operate-shell";
 import { ACCOUNT_COPY } from "./account-copy";
+import { AccountRail } from "./account-rail";
 import { ACCOUNT_ROUTES, ACCOUNT_SECTIONS, type AccountSection } from "./account-routes";
 
 const ICONS: Record<AccountSection, IconName> = {
@@ -19,7 +19,7 @@ const ICONS: Record<AccountSection, IconName> = {
  * the section's body beside it. A server component and static: it reads no session, so the
  * sections stay private to their own client bodies. The rail is navigation, not a tab widget
  * (each section is its own URL), so the current link says `aria-current="page"`. Sign out sits
- * once under the rail. `main#main` comes from `OperateShell`: render exactly one shell per page.
+ * once under the rail, and only while the section is not showing its signed-out panel. `main#main` comes from `OperateShell`: render exactly one shell per page.
  */
 export function AccountShell({
   current,
@@ -45,7 +45,7 @@ export function AccountShell({
               </Link>
             ))}
           </nav>
-          <SignOutButton className="acct-signout" />
+          <AccountRail className="acct-signout" />
         </div>
         <div className="tab-panel">{children}</div>
       </div>

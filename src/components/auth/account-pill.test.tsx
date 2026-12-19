@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routerSpies } from "../../../tests/helpers/navigation-mocks";
 import { AccountPill, openLogin } from "./account-pill";
+import { announceSignedIn } from "./events";
 import { loadLoginDialog } from "./load-login-dialog";
 
 // The dialog module is loaded through this one function, so a test can count the loads.
@@ -178,5 +179,16 @@ describe("AccountPill", () => {
     expect(toast).toHaveBeenCalledWith("Signed in as Asha");
     expect(pill()).toHaveAccessibleName("Your account");
     expect(routerSpies.push).not.toHaveBeenCalled();
+  });
+
+  it("a sign-in elsewhere (the /login page) shows the account without a reload", async () => {
+    render(<AccountPill />);
+    await settle();
+    expect(pill()).toHaveAccessibleName("Sign in");
+    session = { name: "Asha Rao" };
+    act(() => announceSignedIn());
+    await settle();
+    expect(pill()).toHaveAccessibleName("Your account");
+    expect(pill().querySelector(".acct-dot")).toHaveTextContent("A");
   });
 });
