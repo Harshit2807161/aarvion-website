@@ -2,9 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { AuditRowView } from "@/server/admin/audit-view";
-import { normaliseRecordId, recordIdFits, type AuditTargetType } from "@/lib/audit-record";
+import {
+  normaliseRecordId,
+  ORDER_NUMBER,
+  recordIdFits,
+  type AuditTargetType,
+} from "@/lib/audit-record";
+import { TableScroll } from "./table-scroll";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
+import { auditMetaLines } from "./audit-meta";
 
 const COPY = ADMIN_COPY.audit;
 const ACTIONS = Object.keys(COPY.actions) as (keyof typeof COPY.actions)[];
@@ -50,10 +57,7 @@ const idMessage = (type: string) =>
 type Failure = "invalid" | "forbidden" | "notfound" | "retry" | "limited" | "refused";
 
 const metaLine = (meta: AuditRowView["meta"]) =>
-  Object.entries(meta)
-    .slice(0, META_SHOWN)
-    .map(([k, v]) => `${k.replace(/_/g, " ")} ${String(v)}`)
-    .join(" · ");
+  auditMetaLines(meta).slice(0, META_SHOWN).join(" · ");
 
 /**
  * The audit trail (`GET /api/admin/audit`): newest first, filtered by action, record type and
@@ -132,17 +136,23 @@ export function AuditTable() {
    * that does not fit (or has no type) is not sent. The other filters still apply, and the typed
    * text stays for the fix.
    */
-  const ask = (f: Filter) => {
+  const ask = (given: Filter) => {
     const typed = draftId;
-    const id = normaliseRecordId(f.targetType, typed);
+    // An order number is only ever an order's: it needs no record type chosen (V3 m2).
+    const type =
+      given.targetType === "" && ORDER_NUMBER.test(normaliseRecordId("order", typed))
+        ? "order"
+        : given.targetType;
+    const f = { ...given, targetType: type };
+    const id = normaliseRecordId(type, typed);
     const problem =
       id === ""
         ? null
-        : f.targetType === ""
+        : type === ""
           ? COPY.needType
-          : recordIdFits(f.targetType as AuditTargetType, id)
+          : recordIdFits(type as AuditTargetType, id)
             ? null
-            : idMessage(f.targetType);
+            : idMessage(type);
     apply({ ...f, targetId: problem ? "" : id });
     if (problem) {
       setDraftId(typed);
@@ -207,9 +217,6 @@ export function AuditTable() {
             aria-invalid={idProblem !== null || undefined}
             aria-describedby={idProblem ? "au-id-err" : undefined}
           />
-          <span className="err" id="au-id-err" role={idProblem ? "alert" : undefined}>
-            {idProblem}
-          </span>
         </div>
         <button type="submit" className="btn">
           {COPY.apply}
@@ -224,6 +231,11 @@ export function AuditTable() {
           >
             {COPY.clear}
           </button>
+        )}
+        {idProblem && (
+          <p className="id-err" id="au-id-err" role="alert">
+            {idProblem}
+          </p>
         )}
       </form>
       {failure && failure !== "invalid" && (
@@ -255,7 +267,7 @@ export function AuditTable() {
         </div>
       )}
       {(rows !== null || failure === null) && (
-        <div
+        <TableScroll
           className="tbl-wrap flush"
           tabIndex={0}
           role="region"
@@ -297,9 +309,7 @@ export function AuditTable() {
                   </td>
                   <td>
                     {COPY.actions[r.action] ?? r.action}
-                    {Object.keys(r.meta).length > 0 && (
-                      <span className="sub">{metaLine(r.meta)}</span>
-                    )}
+                    {metaLine(r.meta) !== "" && <span className="sub">{metaLine(r.meta)}</span>}
                   </td>
                   <td className="mono">
                     {r.target.id === "" ? (
@@ -357,7 +367,7 @@ export function AuditTable() {
             )}
             <span>{COPY.foot}</span>
           </div>
-        </div>
+        </TableScroll>
       )}
     </section>
   );

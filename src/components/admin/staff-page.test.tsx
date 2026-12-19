@@ -183,7 +183,7 @@ describe("the audit trail", () => {
     expect(first.getByText("Ravi Nair")).toBeInTheDocument();
     expect(first.getByText("Order status changed")).toBeInTheDocument();
     expect(first.getByText("AAR-2611-00001")).toBeInTheDocument();
-    expect(first.getByText(/from placed/)).toBeInTheDocument();
+    expect(first.getByText(/Placed to Confirmed/)).toBeInTheDocument();
     expect(
       screen.getByText("Append-only. Entries cannot be edited or removed here."),
     ).toBeInTheDocument();
@@ -229,10 +229,44 @@ describe("the audit trail", () => {
     fireEvent.change(screen.getByLabelText("Record id"), { target: { value: "abc" } });
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     await flush();
-    expect(screen.getByText("Choose a record type first.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Choose a record type to look this id up in, then press Filter."),
+    ).toBeInTheDocument();
     for (const c of fn.mock.calls.slice(before))
       expect(new URL(c[0], "http://x").searchParams.has("targetId")).toBe(false);
     expect(screen.getByLabelText("Record id")).toHaveValue("abc");
+  });
+
+  it("takes an order number without a record type chosen: it can only be an order (V3 m2)", async () => {
+    const fn = mockApi();
+    await mount(<StaffPage />);
+    fireEvent.change(screen.getByLabelText("Record id"), { target: { value: "aar-2611-00041" } });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await flush();
+    const q = new URL(fn.mock.calls.at(-1)![0], "http://x").searchParams;
+    expect(q.get("targetType")).toBe("order");
+    expect(q.get("targetId")).toBe("AAR-2611-00041");
+    expect(screen.getByLabelText("Record type")).toHaveValue("order");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows an audit row's details in words, not as internal keys (V3 m3)", async () => {
+    mockApi((u) =>
+      u.pathname === "/api/admin/staff"
+        ? json(200, { rows: [] })
+        : json(200, {
+            rows: [
+              audit(1, {
+                action: "payment.paid",
+                meta: { source: "checkout", amountPaise: 27000 },
+              }),
+            ],
+            next: null,
+          }),
+    );
+    await mount(<StaffPage />);
+    expect(screen.getByText("Source Checkout · Amount ₹270")).toBeInTheDocument();
+    expect(screen.queryByText(/amountPaise/)).toBeNull();
   });
 
   it("names a payment capture's person on the status row, a system row as System, a removed one as former", async () => {
@@ -318,7 +352,7 @@ describe("the audit trail", () => {
       await flush();
     };
     await ask("order", "41");
-    expect(screen.getByText("Enter an order number such as AAR-2026-00041.")).toBeInTheDocument();
+    expect(screen.getByText("Enter an order number such as AAR-2612-00041.")).toBeInTheDocument();
     await ask("user", "RX-3201");
     expect(screen.getByText("Enter the record's 24-character id.")).toBeInTheDocument();
     await ask("product", "sacuwin 100");
@@ -398,7 +432,9 @@ describe("the audit trail", () => {
     fireEvent.change(screen.getByLabelText("Record id"), { target: { value: "abc" } });
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     await flush();
-    expect(screen.getByText("Choose a record type first.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Choose a record type to look this id up in, then press Filter."),
+    ).toBeInTheDocument();
     fail = false;
     fireEvent.change(screen.getByLabelText("Record type"), { target: { value: "order" } });
     await flush();

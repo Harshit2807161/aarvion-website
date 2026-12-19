@@ -100,6 +100,8 @@ export const ADMIN_COPY = {
     tableLabel: "Prescription queue, scrollable", // prototype
     cols: {
       rx: "Rx",
+      // The name typed on the prescription at upload, not the account holder's (V3 m9).
+      patient: "Patient", // awaiting owner approval
       customer: "Customer",
       order: "Order",
       file: "File",
@@ -148,7 +150,9 @@ export const ADMIN_COPY = {
       attest:
         "I checked that this prescription covers every medicine in the linked orders and names the patient.", // ruling (plan)
       noteLabel: "Note to the customer (optional)", // plan
-      noteHint: "Shown only on the customer's account page.", // plan
+      // The note appears on the customer's Prescriptions page (src/components/rx/rx-list.tsx); no message carries it (V3 m8).
+      noteHint:
+        "The customer sees this on their Prescriptions page in their account. It is not sent as a message.", // awaiting owner approval
       reasonLegend: "Reason", // prototype
       reasons: {
         unreadable: "Illegible or blurry", // prototype
@@ -201,7 +205,7 @@ export const ADMIN_COPY = {
         checkedValue: "Patient, medicines and strengths match the order items", // prototype
         decided: "Decided", // prototype
         reason: "Reason", // prototype
-        note: "Note sent", // prototype
+        note: "Note shown to the customer", // awaiting owner approval (was "Note sent": no message carries it)
         revoked: "Revoked", // awaiting owner approval
         noNote: "No note", // awaiting owner approval
         regNo: (name: string, reg: string) => `${name}, reg. ${reg}`, // prototype
@@ -286,6 +290,7 @@ export const ADMIN_COPY = {
     }, // awaiting owner approval
     cols: {
       rx: "Rx",
+      patient: "Patient", // awaiting owner approval (the Rx table's name is the prescription's patient)
       customer: "Customer",
       order: "Order",
       waiting: "Waiting",
@@ -433,7 +438,11 @@ export const ADMIN_COPY = {
       approveCod: "Approve this return? You hand the cash back yourself, then mark it here.",
       reject: "Reject this return? The customer is not refunded.",
       settle: "Record that the customer has the cash back?",
-      hold: "Put this order on hold and ask the customer for a new prescription? If it was paid, its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded.",
+      // By the order's state: paid online waits and is refunded; otherwise nothing was paid.
+      hold: (refunds: boolean) =>
+        refunds
+          ? "Put this order on hold and ask the customer for a new prescription? If it was paid, its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded."
+          : "Put this order on hold and ask the customer for a new prescription? Nothing was paid, so if nothing is resolved in 7 days the order is cancelled and there is nothing to refund.", // awaiting owner approval
     },
     why: {
       label: "Why is no refund needed?",
@@ -513,9 +522,9 @@ export const ADMIN_COPY = {
       cancelled: "Cancelled",
     }, // prototype (Awaiting payment is new)
     searchLabel: "Order number", // awaiting owner approval (the prototype's box also searched names)
-    searchPlaceholder: "AAR-2026-00041", // awaiting owner approval
+    searchPlaceholder: "AAR-2612-00041", // awaiting owner approval
     searchButton: "Find", // awaiting owner approval
-    searchInvalid: "Enter the full order number, like AAR-2026-00041.", // awaiting owner approval
+    searchInvalid: "Enter the full order number, like AAR-2612-00041.", // awaiting owner approval
     paymentLabel: "Payment", // prototype
     paymentOptions: { all: "All", prepaid: "Online", cod: "COD" }, // prototype
     queueLabel: "Queue", // awaiting owner approval
@@ -549,7 +558,7 @@ export const ADMIN_COPY = {
       refund_pending: "Refund due",
       refunded: "Refunded",
       codDue: "To collect",
-      codCollected: "Collected",
+      codCollected: "Cash collected", // awaiting owner approval
     }, // prototype (Unpaid is new)
     rx: {
       under_review: "Under review",
@@ -613,8 +622,12 @@ export const ADMIN_COPY = {
       payment_not_completed: "Payment not completed",
       other: "Other",
     }, // awaiting owner approval
-    holdEnds: (when: string) =>
-      `If this is not resolved, the order is cancelled and refunded on ${when}.`, // awaiting owner approval
+    // By the order's real state: a paid order is refunded, a COD or unpaid one has nothing to refund.
+    holdEnds: (when: string, refunds: boolean) =>
+      refunds
+        ? `If this is not resolved, the order is cancelled and refunded on ${when}.`
+        : `If this is not resolved, the order is cancelled on ${when}. Nothing was paid, so there is nothing to refund.`, // awaiting owner approval
+    heldFor: (why: string) => `On hold: ${why}.`, // awaiting owner approval
     itemsTitle: "Items", // prototype
     cols2: { medicine: "Medicine", qty: "Qty", amount: "Amount" }, // prototype
     totals: {
@@ -664,7 +677,7 @@ export const ADMIN_COPY = {
     act: {
       confirm: "Confirm order",
       hold: "Put on hold",
-      holdReason: "Reason: Prescription query",
+      holdTitle: "The reason recorded is: Prescription query", // awaiting owner approval
       pack: "Mark packed",
       ship: "Ship order",
       deliver: "Mark delivered",
@@ -767,6 +780,8 @@ export const ADMIN_COPY = {
     title: "Products", // prototype
     sub: "Selling price is always MRP minus ₹20 and is never stored. MRP edits are written to the audit trail.", // prototype
     noAccess: "Your role cannot edit products.", // awaiting owner approval
+    searchLabel: "Search", // awaiting owner approval (V3 m10)
+    searchPlaceholder: "Name or slug", // awaiting owner approval
     areaLabel: "Therapy area", // prototype
     allAreas: "All", // prototype
     statusLabel: "Status", // prototype
@@ -789,6 +804,7 @@ export const ADMIN_COPY = {
     foot: "Up and down move · Enter edits · Esc closes", // prototype (without the search key)
     emptyTitle: "No products match.", // prototype
     emptyHint: (total: number) => `Clear a filter to see all ${total}.`, // prototype
+    emptySearchHint: (total: number) => `Clear the search or a filter to see all ${total}.`, // awaiting owner approval
     swapChip: "Needs swap", // prototype
     sources: {
       aarvion: "Aarvion pack",
@@ -1050,9 +1066,9 @@ export const ADMIN_COPY = {
     }, // awaiting owner approval
     recordLabel: "Record id", // prototype ("Record id, person or action")
     recordPlaceholder: "Number, slug or id", // awaiting owner approval
-    needType: "Choose a record type first.", // awaiting owner approval
+    needType: "Choose a record type to look this id up in, then press Filter.", // awaiting owner approval
     idInvalid: {
-      order: "Enter an order number such as AAR-2026-00041.",
+      order: "Enter an order number such as AAR-2612-00041.",
       product: "Enter the product's slug, such as sacuwin-100, in lower case.",
       category: "Enter the category's slug, such as hair-care, in lower case.",
       id: "Enter the record's 24-character id.",
@@ -1079,6 +1095,76 @@ export const ADMIN_COPY = {
     emptyHint: "Try another action or a record id.", // awaiting owner approval
     loading: "Loading the audit trail…", // awaiting owner approval
     loadFailed: "The audit trail could not be loaded. Check your connection and try again.", // awaiting owner approval
+    // What staff read under an entry instead of its internal keys (V3 m3)
+    meta: {
+      keys: {
+        amountPaise: "Amount",
+        capturedPaise: "Captured",
+        expectedPaise: "Expected",
+        totalPaise: "Order total",
+        payablePaise: "Order total",
+        mrpPaise: "MRP",
+        paymentId: "Payment id",
+        source: "Source",
+        reason: "Reason",
+        resolution: "Resolution",
+        why: "Why",
+        channel: "Channel",
+        method: "Payment",
+        packs: "Packs",
+        type: "Message",
+        category: "Category",
+        mrpSource: "MRP from",
+        imageSource: "Photos from",
+        count: "Count",
+        status: "Showing",
+        decision: "Decision",
+        settlement: "Settlement",
+        kind: "File",
+        pages: "Pages",
+        slug: "Product",
+        migration: "Migration",
+        group: "Group",
+        errors: "Failed checks",
+        code: "Code",
+        examined: "Examined",
+        deleted: "Deleted",
+        kept: "Kept",
+        files: "Files",
+        moved: "Orders moved",
+        untouched: "Orders unchanged",
+        field: "Changed",
+      } as Record<string, string>,
+      changed: "Changed", // awaiting owner approval
+      range: (from: string, to: string) => `${from} to ${to}`, // awaiting owner approval
+      mrpRange: (from: string, to: string) => `MRP ${from} to ${to}`, // awaiting owner approval
+      by: "By", // awaiting owner approval
+      via: { cli: "From the command line" } as Record<string, string>, // awaiting owner approval
+      flags: {
+        isNewUser: { true: "New account", false: "Existing account" },
+        revoked: { true: "Revoked", false: null },
+        late: { true: "Paid late", false: null },
+        cutout: { true: "With a cutout", false: "No cutout" },
+        confirmedUnknown: { true: "Delivery unknown, resent", false: null },
+        regNoSet: { true: "Registration number set", false: "Registration number cleared" },
+        optedIn: { true: "Opted in", false: "Opted out" },
+        active: { true: "Now visible", false: "Now hidden" },
+      } as Record<string, { true: string | null; false: string | null }>,
+      fields: {
+        name: "name",
+        composition: "composition",
+        dosageForm: "form",
+        packLabel: "pack size",
+        mrpPaise: "MRP",
+        category: "category",
+        active: "visibility",
+        status: "status",
+      } as Record<string, string>, // awaiting owner approval
+      // Keys that only repeat what the Record column shows, or a cursor: left out.
+      hidden: ["ids", "after", "notificationId", "copyId", "reportedAt"] as string[],
+      yes: "yes", // awaiting owner approval
+      no: "no", // awaiting owner approval
+    },
     actions: {
       "auth.login": "Signed in",
       "auth.logout": "Signed out",

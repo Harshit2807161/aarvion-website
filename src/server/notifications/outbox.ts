@@ -129,7 +129,7 @@ const orderMessages = async () =>
   (await getDb()).collection<NotificationDoc>(NOTIFICATIONS_COLLECTION);
 
 /**
- * Enqueues `type` for both channels. `vars` is parsed with the strict `NotifyVars` schema first
+ * Enqueues `type` for each channel in `channels` (both when omitted). `vars` is parsed with the strict `NotifyVars` schema first
  * (an extra key such as `items` throws, and nothing is written). Each channel is an upsert on the
  * unique `dedupeKey` with `$setOnInsert`, never an insert, so a replay of the same change writes
  * nothing and, inside a transaction, never aborts it with E11000. Pass the caller's `session` so
@@ -142,12 +142,14 @@ export async function enqueueNotification(i: {
   vars: NotifyVars;
   now: Date;
   session?: ClientSession;
+  /** The channels to queue; every channel when omitted (the order hooks pass the user's own). */
+  channels?: readonly NotifyChannel[];
 }): Promise<void> {
   const vars = notifyVarsSchema(getSiteEnv().appUrl, { production: isMockForbidden() }).parse(
     i.vars,
   );
   const col = await orderMessages();
-  for (const channel of NOTIFY_CHANNELS) {
+  for (const channel of i.channels ?? NOTIFY_CHANNELS) {
     const key = dedupeKey({ orderId: i.key.orderId.toHexString(), seq: i.key.seq, channel });
     const doc: Omit<NotificationDoc, "_id"> = {
       dedupeKey: key,

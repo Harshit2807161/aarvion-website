@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Rupees } from "@/components/base/rupees";
 import type { StaffOrderRow } from "@/server/admin/orders";
 import type { OrderStatus } from "@/server/orders/status";
+import { TableScroll } from "./table-scroll";
 import { adminFetch } from "./admin-api";
 import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
@@ -261,7 +262,7 @@ export function OrderTable() {
           <span>{readFailureText(ADMIN_COPY.readFailure.subjects.orders, failed)}</span>
         </div>
       )}
-      <div className="tbl-wrap" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
+      <TableScroll className="tbl-wrap" tabIndex={0} role="region" aria-label={COPY.tableLabel}>
         <table className="tbl" style={{ minWidth: "60rem" }}>
           <thead>
             <tr>
@@ -342,7 +343,7 @@ export function OrderTable() {
             </button>
           )}
         </div>
-      </div>
+      </TableScroll>
     </>
   );
 }

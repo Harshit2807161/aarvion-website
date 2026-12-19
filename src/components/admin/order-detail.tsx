@@ -224,6 +224,12 @@ export function OrderDetail({ number }: { number: string }) {
       ? (order.history.findLast((h) => h.to === "delivered")?.at ?? null)
       : null;
   const addr = order.address;
+  // The reason this order is on hold (the last step into on_hold), and whether cancelling it refunds.
+  const heldBy = order.history.findLast((h) => h.to === "on_hold")?.reason;
+  const holdWhy = heldBy ? words(COPY.reasons, heldBy) : null;
+  const willRefund =
+    order.payment.method === "prepaid" &&
+    (order.payment.status === "paid" || order.payment.status === "refund_pending");
 
   return (
     <>
@@ -283,8 +289,12 @@ export function OrderDetail({ number }: { number: string }) {
           ) : (
             <p className="why">{COPY.needRole}</p>
           )}
-          {order.status === "on_hold" && order.holdAutoCancelAt && (
-            <p className="why">{COPY.holdEnds(formatIstStamp(order.holdAutoCancelAt))}</p>
+          {order.status === "on_hold" && (
+            <p className="why">
+              {holdWhy && `${COPY.heldFor(holdWhy)} `}
+              {order.holdAutoCancelAt &&
+                COPY.holdEnds(formatIstStamp(order.holdAutoCancelAt), willRefund)}
+            </p>
           )}
           <section className="panel" aria-labelledby="h-tl">
             <div className="panel-head">

@@ -126,6 +126,13 @@ test("operations: confirm, pack, ship, deliver with cash, and a stale order", as
     expect((await orders.findOne({ number }))!.payment).toMatchObject({
       codCollectedAt: expect.any(Date),
     });
+    // The payment stays "pending" by design; staff must read the cash as collected, not unpaid (V3 M1).
+    await expect(ops.getByText("COD · Cash collected")).toBeVisible();
+    await expect(ops.getByText("COD · Unpaid")).toHaveCount(0);
+    await ops.goto(`/admin/orders?number=${number}`);
+    await expect(ops.getByRole("row", { name: new RegExp(number) })).toContainText(
+      "COD · Cash collected",
+    );
 
     expect(errors().filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
   } finally {

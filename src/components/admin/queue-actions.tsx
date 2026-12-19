@@ -187,7 +187,10 @@ export function Confirm({
   );
 }
 
-export type QueueRow = Pick<StaffOrderRow, "number" | "rev" | "method" | "payablePaise" | "flags">;
+export type QueueRow = Pick<
+  StaffOrderRow,
+  "number" | "rev" | "method" | "paymentStatus" | "payablePaise" | "flags"
+>;
 
 const orderPath = (number: string, tail: "payment-check" | "refund" | "return" | "actions") =>
   `/api/admin/orders/${encodeURIComponent(number)}/${tail}`;
@@ -368,7 +371,14 @@ export function SimpleAction({
   return (
     <Confirm
       label={COPY.act[kind]}
-      question={COPY.ask[kind]}
+      question={
+        kind === "hold"
+          ? COPY.ask.hold(
+              row.method === "prepaid" &&
+                (row.paymentStatus === "paid" || row.paymentStatus === "refund_pending"),
+            )
+          : COPY.ask[kind]
+      }
       busy={act.busy}
       onYes={() => void act.run(path, { ...body, expectedRev: row.rev }, () => done)}
     />
