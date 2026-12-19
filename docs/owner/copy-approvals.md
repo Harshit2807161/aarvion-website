@@ -554,3 +554,10 @@ Staff-facing unless noted; all awaiting owner approval. Strings are in `src/comp
 - [ ] Products page (`products.searchLabel`, `searchPlaceholder`, `emptySearchHint`): "Search", "Name or slug", "Clear the search or a filter to see all <n>."
 - [ ] Customer order page, refunded (`src/components/orders/order-copy.ts`, `head.cancelled.refunded`): "We refunded <₹X> to the account you paid from. It can take 5–7 working days to show there." (was "<₹X> was refunded to the account you paid from.")
 - [ ] Put on hold question in the queues (`queues.ask.hold`): paid online as before ("...its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded."); otherwise "Put this order on hold and ask the customer for a new prescription? Nothing was paid, so if nothing is resolved in 7 days the order is cancelled and there is nothing to refund."
+
+## D2: the sale unit, staff pages (2026-12-19), awaiting owner approval
+
+- [ ] Order page items (`orders.cols2`): the column "Packs" (was "Qty") and the NEW column "To pack", e.g. "6 strips (60 tablets)" or "2 × 10 ml"
+- [ ] Prescription review items (`rx.review.cols`): "Packs" (was "Qty") and the NEW column "In all", the same counts
+- [ ] Order lists: a pack of several strips also says them, "Sacuwin 100 × 2 (6 strips)"
+- [ ] Product editor and Add product (`products.errPackStrip`): "Write a strip as Strip of 10 tablets or Strip of 10 capsules."; the table's price cell for a product with such a label (`products.packFix`): "Fix the pack"

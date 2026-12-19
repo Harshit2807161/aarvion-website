@@ -929,3 +929,9 @@ Copied from the Phase H execution ledger ([phase-h-ledger.md](phase-h-ledger.md)
 **Tests and flakes**
 - Ruling (H16 flake policy): CI keeps Playwright `retries: 1`, and the e2e job publishes every flaky test (failed, then passed on retry) in the job summary without failing the job, so a flake is seen and triaged instead of hidden. The heavy `sharp` unit tests get 20 s each, like `file-check.test.ts`, never a global timeout raise.
 - Ruling (H16): the unidentified K+R local e2e failure (logo preload suspected) has not recurred since K+R and is closed as not reproduced; a flaky report on the same spec reopens it.
+
+## Build D2: 30% off and the sale unit (2026-12-19)
+
+- **A label that contains "strip" anywhere but does not read "Strip of N tablets" or "Strip of N capsules" is refused, and a product already stored with one is off the store until staff fix it (2026-12-19).** The 30-tablet minimum comes from the label alone, so a typo must not turn a strip product into a single. Cost if wrong: staff reword a label, or a product is hidden until they do.
+- **Re-ordering matches tablets, not packs (2026-12-19).** 3 single strips of 10 ordered before the sale unit come back as 1 pack of 3, not 9 strips. Cost if wrong: the customer changes the quantity in the cart.
+- **Staff and customer order lists say the strips beside the packs where a pack holds several (2026-12-19).** A packer may work from the list. Cost if wrong: a longer label.
