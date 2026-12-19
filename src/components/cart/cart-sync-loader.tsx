@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ComponentType } from "react";
+import { cartStore } from "@/lib/cart/store";
 
 /**
  * Mounts `CartSync` (which renders nothing) lazily, so its code is not in the first-load JS that
@@ -27,6 +28,8 @@ export function CartSyncLoader({ slugs }: { slugs: readonly string[] }) {
         () => void (loading = false), // stay armed: the next event tries again
       );
     };
+    // A cart that was signed in last time loads at once, not at idle: it shows as pending till then.
+    if (cartStore.isPending()) load();
     const idle = typeof w.requestIdleCallback === "function";
     const id = idle ? w.requestIdleCallback(load, { timeout: 2000 }) : w.setTimeout(load, 2000);
     const events = ["pointerdown", "keydown", "online", "visibilitychange"];

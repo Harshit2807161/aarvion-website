@@ -4,6 +4,7 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveRegion } from "@/components/feedback/live-region";
+import { CART_SIGNED_IN_HINT_KEY } from "@/lib/cart/cart";
 import { cartStore, resetCartStore } from "@/lib/cart/store";
 import { CartControl } from "./cart-control";
 import { CartPill } from "./cart-pill";
@@ -35,7 +36,31 @@ const spoken = async () => {
 beforeEach(() => {
   vi.useFakeTimers();
   sessionStorage.clear();
+  localStorage.clear();
   resetCartStore();
+});
+
+describe("a signed-in cart that has not loaded yet (V2 m1)", () => {
+  it("shows a neutral wait, not an empty cart, and ignores Add until the cart is known", async () => {
+    localStorage.setItem(CART_SIGNED_IN_HINT_KEY, "1");
+    setup();
+    const pill = document.getElementById("cart-pill")!;
+    expect(pill).toHaveAccessibleName("Cart");
+    expect(pill.querySelector(".cart-count")!.getAttribute("data-count")).toBe("");
+    expect(pill.querySelector<HTMLElement>(".cart-count")!.style.visibility).toBe("hidden");
+    const ctl = document.querySelector(".cart-ctl")!;
+    expect(ctl.getAttribute("aria-busy")).toBe("true");
+    expect(add()).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(add());
+    expect(cartStore.getSnapshot()).toEqual({});
+
+    // Nobody is signed in after all: the guest cart stands and Add works.
+    act(() => cartStore.toGuest(true));
+    expect(pill).toHaveAccessibleName("Cart, empty");
+    expect(ctl.hasAttribute("aria-busy")).toBe(false);
+    fireEvent.click(add());
+    expect(cartStore.getSnapshot()[SLUG]).toBe(1);
+  });
 });
 
 describe("CartControl", () => {

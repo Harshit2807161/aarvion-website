@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { announceSignedIn } from "@/components/auth/events";
 import { getCart, mergeCart } from "@/lib/cart/api";
+import { CART_SIGNED_IN_HINT_KEY } from "@/lib/cart/cart";
 import { cartStore, resetCartStore } from "@/lib/cart/store";
 import { seedGuest } from "../../../tests/helpers/cart";
 import { CartSyncLoader } from "./cart-sync-loader";
@@ -32,6 +33,7 @@ let idle: (() => void) | null;
 let idleOpts: { timeout?: number } | undefined;
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.clear();
   resetCartStore();
   session.mockReset();
   session.mockResolvedValue({ state: "in", name: null });
@@ -76,6 +78,15 @@ describe("CartSyncLoader", () => {
     act(() => idle?.());
     await settle();
     expect(session).toHaveBeenCalledTimes(1);
+  });
+
+  it("a cart signed in on the last visit loads at once, not at idle (V2 m1)", async () => {
+    localStorage.setItem(CART_SIGNED_IN_HINT_KEY, "1");
+    render(<CartSyncLoader slugs={["a"]} />);
+    await settle();
+    expect(session).toHaveBeenCalledTimes(1); // no idle callback has run
+    expect(cartStore.getMode()).toBe("user");
+    expect(cartStore.isPending()).toBe(false);
   });
 
   it.each(["pointerDown", "keyDown"] as const)(
