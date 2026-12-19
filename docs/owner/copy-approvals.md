@@ -602,3 +602,12 @@ All awaiting owner approval.
 - [ ] Order timeline: "Prescription not approved" with the reason; "We couldn’t approve the prescription, so the order was cancelled."
 - [ ] Wording that named a pharmacist as the decider now says "we": on hold "We couldn’t approve it, so nothing has been packed."; "Upload a newer one and we will check it again."; the reason `other` "We couldn’t approve this prescription."; checkout "We couldn’t accept this prescription."
 - [ ] Staff confirmation (`rx.review.ask`): "Reject this prescription?" / "Revoke this approval?"; "<order> is cancelled and <₹X> is refunded to the customer."; "<order> is cancelled. It is not paid yet; a payment that arrives later is refunded."; "<order> is cancelled. It is cash on delivery, so nothing has been paid."; "<order> is already confirmed, so it goes on hold. If nothing is resolved in 7 days it is cancelled and refunded."; "<order> is not changed (<status>)."; "The customer gets one message for each order. This cannot be undone."; "No open order is linked to it."; buttons "Yes, reject", "Yes, revoke", "Not now"; under the form "Next you see what happens to each linked order."
+
+## Build D4, review round 1 (2026-12-19)
+
+All awaiting owner approval.
+- [ ] Prescription policy: "Rejected. The order is cancelled, and refunded in full if you paid online. We tell you by SMS or email; the order page says why."
+- [ ] Prescription policy, how long it is valid: "You cannot change the prescription on an order you have placed: to use a new one, order again." (was "That includes a replacement prescription that the pharmacist approves."; no such step exists)
+- [ ] Home FAQ and ordering steps: "... we cancel the order and refund your payment. We tell you by SMS or email; the order page says why." and, without online payment, "... we cancel the order. We tell you by SMS or email; the order page says why."
+- [ ] Order page, unpaid order on a rejected prescription: "Prescription not approved"; "We couldn’t approve the prescription for this order, so it can’t be paid for. We’ll cancel it once we’ve checked its payment."
+- [ ] Staff report: "Cancelled <order>. Not paid yet; a late payment is refunded."; "the gateway could not say whether it was paid. The customer can no longer pay for it. It is cancelled automatically within about an hour; if it is listed under Queues, cancel it there."; "a payment was found that does not match the order, and it is not refunded automatically. Settle it under Queues, Payment mismatches."

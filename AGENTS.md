@@ -198,8 +198,10 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   `placed`, `on_hold`; reason `prescription_rejected`, owner 2026-12-19) and holds `confirmed` and
   `packed` ones (`rx_revoked`, the 7-day path). `rxRejectEffect` in
   [admin/rules.ts](src/server/admin/rules.ts) is the one table. Refunds run after the commit through
-  `executeRefund`; an unpaid order with blocked payment checks is asked about first
-  (`checkBeforeCancel`), never cancelled blind. Never write a review without its cascade, and never catch a write conflict in
+  `executeRefund`; every unpaid order with a gateway order is asked about first
+  (`checkBeforeCancel`), never cancelled blind. An order left because of that cannot be paid for
+  (`ensureGatewayOrder`), and any later `payment_not_completed` cancel of it becomes
+  `prescription_rejected` (`applyTransition`), so its customer is told. Never write a review without its cascade, and never catch a write conflict in
   it: the driver retries the whole decision. Each review records who decided (`by`, `byName`,
   `byRole`, and `pharmacistRegNo` or null); an approval needs `attested: true`. A pharmacist needs a
   registration number to decide; an admin does not (owner, 2026-12-19) and is never called a
@@ -229,8 +231,8 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   order (one exception: `confirm` from `on_hold` also accepts `refund_pending`, below); `pack` checks the Rx only. `hold` and `cancel` need a 1–500 character reason.
 - Actors, checked after the edge and before the guards (else `forbidden_actor`):
   `payment_captured` is `system` only; `confirm`, `pack`, `ship` and `deliver` are `staff` only;
-  `hold` is `staff` or `system`; `cancel` is open to any actor. A payment captured, or a COD
-  placement committed, on an Rx that reads rejected under its lock is cancelled by the store in the
+  `hold` is `staff` or `system`; `cancel` is open to any actor. A payment captured, or a
+  placement (COD or prepaid) committed, on an Rx that reads rejected under its lock is cancelled by the store in the
   same transaction (`system`, `prescription_rejected`), so no order goes live on a rejected Rx. The customer may cancel only until packed: that is the
   cancel edges (`CUSTOMER_CANCELLABLE` in [rules.ts](src/server/orders/rules.ts)).
 - `OrderForTransition.rx` is `null` when no line needs a prescription; the Rx guard is then

@@ -514,6 +514,25 @@ describe("POST /api/orders/[number]/pay", () => {
     }
   });
 
+  it("answers 409 not_payable once the order's prescription is rejected, whatever its gateway order", async () => {
+    for (const linked of [false, true]) {
+      const order = await prepaidOrder(linked);
+      await (
+        await getDb()
+      )
+        .collection("prescriptions")
+        .updateOne({ _id: order.rxId! }, { $set: { status: "rejected" } });
+      const res = await payReq(order.number);
+      expect(res.status).toBe(409);
+      expect(await json(res)).toEqual({ error: "not_payable" });
+      await (
+        await getDb()
+      )
+        .collection("prescriptions")
+        .updateOne({ _id: order.rxId! }, { $set: { status: "approved" } });
+    }
+  });
+
   it("answers 409 not_payable for a paid order, a COD order and while online payments are off", async () => {
     const pending = await prepaidOrder();
     const order = await prepaidOrder(true);
