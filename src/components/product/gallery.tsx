@@ -48,7 +48,22 @@ export function Gallery({
           </figure>
         ))}
       </div>
-      {images.length > 1 && <GalleryThumbs images={images} />}
+      {images.length > 1 && (
+        <ul className="gallery-thumbs">
+          {images.map((image, i) => (
+            <li key={image.src}>
+              <a
+                href={`#photo-${i + 1}`}
+                aria-label={`Show photo ${i + 1} of ${images.length}`}
+                aria-current={i === 0 ? "true" : undefined}
+              >
+                <Image src={image.src} alt="" width={64} height={64} sizes="64px" loading="lazy" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {images.length > 1 && <GalleryThumbs />}
       {imageSource === "win2age" && <p className="gallery-note">{WIN2AGE_CAPTION}</p>}
     </div>
   );
