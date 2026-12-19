@@ -571,6 +571,7 @@ All awaiting owner approval.
 
 All awaiting owner approval.
 - [ ] Prescription policy: "Rejected. The order is cancelled, and refunded in full if you paid online. We tell you by SMS or email; the order page says why."
+- [ ] Prescription policy, how long it is valid: "You cannot change the prescription on an order you have placed: to use a new one, order again." (was "That includes a replacement prescription that the pharmacist approves."; no such step exists)
 - [ ] Home FAQ and ordering steps: "... we cancel the order and refund your payment. We tell you by SMS or email; the order page says why." and, without online payment, "... we cancel the order. We tell you by SMS or email; the order page says why."
 - [ ] Order page, unpaid order on a rejected prescription: "Prescription not approved"; "We couldn’t approve the prescription for this order, so it can’t be paid for. We’ll cancel it once we’ve checked its payment."
 - [ ] Staff report: "Cancelled <order>. Not paid yet; a late payment is refunded."; "the gateway could not say whether it was paid. The customer can no longer pay for it. It is cancelled automatically within about an hour; if it is listed under Queues, cancel it there."; "a payment was found that does not match the order, and it is not refunded automatically. Settle it under Queues, Payment mismatches."

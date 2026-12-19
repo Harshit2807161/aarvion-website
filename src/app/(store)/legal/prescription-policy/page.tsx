@@ -57,8 +57,8 @@ export default function PrescriptionPolicyPage() {
       <LegalSection title="How long it is valid">
         <p>
           A prescription is valid for 6 months from its date. It is judged on the date of your
-          order, and checked again when the order is confirmed, packed and shipped. That includes a
-          replacement prescription that the pharmacist approves.
+          order, and checked again when the order is confirmed, packed and shipped. You cannot
+          change the prescription on an order you have placed: to use a new one, order again.
         </p>
         <p>You can use the same prescription for more orders while it is valid.</p>
       </LegalSection>
