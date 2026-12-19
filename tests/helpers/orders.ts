@@ -61,6 +61,24 @@ export async function seedOrder(overrides: Partial<OrderDoc> = {}): Promise<Orde
   ]);
   const rxId = "rxId" in overrides ? overrides.rxId! : (await seedRx(userId))._id;
   seq += 1;
+  // Order messages go on the channels the account has, so an order of a user nobody made still
+  // needs one: a customer with a verified phone and email (an existing user is left as it is).
+  await (await getDb()).collection<UserDoc>("users").updateOne(
+    { _id: userId },
+    {
+      $setOnInsert: {
+        phone: `+9197${String(20_000_000 + seq).padStart(8, "0")}`,
+        email: `orders-${seq}@example.com`,
+        phoneVerifiedAt: now,
+        emailVerifiedAt: now,
+        role: "customer",
+        createdAt: now,
+        updatedAt: now,
+        lastLoginAt: now,
+      },
+    },
+    { upsert: true },
+  );
   const doc: OrderDoc = {
     _id: new ObjectId(),
     number: `AAR-2611-${String(seq).padStart(5, "0")}`,
@@ -158,6 +176,18 @@ export async function seedShopper(): Promise<Shopper> {
   };
   await fillCart(user._id, [["sacuwin-100", 2]]);
   return shopper;
+}
+
+/**
+ * Gives `userId` a verified email, so the account has both channels. A seeded shopper has a phone
+ * only, and order messages are queued only on channels the account has (V3 m12).
+ */
+export async function addVerifiedEmail(userId: ObjectId, email = "shopper@example.com") {
+  await (
+    await getDb()
+  )
+    .collection<UserDoc>("users")
+    .updateOne({ _id: userId }, { $set: { email, emailVerifiedAt: getDeps().now() } });
 }
 
 /** The input a checkout would send for the shopper's current cart, COD with their Rx. */
