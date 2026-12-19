@@ -5,13 +5,13 @@ import { describe, expect, it } from "vitest";
 import { getRegisteredCollections, getRegisteredIndexes } from "../db/indexes.ts";
 import "../db/register-all.ts";
 import {
+  ACCOUNT_AUDIT_ACTIONS,
   AUDIT_TTL_SEC,
   CART_TTL_SEC,
   ENQUIRY_RETENTION_DAYS,
   ENQUIRY_TTL_MS,
   PERSONAL_DATA,
   PRIVACY_REQUEST_TTL_SEC,
-  RETENTION_NOTICE_APPROVED,
   RX_RETENTION_MS,
 } from "./inventory.ts";
 
@@ -99,6 +99,8 @@ describe("PERSONAL_DATA", () => {
     for (const e of ttl) {
       if (e.retention.kind !== "ttl") continue;
       expect(ttlSeconds(e.collection, e.retention.index), e.collection).toBe(e.retention.seconds);
+      const { shorter } = e.retention;
+      if (shorter) expect(ttlSeconds(e.collection, shorter.index)).toBe(shorter.seconds);
     }
   });
 
@@ -107,6 +109,7 @@ describe("PERSONAL_DATA", () => {
       kind: "ttl",
       index: "at_ttl",
       seconds: 252_460_800,
+      shorter: { index: "at_ttl_account_180d", seconds: 15_552_000 },
     });
     expect(entry("carts").retention).toEqual({
       kind: "ttl",
@@ -115,16 +118,16 @@ describe("PERSONAL_DATA", () => {
     });
     expect(entry("privacy_requests").retention).toEqual({
       kind: "ttl",
-      index: "closedAt_ttl",
-      seconds: 94_672_800,
+      index: "closedAt_ttl_180d",
+      seconds: 15_552_000,
     });
     expect(entry("prescriptions").retention).toEqual({
       kind: "job",
       job: "prescriptions",
-      ms: 63_115_200_000,
+      ms: 15_552_000_000,
     });
     expect([AUDIT_TTL_SEC, CART_TTL_SEC, PRIVACY_REQUEST_TTL_SEC, RX_RETENTION_MS]).toEqual([
-      252_460_800, 15_552_000, 94_672_800, 63_115_200_000,
+      252_460_800, 15_552_000, 15_552_000, 15_552_000_000,
     ]);
   });
 
@@ -150,8 +153,22 @@ describe("PERSONAL_DATA", () => {
     }
   });
 
-  it("stays unapproved until the owner confirms the periods (gate G8)", () => {
-    expect(RETENTION_NOTICE_APPROVED).toBe(false);
+  it("keeps personal data at most 180 days unless it is the account or a legal record", () => {
+    const longer = PERSONAL_DATA.filter((e) => {
+      if (!e.personal) return false;
+      const r = e.retention;
+      if (r.kind === "kept") return true;
+      return (r.kind === "job" ? r.ms / 1000 : r.seconds) > 15_552_000;
+    });
+    expect(longer.map((e) => e.collection)).toEqual(["users", "orders", "audit_logs"]);
+  });
+
+  it("expires only sign-in, account and data-download audit rows early, never a sale or Rx row", () => {
+    const index = getRegisteredIndexes("audit_logs").find((i) => i.name === "at_ttl_account_180d");
+    expect(index?.partialFilterExpression).toEqual({ action: { $in: [...ACCOUNT_AUDIT_ACTIONS] } });
+    expect(
+      ACCOUNT_AUDIT_ACTIONS.filter((a) => !/^(auth|account)\.|^privacy\.export$/.test(a)),
+    ).toEqual([]);
   });
 });
 

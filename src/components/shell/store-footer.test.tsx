@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { SITE_CONFIG, type SiteConfig } from "@/config/site";
 import type { Category } from "@/server/catalogue/schema";
@@ -47,7 +47,7 @@ describe("StoreFooter", () => {
     expect(href("Prescription policy")).toBe("/legal/prescription-policy");
     expect(href("Privacy policy")).toBe("/legal/privacy");
     expect(href("Terms of use")).toBe("/legal/terms");
-    expect(href("Grievances")).toBe("/legal/grievance");
+    expect(href("Complaints")).toBe("/legal/grievance");
     expect(href("Your account")).toBe("/account");
     expect(href("Contact")).toBe("/contact");
   });
@@ -65,7 +65,7 @@ describe("StoreFooter", () => {
     expect(item).toHaveTextContent("To be added");
   });
 
-  it("shows the reversed logo, the about line and the address with the legal name", () => {
+  it("shows the reversed logo, the about line, and the store name and city", () => {
     const { container } = render(<StoreFooter categories={categories} />);
     expect(container.querySelector(".foot-logo img")?.getAttribute("src")).toBe(
       "/brand/aarvion-logo-reversed.svg",
@@ -73,26 +73,27 @@ describe("StoreFooter", () => {
     expect(container.querySelector(".foot-about")?.textContent).toBe(
       "Aarvion’s own prescription medicines, sold by Aarvion. A pharmacist checks every prescription before an order is packed.",
     );
-    const addr = container.querySelector("address")!;
-    expect(addr.textContent).toContain("Aarvion Pharmaceuticals");
-    expect(addr.textContent).toContain("Plot No. 70, Second Floor, Functional Industrial Estate,");
-    expect(addr.textContent).toContain("Patparganj, New Delhi 110092");
+    expect(container.querySelector("address")?.textContent).toBe(
+      "Aarvion PharmaceuticalsNew Delhi",
+    );
   });
 
-  it("shows To be added for phone, email and the four legal facts", () => {
+  it("shows customer care, the drug licence and the GSTIN, and nobody by name", () => {
     const { container } = render(<StoreFooter categories={categories} />);
-    const legal = container.querySelector(".foot-legal")!;
-    const dts = [...legal.querySelectorAll("dt")].map((d) => d.textContent);
-    expect(dts).toEqual([
-      "Drug licence no.",
-      "Registered pharmacist",
-      "Grievance officer",
-      "GSTIN",
+    const facts = [...container.querySelectorAll(".foot-dl > div")].map((d) => [
+      d.querySelector("dt")!.textContent,
+      d.querySelector("dd")!.textContent,
     ]);
-    for (const dd of legal.querySelectorAll("dd")) expect(dd.textContent).toBe("To be added");
-    const contact = within(container.querySelector("address")!.parentElement!);
-    expect(contact.getByText("Phone").nextElementSibling?.textContent).toBe("To be added");
-    expect(contact.getByText("Email").nextElementSibling?.textContent).toBe("To be added");
+    expect(facts).toEqual([
+      ["Phone", "+91 99119 70955"],
+      ["Email", "aarvionpharmaceuticals@gmail.com"],
+      ["Hours", "9 AM to 5 PM"],
+      ["Drug licence no.", "WLF21B2025DL000397"],
+      ["GSTIN", "07AROPK1998E1ZD"],
+    ]);
+    expect(container.textContent).not.toMatch(
+      /grievance|registered pharmacist|retail licence|Plot No/i,
+    );
   });
 
   it("offers cash on delivery only while online payments are off", () => {
@@ -117,15 +118,17 @@ describe("StoreFooter", () => {
     const config: SiteConfig = {
       ...SITE_CONFIG,
       drugLicenceNumbers: ["DL-20B-1", "DL-21B-2"],
-      registeredPharmacist: "A. Pharmacist",
-      grievanceOfficer: "B. Officer",
       gstin: "07AAAAA0000A1Z5",
-      customerCare: { phone: "+91 11 0000 0000", email: "care@example.test" },
+      customerCare: {
+        phone: "+91 11 0000 0000",
+        email: "care@example.test",
+        hours: "9 AM to 5 PM",
+      },
     };
     const { container } = render(<StoreFooter categories={categories} config={config} />);
     const dds = [...container.querySelectorAll("dd")].map((d) => d.textContent);
     expect(dds.join(" | ")).toBe(
-      "+91 11 0000 0000 | care@example.test | DL-20B-1, DL-21B-2 | A. Pharmacist | B. Officer | 07AAAAA0000A1Z5",
+      "+91 11 0000 0000 | care@example.test | 9 AM to 5 PM | DL-20B-1, DL-21B-2 | 07AAAAA0000A1Z5",
     );
   });
 

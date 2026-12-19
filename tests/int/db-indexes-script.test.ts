@@ -43,4 +43,33 @@ describe("pnpm db:indexes", () => {
       await client.close();
     }
   });
+
+  it("replaces the 3-year deletion-request TTL on a database that still has it (D1)", async () => {
+    const client = await MongoClient.connect(uri);
+    try {
+      const db = client.db("indexes_script_test");
+      await db.dropDatabase();
+      const old = { name: "closedAt_ttl", expireAfterSeconds: 94_672_800 };
+      await db.collection("privacy_requests").createIndex({ closedAt: 1 }, old);
+      await db
+        .collection("audit_logs")
+        .createIndex({ at: 1 }, { name: "at_ttl", expireAfterSeconds: 252_460_800 });
+      for (const said of ["dropped closedAt_ttl", "privacy_requests: up to date"]) {
+        const run = await runIndexes();
+        expect(run.status, run.stderr).toBe(0);
+        expect(run.stdout).toContain(said);
+      }
+      const ttls = async (name: string) =>
+        (await db.collection(name).indexes())
+          .filter((x) => x.expireAfterSeconds !== undefined)
+          .map((x) => [x.name, x.expireAfterSeconds]);
+      expect(await ttls("privacy_requests")).toEqual([["closedAt_ttl_180d", 15_552_000]]);
+      expect(await ttls("audit_logs")).toEqual([
+        ["at_ttl", 252_460_800],
+        ["at_ttl_account_180d", 15_552_000],
+      ]);
+    } finally {
+      await client.close();
+    }
+  });
 });
