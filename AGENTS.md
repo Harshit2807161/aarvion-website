@@ -190,8 +190,10 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   ([rx-review.ts](src/server/admin/rx-review.ts), `decideRx`): approve confirms `placed` and
   `on_hold` orders; reject or revoke holds `placed`, `confirmed` and `packed` ones (`rx_rejected`
   / `rx_revoked`). Never write a review without its cascade, and never catch a write conflict in
-  it: the driver retries the whole decision. Each review records the pharmacist (`by`, `byName`,
-  `pharmacistRegNo`); an approval needs `attested: true`. Never log or audit the patient, the
+  it: the driver retries the whole decision. Each review records who decided (`by`, `byName`,
+  `byRole`, and `pharmacistRegNo` or null); an approval needs `attested: true`. A pharmacist needs a
+  registration number to decide; an admin does not (owner, 2026-12-19) and is never called a
+  pharmacist in any text. Never log or audit the patient, the
   doctor or either registration number.
 
 **Order state machine** ([status.ts](src/server/orders/status.ts), pure, no DB, no clock)
@@ -235,7 +237,7 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 **Notifications** ([rules.ts](src/server/notifications/rules.ts), pure)
 
 - Triggers (`notifyTypeFor`, the only table; `rx_approved` only if the order has an Rx): to `placed` from nothing (COD) or `pending_payment` →
-  `order_placed`; to `confirmed` → `rx_approved`; to `on_hold` → `rx_rejected`; to `shipped`,
+  `order_placed`; to `confirmed` → `rx_approved`; to `on_hold` → `on_hold`; to `shipped`,
   `delivered` → the same name; to `cancelled` from `packed` → `out_of_stock`, from `shipped` →
   `returned_to_sender`, from anything else but `pending_payment` → `cancelled`;
   `payment.status` becoming `refunded` → `refunded` (not a status change). Nothing else notifies.

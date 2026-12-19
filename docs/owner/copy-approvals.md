@@ -534,3 +534,12 @@ Staff-facing unless noted; all awaiting owner approval. Strings are in `src/comp
 - [ ] Products page (`products.searchLabel`, `searchPlaceholder`, `emptySearchHint`): "Search", "Name or slug", "Clear the search or a filter to see all <n>."
 - [ ] Customer order page, refunded (`src/components/orders/order-copy.ts`, `head.cancelled.refunded`): "We refunded <₹X> to the account you paid from. It can take 5–7 working days to show there." (was "<₹X> was refunded to the account you paid from.")
 - [ ] Put on hold question in the queues (`queues.ask.hold`): paid online as before ("...its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded."); otherwise "Put this order on hold and ask the customer for a new prescription? Nothing was paid, so if nothing is resolved in 7 days the order is cancelled and there is nothing to refund."
+
+## Build D4: the admin role and the hold message (2026-12-19)
+
+All awaiting owner approval. Staff strings are in `src/components/admin/admin-copy.ts` (`rx.review`).
+- [ ] SMS `rx_rejected`, reworded: "Aarvion: we could not approve the prescription for order {#var#}, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}"
+- [ ] Email `rx_rejected`, reworded: "Order <number> is cancelled"; "We could not approve the prescription for your order, so the order is cancelled. If you paid online, we will refund the full amount to the account you paid from. If you chose cash on delivery, there is nothing to pay."; "The order page says why. You can order again with a new prescription."
+- [ ] `on_hold` (SMS and email), NEW type with the words `rx_rejected` had: "Aarvion: order {#var#} is on hold and needs your attention. See what to do next: {#var#}"; staff label "On hold" (`messages.types`)
+- [ ] Staff, a pharmacist account with no number: "A pharmacist account needs a registration number before it can decide prescriptions. Ask an admin to add it." (was "Only a registered pharmacist can decide prescriptions.")
+- [ ] Staff, decided already: "Someone else has already decided this prescription." (was "Another pharmacist …"); the record's label "Decided by" (was "Pharmacist") with "<name> (<role>)" and ", reg. <number>" only when there is one
