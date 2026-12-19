@@ -352,7 +352,7 @@ describe("the audit trail", () => {
       await flush();
     };
     await ask("order", "41");
-    expect(screen.getByText("Enter an order number such as AAR-2026-00041.")).toBeInTheDocument();
+    expect(screen.getByText("Enter an order number such as AAR-2612-00041.")).toBeInTheDocument();
     await ask("user", "RX-3201");
     expect(screen.getByText("Enter the record's 24-character id.")).toBeInTheDocument();
     await ask("product", "sacuwin 100");

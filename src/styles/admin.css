@@ -228,7 +228,7 @@
 .admin-root .tbl .btn { text-decoration: none }
 .admin-root .tbl a.id { text-decoration: none; color: var(--color-forest-800) }
 .admin-root .tbl a.id:hover { text-decoration: underline }
-.admin-root .tbl td.empty { display: table-cell; height: auto; white-space: normal }
+.admin-root .tbl td.empty { display: table-cell; height: auto; padding: 2rem 1rem; white-space: normal }
 .admin-root .attn { list-style: none; margin: 0; padding: 0 }
 .admin-root .attn li + li { border-top: 1px solid var(--adm-line) }
 .admin-root .attn a { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; text-decoration: none; color: inherit; font-weight: 500; min-height: 2.75rem }
@@ -424,12 +424,9 @@
 
 /* ── Table scroll cue (V3 m1): a soft shadow on an edge that has more to scroll to ───────────── */
 .admin-root .tbl-scroll { position: relative }
-.admin-root .tbl-scroll::before, .admin-root .tbl-scroll::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1.5rem; pointer-events: none; opacity: 0; transition: opacity 120ms; z-index: 2 }
-.admin-root .tbl-scroll::before { left: 0; background: linear-gradient(to right, rgb(16 42 30 / 0.2), rgb(16 42 30 / 0)); border-top-left-radius: var(--radius-md); border-bottom-left-radius: var(--radius-md) }
-.admin-root .tbl-scroll::after { right: 0; background: linear-gradient(to left, rgb(16 42 30 / 0.2), rgb(16 42 30 / 0)); border-top-right-radius: var(--radius-md); border-bottom-right-radius: var(--radius-md) }
+.admin-root .tbl-scroll::before { content: ""; position: absolute; top: 0; bottom: 0; width: 1.5rem; pointer-events: none; opacity: 0; transition: opacity 120ms; z-index: 2; left: 0; background: linear-gradient(to right, rgb(16 42 30 / 0.2), rgb(16 42 30 / 0)); border-top-left-radius: var(--radius-md); border-bottom-left-radius: var(--radius-md) }
+.admin-root .tbl-scroll::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1.5rem; pointer-events: none; opacity: 0; transition: opacity 120ms; z-index: 2; right: 0; background: linear-gradient(to left, rgb(16 42 30 / 0.2), rgb(16 42 30 / 0)); border-top-right-radius: var(--radius-md); border-bottom-right-radius: var(--radius-md) }
 .admin-root .tbl-scroll[data-more-start="true"]::before, .admin-root .tbl-scroll[data-more-end="true"]::after { opacity: 1 }
 @media (prefers-reduced-motion: reduce) { .admin-root .tbl-scroll::before, .admin-root .tbl-scroll::after { transition: none } }
 /* The audit filter's record id problem sits on its own line under the filters, not squeezed beside the field (V3 m2). */
 .admin-root .audit-filter .id-err { flex-basis: 100%; margin: 0; font-size: 0.8125rem; font-weight: 500; color: var(--adm-danger) }
-/* An empty-table row: the cell rules above (no padding, fixed height) must not flatten it against the card edge (V3 m14). */
-.admin-root .tbl td.empty { display: table-cell; height: auto; padding: 2rem 1rem; white-space: normal }
