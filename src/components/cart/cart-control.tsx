@@ -54,8 +54,9 @@ export function CartControl({ slug, name }: { slug: string; name: string }) {
     const before = qty;
     const blocked = cartStore.dispatch({ type, slug });
     if (blocked) {
-      setWhy(blockedMessage(blocked, name));
-      return announce(blockedMessage(blocked, name));
+      const message = blockedMessage(blocked, name);
+      setWhy(message);
+      return announce(message);
     }
     const after = cartStore.getSnapshot()[slug] ?? 0;
     if (after === before) return;
