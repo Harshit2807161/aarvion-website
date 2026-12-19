@@ -1,4 +1,4 @@
-import { matchesTokens, queryTokens } from "@/server/catalogue/search";
+import { matchesTokens, normaliseSearchText, queryTokens } from "@/server/catalogue/search";
 import { sellingPricePaise } from "@/server/catalogue/pricing";
 import type { PublicProduct } from "@/server/catalogue/queries";
 import type { ProductImage } from "@/server/catalogue/schema";
@@ -52,12 +52,44 @@ export function searchProducts(
 ): SearchResult[] {
   const tokens = queryTokens(q);
   if (tokens.length === 0 && strength === null) return [];
-  return products
-    .filter(
-      (p) =>
-        matchesTokens(p, tokens) &&
-        (strength === null || strengthTokens(p.variantLabel).includes(strength)),
-    )
-    .slice(0, MAX_RESULTS)
-    .map(toSearchResult);
+  const hasStrength = (p: PublicProduct) =>
+    strength === null || strengthTokens(p.variantLabel).includes(strength);
+  let hits = products.filter((p) => matchesTokens(p, tokens) && hasStrength(p));
+  // Only when the exact search finds nothing: a brand one typo away ("sacuwn", "hyloge").
+  if (hits.length === 0) hits = products.filter((p) => nearMatch(p, tokens) && hasStrength(p));
+  return hits.slice(0, MAX_RESULTS).map(toSearchResult);
+}
+
+/** Typo fallback only for words this long: shorter ones are one edit from too many brands. */
+const TYPO_MIN_LENGTH = 4;
+
+/**
+ * A product near a query: every token either matches as the exact search does, or (four letters
+ * or more) is one edit from the brand, the first word of the name ("sacuwin" in "Sacuwin 100").
+ * Deterministic and literal, like the exact search: no token becomes a regex.
+ */
+function nearMatch(p: PublicProduct, tokens: string[]): boolean {
+  const brand = normaliseSearchText(p.name).split(" ")[0] ?? "";
+  let typo = false;
+  for (const t of tokens) {
+    if (matchesTokens(p, [t])) continue;
+    if (t.length < TYPO_MIN_LENGTH || !withinOneEdit(t, brand)) return false;
+    typo = true;
+  }
+  return typo;
+}
+
+/**
+ * Whether `a` becomes `b` with at most one edit: a substitution, an insertion, a deletion or a
+ * swap of two neighbouring letters ("scauwin" for "sacuwin").
+ */
+export function withinOneEdit(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (i === a.length && i === b.length) return true;
+  const rest = (x: string, y: string) => a.slice(i + x.length) === b.slice(i + y.length);
+  if (a.length === b.length)
+    return rest("x", "x") || (a[i] === b[i + 1] && a[i + 1] === b[i] && rest("xx", "xx"));
+  return a.length > b.length ? rest("x", "") : rest("", "x");
 }
