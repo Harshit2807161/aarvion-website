@@ -117,7 +117,7 @@ step per run; see `src/server/orders/reconcile.ts`).
   `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/sweep` runs it by hand.
   Deletions cannot be undone: see `src/server/files/sweep.ts` before changing what it keeps.
 - `GET /api/cron/retention` runs daily at 02:41 UTC, 08:11 IST (`41 2 * * *`) with the same `CRON_SECRET` and
-  `maxDuration = 60`. It deletes prescriptions more than 2 years old (`RX_RETENTION_MS`) that are `rejected`, or
+  `maxDuration = 60`. It deletes prescriptions more than 180 days old (`RX_RETENTION_MS`) that are `rejected`, or
   `approved` with a validity (`validUntil`) that has ended (never `pending`, never one still usable), with their files, unless an order references them: those are the
   dispensing record and are kept for ever (provisional until owner gate G9). At most 200 per run, oldest
   first, and it starts no new one after 50 s, so a backlog clears over several days. The same rule as the
@@ -125,11 +125,11 @@ step per run; see `src/server/orders/reconcile.ts`).
   is left to the hourly sweep. A run that deleted anything writes one `retention.run` audit row (counts
   only); `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/retention` runs it by hand and
   answers the counts. Deletions cannot be undone: see `src/server/privacy/retention.ts` before changing what it keeps.
-- **TTL indexes of H10** (`audit_logs.at_ttl` 8 years, `carts.updatedAt_ttl` 180 days, and `privacy_requests.closedAt_ttl`
+- **TTL indexes of H10 and D1** (`audit_logs.at_ttl` 8 years, `audit_logs.at_ttl_account_180d` 180 days, `carts.updatedAt_ttl` 180 days, and `privacy_requests.closedAt_ttl_180d`
   from H9) are created by `pnpm db:indexes`, not by the deploy. Run it after the deploy, then `pnpm db:indexes --check`
-  (it reports them `missing` until then). The privacy page lists the periods only once `RETENTION_NOTICE_APPROVED` is
-  true in `src/server/privacy/inventory.ts` (owner gate G8; bump `POLICY_VERSION` in the same change). A TTL period
-  change needs a new index name, never an edit in place (`docs/decisions/db.md`).
+  (it reports them `missing` until then). It first drops the 3-year `privacy_requests.closedAt_ttl` if present,
+  which MongoDB would not let its replacement share a key with (`SUPERSEDED` in `src/server/db/indexes.ts`). A TTL period
+  change needs a new index name and an entry there, never an edit in place (`docs/decisions/db.md`).
 - **Enquiry indexes of B1** (`enquiries.expiresAt_ttl`, `phone`, `email`, and `status_id` for the staff Enquiries
   list) are created by `pnpm db:indexes` too: on every existing database (Preview, and production once it exists)
   run `pnpm db:indexes --check`, then `pnpm db:indexes`, after the deploy that adds them; until then the list scans.
@@ -277,11 +277,11 @@ when it fails, in this order:
 | `FILE_STORE` | not `blob` (the build gate refuses this on every Vercel scope) |
 | `BLOB_READ_WRITE_TOKEN` | unset (every Vercel scope too) |
 | `DEBUG`, `NEXT_PUBLIC_DEBUG` | contains `blob` (the Blob SDK then logs its requests) |
-| `SITE_CONFIG` | any `pendingLegalFields()` (drug licence numbers, pharmacist, grievance officer, GSTIN, customer care phone and email) |
+| `SITE_CONFIG` | any `pendingLegalFields()` (drug licence numbers, GSTIN, customer care phone, email and hours); all are set since D1 |
 | `NODE_ENV` | `development` (`next.config.ts` would add `'unsafe-eval'` and `ws:` to the CSP) |
 | any other key | refused by the env schema in `src/server/env.ts` (`envProblemKeys()`), for example `EMAIL_REPLY_TO=support` (not an email), a `FAKE_PAYMENTS_SECRET` under 32 characters or an unknown `NODE_ENV`. Without this row such a deploy would pass the gate and then answer 500 on every `getEnv()` caller, and `/api/health` 503 `misconfigured`. The message names the key, never the value (H16 I1) |
 
-Today a production build fails on `SITE_CONFIG` whatever the env, by design (`PENDING_ROUTES` is empty since P9).
+Since D1 neither `PENDING_ROUTES` nor `SITE_CONFIG` refuses a build: a production build passes once the env is right.
 
 The build also prints one line that does not fail it: `vercel-build gate: note: MSG91_TEMPLATES has
 no id for: …` lists the SMS templates (names only) that have no MSG91 id yet; each of those SMS is

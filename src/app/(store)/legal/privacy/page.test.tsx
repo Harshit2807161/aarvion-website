@@ -1,25 +1,11 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { findClaims } from "../../../../../tests/helpers/claims";
-
-const flag = vi.hoisted(() => ({ approved: false }));
-vi.mock("@/server/privacy/inventory", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/privacy/inventory")>();
-  return {
-    ...actual,
-    get RETENTION_NOTICE_APPROVED() {
-      return flag.approved;
-    },
-  };
-});
 
 import PrivacyPage from "./page";
 import { PERSONAL_DATA } from "@/server/privacy/inventory";
 
-afterEach(() => {
-  cleanup();
-  flag.approved = false;
-});
+afterEach(cleanup);
 
 const keepSection = (container: HTMLElement) =>
   [...container.querySelectorAll("section")].find(
@@ -27,25 +13,15 @@ const keepSection = (container: HTMLElement) =>
   )!;
 
 describe("Privacy policy: how long we keep each kind of data", () => {
-  it("renders To be added while the notice is not approved", () => {
+  it("lists every kind of personal data with its own notice", () => {
     const { container } = render(<PrivacyPage />);
-    const p = [...keepSection(container).querySelectorAll("p")].find((x) =>
-      x.textContent?.includes("How long we keep each kind of data"),
-    )!;
-    expect(p.querySelector(".pending")?.textContent).toBe("To be added");
-    expect(keepSection(container).querySelector("ul")).toBeNull();
-  });
-
-  it("renders one item per personal entry, with its notice, once approved", () => {
-    flag.approved = true;
-    const { container } = render(<PrivacyPage />);
-    const items = [...keepSection(container).querySelectorAll("li")].map((li) => li.textContent);
+    const section = keepSection(container);
+    const items = [...section.querySelectorAll("li")].map((li) => li.textContent);
     const personal = PERSONAL_DATA.filter((e) => e.personal && !e.devOnly);
     expect(personal.length).toBeGreaterThan(5);
-    expect(items).toEqual(personal.map((e) => e.notice));
-    expect(keepSection(container).textContent).not.toContain(
-      "How long we keep each kind of data: To be added",
-    );
+    for (const e of personal) expect(items).toContain(e.notice);
+    expect(section.textContent).toContain("within 6 months (180 days)");
+    expect(container.querySelector(".pending")).toBeNull();
     expect(findClaims(container.textContent!)).toEqual([]);
   });
 

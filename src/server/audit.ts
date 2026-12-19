@@ -1,7 +1,11 @@
 import { MongoServerError, type ClientSession, type ObjectId } from "mongodb";
 import { getDb } from "./db/client.ts";
 import { registerIndexes } from "./db/indexes.ts";
-import { AUDIT_TTL_SEC } from "./privacy/inventory.ts";
+import {
+  ACCOUNT_AUDIT_ACTIONS,
+  ACCOUNT_AUDIT_TTL_SEC,
+  AUDIT_TTL_SEC,
+} from "./privacy/inventory.ts";
 import type { Role } from "./auth/roles.ts";
 
 registerIndexes("audit_logs", [
@@ -23,11 +27,18 @@ registerIndexes("audit_logs", [
   { key: { "target.type": 1, "target.id": 1, at: -1 }, name: "target_at" },
   // The audit page filtered by record type alone ("every product entry"), newest first.
   { key: { "target.type": 1, at: -1 }, name: "targetType_at" },
-  // Rows expire eight years after `at` (provisional, owner gate G8). `at_desc` cannot carry it: an
+  // Rows expire eight years after `at` (the sale and dispensing records' period). `at_desc` cannot carry it: an
   // index is matched by name, so a TTL needs a new one. Some rows are read as live state (D8's
   // open payment mismatches: `payment.mismatch` minus `payment.mismatch_resolved`), so a state
   // that can stay open longer than this period would lose its row: keep every such state shorter.
   { key: { at: 1 }, name: "at_ttl", expireAfterSeconds: AUDIT_TTL_SEC },
+  // Sign-in, account and data-download rows explain no sale or prescription: 180 days (D1).
+  {
+    key: { at: 1 },
+    name: "at_ttl_account_180d",
+    expireAfterSeconds: ACCOUNT_AUDIT_TTL_SEC,
+    partialFilterExpression: { action: { $in: [...ACCOUNT_AUDIT_ACTIONS] } },
+  },
 ]);
 
 /**

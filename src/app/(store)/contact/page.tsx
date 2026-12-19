@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { Fact, LegalPage, LegalSection, legalMetadata } from "@/components/legal/legal-page";
+import {
+  CustomerCare,
+  LegalDetails,
+  LegalPage,
+  LegalSection,
+  legalMetadata,
+} from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
 import { SITE_CONFIG } from "@/config/site";
 
@@ -7,36 +13,26 @@ const SUB = "How to reach Aarvion Pharmaceuticals.";
 
 export const metadata = legalMetadata("Contact", SUB);
 
-/** /contact. Phone and email stay Pending until SITE_CONFIG.customerCare is supplied. */
+/** /contact: customer care, the licence and GSTIN, and where to complain. No postal address. */
 export default function ContactPage() {
-  const { legalName, address, customerCare } = SITE_CONFIG;
+  const { storeName, city } = SITE_CONFIG;
   return (
     <LegalPage title="Contact" sub={SUB}>
-      <LegalSection title="Address">
-        <p>
-          {legalName}
-          {address.map((line) => (
-            <span key={line}>
-              <br />
-              {line}
-            </span>
-          ))}
-        </p>
+      <LegalSection title="Customer care">
+        <CustomerCare />
+        <p>For an order question, include your order number.</p>
       </LegalSection>
 
-      <LegalSection title="Customer care">
+      <LegalSection title="Who you are buying from">
         <p>
-          Phone: <Fact value={customerCare?.phone} />
+          {storeName}, {city}
         </p>
-        <p>
-          Email: <Fact value={customerCare?.email} />
-        </p>
-        <p>For an order question, include your order number.</p>
+        <LegalDetails />
       </LegalSection>
 
       <LegalSection title="Complaints">
         <p>
-          To raise a complaint, see <Link href={ROUTES.legal.grievance}>Grievances</Link>.
+          To raise a complaint, see <Link href={ROUTES.legal.grievance}>Complaints</Link>.
         </p>
       </LegalSection>
     </LegalPage>

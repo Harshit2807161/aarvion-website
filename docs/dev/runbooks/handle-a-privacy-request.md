@@ -30,7 +30,7 @@ account": send them to the account page.
 | the `users` document: phone, email, name, addresses, consents | every order: lines, totals, the delivery address as it was on the order (the sale record, GST) |
 | every session (they are signed out everywhere) | each prescription an order references, with its file (the dispensing record, Drugs Rules) |
 | the cart | the audit rows (ids and counts only) |
-| every notification sent to them | the `privacy_requests` row (ids and states), for 3 years after it closes |
+| every notification sent to them | the `privacy_requests` row (ids and states), for 180 days after it closes |
 | every prescription **no** order references, and its file | |
 | every bulk-order enquiry whose phone **and** email are both the account's verified ones (B1); its copy in the `ENQUIRY_INBOX` mailbox is deleted by hand (step 4) | an enquiry that shares only one of them: the erase removes that phone or email from it (set to null) and keeps the rest, another person's record; its inbox copy still shows the contact, so it is deleted by hand too (step 4) |
 
@@ -43,7 +43,7 @@ form, so an enquiry belongs to an account only when both its phone and its email
 any older ones) and only counts the enquiries that share one of their contacts ("N other
 enquiries use your phone number or email address with someone else’s details; contact us if you
 need them"), with no content. Someone with no
-account who asks for their enquiry data writes to the grievance officer. Check that the request
+account who asks for their enquiry data writes to customer care. Check that the request
 comes from that email or phone (reply to it, or call the number back), then, in the shell set up
 as below:
 
