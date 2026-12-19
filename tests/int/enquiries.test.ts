@@ -293,6 +293,19 @@ describe("the enquiry email", () => {
     expect(await acks()).toHaveLength(2);
   });
 
+  it("counts name+tag addresses as one mailbox, and still writes to the address given", async () => {
+    for (const [i, email] of ["asha+1@example.com", "asha+2@example.com"].entries()) {
+      await post({ ...BODY, email }, { ip: `198.51.100.${i + 1}` });
+    }
+    expect(await acks()).toHaveLength(1);
+    setDepsForTests({ email: resend });
+    await sendDueNotifications({ now: clock.now() });
+    expect(sent.map((m) => m.to)).toEqual(["asha+1@example.com"]);
+    // Another person's mailbox is not caught by it.
+    await post({ ...BODY, email: "ashok@example.com" }, { ip: "198.51.100.9" });
+    expect(await acks()).toHaveLength(2);
+  });
+
   it("queues no acknowledgement past the inbox cap, so at most 20 an hour go out in all", async () => {
     for (let i = 0; i < 22; i++) {
       await post({ ...BODY, email: `b${i}@example.com` }, { ip: `198.51.100.${i + 1}` });

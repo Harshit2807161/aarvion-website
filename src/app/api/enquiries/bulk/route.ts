@@ -57,12 +57,13 @@ export const POST = withErrors(async (req) => {
     return jsonResponse({ ok: true }, { status: 201 });
   }
   const notify = (await hitRateLimit({ key: "enquiry:inbox", ...ENQUIRY_INBOX_CAP, now })).allowed;
-  // Counted on a hash, so the limiter holds no address.
+  // Counted per mailbox (`name+tag@` is `name@`), on a hash, so the limiter holds no address.
+  const mailbox = input.email.replace(/\+[^@]*@/, "@");
   const acknowledge =
     notify &&
     (
       await hitRateLimit({
-        key: `enquiry:ack:${createHash("sha256").update(input.email).digest("hex")}`,
+        key: `enquiry:ack:${createHash("sha256").update(mailbox).digest("hex")}`,
         ...ENQUIRY_ACK_LIMIT,
         now,
       })
