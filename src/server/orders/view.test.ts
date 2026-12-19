@@ -162,6 +162,24 @@ describe("orderTimeline", () => {
     ]);
   });
 
+  it("orders a cancelled order's steps by time: confirmed, then the prescription rejected", () => {
+    const o = order({
+      status: "cancelled",
+      cancel: { reason: "prescription_rejected", note: null, by: "staff" },
+      statusHistory: [
+        h("placed", "confirmed", 10),
+        h("confirmed", "on_hold", 20),
+        h("on_hold", "cancelled", 30),
+      ],
+    });
+    expect(orderTimeline(o, rxListItem()).map((s) => s.key)).toEqual([
+      "placed",
+      "confirmed",
+      "rx",
+      "cancelled",
+    ]);
+  });
+
   it("a cancelled order ends at a bad cancelled step with no later steps", () => {
     const o = order({
       status: "cancelled",

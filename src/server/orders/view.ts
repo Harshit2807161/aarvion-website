@@ -80,7 +80,9 @@ export function orderTimeline(order: OrderDoc, rx: RxListItem | null): TimelineS
       state: "bad",
       at: enteredAt(order, "cancelled") ?? order.updatedAt.toISOString(),
     });
-    return steps;
+    // By time: an order confirmed, held, then cancelled by a revoke was confirmed first. The sort
+    // is stable, so steps of one instant keep the order above.
+    return steps.sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!));
   }
 
   // Without an Rx step, the wait for confirmation is the confirmed step.
