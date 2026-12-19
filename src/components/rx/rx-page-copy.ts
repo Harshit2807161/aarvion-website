@@ -20,7 +20,7 @@ export function istDayOf(iso: string): string {
 }
 
 /**
- * The rejection reasons a pharmacist picks (R1 `RX_REJECT_REASONS`), as the list and the order
+ * The rejection reasons staff pick (R1 `RX_REJECT_REASONS`), as the list and the order
  * page show them. Here, not in rx-copy.ts, so first-load pages can read them without importing
  * the upload code (`RX_COPY.reasons` is this object).
  */
@@ -30,7 +30,7 @@ export const RX_REJECT_REASONS = {
   incomplete: "The doctor’s name, registration number or signature is missing.",
   patient_mismatch: "The patient’s name doesn’t match the prescription.",
   not_prescription: "This file isn’t a prescription.",
-  other: "A pharmacist couldn’t approve it.",
+  other: "We couldn’t approve this prescription.",
 } as const;
 
 /**

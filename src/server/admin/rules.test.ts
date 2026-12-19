@@ -12,6 +12,7 @@ import {
   RETURN_WINDOW_MS,
   returnWindow,
   RX_HOLD_REASON,
+  rxRejectEffect,
   ShipInput,
   STAFF_CANCEL_CODES,
   STAFF_CANCEL_REASONS,
@@ -155,6 +156,23 @@ describe("mrpNeedsConfirm", () => {
 
   it("asks when there is no positive starting MRP to compare with", () => {
     expect(mrpNeedsConfirm(0, 2100)).toBe(true);
+  });
+});
+
+describe("rxRejectEffect", () => {
+  it("cancels what still waits on the Rx, holds what was confirmed, and leaves the rest", () => {
+    const by = Object.fromEntries(ORDER_STATUSES.map((s) => [s, rxRejectEffect(s)]));
+    expect(by).toEqual({
+      pending_payment: "cancel",
+      placed: "cancel",
+      on_hold: "cancel",
+      confirmed: "hold",
+      packed: "hold",
+      shipped: null,
+      delivered: null,
+      cancelled: null,
+    });
+    expect(STAFF_CANCEL_REASONS).not.toContain("prescription_rejected"); // never by hand
   });
 });
 
