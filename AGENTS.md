@@ -250,6 +250,8 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   called by `applyTransition`, COD `placeOrder` and the two refund writes that set `refunded`, with
   their `session`): a message exists if and only if the change committed. Never enqueue after a
   commit or outside the transaction.
+  A channel is queued only if the account has a verified phone or email at that moment (read in the
+  same transaction): no email row for a phone-only customer, no SMS row for an email-only one.
 - Retries: the first send, then at most 5 retries after 1, 5, 15, 60 and 240 minutes (6 sends in all);
   `retryAt(retriesMade, now)` takes the retries made before the send that failed (`attempts - 1`
   when `attempts` is counted at claim). Masks (`maskPhone`, `maskEmail` in
