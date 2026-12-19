@@ -7,6 +7,9 @@ import { SIGNED_IN_EVENT } from "./events";
 import { LoginFlow } from "./login-flow";
 import { LOGIN_COPY } from "./login-machine";
 
+vi.mock("@/components/feedback/toast", () => ({ toast: vi.fn() }));
+import { toast } from "@/components/feedback/toast";
+
 /**
  * The /login flow's id and code steps against a fetch mocked by URL. Each endpoint answers from
  * its queue of replies (the last one repeats); a reply can be a promise, so a test can hold a
@@ -36,6 +39,7 @@ function held(): { promise: Promise<Reply>; resolve: (r: Reply) => void } {
 }
 
 beforeEach(() => {
+  vi.mocked(toast).mockClear();
   vi.useFakeTimers({ now: new Date("2026-11-26T10:00:00Z") });
   posted = [];
   replies = { [SEND]: [SENT], [VERIFY]: [WRONG], [SESSION]: [SIGNED_OUT] };
@@ -160,6 +164,16 @@ describe("LoginFlow: id step", () => {
 });
 
 describe("LoginFlow: code step", () => {
+  it("a send refused for the resend cooldown says the earlier code, not a new one (V2 m7)", async () => {
+    reply(SEND, { status: 429, body: { error: "resend_cooldown", retryAfterSec: 20 } });
+    await toCodeStep();
+    const sent = document.getElementById("pg-sent")!;
+    expect(sent.textContent).toBe(
+      `${LOGIN_COPY.codeSentEarlier} +91 98765 43210 ${LOGIN_COPY.codeSentEarlierTail}`,
+    );
+    expect(sent.textContent).not.toContain(LOGIN_COPY.codeSent);
+  });
+
   it("shows where the code went and counts down to Send a new code", async () => {
     const { container } = await toCodeStep();
     expect(container.textContent).toContain("+91 98765 43210");
@@ -336,6 +350,8 @@ describe("LoginFlow: done step", () => {
     expect(routerSpies.replace).not.toHaveBeenCalled();
     await advance(1);
     expect(routerSpies.replace).toHaveBeenCalledWith("/");
+    // The same confirmation the header dialog gives, since the page itself is going away.
+    expect(toast).toHaveBeenCalledWith("Signed in as Asha");
   });
 
   it("page mode announces the sign-in on window right before it navigates, so a mounted cart store can merge", async () => {
