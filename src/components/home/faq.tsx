@@ -42,8 +42,8 @@ export function Faq({
     {
       q: "What happens if my prescription is rejected?",
       a: onlinePayments
-        ? "You pay when you place the order. If the pharmacist can’t approve the prescription, we tell you why by SMS or email and refund your payment."
-        : "If the pharmacist can’t approve the prescription, we tell you why by SMS or email, and the order is not packed.",
+        ? "You pay when you place the order. If the pharmacist can’t approve the prescription, we cancel the order and refund your payment. We tell you by SMS or email; the order page says why."
+        : "If the pharmacist can’t approve the prescription, we cancel the order. We tell you by SMS or email; the order page says why.",
     },
     {
       id: "faq-returns",

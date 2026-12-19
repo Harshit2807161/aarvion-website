@@ -95,6 +95,8 @@ function headOf(o: OrderView, confirming: boolean): Head {
   const at = (key: string) => o.timeline.find((s) => s.key === key)?.at ?? null;
   switch (o.status) {
     case "pending_payment":
+      // Before any payment wording: an order on a rejected prescription can't be paid for.
+      if (o.rx?.status === "rejected") return C.head.rxRejectedUnpaid;
       if (confirming) return C.head.confirming;
       return payFailed(o, confirming) ? C.head.payFailed : C.head.awaitingPayment;
     case "placed": {
@@ -178,6 +180,7 @@ function paymentNote(o: OrderView, confirming: boolean): string | null {
     return P.paidNote + (open && rxNeeded(o) ? P.paidRefundNote : "");
   }
   if (o.payment.status === "pending" && o.status === "pending_payment") {
+    if (o.rx?.status === "rejected") return null;
     return confirming ? P.confirmingNote : P.unpaidNote;
   }
   return null;

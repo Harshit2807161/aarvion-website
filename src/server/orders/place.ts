@@ -17,6 +17,7 @@ import {
   findOrderByKey,
   applyTransition,
   findOrderForUser,
+  getRxSnapshot,
   cancelForRejectedRx,
   insertOrder,
   listUnpaidForCartRev,
@@ -196,12 +197,18 @@ export type EnsureGatewayResult =
  * order is never paid, and Razorpay expires it. A gateway failure is `gateway_unavailable`, and
  * nothing is stored, so a retry (`/pay`) creates one then.
  *
+ * `not_payable` too when the order's Rx is rejected: an order the rejection could not cancel (its
+ * payment could not be checked) must not take money while it waits to be ended.
+ *
  * Callers must pass a freshly read order. A stale copy whose `gatewayOrderId` is still null makes
  * every call create another gateway order before the link loses (only the stored one is ever
  * handed off or paid, but the extras are left unused at the gateway).
  */
 export async function ensureGatewayOrder(order: OrderDoc, now: Date): Promise<EnsureGatewayResult> {
   if (order.payment.method !== "prepaid" || order.status !== "pending_payment") {
+    return { ok: false, error: "not_payable" };
+  }
+  if (order.rxId !== null && (await getRxSnapshot(order.rxId))?.status === "rejected") {
     return { ok: false, error: "not_payable" };
   }
   const gateway = getDeps().payments;
@@ -265,7 +272,7 @@ const isKeyReplay = (e: unknown) =>
  *    clears it; prepaid marks it `placing` and keeps the lines), whose miss (a cart edited since
  *    the checks, or deleted by an erase) aborts it as `cart_changed`, with the fresh cart and its
  *    `rev`; and the `order.place` audit row (method, packs and payable only). A
- *    COD order on an Rx also reads that Rx under its lock (`lockRx`), so a staff decision
+ *    order on an Rx, COD or prepaid, also reads that Rx under its lock (`lockRx`), so a staff decision
  *    committing meanwhile conflicts with the placement: if the Rx reads rejected here (rejected
  *    after the checks), the order is cancelled at once (`cancelForRejectedRx`, by `system`, with
  *    its one `rx_rejected` message) and returned cancelled; otherwise the decision's cascade sees it. An
@@ -336,9 +343,9 @@ export async function placeOrder(i: {
   let placed = order;
   try {
     placed = await withTransaction(async (session) => {
-      // COD goes live now: judge the Rx again, under its lock (a prepaid order's capture does).
-      const rx =
-        input.method === "cod" && order.rxId !== null ? await lockRx(order.rxId, session) : null;
+      // Judge the Rx again, under its lock, for both methods: a rejection that committed after the
+      // checks must end the order here, before a prepaid customer is sent to pay for it.
+      const rx = order.rxId !== null ? await lockRx(order.rxId, session) : null;
       // At most one unpaid order per cart revision: an earlier unpaid placement of this cart
       // (dismissed checkout, another choice) is cancelled `superseded` first, so its gateway order
       // can no longer be kept as a second live order. A late payment on it takes the automatic
@@ -405,7 +412,7 @@ export async function placeOrder(i: {
     throw e;
   }
 
-  if (input.method === "prepaid" && (await ensureGatewayOrder(order, now)).ok) {
+  if (input.method === "prepaid" && (await ensureGatewayOrder(placed, now)).ok) {
     const linked = await findOrderByKey(userId, input.idempotencyKey);
     if (linked) return { ok: true, replay: false, order: linked };
   }

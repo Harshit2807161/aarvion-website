@@ -413,6 +413,37 @@ describe("a blocked unpaid check", () => {
     expect((await dashboardCounts(clock.now())).queues.checkBlocked).toBe(0);
   });
 
+  it("cancel_unpaid on a rejected prescription says so, and tells the customer once", async () => {
+    const order = await blockedCheck();
+    await (
+      await db()
+    )
+      .collection("prescriptions")
+      .updateOne({ _id: order.rxId! }, { $set: { status: "rejected" } });
+    const res = await resolvePaymentCheck({
+      number: order.number,
+      body: check(order, "cancel_unpaid"),
+      staff: await staffAs("operations"),
+      now: clock.now(),
+    });
+    expect(res).toMatchObject({ ok: true, outcome: "cancelled" });
+    expect((await reread(order)).cancel).toEqual({
+      reason: "prescription_rejected",
+      note: null,
+      by: "staff",
+    });
+    const sent = await (
+      await db()
+    )
+      .collection("notifications")
+      .find({ orderId: order._id })
+      .toArray();
+    expect(sent.map((n) => `${n.type}:${n.channel}`).sort()).toEqual([
+      "rx_rejected:email",
+      "rx_rejected:sms",
+    ]);
+  });
+
   it("answers stale for another rev, not_blocked for an order that is not blocked, and writes nothing", async () => {
     const order = await blockedCheck();
     const staff = await staffAs("operations");
