@@ -519,3 +519,10 @@ Staff-facing; the accessible name of the rail's brand link now starts with its v
 The site now shows only the owner's own Aarvion pack photos, so copy about Win2Age packs is gone.
 - [x] Removed: the home FAQ item "Why do some packs say Win2Age Pharma?" and the footer link "Why some packs say Win2Age" (no product photo on the site shows a Win2Age pack).
 - [x] Eye drops banner (`src/lib/catalogue/banners.ts`), NEW: the line "Hyloage, Hyloage-PG and Sysnet Ultra." (was "Hyloage, Sysnet Ultra, Caftop and Oloage-KT.") and the image's alt text "Hyloage and Hyloage-PG eye drop packs on a stone pedestal, Sysnet Ultra on a taller one behind".
+
+## Storefront phone polish (final pass, PR B), awaiting owner approval
+
+- [ ] Removed: the header search's "Strength 50 / 100 / 200" chip row (it showed Sacuwin's strengths whatever was searched). A strength is typed in the search instead ("sacuwin 100").
+- [ ] Search: a brand one typo away is now offered when nothing matches exactly (no new words on screen).
+- [ ] An unknown product link's tab title: "Page not found · Aarvion Pharmaceuticals" (was the home page's title).
+- [ ] Product photos, link names for screen readers: "<photo alt text>, open full size".

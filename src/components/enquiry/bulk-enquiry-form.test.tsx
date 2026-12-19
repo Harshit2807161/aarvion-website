@@ -4,10 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { BulkEnquiryForm } from "./bulk-enquiry-form";
-import { postEnquiry } from "./enquiry-api";
+import { fetchSessionContact, postEnquiry } from "./enquiry-api";
 
-vi.mock("./enquiry-api", () => ({ postEnquiry: vi.fn() }));
+vi.mock("./enquiry-api", () => ({ postEnquiry: vi.fn(), fetchSessionContact: vi.fn() }));
 const post = vi.mocked(postEnquiry);
+const contact = vi.mocked(fetchSessionContact);
 
 const fillAll = async () => {
   await userEvent.type(screen.getByLabelText("Your name"), "Asha Verma");
@@ -17,9 +18,22 @@ const fillAll = async () => {
 };
 const send = () => userEvent.click(screen.getByRole("button", { name: "Send enquiry" }));
 
-beforeEach(() => post.mockReset());
+beforeEach(() => {
+  post.mockReset();
+  contact.mockReset().mockResolvedValue(null);
+});
 
 describe("BulkEnquiryForm", () => {
+  it("starts with a signed-in customer's name, mobile and email, still editable", async () => {
+    contact.mockResolvedValue({ name: "Asha Verma", phone: "9876543210", email: "" });
+    render(<BulkEnquiryForm />);
+    expect(await screen.findByDisplayValue("Asha Verma")).toBe(screen.getByLabelText("Your name"));
+    expect(screen.getByLabelText("Mobile number")).toHaveValue("9876543210");
+    expect(screen.getByLabelText("Email address")).toHaveValue("");
+    await userEvent.clear(screen.getByLabelText("Your name"));
+    expect(screen.getByLabelText("Your name")).toHaveValue("");
+  });
+
   it("labels every field and ties the hints to them", () => {
     render(<BulkEnquiryForm />);
     expect(screen.getByLabelText("Mobile number")).toHaveAccessibleDescription(

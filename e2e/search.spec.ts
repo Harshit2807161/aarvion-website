@@ -23,15 +23,14 @@ test.describe("header search at 1440", () => {
     expect(errors()).toEqual([]);
   });
 
-  test("a strength chip narrows the results", async ({ page }) => {
+  test("a one-letter typo still finds the brand, with no strength chips", async ({ page }) => {
     await page.goto("/legal/privacy");
-    await page.locator("#q").click();
-    await page.getByRole("button", { name: "100", exact: true }).click();
-    await expect(page.getByRole("button", { name: "100", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(page.getByRole("option").first()).toContainText("100");
+    const q = page.locator("#q");
+    await q.click();
+    await expect(page.locator(".sugg-panel button")).toHaveCount(0);
+    await q.fill("sacuwn");
+    await expect(page.getByRole("option")).toHaveCount(3);
+    await expect(page.getByRole("option").first()).toContainText("Sacuwin");
   });
 
   test("on the home page, mucohelp scrolls its pocket into view and focuses Add to cart", async ({

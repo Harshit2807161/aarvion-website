@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { publicCatalogue } from "../../../tests/helpers/catalogue";
-import { MAX_RESULTS, searchProducts, toSearchResult } from "./search-result";
+import { MAX_RESULTS, searchProducts, toSearchResult, withinOneEdit } from "./search-result";
 
 const NB = "\u00a0";
 const product = (slug: string) => {
@@ -67,5 +67,37 @@ describe("searchProducts", () => {
 
   it("gives nothing for no query and no strength", () => {
     expect(searchProducts(many, " .* ", null)).toEqual([]);
+  });
+
+  it("offers brands one typo away when the exact search finds nothing", () => {
+    const all = publicCatalogue();
+    const slugs = (q: string) => searchProducts(all, q, null).map((r) => r.slug);
+    expect(slugs("sacuwn")).toEqual(["sacuwin-50", "sacuwin-100", "sacuwin-200"]);
+    expect(slugs("hyloge")).toEqual(["hyloage", "hyloage-pg"]);
+    expect(slugs("scauwin 100")).toEqual(["sacuwin-100"]);
+  });
+
+  it("keeps the typo fallback narrow: exact hits win, short words and unknown words stay empty", () => {
+    const all = publicCatalogue();
+    const slugs = (q: string) => searchProducts(all, q, null).map((r) => r.slug);
+    // "hylo" matches exactly; a typo is judged against the whole brand, so "hylx" is not near it.
+    expect(slugs("hylo")).toEqual(["hyloage", "hyloage-pg"]);
+    expect(slugs("hylx")).toEqual([]);
+    // Only the brand counts, not the form: "drips" is not offered every eye drop.
+    expect(slugs("drips")).toEqual([]);
+    expect(slugs("xqzzv")).toEqual([]);
+    expect(slugs("sacuwxyz")).toEqual([]);
+  });
+});
+
+describe("withinOneEdit", () => {
+  it("allows one substitution, insertion, deletion or swap of neighbours, and no more", () => {
+    expect(withinOneEdit("sacuwin", "sacuwin")).toBe(true);
+    expect(withinOneEdit("sacuwn", "sacuwin")).toBe(true);
+    expect(withinOneEdit("sacuwiin", "sacuwin")).toBe(true);
+    expect(withinOneEdit("sacuwon", "sacuwin")).toBe(true);
+    expect(withinOneEdit("scauwin", "sacuwin")).toBe(true);
+    expect(withinOneEdit("scuwn", "sacuwin")).toBe(false);
+    expect(withinOneEdit("sacuwinxx", "sacuwin")).toBe(false);
   });
 });
