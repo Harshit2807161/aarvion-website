@@ -12,8 +12,10 @@ import {
   ENQUIRY_TTL_MS,
   PERSONAL_DATA,
   PRIVACY_REQUEST_TTL_SEC,
+  RX_PENDING_RETENTION_MS,
   RX_RETENTION_MS,
 } from "./inventory.ts";
+import { RX_UNUSED_MS } from "../prescriptions/validity.ts";
 
 /** In use but never registered (a one-document fence the staff code upserts); not personal. */
 const UNREGISTERED = ["staff_fence"]; // also listed by the scan below via its constant
@@ -140,6 +142,11 @@ describe("PERSONAL_DATA", () => {
   it("tells the customer an approved prescription still valid is kept until it expires (H16 m3)", () => {
     // kept.ts keeps an approved Rx until validUntil has passed, whatever its age.
     expect(entry("prescriptions").notice).toMatch(/approved.*valid.*kept until/i);
+  });
+
+  it("deletes an unreviewed prescription only after new orders have refused it for a day", () => {
+    expect(RX_PENDING_RETENTION_MS - RX_UNUSED_MS).toBe(86_400_000);
+    expect(entry("prescriptions").notice).toContain("or a day later if we have not reviewed it");
   });
 
   it("states the enquiry retention the constant sets", () => {

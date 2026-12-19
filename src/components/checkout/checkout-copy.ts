@@ -113,6 +113,8 @@ export const CHECKOUT_COPY = {
     ordered: (day: string) => `ordered ${day}`,
     use: "Use this prescription",
     expiredWhy: "Prescriptions stay valid for 6 months from their date.",
+    staleWhy:
+      "You uploaded this 180 days ago or more and it was never checked. Upload a newer one.",
     pendingWhy: "You can use it now. The pharmacist finishes the check with this order.",
     changeFor: "prescription",
     // NEW (awaiting owner approval): everything below.

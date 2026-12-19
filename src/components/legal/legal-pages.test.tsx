@@ -329,6 +329,7 @@ describe("Terms of use", () => {
       expect(text).toContain(fact);
     expect(text).toContain("registered medical practitioner");
     expect(text).toContain("confirmed, packed and shipped");
+    expect(text).not.toMatch(/replacement/i); // nothing changes an order's prescription after placement
     expect(text).toContain("Aarvion staff will never ask you for it");
     expect(container.querySelector(".pending")).toBeNull();
   });

@@ -49,7 +49,7 @@ refuses mocks whenever the database is `aarvion_prod`.
 | MSG91 (`MSG91_AUTH_KEY`, `MSG91_SENDER_ID`, `MSG91_TEMPLATES`; see [setup.md](setup.md)) | the live key, the DLT header and the registered template ids | unset with `SMS_PROVIDER=mock` |
 | Resend (`RESEND_API_KEY`, `EMAIL_FROM`, optional `EMAIL_REPLY_TO`) | the live key and a sender on the verified domain; `getDeps()` refuses an `@resend.dev` sender here | unset with `EMAIL_PROVIDER=mock`; with `resend`, a test key and the `onboarding@resend.dev` sender are allowed |
 | Razorpay (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) | live keys | test keys |
-| `ENQUIRY_INBOX` | the inbox that receives bulk-order enquiries (owner to choose, handoff row 36); required by the production gate | a team inbox, or unset: with `EMAIL_PROVIDER=mock` an enquiry email goes to the dev outbox (`bulk-enquiries@aarvion.test`), with `resend` it is skipped (`no_channel`) |
+| `ENQUIRY_INBOX` | `aarvionpharmaceuticals@gmail.com` (owner, handoff row 36): the inbox that receives bulk-order enquiries; required by the production gate | a team inbox, or unset: with `EMAIL_PROVIDER=mock` an enquiry email goes to the dev outbox (`bulk-enquiries@aarvion.test`), with `resend` it is skipped (`no_channel`) |
 
 `VERCEL_ENV` and `NODE_ENV` are set by the platform.
 
@@ -117,8 +117,9 @@ step per run; see `src/server/orders/reconcile.ts`).
   `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/sweep` runs it by hand.
   Deletions cannot be undone: see `src/server/files/sweep.ts` before changing what it keeps.
 - `GET /api/cron/retention` runs daily at 02:41 UTC, 08:11 IST (`41 2 * * *`) with the same `CRON_SECRET` and
-  `maxDuration = 60`. It deletes prescriptions more than 180 days old (`RX_RETENTION_MS`) that are `rejected`, or
-  `approved` with a validity (`validUntil`) that has ended (never `pending`, never one still usable), with their files, unless an order references them: those are the
+  `maxDuration = 60`. It deletes prescriptions more than 180 days old (`RX_RETENTION_MS`) that are `rejected`,
+  `pending` for a day longer (`RX_PENDING_RETENTION_MS`; new orders refuse them from day 180), or
+  `approved` with a validity (`validUntil`) that has ended (never one still usable), with their files, unless an order references them: those are the
   dispensing record and are kept for ever (provisional until owner gate G9). At most 200 per run, oldest
   first, and it starts no new one after 50 s, so a backlog clears over several days. The same rule as the
   erase (`rxReferencedByOrder`) is checked again inside each delete's transaction. A file whose delete fails
