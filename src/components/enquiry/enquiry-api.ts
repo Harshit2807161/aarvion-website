@@ -3,6 +3,7 @@
  * timeout, or an answer without a plain error code is `network`. Nothing is logged: the body is
  * the buyer's personal data.
  */
+import { call, type Json } from "@/components/auth/api";
 import type { BulkEnquiryBody } from "@/server/enquiries/rules";
 
 export type EnquiryResult = { ok: true } | { ok: false; error: string; retryAfterSec?: number };
@@ -42,20 +43,9 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
  * 10 digits (stored as +91…). Null when signed out or on any failure: the form simply stays empty.
  */
 export async function fetchSessionContact(): Promise<SessionContact | null> {
-  try {
-    const res = await fetch("/api/auth/session", {
-      cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) return null;
-    const user = ((await res.json()) as { user?: Record<string, unknown> | null } | null)?.user;
-    if (!user || typeof user !== "object") return null;
-    return {
-      name: str(user.name),
-      phone: str(user.phone).replace(/^\+91/, ""),
-      email: str(user.email),
-    };
-  } catch {
-    return null;
-  }
+  const reply = await call("/api/auth/session", { method: "GET", cache: "no-store" });
+  const user = reply?.ok && (reply.body?.user as Json | null | undefined);
+  if (!user) return null;
+  const phone = str(user.phone).replace(/^\+91/, "");
+  return { name: str(user.name), phone, email: str(user.email) };
 }

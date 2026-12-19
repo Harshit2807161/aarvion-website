@@ -57,16 +57,21 @@ function refusal(error: string, retryAfterSec?: number): string {
 }
 
 export function BulkEnquiryForm({ product }: { product?: { slug: string; name: string } }) {
-  const [values, setValues] = useState<Values>({
-    ...EMPTY,
-    request: product ? C.productLine(product.name) : "",
-  });
+  const request = product ? C.productLine(product.name) : "";
+  const [start, setStart] = useState(request);
+  const [values, setValues] = useState<Values>({ ...EMPTY, request });
   const [errors, setErrors] = useState<Errors>({});
   const [summary, setSummary] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  // The product arrives after the first render, or changes: an untouched request follows it.
+  if (start !== request) {
+    setStart(request);
+    setSent(false);
+    setValues((v) => (v.request === start ? { ...v, request } : v));
+  }
   // Send stays disabled in the prerendered HTML: a click before hydration would submit the form
   // natively and drop what was typed.
   const ready = useSyncExternalStore(
