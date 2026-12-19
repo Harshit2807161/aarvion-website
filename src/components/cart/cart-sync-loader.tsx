@@ -25,11 +25,15 @@ export function CartSyncLoader({ slugs }: { slugs: readonly string[] }) {
           setSync(() => m.CartSync);
           off();
         },
-        () => void (loading = false), // stay armed: the next event tries again
+        () => {
+          loading = false; // stay armed: the next event tries again
+          cartStore.settle(); // and a pending cart stops waiting for it
+        },
       );
     };
-    // A cart that was signed in last time loads at once, not at idle: it shows as pending till then.
-    if (cartStore.isPending()) load();
+    // A cart that was signed in last time loads at once, not at idle: it shows as pending till
+    // then, and for 4 s at most, so a hung check never leaves Add to cart waiting.
+    const slow = cartStore.isPending() ? (load(), w.setTimeout(cartStore.settle, 4000)) : 0;
     const idle = typeof w.requestIdleCallback === "function";
     const id = idle ? w.requestIdleCallback(load, { timeout: 2000 }) : w.setTimeout(load, 2000);
     const events = ["pointerdown", "keydown", "online", "visibilitychange"];
@@ -39,7 +43,10 @@ export function CartSyncLoader({ slugs }: { slugs: readonly string[] }) {
       else w.clearTimeout(id);
       for (const e of events) w.removeEventListener(e, load, true);
     }
-    return off;
+    return () => {
+      off();
+      w.clearTimeout(slow); // kept past a load: the first check itself may hang
+    };
   }, []);
   return Sync ? <Sync slugs={slugs} /> : null;
 }

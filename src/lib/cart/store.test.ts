@@ -486,6 +486,17 @@ describe("isPending (a signed-in cart that has not loaded yet, V2 m1)", () => {
     expect(heard).toHaveBeenCalled();
   });
 
+  it("settle ends pending for the page view, with a notify, even if the cart never loaded", () => {
+    localStorage.setItem(CART_SIGNED_IN_HINT_KEY, "1");
+    const heard = vi.fn();
+    cartStore.subscribe(heard);
+    cartStore.settle();
+    expect(cartStore.isPending()).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(1);
+    cartStore.settle();
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
   it("blocked storage is never pending", () => {
     vi.stubGlobal("localStorage", {
       getItem: () => {

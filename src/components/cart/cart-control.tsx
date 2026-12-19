@@ -50,7 +50,7 @@ export function CartControl({ slug, name }: { slug: string; name: string }) {
   }, [qty]);
 
   function step(type: "inc" | "dec") {
-    if (pending) return;
+    if (pending) return announce(CART_SENTENCES.loading);
     const before = qty;
     const blocked = cartStore.dispatch({ type, slug });
     if (blocked) {

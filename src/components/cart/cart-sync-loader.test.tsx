@@ -89,6 +89,41 @@ describe("CartSyncLoader", () => {
     expect(cartStore.isPending()).toBe(false);
   });
 
+  it.each([
+    ["the session cannot be read", () => session.mockResolvedValue({ state: "unknown" })],
+    ["nobody is signed in", () => session.mockResolvedValue({ state: "out" })],
+    [
+      "the cart cannot be loaded",
+      () => vi.mocked(getCart).mockResolvedValue({ ok: false, error: "network" } as never),
+    ],
+  ])("a pending cart stops waiting when %s, so Add to cart works again", async (_, arrange) => {
+    arrange();
+    localStorage.setItem(CART_SIGNED_IN_HINT_KEY, "1");
+    expect(cartStore.isPending()).toBe(true);
+    render(<CartSyncLoader slugs={["a"]} />);
+    await settle();
+    expect(cartStore.getMode()).not.toBe("user");
+    expect(cartStore.isPending()).toBe(false);
+  });
+
+  it("a pending cart whose check hangs stops waiting after 4 s", async () => {
+    session.mockReturnValue(new Promise(() => {}));
+    localStorage.setItem(CART_SIGNED_IN_HINT_KEY, "1");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      render(<CartSyncLoader slugs={["a"]} />);
+      await act(async () => {
+        await vi.dynamicImportSettled();
+        await vi.advanceTimersByTimeAsync(3_999);
+      });
+      expect(cartStore.isPending()).toBe(true);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
+      expect(cartStore.isPending()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["pointerDown", "keyDown"] as const)(
     "loads it at once on the first %s, and only once",
     async (kind) => {

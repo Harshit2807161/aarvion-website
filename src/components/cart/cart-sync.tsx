@@ -102,6 +102,8 @@ export function CartSync({ slugs }: { slugs: readonly string[] }) {
 
     const signIn = () => {
       void cartStore.signIn().then((r) => {
+        // The cart is loaded, or it failed: either way a "pending" cart must not wait any longer.
+        cartStore.settle();
         // The code or the network failed: try once more when the tab wakes up or the network returns.
         // A 401 (signed out) is not retried.
         if (alive && r.retry) retrySignIn = true;
@@ -111,6 +113,7 @@ export function CartSync({ slugs }: { slugs: readonly string[] }) {
       void fetchSessionState().then((session) => {
         if (!alive) return;
         if (session.state === "in") return signIn();
+        cartStore.settle(); // nobody, or could not find out: the guest cart stands for now
         if (session.state === "unknown") {
           retryUnknown = true; // ask once more the next time the tab wakes up or the network returns
           return;
