@@ -2,10 +2,9 @@
  * Site identity and the legal facts the owner supplied (2026-12-19). Pure data and pure
  * functions: no env reads and no import-time throws, so client and server code may import it.
  *
- * By the owner's decision the site names no pharmacist, no grievance officer and no registered
- * business name or address: do not add fields for them. A legal fact set back to `null` renders
- * as LEGAL_PLACEHOLDER, and the production gate (assertLegalConfigComplete, the H4 hook) refuses
- * to ship while any is pending.
+ * By the owner's decision the site names no pharmacist, grievance officer or registered business
+ * name and address: add no fields for them. A fact set to `null` renders as LEGAL_PLACEHOLDER and
+ * the production gate (assertLegalConfigComplete, the H4 hook) refuses to ship.
  */
 export const LEGAL_PLACEHOLDER = "To be added";
 

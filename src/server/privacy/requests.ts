@@ -21,7 +21,7 @@ registerIndexes(PRIVACY_REQUESTS_COLLECTION, [
     partialFilterExpression: { status: "open" },
   },
   // `closedAt` is null while open, and a TTL index ignores a non-date. Replaces `closedAt_ttl`
-  // (3 years; D1): a changed period needs a new name. Drop the old one by hand.
+  // (3 years; D1): a changed period needs a new name, and `ensureIndexes` drops the old one.
   {
     key: { closedAt: 1 },
     name: "closedAt_ttl_180d",

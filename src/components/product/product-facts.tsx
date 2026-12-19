@@ -17,9 +17,8 @@ function customerCare(): string | null {
 }
 
 /**
- * The marketer as printed on the packs ("Manufactured in India for"), one of the pack's Legal
- * Metrology declarations. It belongs to the product only: the owner chose not to show a business
- * address elsewhere on the site, so it is not in SITE_CONFIG.
+ * The marketer as the packs print it, a Legal Metrology declaration. Product pages only: the owner
+ * shows no business address elsewhere, so it is not in SITE_CONFIG.
  */
 const MARKETER =
   "Aarvion Pharmaceuticals, Plot No. 70, Second Floor, Functional Industrial Estate, Patparganj, New Delhi 110092";

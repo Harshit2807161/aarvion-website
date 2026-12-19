@@ -36,31 +36,46 @@ export function resetIndexRegistryForTests(): void {
   registry.clear();
 }
 
-/** Idempotent and safe to run concurrently: only missing indexes are created. */
-export async function ensureIndexes(db: Db): Promise<{ collection: string; created: string[] }[]> {
+/**
+ * Replaced indexes that block their replacement: MongoDB refuses a second TTL on the same key
+ * (IndexOptionsConflict). Reviewed by hand; one is dropped only while it is exactly this.
+ */
+const SUPERSEDED = [
+  { collection: "privacy_requests", name: "closedAt_ttl", key: { closedAt: 1 }, ttl: 94_672_800 },
+] as const;
+
+/** Idempotent: drops the `SUPERSEDED` indexes, then creates only what is missing. */
+export async function ensureIndexes(
+  db: Db,
+): Promise<{ collection: string; created: string[]; dropped: string[] }[]> {
   // Dev-only collections (`dev_outbox`, `dev_fake_gateway`) are never created where mocks are
   // forbidden. Decided here, when it runs, not when the module loads.
   const skipDev = isMockForbidden();
   const snapshot = [...registry.entries()]
     .filter(([name]) => !(skipDev && name.startsWith("dev_")))
     .map(([name, specs]) => [name, [...specs]] as const);
-  const results: { collection: string; created: string[] }[] = [];
+  const results: Awaited<ReturnType<typeof ensureIndexes>> = [];
 
   for (const [collection, specs] of snapshot) {
     const existing = new Set<string>();
+    const dropped: string[] = [];
     try {
       for (const idx of await db.collection(collection).indexes()) {
         if (idx.name) existing.add(idx.name);
+        const old = SUPERSEDED.find((s) => s.collection === collection && s.name === idx.name);
+        if (old && keyString(idx.key) === keyString(old.key) && idx.expireAfterSeconds === old.ttl)
+          dropped.push(old.name);
       }
     } catch (err) {
       // NamespaceNotFound: the collection does not exist yet; createIndexes will make it.
       if ((err as { code?: number }).code !== 26) throw err;
     }
+    for (const name of dropped) await db.collection(collection).dropIndex(name);
     const missing = specs.filter((s) => !existing.has(s.name));
     if (missing.length > 0) {
       await db.collection(collection).createIndexes(missing);
     }
-    results.push({ collection, created: missing.map((s) => s.name) });
+    results.push({ collection, created: missing.map((s) => s.name), dropped });
   }
   return results;
 }
