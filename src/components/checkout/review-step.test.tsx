@@ -45,7 +45,7 @@ const orderOf = (
   status: OrderView["status"] = method === "cod" ? "placed" : "pending_payment",
   number = "AAR-2612-00042",
 ): OrderView =>
-  ({ number, status, payment: { method, status: "pending" } }) satisfies Pick<
+  ({ number, status, payment: { method, status: "pending", codCollected: false } }) satisfies Pick<
     OrderView,
     "number" | "status" | "payment"
   > as unknown as OrderView;

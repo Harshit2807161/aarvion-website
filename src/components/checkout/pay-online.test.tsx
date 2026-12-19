@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GatewayHandoff } from "@/server/orders/place";
-import { isConfirming } from "@/components/orders/pay-attempt";
+import { isConfirming, wasTried } from "@/components/orders/pay-attempt";
 import { verifyPayment } from "./checkout-api";
 import { CHECKOUT_JS, payOnline, resetPayOnlineForTests } from "./pay-online";
 
@@ -74,6 +74,7 @@ describe("payOnline", () => {
     void payOnline(handoff("fake"), ORDER);
     expect(go).toHaveBeenCalledWith(`/dev/pay/order_abc?number=${NUMBER}`);
     expect(document.querySelector("script")).toBeNull();
+    expect(wasTried(NUMBER)).toBe(true); // the order page can name a failure on return
   });
 
   it("with a real key injects Checkout.js once, even when called twice", async () => {
@@ -200,6 +201,7 @@ describe("payOnline", () => {
     await expect(done).resolves.toBe("dismissed");
     expect(go).toHaveBeenCalledWith(`/order/${NUMBER}`);
     expect(verify).not.toHaveBeenCalled();
+    expect(wasTried(NUMBER)).toBe(true);
   });
 
   it("a script that cannot load is failed, goes to the order page, and is tried again next time", async () => {

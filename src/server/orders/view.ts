@@ -134,7 +134,8 @@ export type OrderView = {
   placedAt: string;
   lines: OrderLine[];
   totals: CartTotals;
-  payment: { method: PaymentMethod; status: PaymentStatus };
+  /** `codCollected`: a COD order whose cash staff have recorded (`payment.codCollectedAt`). */
+  payment: { method: PaymentMethod; status: PaymentStatus; codCollected: boolean };
   address: AddressSnapshot;
   rx: RxListItem | null;
   timeline: TimelineStep[];
@@ -169,7 +170,11 @@ export function toOrderView(
     placedAt: order.createdAt.toISOString(),
     lines: order.lines,
     totals: order.totals,
-    payment: { method: order.payment.method, status: order.payment.status },
+    payment: {
+      method: order.payment.method,
+      status: order.payment.status,
+      codCollected: order.payment.method === "cod" && order.payment.codCollectedAt != null,
+    },
     address: order.address,
     rx,
     timeline: orderTimeline(order, rx),

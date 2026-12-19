@@ -316,7 +316,7 @@ export function AddressesPage() {
 
   if (view.kind === "loading") return <ProfileLoading />;
   if (view.kind === "out") {
-    return <SignInPanel next={ACCOUNT_ROUTES.addresses} count="In" returnFocusId={HEADING_ID} />;
+    return <SignInPanel next={ACCOUNT_ROUTES.addresses} returnFocusId={HEADING_ID} />;
   }
   if (view.kind === "failed") return <AccountFailed id={IDS.failed} onRetry={retry} />;
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { NotFoundBody } from "@/components/shell/not-found-body";
 import { withStoreChrome } from "@/components/shell/store-chrome";
+import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
 export const metadata: Metadata = { title: "Page not found" };
 
@@ -11,5 +12,5 @@ export const metadata: Metadata = { title: "Page not found" };
  * proxy and stay bare.)
  */
 export default async function NotFound() {
-  return withStoreChrome(<NotFoundBody />);
+  return withStoreChrome(<NotFoundBody />, { onlinePayments: onlinePaymentsOffered() });
 }

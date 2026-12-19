@@ -54,7 +54,7 @@ import { notifyClause, ORDER_COPY as C, STATUS_TONE } from "./order-copy";
 import { formatIstDate } from "./order-time";
 import { OrderTimeline } from "./order-timeline";
 import { getOrder, payOrder, reorder } from "./orders-api";
-import { clearConfirming, isConfirming } from "./pay-attempt";
+import { clearConfirming, isConfirming, wasTried } from "./pay-attempt";
 
 type Load =
   | { kind: "loading" }
@@ -75,13 +75,27 @@ const prepaid = (o: OrderView) => o.payment.method === "prepaid";
 const rxRejected = (o: OrderView) =>
   o.status === "cancelled" && o.cancel?.reason === "prescription_rejected";
 
+/**
+ * This tab opened the gateway for the order and the server still has no payment recorded for it:
+ * the payment did not go through, as far as anyone knows yet (V2 m2). A late UPI capture may still
+ * arrive, so the words never claim no money was taken. Never while a sent payment is confirming.
+ */
+const payFailed = (o: OrderView, confirming: boolean) =>
+  !confirming &&
+  o.status === "pending_payment" &&
+  prepaid(o) &&
+  o.payment.status === "pending" &&
+  wasTried(o.number);
+
 function headOf(o: OrderView, confirming: boolean): Head {
   const amount = formatRupees(o.totals.payablePaise);
   const at = (key: string) => o.timeline.find((s) => s.key === key)?.at ?? null;
   switch (o.status) {
     case "pending_payment":
+      // Before any payment wording: an order on a rejected prescription can't be paid for.
       if (o.rx?.status === "rejected") return C.head.rxRejectedUnpaid;
-      return confirming ? C.head.confirming : C.head.awaitingPayment;
+      if (confirming) return C.head.confirming;
+      return payFailed(o, confirming) ? C.head.payFailed : C.head.awaitingPayment;
     case "placed": {
       if (!rxNeeded(o)) return C.head.placed;
       const clause = notifyClause(o.notify);
@@ -129,7 +143,11 @@ function headOf(o: OrderView, confirming: boolean): Head {
 
 function paymentTag(o: OrderView, confirming: boolean): { tone: StatusTone; label: string } {
   const P = C.payment;
-  if (!prepaid(o)) return { tone: o.status === "delivered" ? "ok" : "wait", label: P.cod };
+  if (!prepaid(o)) {
+    if (o.status === "delivered" && o.payment.codCollected)
+      return { tone: "ok", label: P.paidCash };
+    return { tone: o.status === "delivered" ? "ok" : "wait", label: P.cod };
+  }
   switch (o.payment.status) {
     case "paid":
       return { tone: "ok", label: P.paid };
@@ -147,6 +165,9 @@ function paymentTag(o: OrderView, confirming: boolean): { tone: StatusTone; labe
 function paymentNote(o: OrderView, confirming: boolean): string | null {
   const P = C.payment;
   if (!prepaid(o)) {
+    if (o.status === "delivered" && o.payment.codCollected) {
+      return P.paidCashNote(formatRupees(o.totals.payablePaise));
+    }
     return o.status === "cancelled" || o.status === "delivered"
       ? null
       : P.codNote(formatRupees(o.totals.payablePaise));
@@ -667,6 +688,14 @@ export function OrderDetail() {
                   </>
                 ) : null}
                 {shipped ? <p className="why">{C.actions.shippedWhy}</p> : null}
+                {order.status === "packed" ? (
+                  <p className="why">
+                    {C.actions.packedWhy}{" "}
+                    <Link className="link" href={ROUTES.contact}>
+                      {C.actions.help}
+                    </Link>
+                  </p>
+                ) : null}
                 {note ? (
                   <p className="why">
                     {note.text}{" "}

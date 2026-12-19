@@ -8,6 +8,7 @@
 import type { CartView } from "@/server/cart/service";
 import * as api from "./api";
 import type { CartAction, CartLines } from "./cart";
+import { setSignedInHint } from "./signed-in-hint";
 import { cartStore, type CartIssue, type CartMode, type SignInResult } from "./store";
 
 export type Host = {
@@ -60,6 +61,7 @@ export function createUserMode(host: Host): UserMode {
   function dropToGuest(): void {
     if (cartStore.getMode() !== "user") return;
     cartStore.toGuest();
+    setSignedInHint(false);
     host.emit({ kind: "signed_out" });
   }
 
@@ -136,6 +138,7 @@ export function createUserMode(host: Host): UserMode {
     host.stopQuoting();
     adopt(res.view);
     host.setMode("user");
+    setSignedInHint(true);
     host.setLines(serverLines);
     host.clearGuest(); // only now: a failed merge keeps the guest cart for the next try
     host.notify();
