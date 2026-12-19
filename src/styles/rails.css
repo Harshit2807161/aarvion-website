@@ -50,7 +50,10 @@
   padding-top: 4px;
 }
 .rail-row::-webkit-scrollbar { display: none; }
-.rail-row > .pocket { flex: 0 0 var(--pw); scroll-snap-align: start; }
+/* a pocket is an inline-size container, so its natural width ignores its content: Safari and
+   Firefox measure it as 0 and the fit-content strip shrinks to its padding. The min-width holds
+   it (contain-intrinsic-inline-size would too, but only from Safari 17; Next targets 16.4) */
+.rail-row > .pocket { flex: 0 0 var(--pw); min-width: var(--pw); scroll-snap-align: start; }
 .rail-row > .pocket + .pocket::before { content: ""; position: absolute; left: -1px; top: 14px; bottom: 12px; width: 2px; pointer-events: none; background: var(--perf-v); }
 .rail-body { display: flex; align-items: stretch; gap: 16px; }
 .rail-aside {
