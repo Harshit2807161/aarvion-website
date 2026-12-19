@@ -31,6 +31,11 @@ beforeEach(() => {
   vi.useFakeTimers();
   fetchMock = vi.fn(async (url: string) => {
     if (url.includes("zzz")) return reply(200, []);
+    if (url.includes("sacuwn"))
+      return reply(
+        200,
+        THREE.map((h) => ({ ...h, approximate: true as const })),
+      );
     return reply(200, THREE);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -301,5 +306,44 @@ describe("HeaderSearch", () => {
     expect(screen.getByText("Too many searches. Try again in a moment.")).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe("typo matches (approximate)", () => {
+    const NOTICE = "No exact match for “sacuwn”. Did you mean:";
+
+    it("says there is no exact match, on screen and through #live, never a plain count", async () => {
+      setup();
+      await typeQuery("sacuwn");
+      expect(screen.getByText(NOTICE)).toBeInTheDocument();
+      expect(screen.getByRole("listbox")).toHaveAccessibleDescription(NOTICE);
+      await settle(); // announce() writes 50 ms after the list draws
+      expect(document.getElementById("live")).toHaveTextContent(
+        `${NOTICE} Sacuwin 50, Sacuwin 100, Sacuwin 200`,
+      );
+    });
+
+    it("Enter and submit open nothing until an option is picked", async () => {
+      setup();
+      await typeQuery("sacuwn");
+      fireEvent.keyDown(input(), { key: "Enter" });
+      fireEvent.submit(screen.getByRole("search"));
+      await settle();
+      expect(routerSpies.push).not.toHaveBeenCalled();
+      expect(document.querySelector(".sugg-panel")).not.toHaveAttribute("hidden");
+      fireEvent.keyDown(input(), { key: "ArrowDown" });
+      fireEvent.keyDown(input(), { key: "ArrowDown" });
+      fireEvent.keyDown(input(), { key: "Enter" });
+      expect(routerSpies.push).toHaveBeenCalledWith("/product/sacuwin-100");
+    });
+
+    it("an Enter remembered while loading opens nothing either", async () => {
+      setup();
+      await typeQuery("sacuwin"); // the list chunk is in
+      fireEvent.change(input(), { target: { value: "sacuwn" } });
+      fireEvent.submit(screen.getByRole("search"));
+      await settle();
+      expect(screen.getByText(NOTICE)).toBeInTheDocument();
+      expect(routerSpies.push).not.toHaveBeenCalled();
+    });
   });
 });

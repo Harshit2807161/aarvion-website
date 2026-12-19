@@ -6,6 +6,8 @@ type Options<T> = {
   items: readonly T[];
   /** Whether the popup is showing. Closed: the arrows and Enter do nothing, Escape clears. */
   open: boolean;
+  /** Enter chooses only an option the user moved to, never the first by default. */
+  mustPick?: boolean;
   /** Prefix for the ids of the list and its options; keep it unique on the page. */
   idPrefix: string;
   onChoose: (item: T) => void;
@@ -23,11 +25,19 @@ function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
  * the input; the highlighted option is named by `aria-activedescendant`. Spread `inputProps` on
  * the input, give the listbox `id={listId}` and each option `id={optionId(i)}` with
  * `aria-selected={i === active}`. Arrows wrap; Enter chooses the active item, or the first when
- * none is active (ignored while an IME is composing); Escape (always default-prevented) closes the popup, and once it is closed clears the field. The active
+ * none is active and `mustPick` is not set (ignored while an IME is composing); Escape (always default-prevented) closes the popup, and once it is closed clears the field. The active
  * option resets whenever `items` or `open` changes. This hook adds no live region: the result
  * count is spoken through `announce()`.
  */
-export function useCombobox<T>({ items, open, idPrefix, onChoose, onClose, onClear }: Options<T>) {
+export function useCombobox<T>({
+  items,
+  open,
+  mustPick,
+  idPrefix,
+  onChoose,
+  onClose,
+  onClear,
+}: Options<T>) {
   // Reset during render when the list or its visibility changes (no effect, no stale highlight).
   const [state, setState] = useState<{ items: readonly T[]; open: boolean; active: number }>({
     items,
@@ -62,7 +72,7 @@ export function useCombobox<T>({ items, open, idPrefix, onChoose, onClose, onCle
       case "Enter": {
         if (!live) return;
         e.preventDefault();
-        onChoose(items[active >= 0 ? active : 0]!);
+        if (active >= 0 || !mustPick) onChoose(items[Math.max(active, 0)]!);
         return;
       }
       case "Escape": {

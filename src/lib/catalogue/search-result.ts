@@ -21,6 +21,11 @@ export type SearchResult = {
   mrpPaise: number;
   pricePaise: number;
   image: ProductImage | null;
+  /**
+   * Only on a typo match: the name is close to the query, not a match for it. It may be a
+   * different medicine, so the search says so and never opens it on Enter alone.
+   */
+  approximate?: true;
 };
 
 /** Builds one search hit; the selling price always comes from sellingPricePaise. */
@@ -54,10 +59,13 @@ export function searchProducts(
   if (tokens.length === 0 && strength === null) return [];
   const hasStrength = (p: PublicProduct) =>
     strength === null || strengthTokens(p.variantLabel).includes(strength);
-  let hits = products.filter((p) => matchesTokens(p, tokens) && hasStrength(p));
+  const hits = products.filter((p) => matchesTokens(p, tokens) && hasStrength(p));
+  if (hits.length > 0) return hits.slice(0, MAX_RESULTS).map(toSearchResult);
   // Only when the exact search finds nothing: a brand one typo away ("sacuwn", "hyloge").
-  if (hits.length === 0) hits = products.filter((p) => nearMatch(p, tokens) && hasStrength(p));
-  return hits.slice(0, MAX_RESULTS).map(toSearchResult);
+  return products
+    .filter((p) => nearMatch(p, tokens) && hasStrength(p))
+    .slice(0, MAX_RESULTS)
+    .map((p) => ({ ...toSearchResult(p), approximate: true }));
 }
 
 /** Typo fallback only for words this long: shorter ones are one edit from too many brands. */

@@ -90,6 +90,17 @@ describe("searchProducts", () => {
   });
 });
 
+describe("searchProducts: approximate", () => {
+  it("flags every typo match, which can be a different medicine, and no exact match", () => {
+    const near = searchProducts(publicCatalogue(), "hloage", null);
+    expect(near.map((r) => r.slug)).toContain("oloage-kt");
+    expect(near.every((r) => r.approximate)).toBe(true);
+    const exact = searchProducts(publicCatalogue(), "hyloage", null);
+    expect(exact.length).toBeGreaterThan(0);
+    expect(exact.some((r) => "approximate" in r)).toBe(false);
+  });
+});
+
 describe("withinOneEdit", () => {
   it("allows one substitution, insertion, deletion or swap of neighbours, and no more", () => {
     expect(withinOneEdit("sacuwin", "sacuwin")).toBe(true);

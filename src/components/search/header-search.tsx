@@ -83,6 +83,9 @@ export function HeaderSearch() {
   const { results, status } = useProductSearch(q, null);
   // Only options that are on screen count: before the list chunk arrives there are none.
   const items = hasQuery && List ? results : [];
+  // Typo matches may be a different medicine: they are only ever chosen by picking one.
+  const near = results[0]?.approximate;
+  const first = near ? undefined : results[0];
 
   function choose(item: SearchResult) {
     setOpen(false);
@@ -96,28 +99,29 @@ export function HeaderSearch() {
   const combo = useCombobox<SearchResult>({
     items,
     open,
+    mustPick: near,
     idPrefix: "sugg",
     onChoose: choose,
     onClose: () => setOpen(false),
     onClear: () => setQ(""),
   });
 
-  // The page's one polite live region speaks the outcome; the listbox itself never does.
+  // The page's one polite live region speaks the outcome; the listbox itself never does. Typo
+  // matches are spoken by SuggestionList, with the notice it shows (its chunk is not first-load).
   useEffect(() => {
     if (!hasQuery) return;
-    if (status === "done") {
+    if (status === "done" && !near) {
       announce(
         results.length > 0 ? `${plural(results.length, "medicine")} found` : "No medicine matches",
       );
     } else if (status === "limited") announce(LIMITED_TEXT);
-  }, [status, results, hasQuery]);
+  }, [status, results, hasQuery, near]);
 
   // A remembered Enter fires only for the query it was pressed on: typing again drops it.
   useEffect(() => {
     if (!submitPending.current || status === "loading" || status === "idle") return;
     submitPending.current = false;
     // Not synchronously: choosing closes the panel (a state update), which an effect must not do.
-    const first = status === "done" ? results[0] : undefined;
     if (first) queueMicrotask(() => choose(first));
   });
 
@@ -146,15 +150,14 @@ export function HeaderSearch() {
   }
 
   // With JavaScript running the form never submits natively (that would drop what was typed and
-  // put the query in server logs). Enter opens the first result of the query shown; while that
+  // put the query in server logs). Enter opens the first exact result of the query shown; while that
   // query is still loading it is remembered and runs when the query settles; with no match, a
   // limit or an error the panel's message stays on screen. Without JavaScript the plain GET form
   // to the medicines section is the fallback.
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const ready = hasQuery ? results : [];
-    if (ready.length > 0) choose(ready[0]!);
-    else if (hasQuery && status === "loading") submitPending.current = true;
+    if (first) choose(first);
+    else if (status === "loading") submitPending.current = true;
   }
 
   function onFocusOut(e: FocusEvent<HTMLFormElement>) {
@@ -179,6 +182,7 @@ export function HeaderSearch() {
         id="sugg"
         items={items}
         tokens={queryTokens(q)}
+        query={q}
         active={combo.active}
         onChoose={choose}
         emptyText={EMPTY_TEXT}

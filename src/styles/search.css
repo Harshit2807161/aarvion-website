@@ -5,6 +5,7 @@
 */
 .sugg-hint { padding: 10px 12px 12px; font-size: var(--text-sm); color: var(--color-text-muted); }
 .sugg { list-style: none; margin: 0; padding: 6px 0 0; max-height: min(372px, 56vh); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.sugg-near { padding: 8px 12px 4px; font-size: var(--text-sm); font-weight: 600; color: var(--color-ink); overflow-wrap: anywhere; }
 .sugg-opt { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 14px; cursor: pointer; }
 .sugg-opt[aria-selected="true"] { background: var(--color-forest-50); box-shadow: inset 0 0 0 1px var(--color-forest-200); }
 @media (hover: hover) and (pointer: fine) { .sugg-opt:hover { background: var(--color-forest-50); } }

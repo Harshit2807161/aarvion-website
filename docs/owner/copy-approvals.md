@@ -523,7 +523,7 @@ The site now shows only the owner's own Aarvion pack photos, so copy about Win2A
 ## Storefront phone polish (final pass, PR B), awaiting owner approval
 
 - [ ] Removed: the header search's "Strength 50 / 100 / 200" chip row (it showed Sacuwin's strengths whatever was searched). A strength is typed in the search instead ("sacuwin 100").
-- [ ] Search: a brand one typo away is now offered when nothing matches exactly (no new words on screen).
+- [ ] Search: when nothing matches exactly, brands one typo away are offered under the NEW line: "No exact match for “<what was typed>”. Did you mean:" (`src/components/search/suggestion-list.tsx`; screen readers hear the same line, then the names). Enter alone never opens one of them: the shopper has to pick it, as it can be a different medicine.
 - [ ] An unknown product link's tab title: "Page not found · Aarvion Pharmaceuticals" (was the home page's title).
 - [ ] Product photos, link names for screen readers: "<photo alt text>, open full size".
 

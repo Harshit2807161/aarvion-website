@@ -31,6 +31,16 @@ test.describe("header search at 1440", () => {
     await q.fill("sacuwn");
     await expect(page.getByRole("option")).toHaveCount(3);
     await expect(page.getByRole("option").first()).toContainText("Sacuwin");
+    // Never as if it were an exact match: the notice shows, and Enter alone opens nothing.
+    const notice = "No exact match for “sacuwn”. Did you mean:";
+    await expect(page.locator(".sugg-near")).toHaveText(notice);
+    await expect(page.locator("#live")).toContainText(notice);
+    await q.press("Enter");
+    await expect(page.locator(".sugg-panel")).toBeVisible();
+    await expect(page).toHaveURL(/\/legal\/privacy$/);
+    await q.press("ArrowDown");
+    await q.press("Enter");
+    await expect(page).toHaveURL(/\/product\/sacuwin-50$/);
   });
 
   test("on the home page, mucohelp scrolls its pocket into view and focuses Add to cart", async ({
