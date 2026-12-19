@@ -14,3 +14,17 @@ export function onlinePaymentsEnabled(): boolean {
   if (SITE_CONFIG.onlinePayments) return true;
   return env.ONLINE_PAYMENTS_PREVIEW === "1" && !isMockForbidden();
 }
+
+/**
+ * `onlinePaymentsEnabled()` for copy every page renders (the footer's "Pay with" line, the cart's
+ * notes), so it says what checkout offers (V2 m11). It never throws: a bad environment variable
+ * must not take down every page, so one falls back to `SITE_CONFIG.onlinePayments` (placement and
+ * the checkout still read the strict check).
+ */
+export function onlinePaymentsOffered(): boolean {
+  try {
+    return onlinePaymentsEnabled();
+  } catch {
+    return SITE_CONFIG.onlinePayments;
+  }
+}

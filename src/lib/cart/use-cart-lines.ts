@@ -12,3 +12,10 @@ export function useCartLines(): CartLines {
     cartStore.getServerSnapshot,
   );
 }
+
+const notPending = () => false;
+
+/** `cartStore.isPending()`, re-rendering on change; false on the server and in the hydration render. */
+export function useCartPending(): boolean {
+  return useSyncExternalStore(cartStore.subscribe, cartStore.isPending, notPending);
+}

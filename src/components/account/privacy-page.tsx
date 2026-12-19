@@ -385,7 +385,7 @@ export function PrivacyPage() {
   );
 
   if (view.kind === "loading") return <ProfileLoading />;
-  if (view.kind === "out") return <SignInPanel next={NEXT} count="In" returnFocusId={HEADING_ID} />;
+  if (view.kind === "out") return <SignInPanel next={NEXT} returnFocusId={HEADING_ID} />;
   if (view.kind === "failed") return <AccountFailed id={IDS.failed} onRetry={retry} />;
 
   return (

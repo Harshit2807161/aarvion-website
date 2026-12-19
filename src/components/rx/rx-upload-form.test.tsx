@@ -76,6 +76,20 @@ describe("RxUploadForm", () => {
     expect(upload).not.toHaveBeenCalled();
   });
 
+  it("each fixed field drops its error and its summary line at once (V2 m4)", async () => {
+    const s = setup();
+    await s.user.click(submit());
+    await fillAll(s);
+    expect(screen.queryByRole("group", { name: /problem/ })).toBeNull();
+    for (const gone of [
+      RX_COPY.fileRequired,
+      RX_COPY.declarationRequired,
+      RX_COPY.patientRequired,
+    ]) {
+      expect(screen.queryByText(gone)).toBeNull();
+    }
+  });
+
   it("only the declaration missing: the checkbox's own alert, no summary", async () => {
     const s = setup();
     await s.user.upload(s.fileInput(), png());

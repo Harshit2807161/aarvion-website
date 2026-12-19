@@ -14,7 +14,7 @@
  */
 import { ROUTES } from "@/config/routes";
 import type { GatewayHandoff } from "@/server/orders/place";
-import { markConfirming } from "@/components/orders/pay-attempt";
+import { markConfirming, markTried } from "@/components/orders/pay-attempt";
 import { type VerifyBody, verifyPayment } from "./checkout-api";
 
 export const CHECKOUT_JS = "https://checkout.razorpay.com/v1/checkout.js";
@@ -117,6 +117,8 @@ function loadCheckoutJs(): Promise<RazorpayCtor> {
  */
 export function payOnline(handoff: GatewayHandoff, order: { number: string }): Promise<PayOutcome> {
   const orderPage = ROUTES.order(order.number);
+  // Back on the order page, an order still unpaid then says the payment did not go through.
+  markTried(order.number);
   if (handoff.keyId === "fake") {
     const q = new URLSearchParams({ number: order.number });
     go(`/dev/pay/${encodeURIComponent(handoff.gatewayOrderId)}?${q}`);
