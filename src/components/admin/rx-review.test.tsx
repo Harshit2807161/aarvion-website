@@ -453,7 +453,12 @@ describe("rejecting and revoking", () => {
       ),
     ).toBeVisible();
     const mismatch = within(region).getByText(/AAR-2026-00046/);
-    expect(mismatch).toHaveTextContent(/not refunded automatically.*Payment mismatches/);
+    expect(mismatch).toHaveTextContent(
+      /not refunded automatically.*Payment mismatches.*Cancel unpaid/,
+    );
+    expect(within(region).getByText(/AAR-2026-00042/)).toHaveTextContent(
+      "A payment already under way is refunded. It is cancelled automatically once the gateway answers.",
+    );
     expect(within(region).getByText(/AAR-2026-00042/)).toHaveTextContent(
       /could not say whether it was paid/,
     );

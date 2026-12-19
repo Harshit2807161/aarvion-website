@@ -43,9 +43,8 @@ import {
   type PaymentStatus,
   type StatusHistoryEntry,
 } from "../orders/status.ts";
-import { itemsLabel } from "../orders/view.ts";
+import { holdAutoCancelAt, itemsLabel } from "../orders/view.ts";
 import { executeRefund, type RefundOutcome } from "../orders/refunds.ts";
-import { ON_HOLD_TTL_MS } from "../orders/rules.ts";
 import type { TransitionErrorCode } from "../orders/status.ts";
 import { HttpError } from "../http.ts";
 import { log } from "../log.ts";
@@ -119,16 +118,6 @@ export function offeredActions(order: OrderDoc): StaffAction[] {
     (a) =>
       (a !== "hold" || order.rxRequired) && (a !== "cancel" || !cancelNeedsGatewayCheck(order)),
   );
-}
-
-/**
- * When reconcile auto-cancels (with refund) an `on_hold` order that is not resolved: 7 days after
- * the hold, whatever its reason (ruling R8). Null for an order not on hold.
- */
-export function holdAutoCancelAt(order: OrderDoc): Date | null {
-  if (order.status !== "on_hold") return null;
-  const held = order.statusHistory.at(-1);
-  return held ? new Date(held.at.getTime() + ON_HOLD_TTL_MS) : null;
 }
 
 /** The order store event of a status action; `cod_collected` is not one. */

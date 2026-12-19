@@ -53,8 +53,8 @@ import { packText } from "@/server/catalogue/pricing";
 import { stripsOf } from "@/server/orders/rules";
 import type { OrderView } from "@/server/orders/view";
 import { CancelDialog } from "./cancel-dialog";
-import { notifyClause, ORDER_COPY as C, STATUS_TONE } from "./order-copy";
-import { formatIstDate } from "./order-time";
+import { notifyClause, ORDER_COPY as C, STATUS_TONE, unpaidRejected } from "./order-copy";
+import { formatIstDate, formatIstStamp } from "./order-time";
 import { OrderTimeline } from "./order-timeline";
 import { getOrder, payOrder, reorder } from "./orders-api";
 import { clearConfirming, isConfirming, wasTried } from "./pay-attempt";
@@ -96,7 +96,7 @@ function headOf(o: OrderView, confirming: boolean): Head {
   switch (o.status) {
     case "pending_payment":
       // Before any payment wording: an order on a rejected prescription can't be paid for.
-      if (o.rx?.status === "rejected") return C.head.rxRejectedUnpaid;
+      if (unpaidRejected(o)) return C.head.rxRejectedUnpaid;
       if (confirming) return C.head.confirming;
       return payFailed(o, confirming) ? C.head.payFailed : C.head.awaitingPayment;
     case "placed": {
@@ -155,12 +155,15 @@ function paymentTag(o: OrderView, confirming: boolean): { tone: StatusTone; labe
     case "paid":
       return { tone: "ok", label: P.paid };
     case "refund_pending":
+      // On hold the refund only waits: it starts if the order is cancelled.
+      if (o.status === "on_hold") return { tone: "ok", label: P.paid };
       return { tone: "off", label: P.refunding };
     case "refunded":
       return { tone: "off", label: P.refunded };
     default:
       // Cancelled before the payment was confirmed: money may have been taken, so never "not charged".
-      if (o.status === "cancelled") return { tone: "off", label: P.notConfirmed };
+      if (o.status === "cancelled" || unpaidRejected(o))
+        return { tone: "off", label: P.notConfirmed };
       return { tone: "wait", label: confirming ? P.confirming : P.awaiting };
   }
 }
@@ -180,7 +183,7 @@ function paymentNote(o: OrderView, confirming: boolean): string | null {
     return P.paidNote + (open && rxNeeded(o) ? P.paidRefundNote : "");
   }
   if (o.payment.status === "pending" && o.status === "pending_payment") {
-    if (o.rx?.status === "rejected") return null;
+    if (unpaidRejected(o)) return null;
     return confirming ? P.confirmingNote : P.unpaidNote;
   }
   return null;
@@ -548,14 +551,18 @@ export function OrderDetail() {
                   <div>
                     <b>{C.hold.lead}</b>{" "}
                     {order.rx?.rejection ? RX_REJECT_REASONS[order.rx.rejection.reason] + " " : ""}
-                    {C.hold.body}
-                    {prepaid(order) ? C.hold.safe : C.hold.codNext}
+                    {C.hold.contact}{" "}
+                    {C.hold.ends(
+                      order.holdEndsAt ? formatIstStamp(order.holdEndsAt) : null,
+                      prepaid(order),
+                    )}{" "}
+                    {C.hold.again}
                     <div className="note-actions">
                       <Link
                         className={buttonClass({ variant: "forest", size: "sm" })}
-                        href={ROUTES.uploadRx}
+                        href={ROUTES.contact}
                       >
-                        {C.actions.uploadRx}
+                        {C.hold.contactLink}
                       </Link>
                       {order.canCancel ? (
                         <Button
@@ -597,9 +604,13 @@ export function OrderDetail() {
                   <h2 className="h-title" id="st-title">
                     {C.status.heading}
                   </h2>
-                  <StatusTag tone={STATUS_TONE[order.status]}>
-                    {C.statusLabel[order.status]}
-                  </StatusTag>
+                  {unpaidRejected(order) ? (
+                    <StatusTag tone="hold">{C.status.rxRejected}</StatusTag>
+                  ) : (
+                    <StatusTag tone={STATUS_TONE[order.status]}>
+                      {C.statusLabel[order.status]}
+                    </StatusTag>
+                  )}
                 </div>
                 <OrderTimeline order={order} confirming={view.confirming} />
               </section>
