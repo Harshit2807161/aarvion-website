@@ -338,7 +338,8 @@ export type CancelCheck = "clear" | "paid" | "cancelled" | "mismatch" | "unavail
  * because the gateway kept failing for it, so a cancel that asks nothing could leave a captured
  * payment behind, unrefunded, with no mismatch row.
  *
- * - Any other order is `clear` at once: no gateway call.
+ * - Any other order is `clear` at once: no gateway call. A rejected prescription (`rx_rejected`)
+ *   asks about every unpaid order that has a gateway order, so a lost webhook is caught too.
  * - With no captured payment the cancel may go ahead: `clear`.
  * - Each captured payment is applied as the cron would (`capturePayment`, with `source` naming
  *   who asked): the one that pays the order places it (`paid`), the rest become mismatch rows. If
@@ -352,7 +353,11 @@ export async function checkBeforeCancel(
   now: Date,
   source: "customer_cancel" | "placement" | "rx_rejected",
 ): Promise<CancelCheck> {
-  if (order.status !== "pending_payment" || order.payment.checkBlocked !== true) return "clear";
+  // A rejection is final and may come long before the cron's check, so it always asks.
+  const asks = source === "rx_rejected" ? order.payment.gatewayOrderId !== null : false;
+  if (order.status !== "pending_payment" || !(asks || order.payment.checkBlocked === true)) {
+    return "clear";
+  }
   const orderId = order._id.toHexString();
   let captured: GatewayPayment[];
   try {

@@ -238,7 +238,8 @@ export const ADMIN_COPY = {
         title: "What happened to the orders", // awaiting owner approval
         confirmed: (n: string) => `Confirmed ${n}`, // plan
         onHold: (n: string) => `Put on hold ${n}`, // plan
-        // `refund` is the refund's outcome in words, null when nothing was paid.
+        unpaid: "Not paid yet; a late payment is refunded", // awaiting owner approval (build D4)
+        // `refund` is the refund's outcome in words, null for cash on delivery.
         cancelled: (n: string, refund: string | null) =>
           `Cancelled ${n}. ${refund ?? "No payment to refund"}.`, // awaiting owner approval (build D4)
         moved: (n: string, status: string) => `${n} moved to ${status}`, // awaiting owner approval
@@ -251,7 +252,9 @@ export const ADMIN_COPY = {
             delivered: "it has already been delivered.",
           },
           payment_unchecked:
-            "the gateway could not say whether it was paid. If a payment arrives, the order is cancelled and refunded. Check it under Queues.", // build D4
+            "the gateway could not say whether it was paid. The customer can no longer pay for it. It is cancelled automatically within about an hour; if it is listed under Queues, cancel it there.", // build D4
+          payment_mismatch:
+            "a payment was found that does not match the order, and it is not refunded automatically. Settle it under Queues, Payment mismatches.", // build D4
           invalid_transition: "its status does not allow this move.",
           forbidden_actor: "staff cannot make this move.",
           rx_not_valid: "the prescription is not valid for it.",

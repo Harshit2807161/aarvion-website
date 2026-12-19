@@ -13,7 +13,9 @@ import { NOTIFICATIONS_COLLECTION, type NotificationDoc } from "@/server/notific
 import { applyTransition, ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { cancelOrderByCustomer } from "@/server/orders/customer";
 import { capturePayment } from "@/server/orders/payment";
-import { placeOrder } from "@/server/orders/place";
+import { ensureGatewayOrder, placeOrder } from "@/server/orders/place";
+import { PENDING_PAYMENT_TTL_MS } from "@/server/orders/rules";
+import { resetEnvForTests } from "@/server/env";
 import { reconcile } from "@/server/orders/reconcile";
 import { executeRefund } from "@/server/orders/refunds";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "@/server/prescriptions/prescriptions";
@@ -43,7 +45,7 @@ vi.mock("@/server/orders/order-number", async (orig) => {
 
 /** The pharmacist's decision (Task D4): the review, its audit row and the order cascade, in one transaction. */
 const AUDIT = "audit_logs";
-const SEEDED_PAYABLE = 77_400; // `seedOrder`: Sacuwin 100 x 2
+const SEEDED_PAYABLE = 170_800; // `seedOrder`: Sacuwin 100 x 2
 const PATIENT = "Test Patient";
 const DOCTOR = "Dr Meera Iyer";
 const DOCTOR_REG = "KMC/55555";
@@ -139,13 +141,19 @@ const paid = (): OrderDoc["payment"] => {
   };
 };
 
-/** The same, captured at the fake gateway for the seeded order's total, so it can be refunded. */
-async function realPaid(): Promise<OrderDoc["payment"]> {
+/** A real fake-gateway order for the seeded order's total, with no payment on it. */
+async function realUnpaid(): Promise<OrderDoc["payment"]> {
   const { gatewayOrderId } = await getDeps().payments.createOrder({
     amountPaise: SEEDED_PAYABLE,
     receipt: "test",
     notes: {},
   });
+  return { ...paid(), gatewayOrderId, status: "pending", paymentId: null, paidAt: null };
+}
+
+/** The same, captured at the fake gateway, so it can be refunded. */
+async function realPaid(): Promise<OrderDoc["payment"]> {
+  const gatewayOrderId = (await realUnpaid()).gatewayOrderId!;
   const { paymentId } = await simulateFakePayment({ gatewayOrderId, outcome: "captured" });
   return { ...paid(), gatewayOrderId, paymentId };
 }
@@ -688,7 +696,7 @@ describe("an order that goes live after the rejection (review I1)", () => {
       userId: r.userId,
       rxId: r._id,
       status: "pending_payment",
-      payment: { ...(await realPaid()), status: "pending", paymentId: null, paidAt: null },
+      payment: await realUnpaid(),
     });
     return { r, o };
   }
@@ -700,7 +708,7 @@ describe("an order that goes live after the rejection (review I1)", () => {
     const { r, o } = await unpaidOnPendingRx();
     const res = await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() });
     expect(res.ok && res.cascade.moved).toEqual([
-      { number: o.number, to: "cancelled", refund: null },
+      { number: o.number, to: "cancelled", refund: "unpaid" },
     ]);
     const { paymentId } = await payAtGateway(o);
     const late = { order: o, paymentId, source: "webhook" as const, now: clock.now() };
@@ -748,6 +756,22 @@ describe("an order that goes live after the rejection (review I1)", () => {
       expect((await order(o)).payment.status).toBe("refunded");
     });
 
+    it("is left for staff when its payment does not match: never said to be refunded", async () => {
+      const { r, o } = await blocked();
+      await simulateFakePayment({
+        gatewayOrderId: o.payment.gatewayOrderId!,
+        outcome: "captured",
+        amountPaise: 100,
+      });
+      const staff = await staffCtx();
+      const res = await decideRx({ rxId: r._id, body: reject(), staff, now: clock.now() });
+      expect(res.ok && res.cascade.untouched).toEqual([
+        { number: o.number, status: "pending_payment", why: "payment_mismatch" },
+      ]);
+      expect(await audits("payment.mismatch")).toHaveLength(1);
+      expect((await order(o)).payment.status).toBe("pending");
+    });
+
     it("is never cancelled blind: left, then cancelled and refunded once its payment is found", async () => {
       const { r, o } = await blocked();
       const { paymentId } = await payAtGateway(o);
@@ -769,6 +793,39 @@ describe("an order that goes live after the rejection (review I1)", () => {
         payment: { status: "refunded" },
       });
     });
+  });
+
+  it("asks the gateway about any unpaid order: a lost webhook's payment is refunded, an outage leaves it to the cron", async () => {
+    const staff = await staffCtx();
+    const lost = await unpaidOnPendingRx();
+    await payAtGateway(lost.o);
+    const now = clock.now();
+    const found = await decideRx({ rxId: lost.r._id, body: reject(), staff, now });
+    expect(found.ok && found.cascade.moved).toEqual([
+      { number: lost.o.number, to: "cancelled", refund: "processed" },
+    ]);
+
+    const { r, o } = await unpaidOnPendingRx();
+    const down = vi
+      .spyOn(getDeps().payments, "fetchOrderPayments")
+      .mockRejectedValue(new GatewayError("unavailable"));
+    const left = await decideRx({ rxId: r._id, body: reject(), staff, now });
+    expect(left.ok && left.cascade.untouched).toEqual([
+      { number: o.number, status: "pending_payment", why: "payment_unchecked" },
+    ]);
+    down.mockRestore();
+    // It cannot be paid for any more, and the cron ends it and tells the customer.
+    expect(await ensureGatewayOrder(await order(o), now)).toEqual({
+      ok: false,
+      error: "not_payable",
+    });
+    clock.advance(PENDING_PAYMENT_TTL_MS);
+    expect((await reconcile(clock.now())).expired).toBe(1);
+    expect(await order(o)).toMatchObject({
+      status: "cancelled",
+      cancel: { reason: "prescription_rejected", by: "system" },
+    });
+    expect(await outbox(o)).toEqual(["rx_rejected:email", "rx_rejected:sms"]);
   });
 
   it("a rejection racing the customer's cancel cancels and refunds once, whoever wins", async () => {
@@ -814,7 +871,6 @@ describe("an order that goes live after the rejection (review I1)", () => {
     const seen = { captureFirst: 0, decisionFirst: 0 };
     for (let i = 0; i < 20; i++) {
       const { r, o } = await unpaidOnPendingRx();
-      const { paymentId } = await payAtGateway(o);
       const delay = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
       const head = [0, 1, 3, 8, 25][Math.floor(i / 2) % 5]!;
       const [decided, captured] = await Promise.all([
@@ -826,12 +882,14 @@ describe("an order that goes live after the rejection (review I1)", () => {
             now: clock.now(),
           }),
         ),
-        delay(i % 2 === 0 ? head : 0).then(() =>
-          capturePayment({ order: o, paymentId, source: "webhook", now: clock.now() }),
-        ),
+        delay(i % 2 === 0 ? head : 0).then(async () => {
+          const { paymentId } = await payAtGateway(o);
+          return capturePayment({ order: o, paymentId, source: "webhook", now: clock.now() });
+        }),
       ]);
       expect(decided.ok).toBe(true);
-      expect(["placed", "refunding"]).toContain(captured);
+      // `already`: the decision's own gateway check applied it first.
+      expect(["placed", "refunding", "already"]).toContain(captured);
       const after = await order(o);
       expect(after).toMatchObject({
         status: "cancelled",
@@ -846,53 +904,65 @@ describe("an order that goes live after the rejection (review I1)", () => {
     expect(seen.decisionFirst).toBeGreaterThan(0);
   }, 60_000);
 
-  it("a rejection racing a COD placement, in both commit orders, never leaves it placed", async () => {
-    const staff = await staffCtx();
-    const outcomes: string[] = [];
-    for (let i = 0; i < 12; i++) {
-      const shopper = await seedShopper();
-      const decide = () =>
-        decideRx({
-          rxId: shopper.rx._id,
-          body: reject("patient_mismatch", "approved"),
-          staff,
-          now: clock.now(),
-        });
-      const place = async () =>
-        placeOrder({ user: shopper.user, input: await placeInput(shopper), now: clock.now() });
-      let placed: Awaited<ReturnType<typeof place>>;
-      if (i % 3 === 0) {
-        // The decision commits after the placement's checks, before its transaction.
-        hooks.beforeNumber = async () => {
-          hooks.beforeNumber = null;
+  it.each(["cod", "prepaid"] as const)(
+    "a rejection racing a %s placement, in both commit orders, never leaves it open",
+    async (method) => {
+      vi.stubEnv("ONLINE_PAYMENTS_PREVIEW", "1");
+      resetEnvForTests();
+      const staff = await staffCtx();
+      const outcomes: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        const shopper = await seedShopper();
+        const decide = () =>
+          decideRx({
+            rxId: shopper.rx._id,
+            body: reject("patient_mismatch", "approved"),
+            staff,
+            now: clock.now(),
+          });
+        const place = async () =>
+          placeOrder({
+            user: shopper.user,
+            input: await placeInput(shopper, { method }),
+            now: clock.now(),
+          });
+        let placed: Awaited<ReturnType<typeof place>>;
+        if (i % 3 === 0) {
+          // The decision commits after the placement's checks, before its transaction.
+          hooks.beforeNumber = async () => {
+            hooks.beforeNumber = null;
+            expect((await decide()).ok).toBe(true);
+          };
+          placed = await place();
+        } else if (i % 3 === 1) {
+          // The placement commits first; the decision's cascade cancels it.
+          placed = await place();
           expect((await decide()).ok).toBe(true);
-        };
-        placed = await place();
-      } else if (i % 3 === 1) {
-        // The placement commits first; the decision's cascade cancels it.
-        placed = await place();
-        expect((await decide()).ok).toBe(true);
-      } else {
-        const [p, d] = await Promise.all([place(), decide()]);
-        expect(d.ok).toBe(true);
-        placed = p;
+        } else {
+          const [p, d] = await Promise.all([place(), decide()]);
+          expect(d.ok).toBe(true);
+          placed = p;
+        }
+        expect((await rx(shopper.rx._id)).status).toBe("rejected");
+        if (!placed.ok) {
+          // The decision committed before the placement's checks read the Rx.
+          expect(placed.error).toBe("rx_rejected");
+          outcomes.push("refused");
+          continue;
+        }
+        const after = await order(placed.order);
+        expect(after.status).toBe("cancelled");
+        expect(await outbox(after)).toContain("rx_rejected:sms");
+        outcomes.push(after.cancel!.by);
       }
-      expect((await rx(shopper.rx._id)).status).toBe("rejected");
-      if (!placed.ok) {
-        // The decision committed before the placement's checks read the Rx.
-        expect(placed.error).toBe("rx_rejected");
-        outcomes.push("refused");
-        continue;
-      }
-      const after = await order(placed.order);
-      expect(after.status).toBe("cancelled");
-      expect(await outbox(after)).toContain("rx_rejected:sms");
-      outcomes.push(after.cancel!.by);
-    }
-    // Both commit orders occurred: the placement's own cancel and the cascade's.
-    expect(outcomes).toContain("system");
-    expect(outcomes).toContain("staff");
-  }, 90_000);
+      // Both commit orders occurred: the placement's own cancel and the cascade's.
+      expect(outcomes).toContain("system");
+      expect(outcomes).toContain("staff");
+      vi.unstubAllEnvs();
+      resetEnvForTests();
+    },
+    90_000,
+  );
 });
 
 describe("logs", () => {

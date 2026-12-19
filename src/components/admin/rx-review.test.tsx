@@ -402,9 +402,11 @@ describe("rejecting and revoking", () => {
               { number: "AAR-2026-00041", to: "cancelled", refund: "processed" },
               { number: "AAR-2026-00043", to: "cancelled", refund: null },
               { number: "AAR-2026-00044", to: "on_hold" },
+              { number: "AAR-2026-00045", to: "cancelled", refund: "unpaid" },
             ],
             untouched: [
               { number: "AAR-2026-00042", status: "pending_payment", why: "payment_unchecked" },
+              { number: "AAR-2026-00046", status: "pending_payment", why: "payment_mismatch" },
             ],
           },
         });
@@ -445,6 +447,13 @@ describe("rejecting and revoking", () => {
       within(region).getByText("Cancelled AAR-2026-00043. No payment to refund."),
     ).toBeVisible();
     expect(within(region).getByText("Put on hold AAR-2026-00044")).toBeVisible();
+    expect(
+      within(region).getByText(
+        "Cancelled AAR-2026-00045. Not paid yet; a late payment is refunded.",
+      ),
+    ).toBeVisible();
+    const mismatch = within(region).getByText(/AAR-2026-00046/);
+    expect(mismatch).toHaveTextContent(/not refunded automatically.*Payment mismatches/);
     expect(within(region).getByText(/AAR-2026-00042/)).toHaveTextContent(
       /could not say whether it was paid/,
     );
