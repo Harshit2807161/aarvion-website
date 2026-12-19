@@ -34,3 +34,7 @@
 @media (min-width: 960px) {
   .product { grid-template-columns: minmax(0, 1fr) 440px; gap: 48px; }
 }
+/* "Buying in bulk?" inside the order-limit line reads as a link (.link's look, inline, with a 44px tall hit area). */
+.order-limit a { position: relative; font-weight: 600; color: var(--color-forest-700); text-decoration: underline; text-decoration-color: var(--color-forest-300); text-underline-offset: 0.22em; }
+.order-limit a::after { content: ""; position: absolute; inset: -14px -4px; }
+@media (hover: hover) and (pointer: fine) { .order-limit a:hover { text-decoration-color: currentColor; } }

@@ -20,7 +20,7 @@ import { ErrorSummary } from "@/components/form/error-summary";
 import { TextField } from "@/components/form/text-field";
 import { ROUTES } from "@/config/routes";
 import { cx } from "@/lib/cx";
-import { postEnquiry } from "./enquiry-api";
+import { fetchSessionContact, postEnquiry } from "./enquiry-api";
 import { ENQUIRY_COPY as C } from "./enquiry-copy";
 import {
   EMPTY,
@@ -69,11 +69,32 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
   const [sent, setSent] = useState(false);
   // Send stays disabled in the prerendered HTML: a click before hydration would submit the form
   // natively and drop what was typed.
-  const ready = useSyncExternalStore(NO_SUBSCRIBE, () => true, () => false);
+  const ready = useSyncExternalStore(
+    NO_SUBSCRIBE,
+    () => true,
+    () => false,
+  );
   const failureRef = useRef<HTMLParagraphElement>(null);
   const sentRef = useRef<HTMLHeadingElement>(null);
   const honeypot = useRef<HTMLInputElement>(null);
 
+  // Signed in: start with the account's name, mobile and email (still editable). A field the
+  // buyer has already typed in is never overwritten.
+  useEffect(() => {
+    let live = true;
+    void fetchSessionContact().then((c) => {
+      if (!live || !c) return;
+      setValues((v) => ({
+        ...v,
+        name: v.name || c.name,
+        phone: v.phone || c.phone,
+        email: v.email || c.email,
+      }));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     if (failure) failureRef.current?.focus();
   }, [failure]);
@@ -126,7 +147,9 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
         </h2>
         <p>{C.sentBody}</p>
         <p>
-          <Link href={ROUTES.home}>{C.backToShop}</Link>
+          <Link className="link" href={ROUTES.home}>
+            {C.backToShop}
+          </Link>
         </p>
       </section>
     );

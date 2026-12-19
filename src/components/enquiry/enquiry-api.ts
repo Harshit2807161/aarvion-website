@@ -31,3 +31,31 @@ export async function postEnquiry(body: BulkEnquiryBody): Promise<EnquiryResult>
     return { ok: false, error: "network" };
   }
 }
+
+/** What the form can start with for a signed-in customer: their own name, mobile and email. */
+export type SessionContact = { name: string; phone: string; email: string };
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+/**
+ * The signed-in customer's contact details from `GET /api/auth/session`, the mobile as the form's
+ * 10 digits (stored as +91…). Null when signed out or on any failure: the form simply stays empty.
+ */
+export async function fetchSessionContact(): Promise<SessionContact | null> {
+  try {
+    const res = await fetch("/api/auth/session", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return null;
+    const user = ((await res.json()) as { user?: Record<string, unknown> | null } | null)?.user;
+    if (!user || typeof user !== "object") return null;
+    return {
+      name: str(user.name),
+      phone: str(user.phone).replace(/^\+91/, ""),
+      email: str(user.email),
+    };
+  } catch {
+    return null;
+  }
+}
