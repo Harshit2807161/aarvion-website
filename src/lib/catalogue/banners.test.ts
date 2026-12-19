@@ -45,7 +45,10 @@ describe("bannerSlides, the banner fallback", () => {
     for (const s of BANNER_SLIDES) {
       for (const file of [s.desktop.src, s.phone.src]) {
         const meta = JSON.parse(
-          readFileSync(path.join(root, "public", `${file}.json`), "utf8"),
+          readFileSync(
+            path.join(root, "assets/banners/provenance", `${path.basename(file)}.json`),
+            "utf8",
+          ),
         ) as {
           cutouts?: string[];
         };

@@ -79,10 +79,10 @@ and the inactive `bemptor-180` (Win2Age). This runbook replaces any of them with
    `python3 -I scripts/composite_store_banners.py . --review <dir>` (Pillow; the scene PNGs in
    `assets/banners/store/` are gitignored, so copy them from a checkout that has them and check
    their hash against a sidecar's `sceneSha256`; writes `design/prototype/assets/banners/*` and
-   their `.json` sidecars, and full-size composites into `<dir>` to look at). Keep only the scenes
+   their `.json` sidecars, the served crops' sidecars in `assets/banners/provenance/`, and full-size composites into `<dir>` to look at). Keep only the scenes
    you meant to change: `git checkout` the others' files. Then copy
-   the served pair **unchanged** into `public/banners/`: `<scene>-1792.webp`, `<scene>-m.webp`
-   and both `.json` sidecars (not the 1280). `scripts/public-provenance.test.ts` (in
+   the served pair **unchanged** into `public/banners/`: `<scene>-1792.webp` and
+   `<scene>-m.webp` (not the 1280, and never a `.json` sidecar: `public/` is downloadable). `scripts/public-provenance.test.ts` (in
    `pnpm test:unit`) must pass: exact file set, sidecars with `generator`
    `scripts/composite_store_banners.py`, 1792 × 588 and 840 × 472, at most 120 KB each.
 8. Update the product's Photos column in `docs/dev/data.md`.
