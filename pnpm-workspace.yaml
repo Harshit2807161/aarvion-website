@@ -3,3 +3,12 @@ allowBuilds:
   unrs-resolver: false
   esbuild: false
   mongodb-memory-server: false
+# Patched copies under the Vercel SDK's OIDC helper (@vercel/blob and @vercel/functions ->
+# @vercel/oidc -> @vercel/cli-exec / @vercel/cli-config). Neither runs on request input here, but
+# `pnpm audit --prod` should stay clean: cross-spawn < 7.1.1 has Windows command-injection
+# advisories (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f) and zod < 4.6.6 an
+# oversized-collection memory advisory (GHSA-mrhx-c7xc-m3w5). Drop these once @vercel/oidc ships
+# them itself.
+overrides:
+  cross-spawn@<7.1.1: ^7.1.2
+  zod@<4.6.6: ^4.6.7
