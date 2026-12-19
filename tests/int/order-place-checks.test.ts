@@ -210,6 +210,23 @@ describe("a 409 carries the fresh cart's rev, so a resubmit with it is accepted"
   });
 });
 
+describe("a prescription nobody reviewed", () => {
+  it.each(["cod", "prepaid"] as const)(
+    "cannot be used 180 days after upload (%s)",
+    async (method) => {
+      process.env.ONLINE_PAYMENTS_PREVIEW = "1";
+      resetEnvForTests();
+      const at = (ms: number) => new Date(clock.now().getTime() - 180 * 86_400_000 + ms);
+      const pending = (createdAt: Date) =>
+        seedRx(s.user._id, { status: "pending", rxDate: null, createdAt });
+      const [stale, fresh] = [await pending(at(0)), await pending(at(1))];
+      const use = async (rx: RxDoc) => prepare(await input({ method, rxId: rx._id.toHexString() }));
+      expect(await use(stale)).toEqual({ ok: false, error: "rx_expired" });
+      expect(await use(fresh)).toMatchObject({ ok: true });
+    },
+  );
+});
+
 describe("Review Focus 5: someone else's or an unusable address or prescription", () => {
   it("another user's address is address_not_found", async () => {
     const other = (await signedIn()).user;

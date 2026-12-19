@@ -184,7 +184,7 @@ Aarvion staff use an admin dashboard to verify prescriptions and fulfil orders. 
 
 ## 10. Compliance (needs your legal confirmation)
 - Selling Schedule H medicines online needs a **retail drug licence** (or a licensed dispensing partner) and a **registered pharmacist** reviewing prescriptions.
-- **Footer and Contact page** must show:
+- **Footer and Contact page** must show (superseded 2026-12-19: the owner shows the drug licence number, GSTIN and customer care only; [handoff](handoff.md) row 7):
   - legal name and address, GSTIN;
   - drug licence numbers;
   - pharmacist name and registration no.;

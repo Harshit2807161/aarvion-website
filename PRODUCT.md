@@ -54,7 +54,7 @@ The marketer of the medicines sells them directly: genuine packs, a flat 30% bel
   - pay first, refunded if the Rx is rejected;
   - no returns unless damaged, wrong or expired;
   - cancel before packing.
-- **Open:** who issues the GST invoice; licence, pharmacist and grievance-officer details; domain; DLT registration.
+- **Open:** who issues the GST invoice; domain; DLT registration.
 - **Legal:**
   - prescription medicines are dispensed only against a valid prescription;
   - no therapeutic or cure claims in copy (Drugs and Magic Remedies Act);
