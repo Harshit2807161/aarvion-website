@@ -51,6 +51,11 @@ export const ORDER_COPY = {
       title: "Waiting for your payment",
       sub: "Your order is saved. Pay to place it: an order that is not paid within 60 minutes is cancelled.",
     },
+    // NEW (build D4): pending_payment on a rejected prescription, while its payment is checked.
+    rxRejectedUnpaid: {
+      title: "Prescription not approved",
+      sub: "We couldn’t approve the prescription for this order, so it can’t be paid for. We’ll cancel it once we’ve checked its payment.",
+    },
     // NEW: pending_payment with a payment sent from this tab that the server has not confirmed.
     confirming: {
       title: "Confirming your payment",

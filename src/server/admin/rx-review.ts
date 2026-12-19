@@ -55,15 +55,17 @@ export type RxDecisionBody = z.infer<typeof RxDecisionBody>;
 
 /**
  * What the cascade did to each order on the Rx: moved, or left with the reason why. A cancelled
- * order carries its refund's outcome, null when nothing was paid. `payment_unchecked` is an unpaid
- * order whose blocked payment the gateway could not answer for, so it was not cancelled blind.
+ * order carries its refund's outcome, `unpaid` for an online order not paid yet (a late payment is
+ * refunded) and null for cash on delivery. An unpaid order is left when the gateway could not say
+ * whether it was paid (`payment_unchecked`: the cron or staff end it, and it cannot be paid for
+ * meanwhile) or holds a payment that does not match (`payment_mismatch`: staff settle it by hand).
  */
 export type CascadeReport = {
-  moved: { number: string; to: OrderStatus; refund?: RefundOutcome | null }[];
+  moved: { number: string; to: OrderStatus; refund?: RefundOutcome | "unpaid" | null }[];
   untouched: {
     number: string;
     status: OrderStatus;
-    why: TransitionErrorCode | "no_edge" | "payment_unchecked";
+    why: TransitionErrorCode | "no_edge" | "payment_unchecked" | "payment_mismatch";
   }[];
 };
 
@@ -101,27 +103,31 @@ function eventFor(
   }
 }
 
+type HeldWhy = "payment_unchecked" | "payment_mismatch";
+
 /**
- * Before a rejection, asks the gateway about each unpaid order on the Rx whose payment checks are
- * blocked (`checkBeforeCancel`, outside the transaction: it is a network call). Returns the ids
- * that may be cancelled. A payment found places its order, which the cascade then cancels with a
- * refund. Any other unpaid order needs no check: a late capture on it is refunded by
- * `capturePayment`, and the cron's sweep covers a lost webhook.
+ * Before a rejection, asks the gateway about each unpaid order on the Rx (`checkBeforeCancel`,
+ * outside the transaction: it is a network call). `cleared` may be cancelled; `held` may not, and
+ * says why. A payment found places its order, which the cascade then cancels with a refund. A
+ * payment that lands after this is refunded by `capturePayment` or the cron's sweep.
  */
-async function clearBlockedPayments(
+async function checkUnpaidOrders(
   rxId: ObjectId,
   from: RxDecisionBody["from"],
   now: Date,
-): Promise<ReadonlySet<string>> {
+): Promise<{ cleared: ReadonlySet<string>; held: ReadonlyMap<string, HeldWhy> }> {
   const cleared = new Set<string>();
-  if ((await getRxById(rxId))?.status !== from) return cleared; // refused below, so ask nothing
+  const held = new Map<string, HeldWhy>();
+  // Refused below when the status is another, so nothing is asked.
+  if ((await getRxById(rxId))?.status !== from) return { cleared, held };
   for (const order of await listOrdersForRx(rxId, ["pending_payment"])) {
-    if (order.payment.checkBlocked !== true) continue;
-    if ((await checkBeforeCancel(order, now, "rx_rejected")) === "clear") {
-      cleared.add(order._id.toHexString());
-    }
+    const id = order._id.toHexString();
+    const check = await checkBeforeCancel(order, now, "rx_rejected");
+    if (check === "clear") cleared.add(id);
+    else if (check === "mismatch") held.set(id, "payment_mismatch");
+    else if (check === "unavailable") held.set(id, "payment_unchecked");
   }
-  return cleared;
+  return { cleared, held };
 }
 
 /**
@@ -196,8 +202,10 @@ export async function decideRx(i: {
           input: { reason: body.reason, ...(body.note === undefined ? {} : { note: body.note }) },
         };
 
-  const cleared =
-    body.decision === "reject" ? await clearBlockedPayments(rxId, body.from, now) : new Set();
+  const { cleared, held } =
+    body.decision === "reject"
+      ? await checkUnpaidOrders(rxId, body.from, now)
+      : { cleared: new Set<string>(), held: new Map<string, HeldWhy>() };
   let decided: { result: DecideRxResult; refunds: Map<string, ObjectId> };
   const refused = (error: Extract<DecideRxResult, { ok: false }>["error"]) => ({
     result: { ok: false as const, error },
@@ -238,12 +246,14 @@ export async function decideRx(i: {
           cascade.untouched.push({ number, status, why: "no_edge" });
           continue;
         }
-        if (
-          status === "pending_payment" &&
-          order.payment.checkBlocked === true &&
-          !cleared.has(order._id.toHexString())
-        ) {
-          cascade.untouched.push({ number, status, why: "payment_unchecked" });
+        const why =
+          held.get(order._id.toHexString()) ??
+          // Blocked since the check: never cancelled blind.
+          (order.payment.checkBlocked === true && !cleared.has(order._id.toHexString())
+            ? ("payment_unchecked" as const)
+            : null);
+        if (status === "pending_payment" && why !== null) {
+          cascade.untouched.push({ number, status, why });
           continue;
         }
         const res = await applyTransition({
@@ -259,7 +269,9 @@ export async function decideRx(i: {
           cascade.moved.push({
             number,
             to: res.order.status,
-            ...(event.type === "cancel" ? { refund: null } : {}),
+            ...(event.type === "cancel"
+              ? { refund: order.payment.method === "prepaid" ? ("unpaid" as const) : null }
+              : {}),
           });
         } else if (res.error === "conflict") {
           throw conflictError(order);

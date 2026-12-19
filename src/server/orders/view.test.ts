@@ -162,6 +162,14 @@ describe("orderTimeline", () => {
     ]);
   });
 
+  it("an unpaid order can be paid, unless its prescription is rejected", () => {
+    const o = order({ status: "pending_payment" });
+    o.payment.method = "prepaid";
+    const can = (status: "under_review" | "rejected") =>
+      toOrderView(o, { ...rxListItem(), status }, NOW, true, {}).canPay;
+    expect([can("under_review"), can("rejected")]).toEqual([true, false]);
+  });
+
   it("orders a cancelled order's steps by time: confirmed, then the prescription rejected", () => {
     const o = order({
       status: "cancelled",
