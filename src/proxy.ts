@@ -14,15 +14,8 @@ import { isMockForbidden } from "@/server/providers/guard";
  * /admin/*: the document CSP with a fresh nonce and 'strict-dynamic' (D14). Next reads the nonce
  * from the CSP on the request and stamps it on every script it renders, so the CSP goes on the
  * request as well as the response. The policy itself is built in src/config/security-headers.ts.
- *
- * /admin-viewer/*: static files (the sandboxed PDF viewer). Next answered OPTIONS on them with a
- * 500; here it gets the 405 every other path gives, with the methods a static file allows.
  */
 export function proxy(req: NextRequest): NextResponse {
-  if (req.nextUrl.pathname.startsWith("/admin-viewer/")) {
-    if (req.method !== "OPTIONS") return NextResponse.next();
-    return new NextResponse(null, { status: 405, headers: { Allow: "GET, HEAD" } });
-  }
   if (isAdminPath(req.nextUrl.pathname)) return withAdminCsp(req);
   if (isMockForbidden())
     return new NextResponse("Not found", {
@@ -50,6 +43,4 @@ function withAdminCsp(req: NextRequest): NextResponse {
   return res;
 }
 
-export const config = {
-  matcher: ["/dev/:path*", "/admin", "/admin/:path*", "/admin-viewer/:path*"],
-};
+export const config = { matcher: ["/dev/:path*", "/admin", "/admin/:path*"] };

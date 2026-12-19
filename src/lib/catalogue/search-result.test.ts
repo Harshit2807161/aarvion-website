@@ -69,17 +69,15 @@ describe("searchProducts", () => {
     expect(searchProducts(many, " .* ", null)).toEqual([]);
   });
 
+  const slugs = (q: string) => searchProducts(publicCatalogue(), q, null).map((r) => r.slug);
+
   it("offers brands one typo away when the exact search finds nothing", () => {
-    const all = publicCatalogue();
-    const slugs = (q: string) => searchProducts(all, q, null).map((r) => r.slug);
     expect(slugs("sacuwn")).toEqual(["sacuwin-50", "sacuwin-100", "sacuwin-200"]);
     expect(slugs("hyloge")).toEqual(["hyloage", "hyloage-pg"]);
     expect(slugs("scauwin 100")).toEqual(["sacuwin-100"]);
   });
 
   it("keeps the typo fallback narrow: exact hits win, short words and unknown words stay empty", () => {
-    const all = publicCatalogue();
-    const slugs = (q: string) => searchProducts(all, q, null).map((r) => r.slug);
     // "hylo" matches exactly; a typo is judged against the whole brand, so "hylx" is not near it.
     expect(slugs("hylo")).toEqual(["hyloage", "hyloage-pg"]);
     expect(slugs("hylx")).toEqual([]);
@@ -88,9 +86,7 @@ describe("searchProducts", () => {
     expect(slugs("xqzzv")).toEqual([]);
     expect(slugs("sacuwxyz")).toEqual([]);
   });
-});
 
-describe("searchProducts: approximate", () => {
   it("flags every typo match, which can be a different medicine, and no exact match", () => {
     const near = searchProducts(publicCatalogue(), "hloage", null);
     expect(near.map((r) => r.slug)).toContain("oloage-kt");
@@ -103,12 +99,8 @@ describe("searchProducts: approximate", () => {
 
 describe("withinOneEdit", () => {
   it("allows one substitution, insertion, deletion or swap of neighbours, and no more", () => {
-    expect(withinOneEdit("sacuwin", "sacuwin")).toBe(true);
-    expect(withinOneEdit("sacuwn", "sacuwin")).toBe(true);
-    expect(withinOneEdit("sacuwiin", "sacuwin")).toBe(true);
-    expect(withinOneEdit("sacuwon", "sacuwin")).toBe(true);
-    expect(withinOneEdit("scauwin", "sacuwin")).toBe(true);
-    expect(withinOneEdit("scuwn", "sacuwin")).toBe(false);
-    expect(withinOneEdit("sacuwinxx", "sacuwin")).toBe(false);
+    for (const q of ["sacuwin", "sacuwn", "sacuwiin", "sacuwon", "scauwin"])
+      expect(withinOneEdit(q, "sacuwin"), q).toBe(true);
+    for (const q of ["scuwn", "sacuwinxx"]) expect(withinOneEdit(q, "sacuwin"), q).toBe(false);
   });
 });

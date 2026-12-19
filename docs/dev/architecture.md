@@ -31,7 +31,7 @@
 | `src/config/` | site facts and the route map |
 | `src/fonts/` | committed font subsets |
 | `src/lib/` | client-safe helpers: classes, formatting, catalogue display, cart; `claims.ts` (the banned and therapeutic claims lists, shared by the page tests and the admin write path) |
-| `src/proxy.ts` | the `/dev/*` 404 guard, the `/admin/*` nonce CSP and the `/admin-viewer/*` OPTIONS 405 |
+| `src/proxy.ts` | the `/dev/*` 404 guard and the `/admin/*` nonce CSP |
 | `src/instrumentation.ts` | `register()`: on the Node runtime, runs the production gate before the server serves |
 | `src/server/` | business logic (see Server modules) |
 | `src/styles/` | ported prototype CSS and its tests |
@@ -154,7 +154,7 @@ add or change a file, edit only its own bullet.
 
 ### src/proxy.ts
 
-- `src/proxy.ts`: answers a real HTTP 404 for every `/dev/*` request wherever `isMockForbidden()` is true, before anything renders. An `OPTIONS` request for an `/admin-viewer/*` static file gets 405 with `Allow: GET, HEAD` (Next answered 500); every other `/admin-viewer` request passes through untouched, never with the admin CSP. For `/admin` and `/admin/*` (matcher `["/dev/:path*", "/admin", "/admin/:path*", "/admin-viewer/:path*"]`) it makes a fresh nonce, builds the admin document CSP with `buildCsp("admin", { …, nonce })` (`script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'`) and sets it on the request (Next reads the nonce there and stamps every script) and on the response. The static header table serves `/admin/**` the nonce-less fallback (`script-src 'self'`, no inline script) and the proxy's header replaces it (one CSP per response); a path variant the case-sensitive matcher misses (`/ADMIN`) keeps the fallback, and `isAdminPath` is case-insensitive. `proxy.test.ts` pins the nonce, its freshness and the matcher
+- `src/proxy.ts`: answers a real HTTP 404 for every `/dev/*` request wherever `isMockForbidden()` is true, before anything renders. For `/admin` and `/admin/*` (matcher `["/dev/:path*", "/admin", "/admin/:path*"]`; not `/admin-viewer`) it makes a fresh nonce, builds the admin document CSP with `buildCsp("admin", { …, nonce })` (`script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'`) and sets it on the request (Next reads the nonce there and stamps every script) and on the response. The static header table serves `/admin/**` the nonce-less fallback (`script-src 'self'`, no inline script) and the proxy's header replaces it (one CSP per response); a path variant the case-sensitive matcher misses (`/ADMIN`) keeps the fallback, and `isAdminPath` is case-insensitive. `proxy.test.ts` pins the nonce, its freshness and the matcher
 
 ### src/components/
 

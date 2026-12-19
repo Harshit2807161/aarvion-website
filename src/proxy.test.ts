@@ -28,24 +28,8 @@ afterEach(() => {
 });
 
 describe("proxy (dev routes)", () => {
-  it("matches /dev/*, /admin/* and /admin-viewer/*", () => {
-    expect(config.matcher).toEqual([
-      "/dev/:path*",
-      "/admin",
-      "/admin/:path*",
-      "/admin-viewer/:path*",
-    ]);
-  });
-
-  it("answers OPTIONS on an /admin-viewer file with 405, and lets GET through untouched", () => {
-    setEnv({ NODE_ENV: "production" });
-    const url = new URL("/admin-viewer/viewer.mjs", "http://localhost:3000");
-    const res = proxy(new NextRequest(url, { method: "OPTIONS" }));
-    expect(res.status).toBe(405);
-    expect(res.headers.get("allow")).toBe("GET, HEAD");
-    const get = proxy(new NextRequest(url));
-    expect(get.status).toBe(200);
-    expect(get.headers.get("x-middleware-next")).toBe("1");
+  it("matches /dev/* and /admin/*", () => {
+    expect(config.matcher).toEqual(["/dev/:path*", "/admin", "/admin/:path*"]);
   });
 
   it("answers 404 for /dev pages when mocks are forbidden (production build)", () => {
@@ -123,7 +107,7 @@ describe("proxy (admin CSP)", () => {
   // Next's middleware matcher is case-sensitive (a built server confirmed it: /ADMIN reaches the
   // app without the proxy), so a case variant is NOT matched here and relies on the static
   // fallback CSP in the header table (security-headers.test.ts pins that).
-  it("matches /admin and everything under it, and not case variants or the storefront", async () => {
+  it("matches /admin and everything under it, and not case variants, /admin-viewer or the storefront", async () => {
     const { getPathMatch } = await import("next/dist/shared/lib/router/utils/path-match");
     const matches = (path: string) =>
       (config.matcher as string[]).some(
@@ -133,11 +117,7 @@ describe("proxy (admin CSP)", () => {
       expect(matches(path), path).toBe(true);
     for (const path of ["/ADMIN", "/Admin/orders", "/aDmIn"])
       expect(matches(path), path).toBe(false);
-    for (const path of ["/", "/administrator", "/api/admin/me"])
+    for (const path of ["/", "/admin-viewer/pdf.html", "/administrator", "/api/admin/me"])
       expect(matches(path), path).toBe(false);
-    // /admin-viewer is matched only for its OPTIONS answer: it never gets the admin nonce CSP.
-    expect(matches("/admin-viewer/pdf.html")).toBe(true);
-    const viewer = proxy(req("/admin-viewer/pdf.html"));
-    expect(viewer.headers.get("content-security-policy")).toBeNull();
   });
 });
