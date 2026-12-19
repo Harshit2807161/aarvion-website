@@ -14,9 +14,8 @@ const FULL = [
   "sacuwin-100",
   "sacuwin-200",
   "hyloage",
+  "hyloage-pg",
   "sysnet-ultra",
-  "caftop",
-  "oloage-kt",
 ];
 
 /** The server markup, parsed: what the browser paints before hydration. */
