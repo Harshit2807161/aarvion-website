@@ -1,11 +1,6 @@
 import { ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  actOnOrder,
-  holdAutoCancelAt,
-  offeredActions,
-  StaffOrderAction,
-} from "@/server/admin/orders";
+import { actOnOrder, offeredActions, StaffOrderAction } from "@/server/admin/orders";
 import { requireStaff, type StaffContext } from "@/server/admin/guard";
 import type { AuditEntry } from "@/server/audit";
 import { getDb } from "@/server/db/client";
@@ -15,6 +10,7 @@ import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { NOTIFICATIONS_COLLECTION, type NotificationDoc } from "@/server/notifications/outbox";
 import { ORDERS_COLLECTION, type OrderDoc } from "@/server/orders/orders";
 import { ON_HOLD_TTL_MS } from "@/server/orders/rules";
+import { holdAutoCancelAt } from "@/server/orders/view";
 import { PRESCRIPTIONS_COLLECTION } from "@/server/prescriptions/prescriptions";
 import {
   FAKE_GATEWAY_COLLECTION,
@@ -487,6 +483,41 @@ describe("cancel", () => {
     });
     expect(offeredActions(free)).toContain("cancel");
   });
+
+  it.each(["prescription_not_approved", "customer_request"] as const)(
+    "a staff cancel (%s) of an unpaid order on a rejected prescription tells the customer once",
+    async (reason) => {
+      const rx = await seedRx(new ObjectId(), { status: "rejected" });
+      const o = await seedOrder({
+        userId: rx.userId,
+        rxId: rx._id,
+        status: "pending_payment",
+        payment: {
+          method: "prepaid",
+          status: "pending",
+          gatewayOrderId: `order_left_${reason}`,
+          paymentId: null,
+          paidAt: null,
+          codCollectedAt: null,
+          refund: null,
+        },
+      });
+      const res = await actOnOrder({
+        number: o.number,
+        body: body({ action: "cancel", reason, note: "Called them", expectedRev: 0 }),
+        staff: await staffCtx(),
+        now: clock.now(),
+      });
+      expect(res).toMatchObject({ ok: true });
+      const after = await reread(o);
+      expect(after.cancel).toEqual({
+        reason: "prescription_rejected",
+        note: "Called them",
+        by: "staff",
+      });
+      expect(await outbox(after)).toEqual(["rx_rejected:email", "rx_rejected:sms"]);
+    },
+  );
 
   it("cancels a paid duplicate prepaid order with the ordinary reason and refunds it (O17)", async () => {
     const staff = await staffCtx();

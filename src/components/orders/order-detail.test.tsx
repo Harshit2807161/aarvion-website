@@ -303,21 +303,32 @@ describe("the order page", () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
-  it("an order on hold marks the prescription step as rejected and offers a new upload", async () => {
-    await show(orderViewOf("on_hold"));
-    const held = document.querySelector(".tl-item.is-hold");
-    expect(held).not.toBeNull();
-    expect(held!.textContent).toContain("On hold: prescription not approved");
-    expect(held!.getAttribute("aria-current")).toBe("step");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "We need a new prescription",
-    );
-    expect(screen.getByRole("link", { name: "Upload a new prescription" })).toHaveAttribute(
-      "href",
-      "/account/prescriptions",
-    );
+  it("an order on hold says what settles it, by when, and never asks for an upload", async () => {
+    const held = orderViewOf("on_hold");
+    await show(held);
+    const step = document.querySelector(".tl-item.is-hold")!;
+    expect(step.textContent).toContain("On hold: a question about your prescription");
+    expect(step.getAttribute("aria-current")).toBe("step");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Your order is on hold");
     expect(text()).toContain("The prescription is more than 6 months old.");
-    expect(text()).not.toMatch(/payment is safe|refund/i);
+    expect(text()).toContain(
+      "Contact customer care with your order number. If it is not settled by 17 Dec 2026, 12:15 pm, the order is cancelled. You can also order again with a new prescription.",
+    );
+    expect(screen.getByRole("link", { name: "Contact customer care" })).toHaveAttribute(
+      "href",
+      "/contact",
+    );
+    expect(screen.getByRole("button", { name: "Re-order" })).toBeInTheDocument();
+    const note = () => document.querySelector(".note--hold")!.textContent!;
+    expect(note()).not.toMatch(/upload|refund|pharmacist/i);
+    document.body.innerHTML = "";
+    // Paid online: refunded only if it is cancelled, so no refund is said to be under way.
+    const payment = { method: "prepaid", status: "refund_pending", codCollected: false } as const;
+    await show({ ...held, payment });
+    expect(note()).toContain("the order is cancelled and your payment is refunded in full.");
+    expect(text()).toContain("Paid online");
+    expect(text()).not.toMatch(/refund in progress|upload a/i);
+    expect(findClaims(text())).toEqual([]);
   });
 
   it("re-order puts the lines in the cart, announces and links to the cart", async () => {
@@ -492,7 +503,12 @@ describe("an online order", () => {
     const order = prepaid("pending_payment", { canPay: false, rx: orderViewOf("on_hold").rx });
     await show(order);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Prescription not approved");
-    expect(text()).not.toMatch(/pay now|to place it/i);
+    expect(text()).not.toMatch(/pay now|to place it|awaiting payment|waiting for|to pay online/i);
+    const steps = [...document.querySelectorAll(".tl-item")].map((s) => s.textContent);
+    expect(steps).toEqual(["Checking its paymentThis order can’t be paid for."]);
+    expect([...document.querySelectorAll(".tag")].map((t) => t.textContent)).toEqual(
+      expect.arrayContaining(["Prescription not approved", "Payment not confirmed"]),
+    );
     expect(screen.queryByRole("button", { name: "Pay now" })).toBeNull();
   });
 
