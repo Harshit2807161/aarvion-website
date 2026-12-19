@@ -71,8 +71,14 @@ const post = (body: unknown, opts?: Parameters<typeof jsonPost>[2]) =>
   POST(jsonPost(PATH, body, opts));
 const enquiries = async () =>
   (await getDb()).collection<EnquiryDoc>(ENQUIRIES_COLLECTION).find().toArray();
-const messages = async () =>
-  (await getDb()).collection<OutboxDoc>(NOTIFICATIONS_COLLECTION).find().toArray();
+const rows = async (type: string) =>
+  (await getDb())
+    .collection<OutboxDoc>(NOTIFICATIONS_COLLECTION)
+    .find({ type } as never)
+    .toArray();
+/** The emails to the owner's inbox; `acks` are the ones to the buyer. */
+const messages = () => rows("bulk_enquiry");
+const acks = () => rows("bulk_enquiry_ack");
 
 describe("POST /api/enquiries/bulk", () => {
   it("stores the enquiry with its TTL and queues one email to the inbox", async () => {
@@ -107,6 +113,15 @@ describe("POST /api/enquiries/bulk", () => {
     });
     // The outbox row holds no personal data: the sender reads the enquiry at send time.
     expect(JSON.stringify(msg)).not.toMatch(/Asha|98765|example\.com|Dwarka/i);
+    const [ack, ...otherAcks] = await acks();
+    expect(otherAcks).toEqual([]);
+    expect(ack).toMatchObject({
+      dedupeKey: `enquiry:${doc!._id.toHexString()}:ack`,
+      channel: "email",
+      enquiryId: doc!._id,
+      status: "pending",
+    });
+    expect(JSON.stringify(ack)).not.toMatch(/Asha|98765|example\.com|Dwarka/i);
   });
 
   it("leaves productSlug out when the page sent none", async () => {
@@ -146,6 +161,7 @@ describe("POST /api/enquiries/bulk", () => {
     expect(await res.json()).toEqual({ ok: true });
     expect(await enquiries()).toEqual([]);
     expect(await messages()).toEqual([]);
+    expect(await acks()).toEqual([]);
   });
 
   it("limits each IP to 5 posts an hour, the honeypot's included, with Retry-After", async () => {
@@ -202,9 +218,8 @@ describe("the enquiry email", () => {
     resetEnvForTests();
     setDepsForTests({ email: resend });
     await post(BODY);
-    expect((await sendDueNotifications({ now: clock.now() })).sent).toBe(1);
-    expect(sent).toHaveLength(1);
-    const m = sent[0]!;
+    expect((await sendDueNotifications({ now: clock.now() })).sent).toBe(2);
+    const m = sent.find((x) => x.to === "bulk@aarvion.example")!;
     expect(m.to).toBe("bulk@aarvion.example");
     expect(m.subject).toBe("New bulk-order enquiry: sacuwin-100");
     for (const part of [NAME, "+91 98765 43210", "asha.verma@example.com", "sacuwin-100"]) {
@@ -221,7 +236,7 @@ describe("the enquiry email", () => {
 
   it("goes to the dev sink when ENQUIRY_INBOX is unset and email is the mock", async () => {
     await post(BODY);
-    expect((await sendDueNotifications({ now: clock.now() })).sent).toBe(1);
+    expect((await sendDueNotifications({ now: clock.now() })).sent).toBe(2);
     const [m] = await readOutbox(DEV_ENQUIRY_INBOX);
     expect((m!.payload as { text: string }).text).toContain(REQUEST);
   });
@@ -230,7 +245,7 @@ describe("the enquiry email", () => {
     setDepsForTests({ email: resend });
     await post(BODY);
     expect((await sendDueNotifications({ now: clock.now() })).skipped).toBe(1);
-    expect(sent).toEqual([]);
+    expect(sent.map((x) => x.to)).toEqual(["asha.verma@example.com"]); // the buyer's, not the inbox's
     expect((await messages())[0]).toMatchObject({ status: "skipped", lastError: "no_channel" });
   });
 
@@ -240,8 +255,49 @@ describe("the enquiry email", () => {
     setDepsForTests({ email: resend });
     await post(BODY);
     await (await getDb()).collection(ENQUIRIES_COLLECTION).deleteMany({});
-    expect((await sendDueNotifications({ now: clock.now() })).skipped).toBe(1);
+    expect((await sendDueNotifications({ now: clock.now() })).skipped).toBe(2);
     expect(sent).toEqual([]);
+  });
+
+  it("acknowledges the buyer once, with their first name and nothing else they typed", async () => {
+    setDepsForTests({ email: resend });
+    await post({ ...BODY, name: "Asha <b>Verma</b>" });
+    await sendDueNotifications({ now: clock.now() });
+    await sendDueNotifications({ now: new Date(clock.now().getTime() + 3_600_000) });
+    const mine = sent.filter((m) => m.to === "asha.verma@example.com");
+    expect(mine).toHaveLength(1);
+    const { subject, text, html, idempotencyKey } = mine[0]!;
+    expect(idempotencyKey).toMatch(/^enquiry:[0-9a-f]{24}:ack$/);
+    expect(text).toContain("Hello Asha,");
+    for (const out of [subject, text, html]) {
+      expect(out).not.toMatch(/Verma|Dwarka|40 packs|sacuwin|98765|asha\.verma/i);
+    }
+    expect((await acks())[0]).toMatchObject({ status: "sent" });
+    expect((await acks())[0]!.toMasked).not.toBe("asha.verma@example.com");
+    // The staff list's "Inbox email" column is about the inbox only.
+    expect((await enquiries())[0]!.emailOutcome).toBe("not_sent");
+  });
+
+  it("sends one address at most one acknowledgement a day, however many IPs post it", async () => {
+    for (let i = 0; i < 4; i++) {
+      const email = i % 2 ? "ASHA.verma@example.com " : BODY.email;
+      expect((await post({ ...BODY, email }, { ip: `198.51.100.${i + 1}` })).status).toBe(201);
+    }
+    expect(await enquiries()).toHaveLength(4); // the buyer is never refused
+    expect(await messages()).toHaveLength(4);
+    expect(await acks()).toHaveLength(1);
+    const limits = await (await getDb()).collection(RATE_LIMITS_COLLECTION).find().toArray();
+    expect(JSON.stringify(limits)).not.toContain("example.com"); // the counter holds a hash
+    clock.advance(86_400_000);
+    await post(BODY);
+    expect(await acks()).toHaveLength(2);
+  });
+
+  it("queues no acknowledgement past the inbox cap, so at most 20 an hour go out in all", async () => {
+    for (let i = 0; i < 22; i++) {
+      await post({ ...BODY, email: `b${i}@example.com` }, { ip: `198.51.100.${i + 1}` });
+    }
+    expect(await acks()).toHaveLength(20);
   });
 });
 

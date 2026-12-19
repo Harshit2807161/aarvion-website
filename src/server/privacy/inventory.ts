@@ -129,7 +129,7 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     personal: true,
     retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
     notice:
-      "Our records of the order messages we send you by SMS and email are deleted after 90 days.",
+      "Our records of the order messages and enquiry replies we send you by SMS and email are deleted after 90 days.",
   },
   {
     collection: "audit_logs",

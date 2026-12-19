@@ -27,6 +27,13 @@ export const ENQUIRY_IP_LIMIT = { limit: 5, windowMs: 3_600_000 } as const;
  */
 export const ENQUIRY_INBOX_CAP = { limit: 20, windowMs: 3_600_000 } as const;
 
+/**
+ * Acknowledgement emails to one address (D1), under the two limits above. Anyone can type someone
+ * else's address, so past it the enquiry is stored and the inbox told, but no second email goes to
+ * that address. The buyer is never refused, and the page has already said we have the enquiry.
+ */
+export const ENQUIRY_ACK_LIMIT = { limit: 1, windowMs: 86_400_000 } as const;
+
 /** Control, format, separator, surrogate and private-use characters, line feed excepted. */
 const HIDDEN_BUT_LF = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}]/u;
 

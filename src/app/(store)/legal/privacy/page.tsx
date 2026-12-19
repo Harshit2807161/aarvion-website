@@ -57,7 +57,7 @@ export default function PrivacyPage() {
           <li>So that a registered pharmacist can check your prescriptions.</li>
           <li>To process and deliver your orders.</li>
           <li>To send you order updates by SMS and email.</li>
-          <li>To reply to a bulk-order enquiry.</li>
+          <li>To reply to a bulk-order enquiry, starting with an email that says we have it.</li>
           <li>To prevent abuse of the store, such as repeated sign-in attempts.</li>
           <li>To send you marketing messages, only if you opt in. Marketing is off by default.</li>
         </ul>

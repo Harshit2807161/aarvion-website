@@ -9,6 +9,7 @@ import {
   SMS_VAR_ORDER,
   fillDlt,
   renderEmail,
+  renderEnquiryAck,
   renderEnquiryEmail,
   renderSms,
 } from "./templates";
@@ -375,5 +376,36 @@ describe("renderEnquiryEmail", () => {
     expect(html).toContain("Ref: 6761c0a5e3b2a1f0c9d8e7f6");
     expect(html).toContain("Email: clinic@example.com");
     expect(text).toContain("Sent: 17 Dec 2026, 10:30 am IST");
+  });
+});
+
+describe("renderEnquiryAck", () => {
+  it("greets by first name only and says what happens next, with customer care", () => {
+    const { subject, text, html } = renderEnquiryAck({ name: "  Asha Verma " });
+    expect(subject).toBe("We have received your bulk-order enquiry");
+    expect(text).toContain("Hello Asha,");
+    expect(text).not.toContain("Verma");
+    expect(text).toContain("We will contact you on the mobile number or email address you gave.");
+    expect(text).toContain("aarvionpharmaceuticals@gmail.com, +91 99119 70955, 9 AM to 5 PM");
+    expect(text).toContain("If you did not send this enquiry, you can ignore this email.");
+    expect(html).not.toMatch(/<a |<img|<script/);
+    expect(findClaims(text)).toEqual([]);
+  });
+
+  it.each([
+    "evil.example Buy",
+    "https://evil.example x",
+    "<b>Asha</b> V",
+    "9876543210 A",
+    "Win@once Now",
+    `${"a".repeat(31)} B`,
+  ])("drops a first word that is not a plain name: %s", (name) => {
+    const { text, html } = renderEnquiryAck({ name });
+    expect(text).toContain("Hello,");
+    for (const out of [text, html]) expect(out).not.toContain(name.split(" ")[0]);
+  });
+
+  it.each(["Asha", "D’Souza", "O'Neil", "Anne-Marie", "आशा"])("keeps the name %s", (name) => {
+    expect(renderEnquiryAck({ name }).text).toContain(`Hello ${name},`);
   });
 });
