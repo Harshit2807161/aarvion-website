@@ -97,7 +97,7 @@ describe("the order page", () => {
     const sub = () => document.querySelector(".band-sub")!.textContent;
     await show(orderViewOf("placed", { notify: { sms: true, email: true } }));
     expect(sub()).toBe(
-      "They’re checking that your prescription covers each medicine. We’ll text and email you when your order is approved, then pack your medicines.",
+      "A pharmacist is checking that your prescription covers each medicine. We’ll text and email you when your order is approved, then pack your medicines.",
     );
     expect(findClaims(text())).toEqual([]);
   });
@@ -116,7 +116,7 @@ describe("the order page", () => {
     await show(orderViewOf("placed", { notify: { sms: false, email: false } }));
     const sub = document.querySelector(".band-sub")!.textContent!;
     expect(sub).toBe(
-      "They’re checking that your prescription covers each medicine. When your order is approved, we pack your medicines.",
+      "A pharmacist is checking that your prescription covers each medicine. When your order is approved, we pack your medicines.",
     );
     expect(sub).not.toMatch(/text|email/i);
   });

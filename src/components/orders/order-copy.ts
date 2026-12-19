@@ -34,11 +34,11 @@ export const ORDER_COPY = {
 
   /** The headline and the line under it, by what the order is waiting for. */
   head: {
-    // Prototype (`review`). The prototype's "We’ll text and email you when…" sentence is
+    // Prototype (`review`), with "They" given its subject (fix PR A, V2 m12). The prototype's "We’ll text and email you when…" sentence is
     // `notifyClause`, said only for the channels the customer has; with none, `subNoMessage` stands.
     rx: {
       title: "We’re checking your prescription",
-      sub: "They’re checking that your prescription covers each medicine.",
+      sub: "A pharmacist is checking that your prescription covers each medicine.",
       subNoMessage: "When your order is approved, we pack your medicines.",
     },
     // NEW: placed, no prescription to check.
