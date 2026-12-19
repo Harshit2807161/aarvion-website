@@ -149,7 +149,7 @@ describe("getCheckout", () => {
     const v = await run();
     expect(v.rx.past).toHaveLength(1);
     expect(v.rx.past[0]).toMatchObject({
-      itemsLabel: "Sacuwin 100 × 2",
+      itemsLabel: "Sacuwin 100 × 2 (6 strips)",
       orderedAt: new Date(now.getTime() - 2 * DAY).toISOString(),
     });
     expect(v.rx.past[0]!.rx).toMatchObject({ id: shared._id.toHexString(), usable: true });
@@ -177,16 +177,16 @@ describe("getCheckout", () => {
     expect(JSON.stringify(w)).not.toContain(theirRx._id.toHexString());
   });
 
-  it("COD is allowed up to exactly 5,000 and refused above", async () => {
+  it("COD is allowed within 5,000 and refused above", async () => {
     const { user, run } = await check();
-    await addToCart(user._id, "sacuwin-100", 10, clock.now());
+    await addToCart(user._id, "sacuwin-100", 5, clock.now());
     expect((await run()).payment).toMatchObject({
       codLimitPaise: 500_000,
       cod: { allowed: true, reason: null },
     });
     await addToCart(user._id, "bemptor-r40", 2, clock.now());
     const v = await run();
-    expect(v.cart.totals.payablePaise).toBe(price("sacuwin-100") * 10 + price("bemptor-r40") * 2);
+    expect(v.cart.totals.payablePaise).toBe(price("sacuwin-100") * 5 + price("bemptor-r40") * 2);
     expect(v.payment.cod).toEqual({ allowed: false, reason: "over_limit" });
   });
 

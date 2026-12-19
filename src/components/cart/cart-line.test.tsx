@@ -59,10 +59,12 @@ describe("CartLineItem", () => {
     expect(li.querySelector(".line-salt")!.textContent).toBe(
       "Sacubitril (as sodium) 24 mg + Valsartan 26 mg",
     );
-    expect(li.querySelector(".line-pack")!.textContent).toContain("30");
-    expect(seen(li.querySelector("s.mrp")!)).toBe("₹814");
-    expect(seen(li.querySelector("b.price")!)).toBe("₹774");
-    expect(seen(li.querySelector(".each")!)).toBe("₹387 each");
+    expect(li.querySelector(".line-pack")!.textContent).toBe(
+      "Pack of 3\u00a0strips (42\u00a0tablets)",
+    );
+    expect(seen(li.querySelector("s.mrp")!)).toBe("₹2,442");
+    expect(seen(li.querySelector("b.price")!)).toBe("₹1,708");
+    expect(seen(li.querySelector(".each")!)).toBe("₹854 each");
   });
 
   it("shows no 'each' at one pack and no Rx badge for an OTC product", () => {
@@ -86,7 +88,9 @@ describe("CartLineItem", () => {
     expect(remove.textContent).toBe("Remove");
     unmount();
     renderLine(3, "compact");
-    expect(screen.getByRole("button", { name: "Remove Sacuwin 100 from cart" }).textContent).toBe("");
+    expect(screen.getByRole("button", { name: "Remove Sacuwin 100 from cart" }).textContent).toBe(
+      "",
+    );
   });
 
   it("disables the minus at 1 and the plus at 10, where .line-max says why", () => {
@@ -113,9 +117,9 @@ describe("CartLineItem", () => {
   it("steps the quantity through the store and says so through #live", async () => {
     seedGuest({ "sacuwin-100": 2 });
     renderLine(2);
-    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(
-      document.querySelector("[data-inc]")!,
-    );
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(document.querySelector("[data-inc]")!);
     expect(cartStore.getSnapshot()["sacuwin-100"]).toBe(3);
     expect(await spoken()).toBe("Sacuwin 100: 3 in cart");
   });
@@ -123,9 +127,9 @@ describe("CartLineItem", () => {
   it("explains a refused plus through #live instead of going silent", async () => {
     seedGuest({ "sacuwin-100": 10 });
     renderLine(10);
-    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(
-      document.querySelector("[data-inc]")!,
-    );
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(document.querySelector("[data-inc]")!);
     expect(cartStore.getSnapshot()["sacuwin-100"]).toBe(10);
     expect(await spoken()).toBe("You can order up to 10 packs of Sacuwin 100.");
   });
@@ -133,9 +137,9 @@ describe("CartLineItem", () => {
   it("does nothing on the disabled minus at 1", async () => {
     seedGuest({ "sacuwin-100": 1 });
     renderLine(1);
-    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(
-      document.querySelector("[data-dec]")!,
-    );
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(document.querySelector("[data-dec]")!);
     expect(cartStore.getSnapshot()["sacuwin-100"]).toBe(1);
   });
 

@@ -49,8 +49,12 @@ describe("ProductFacts", () => {
     expect(get("Marketer").textContent).toBe(
       "Aarvion Pharmaceuticals, Plot No. 70, Second Floor, Functional Industrial Estate, Patparganj, New Delhi 110092",
     );
-    expect(get("Net quantity").textContent).toBe(`Strip of 14${NB}tablets`);
-    expect(get("MRP").textContent).toBe("₹407 inclusive of all taxes");
+    expect(get("Net quantity").textContent).toBe(
+      `Pack of 3${NB}strips (42${NB}tablets). Strip of 14${NB}tablets each`,
+    );
+    expect(get("MRP").textContent).toBe(
+      "₹1,221 for the pack, ₹407 a strip, inclusive of all taxes",
+    );
   });
 
   it("tabulates the composition", () => {
@@ -98,7 +102,12 @@ describe("ProductFacts", () => {
 
 describe("VariantSwitcher", () => {
   it("links 50, 100 and 200 with aria-current only on the current one", () => {
-    render(<VariantSwitcher family={[...family("sacuwin-100")].reverse()} current={bySlug("sacuwin-100")} />);
+    render(
+      <VariantSwitcher
+        family={[...family("sacuwin-100")].reverse()}
+        current={bySlug("sacuwin-100")}
+      />,
+    );
     const nav = screen.getByRole("navigation", { name: "Strengths" });
     const links = within(nav).getAllByRole("link");
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([

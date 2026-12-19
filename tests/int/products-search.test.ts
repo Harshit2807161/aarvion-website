@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { GET } from "@/app/api/products/route";
+import type { SearchResult } from "@/lib/catalogue/search-result";
+import { saleUnit } from "@/server/catalogue/pricing";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/collections";
 import { seedCatalogue } from "@/server/catalogue/seed";
@@ -90,13 +92,14 @@ describe("GET /api/products", () => {
     expect(await slugs("q=sacu&strength=200")).toEqual(["sacuwin-200"]);
   });
 
-  it("is no-store, prices every hit at MRP minus 20 rupees and leaks no internals", async () => {
+  it("is no-store, prices every hit for the pack it names and leaks no internals", async () => {
     const res = await search("q=sacu");
     expect(res.headers.get("cache-control")).toBe("no-store");
-    const { results } = (await res.json()) as { results: Record<string, unknown>[] };
+    const { results } = (await res.json()) as { results: SearchResult[] };
     expect(results.length).toBeGreaterThan(0);
     for (const r of results) {
-      expect(r.pricePaise).toBe((r.mrpPaise as number) - 2000);
+      expect(r.pricePaise, r.slug).toBe(saleUnit(r).unitPaise);
+      expect(r.pack).toMatch(/^Pack of [35]\u00a0strips/);
       for (const k of ["internalNotes", "mrpSource", "composition"])
         expect(r).not.toHaveProperty(k);
     }

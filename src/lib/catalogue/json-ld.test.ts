@@ -16,14 +16,14 @@ describe("productJsonLd", () => {
       name: "Sacuwin 100",
       sku: "sacuwin-100",
       image: p.images.map((i) => new URL(i.src, base).href),
-      description: "Sacubitril (as sodium) 49 mg + Valsartan 51 mg. Strip of 14 tablets.",
+      description: "Sacubitril (as sodium) 49 mg + Valsartan 51 mg. Pack of 3 strips (42 tablets).",
       brand: { "@type": "Brand", name: "Aarvion Pharmaceuticals" },
       manufacturer: { "@type": "Organization", name: "Mascot Health Series Pvt. Ltd." },
       offers: {
         "@type": "Offer",
         url: "https://aarvion.example/product/sacuwin-100",
         priceCurrency: "INR",
-        price: "387.00",
+        price: "854.00",
         itemCondition: "https://schema.org/NewCondition",
       },
     });
@@ -54,7 +54,7 @@ describe("productMetadata", () => {
     const m = productMetadata(bySlug("sacuwin-100"));
     expect(m.title).toBe("Sacuwin 100, Sacubitril 49 mg + Valsartan 51 mg");
     expect(m.description).toBe(
-      "MRP ₹407, our price ₹387. Strip of 14 tablets. Needs a valid prescription; a pharmacist checks every order.",
+      "MRP ₹1,221, our price ₹854. Pack of 3 strips (42 tablets). Needs a valid prescription; a pharmacist checks every order.",
     );
     expect(m.alternates?.canonical).toBe("/product/sacuwin-100");
     expect(m.openGraph).toMatchObject({
@@ -69,7 +69,7 @@ describe("productMetadata", () => {
 
   it("leaves the prescription sentence out when none is required", () => {
     const m = productMetadata({ ...bySlug("sacuwin-100"), rxRequired: false });
-    expect(m.description).toBe("MRP ₹407, our price ₹387. Strip of 14 tablets.");
+    expect(m.description).toBe("MRP ₹1,221, our price ₹854. Pack of 3 strips (42 tablets).");
   });
 
   it.each(catalogue.map((p) => [p.slug]))("%s makes no banned claim", (slug) => {

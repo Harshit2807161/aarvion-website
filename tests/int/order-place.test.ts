@@ -92,8 +92,10 @@ describe("placeOrder: COD", () => {
       number: expect.stringMatching(/^AAR-2611-\d{5}$/),
       userId: s.user._id,
       cartRev: 1,
-      totals: { payablePaise: 77400 },
-      lines: [{ slug: "sacuwin-100", qty: 2, mrpPaise: 40700, unitPaise: 38700 }],
+      totals: { payablePaise: 170800 },
+      lines: [
+        { slug: "sacuwin-100", qty: 2, stripsPerPack: 3, mrpPaise: 122100, unitPaise: 85400 },
+      ],
       address: { line1: "Flat 404 Zebra Residency", pincode: "110092" },
       rxRequired: true,
       rxId: s.rx._id,
@@ -111,7 +113,7 @@ describe("placeOrder: COD", () => {
       actor: { type: "user", userId: s.user._id, role: "customer" },
       target: { type: "order", id: res.order._id.toHexString() },
     });
-    expect(audit[0]!.meta).toEqual({ method: "cod", packs: 2, payablePaise: 77400 });
+    expect(audit[0]!.meta).toEqual({ method: "cod", packs: 2, payablePaise: 170800 });
   });
 
   it("Review Focus 1: the same input again, after the cart was cleared, replays the first order", async () => {
@@ -158,16 +160,16 @@ describe("placeOrder: COD", () => {
     expect(refused).toMatchObject({
       ok: false,
       error: "cart_changed",
-      cart: { lines: [{ slug: "sacuwin-100", qty: 3 }], totals: { payablePaise: 116100 } },
+      cart: { lines: [{ slug: "sacuwin-100", qty: 3 }], totals: { payablePaise: 256200 } },
       cartRev: 2,
     });
     expect(await orderCount()).toBe(0);
     expect(await readCart(s.user._id)).toMatchObject({ lines: [{ qty: 3 }], rev: 2 });
     // The client resubmits the cart it was shown, with the 409's rev and payable.
-    const retried = await place({ ...i, cartRev: 2, expectedPayablePaise: 116100 });
+    const retried = await place({ ...i, cartRev: 2, expectedPayablePaise: 256200 });
     expect(retried).toMatchObject({
       ok: true,
-      order: { cartRev: 2, totals: { payablePaise: 116100 } },
+      order: { cartRev: 2, totals: { payablePaise: 256200 } },
     });
   });
 

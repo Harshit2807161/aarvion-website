@@ -93,7 +93,7 @@ describe("ReviewStep", () => {
     );
     expect(document.querySelector('dd[data-rv="rx"]')?.textContent).toContain(APPROVED.patientName);
     expect(document.querySelector('dd[data-rv="pay"]')?.textContent).toBe("Cash on delivery");
-    expect(text()).toContain("Total payable Inclusive of all taxes · free delivery₹774");
+    expect(text()).toContain("Total payable Inclusive of all taxes · free delivery₹1,708");
     expect(text()).toContain(
       "We confirm your order once a pharmacist has checked your prescription against this order.",
     );

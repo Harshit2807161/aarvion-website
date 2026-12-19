@@ -119,8 +119,8 @@ test("/cart prices a stored guest cart on first load, with no interaction and no
     return route.fulfill({ response: res, body });
   });
   await page.goto("/cart");
-  await expect(total(page)).toContainText("₹774");
-  await expect(page.locator("li.line[data-slug='sacuwin-100'] b.price")).toContainText("₹774");
+  await expect(total(page)).toContainText("₹1,708");
+  await expect(page.locator("li.line[data-slug='sacuwin-100'] b.price")).toContainText("₹1,708");
   // The loader did ask for CartSync, and it never arrived: the page priced the cart by itself.
   await expect.poll(() => blocked, { timeout: 5_000 }).toBeGreaterThan(0);
 });
@@ -136,7 +136,7 @@ test("/cart: a guest cart, sign-in merge, reload, Remove to empty, and the phone
   });
   const errors = collectConsoleErrors(page);
 
-  // 1. As a guest, Add then + on the product page: 2 packs at ₹387 each.
+  // 1. As a guest, Add then + on the product page: 2 packs at ₹854 each.
   await page.goto("/product/sacuwin-100");
   const ctl = page.locator("main .cart-ctl").first();
   await ctl.getByRole("button", ADD).click();
@@ -144,7 +144,7 @@ test("/cart: a guest cart, sign-in merge, reload, Remove to empty, and the phone
   await expect(ctl.locator(".qty")).toHaveText("2");
   await page.goto("/cart");
   await expect(page.getByRole("heading", { name: /Prescription medicines/ })).toBeVisible();
-  await expect(total(page)).toHaveText(/Total payable\s*₹774/);
+  await expect(total(page)).toHaveText(/Total payable\s*₹1,708/);
 
   expect(errors()).toEqual([]);
 
@@ -184,7 +184,7 @@ test("/cart: a guest cart, sign-in merge, reload, Remove to empty, and the phone
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.locator("footer").scrollIntoViewIfNeeded();
   await expect(dock).toHaveClass(/is-shown/);
-  await expect(dock).toContainText("₹774");
+  await expect(dock).toContainText("₹1,708");
   // On a phone toasts sit at the top, clear of the shown dock's Checkout (V2 m8).
   const toastTop = await page.evaluate(() => {
     const el = Object.assign(document.createElement("div"), { className: "toasts" });
@@ -263,7 +263,7 @@ test("the header pill opens the cart drawer: a side drawer at 1440, a bottom she
   await expect(drawer).toBeVisible();
   await expect(page).toHaveURL(/\/product\/sacuwin-100$/); // no navigation
   await expect(drawer.locator("ul.lines--compact > li.line")).toHaveCount(1);
-  await expect(drawer.locator(".sum-total")).toHaveText(/Total payable\s*₹387/);
+  await expect(drawer.locator(".sum-total")).toHaveText(/Total payable\s*₹854/);
   await expect(drawer.getByRole("link", { name: "View cart" })).toHaveAttribute("href", "/cart");
   const side = await drawer.boundingBox();
   expect(side!.x + side!.width).toBeGreaterThan(1400); // against the right edge

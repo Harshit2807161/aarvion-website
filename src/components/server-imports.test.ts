@@ -110,7 +110,7 @@ describe("runtimeServerImports", () => {
   it("allows the pure catalogue modules, and type-only imports of anything", () => {
     expect(
       hits(`
-        import { percentOff } from "@/server/catalogue/pricing";
+        import { saleUnit } from "@/server/catalogue/pricing";
         import { queryTokens } from "@/server/catalogue/search.ts";
         import { compareVariants } from "../../server/catalogue/order";
         import { addLine } from "@/server/cart/rules";

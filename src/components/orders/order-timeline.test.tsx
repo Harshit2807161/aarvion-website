@@ -27,7 +27,7 @@ describe("OrderTimeline", () => {
     ]);
     expect(items[1]!.getAttribute("aria-current")).toBe("step");
     expect(items[0]!.className).toContain("is-done");
-    expect(text()).toContain("Cash on delivery, ₹774");
+    expect(text()).toContain("Cash on delivery, ₹1,708");
   });
 
   it("marks a rejected prescription as a hold, with its own words", () => {
@@ -174,7 +174,7 @@ describe("OrderTimeline", () => {
     const first = () => document.querySelector(".tl-item .tl-text")?.textContent;
     const unpaid = orderViewOf("pending_payment", { payment: prepaid, canPay: true });
     const { unmount } = render(<OrderTimeline order={unpaid} />);
-    expect(first()).toBe("₹774 to pay online");
+    expect(first()).toBe("₹1,708 to pay online");
     unmount();
     const r2 = render(<OrderTimeline order={unpaid} confirming />);
     expect(first()).toBe("The payment was sent. We’re waiting for the gateway to confirm it.");

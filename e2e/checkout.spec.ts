@@ -31,7 +31,7 @@ test("cash on delivery: address, prescription, payment, review, place", async ({
   await reachReview(page, "cod");
   // The Review step's own total, not the order summary rail that shows it on every step.
   const review = page.locator("section", { has: page.locator("#s4-h") });
-  await expect(review.locator(".place-total")).toContainText("₹774");
+  await expect(review.locator(".place-total")).toContainText("₹1,708");
 
   await placeOrder(page);
   await expect(
@@ -68,7 +68,7 @@ test("prepaid: Pay on the fake gateway page places the order as paid online", as
 
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
-  await expect(page.getByText("₹774")).toBeVisible();
+  await expect(page.getByText("₹1,708")).toBeVisible();
   // H2's carry: the fake gateway page, a document of the store class, carries its headers once.
   expect(classify(new URL(page.url()).pathname)).toBe("store");
   const gatewayPage = await page.request.get(page.url(), { maxRedirects: 0 });

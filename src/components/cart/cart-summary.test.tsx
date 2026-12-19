@@ -12,7 +12,7 @@ const seen = (el: Element) => {
 };
 
 describe("CartSummary", () => {
-  // The K1 example: 3 packs, MRP total Rs 1,077, payable Rs 1,017.
+  // The K1 example: 3 packs, MRP total Rs 1,077, payable Rs 752.
   const totals = cartTotals([
     { mrpPaise: 40700, packLabel: "10 ml", qty: 1 },
     { mrpPaise: 33500, packLabel: "10 ml", qty: 2 },
@@ -26,40 +26,30 @@ describe("CartSummary", () => {
     }));
     expect(rows).toEqual([
       { dt: "MRP total", dd: "₹1,077" },
-      { dt: "Aarvion discount ₹20 × 3 packs", dd: "−₹60" },
+      { dt: "Aarvion discount 30% off MRP", dd: "−₹325" },
       { dt: "Delivery", dd: "Free" },
-      { dt: "Total payable", dd: "₹1,017" },
+      { dt: "Total payable", dd: "₹752" },
     ]);
     expect(container.querySelector(".sum-tax")!.textContent).toBe("Inclusive of all taxes");
     expect(container.querySelector(".sum-total .dm")).not.toBeNull();
     expect(container.querySelector(".sum-off dd .sr-only")!.textContent).toBe("minus ");
   });
 
-  it("says '1 pack' for one pack", () => {
+  it("keeps the amount per pack on an order sold at MRP less Rs 20", () => {
     const { container } = render(
       <CartSummary
-        totals={cartTotals([{ mrpPaise: 40700, packLabel: "10 ml", qty: 1 }])}
+        totals={{ ...totals, discountPercent: undefined, discountPerPackPaise: 2000 }}
         kind="full"
       />,
     );
-    expect(seen(container.querySelector(".sum-off dt")!)).toBe("Aarvion discount ₹20 × 1 pack");
-  });
-
-  it("says the percent for totals sold on one, and the amount per pack for an older order's", () => {
-    const { container } = render(
-      <CartSummary
-        totals={{ ...totals, discountPerPackPaise: undefined, discountPercent: 30 }}
-        kind="full"
-      />,
-    );
-    expect(seen(container.querySelector(".sum-off dt")!)).toBe("Aarvion discount 30% off MRP");
+    expect(seen(container.querySelector(".sum-off dt")!)).toBe("Aarvion discount ₹20 × 3 packs");
   });
 
   it("renders the mini summary", () => {
     const { container } = render(<CartSummary totals={totals} kind="mini" />);
     expect(container.querySelector("dl.sum--mini .sum-total")).not.toBeNull();
     expect(container.querySelector(".sum-tax")!.textContent).toBe(
-      "MRP ₹1,077 less ₹60 Aarvion discountFree delivery · Inclusive of all taxes",
+      "MRP ₹1,077 less ₹325 Aarvion discountFree delivery · Inclusive of all taxes",
     );
   });
 

@@ -34,7 +34,7 @@ describe("SITE_CONFIG", () => {
     expect(SITE_CONFIG.gstin).toBeNull();
     expect(SITE_CONFIG.customerCare).toBeNull();
     expect(SITE_CONFIG.onlinePayments).toBe(false);
-    expect(POLICY_VERSION).toBe("2026-11-17");
+    expect(POLICY_VERSION).toBe("2026-12-20");
   });
 });
 

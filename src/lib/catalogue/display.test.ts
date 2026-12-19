@@ -62,7 +62,7 @@ describe("actives", () => {
 describe("packDisplay", () => {
   it("names the bottle for eye drops and keeps a number with its unit", () => {
     expect(packDisplay(product("hyloage"))).toBe(`10${NB}ml bottle`);
-    expect(packDisplay(product("sacuwin-50"))).toBe(`Strip of 14${NB}tablets`);
+    expect(packDisplay(product("sacuwin-50"))).toBe(`Pack of 3${NB}strips (42${NB}tablets)`);
   });
 
   it("joins a number to a µ or % unit too", () => {

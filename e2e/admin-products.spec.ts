@@ -89,7 +89,7 @@ test("the products page: filters, the hide question, the edit panel, Escape and 
   const panel = page.getByRole("dialog").first();
   await expect(panel).toBeVisible();
   // An MRP change over 25% asks first, naming both prices; Go back sends nothing.
-  const mrp = panel.getByLabel("MRP (₹ per pack)");
+  const mrp = panel.getByLabel("MRP (₹ per strip or bottle)");
   const original = await mrp.inputValue();
   await mrp.fill("99999");
   await panel.getByRole("button", { name: "Save changes" }).click();
@@ -182,7 +182,7 @@ test("Add product: the real route refuses a claim, then creates an inactive prod
   await panel.getByLabel("Strength 1", { exact: true }).fill("500 mg");
   await panel.getByLabel("Dosage form").fill("Tablet");
   await panel.getByLabel("Pack", { exact: true }).fill("Strip of 10 tablets");
-  await panel.getByLabel("MRP (₹ per pack)").fill("404");
+  await panel.getByLabel("MRP (₹ per strip or bottle)").fill("404");
   await panel.getByLabel("Marketer").fill("Best price Pharma");
   await panel
     .getByLabel("Add photos")

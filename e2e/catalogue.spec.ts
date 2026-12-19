@@ -5,9 +5,11 @@ test("a product page shows the buy box, price and facts", async ({ page }) => {
   const res = await page.goto("/product/sacuwin-100");
   expect(res?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1, name: "Sacuwin 100" })).toBeVisible();
-  await expect(page.locator("[data-hierarchy=pack]")).toContainText("Strip of 14");
-  await expect(page.locator("[data-hierarchy=price] .stamp-mrp")).toContainText("MRP ₹407");
-  await expect(page.locator("[data-hierarchy=price] .stamp-price")).toContainText("₹387");
+  await expect(page.locator("[data-hierarchy=pack]")).toContainText(
+    /Pack of 3\sstrips \(42\stablets\)/,
+  );
+  await expect(page.locator("[data-hierarchy=price] .stamp-mrp")).toContainText("MRP ₹1,221");
+  await expect(page.locator("[data-hierarchy=price] .stamp-price")).toContainText("₹854");
   await expect(page.locator("dl.product-facts")).toContainText("Haridwar");
   await expect(page.locator("dl.product-facts")).toContainText("India");
   const photo = page.locator("#photo-1 img");
@@ -47,7 +49,7 @@ test("a product page has its own title, description, canonical link and one JSON
   );
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
-    /^MRP ₹407, our price ₹387\. Strip of 14 tablets\./,
+    /^MRP ₹1,221, our price ₹854\. Pack of 3 strips \(42 tablets\)\./,
   );
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
@@ -56,7 +58,7 @@ test("a product page has its own title, description, canonical link and one JSON
   const blocks = page.locator('script[type="application/ld+json"]');
   await expect(blocks).toHaveCount(1);
   const data = JSON.parse((await blocks.textContent())!);
-  expect(data.offers.price).toBe("387.00");
+  expect(data.offers.price).toBe("854.00");
   expect(data).not.toHaveProperty("aggregateRating");
 });
 

@@ -57,19 +57,24 @@ describe("Pocket", () => {
 
   it("shows the pack, the stamp with % off, and Add to cart", () => {
     const li = renderPocket();
-    expect(li.querySelector(".pocket-pack")?.textContent).toBe(`Strip of 14${NB}tablets`);
+    expect(li.querySelector(".pocket-pack")?.textContent).toBe(
+      `Pack of 3${NB}strips (42${NB}tablets)`,
+    );
     const foot = li.querySelector(".pocket-foot")!;
-    expect(foot.querySelector(".stamp-mrp .dm")?.textContent).toBe("MRP ₹407");
-    expect(foot.querySelector(".off")?.textContent).toContain("4% off");
-    expect(foot.querySelector(".stamp-price .dm")?.textContent).toBe("₹387");
+    expect(foot.querySelector(".stamp-mrp .dm")?.textContent).toBe("MRP ₹1,221");
+    expect(foot.querySelector(".off")?.textContent).toContain("30% off");
+    expect(foot.querySelector(".stamp-price .dm")?.textContent).toBe("₹854");
     expect(foot.querySelector(".cart-ctl")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Add to cart: Sacuwin 100" })).toBeInTheDocument();
   });
 
-  it("never shows 0% off", () => {
-    const li = renderPocket({ product: { ...sacuwin100, mrpPaise: 250000 } });
-    expect(li.querySelector(".off")).toBeNull();
-    expect(li.textContent).not.toContain("0% off");
+  it("prices a bottle singly, with no pack of strips", () => {
+    const li = renderPocket({
+      product: { ...sacuwin100, packLabel: "10 ml", dosageForm: "Eye drops", mrpPaise: 42500 },
+    });
+    expect(li.querySelector(".pocket-pack")?.textContent).toBe(`10${NB}ml bottle`);
+    expect(li.querySelector(".stamp-mrp .dm")?.textContent).toBe("MRP ₹425");
+    expect(li.querySelector(".stamp-price .dm")?.textContent).toBe("₹297");
   });
 
   it("adds no live region of its own: cart changes are spoken only by #live", () => {

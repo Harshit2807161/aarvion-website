@@ -1,5 +1,5 @@
 import { cx } from "@/lib/cx";
-import { percentOff, saleUnit } from "@/server/catalogue/pricing";
+import { PERCENT_OFF, saleUnit } from "@/server/catalogue/pricing";
 import { Rupees } from "./rupees";
 
 /** A product's MRP per strip or bottle and its label, which together give the pack it is sold in. */
@@ -13,23 +13,18 @@ type Priced = { mrpPaise: number; packLabel: string };
  */
 export function StampPrice({ className, ...product }: Priced & { className?: string }) {
   const { mrpPaise, unitPaise } = saleUnit(product);
-  const off = percentOff(mrpPaise);
   return (
     <p className={cx("stamp", className)}>
       <span className="stamp-top">
         <s className="stamp-mrp">
-          <span className="sr-only">Printed </span>
           <span className="dm">
             MRP <Rupees paise={mrpPaise} />
           </span>
         </s>
-        {/* A floor of 0 (MRP above Rs 2,000) is no saving to advertise: never render "0% off". */}
-        {off >= 1 && (
-          <span className="off">
-            <span className="sr-only">, </span>
-            {off}% off
-          </span>
-        )}
+        <span className="off">
+          <span className="sr-only">, </span>
+          {PERCENT_OFF}% off
+        </span>
       </span>
       <span className="stamp-price">
         <span className="sr-only">, our price </span>
@@ -46,7 +41,6 @@ export function PriceInline(product: Priced) {
   const { mrpPaise, unitPaise } = saleUnit(product);
   return (
     <span className="price-inline">
-      <span className="sr-only">Printed </span>
       <s>
         MRP <Rupees paise={mrpPaise} />
       </s>

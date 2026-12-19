@@ -3,7 +3,8 @@
  * the pack; `saleUnit` is the one place they become a price, and it is derived, never stored
  * (an order freezes its result). Pure and client-safe.
  */
-const MRP_DISCOUNT_PAISE = 2000;
+/** The store's flat discount, as the tag says it ("30% off"). */
+export const PERCENT_OFF = 30;
 export const MIN_MRP_PAISE = 2100;
 /** MRP assumed when a pack's MRP is unknown: Rs 404. */
 export const DEFAULT_MRP_PAISE = 40400;
@@ -25,22 +26,29 @@ export function readPack(packLabel: string): Pack | null {
   return { strips: Math.ceil(MIN_COUNT / count), count, noun: m[2]!.toLowerCase() };
 }
 
-/** The strips in one pack we sell of this label. One until the 30-tablet minimum is switched on. */
+/** The strips in one pack we sell of this label; 1 for a bottle. */
 export function stripsPerPack(packLabel: string): number {
-  if (!readPack(packLabel)) throw new RangeError("pack label names a strip but cannot be read");
-  return 1;
+  const pack = readPack(packLabel);
+  if (!pack) throw new RangeError("pack label names a strip but cannot be read");
+  return pack.strips;
 }
 
 /** One pack as sold: its strips (or 1 bottle), the MRP of all of it, and our price for all of it. */
 export type SaleUnit = { stripsPerPack: number; mrpPaise: number; unitPaise: number };
 
+/**
+ * The price is 70% of the pack's MRP, rounded down to a whole rupee once, on the whole pack: never
+ * more than 70%, so "30% off" never promises more than the shopper saves.
+ */
 export function saleUnit(p: { mrpPaise: number; packLabel: string }): SaleUnit {
   if (!Number.isSafeInteger(p.mrpPaise) || p.mrpPaise < MIN_MRP_PAISE) {
     throw new RangeError(`MRP must be a safe integer of at least ${MIN_MRP_PAISE} paise`);
   }
   const strips = stripsPerPack(p.packLabel);
   const mrpPaise = p.mrpPaise * strips;
-  return { stripsPerPack: strips, mrpPaise, unitPaise: mrpPaise - MRP_DISCOUNT_PAISE };
+  // Integer arithmetic until the one division: 0.7 is not exact in floating point.
+  const unitPaise = Math.floor((mrpPaise * (100 - PERCENT_OFF)) / 10_000) * 100;
+  return { stripsPerPack: strips, mrpPaise, unitPaise };
 }
 
 /** What one pack holds: "Pack of 3 strips (30 tablets)", or the label when it is a single one. */
@@ -49,15 +57,6 @@ export function packText(packLabel: string, strips: number): string {
   const pack = readPack(packLabel);
   const total = pack?.count ? ` (${strips * pack.count} ${pack.noun})` : "";
   return `Pack of ${strips} strips${total}`;
-}
-
-/**
- * The "% off" tag: how much of the MRP the Rs 20 discount is, as a whole percent. Floored,
- * never rounded, so the tag can never promise more than the shopper saves (MRP Rs 408 saves
- * 4.9% and shows 4%).
- */
-export function percentOff(mrpPaise: number): number {
-  return Math.floor((MRP_DISCOUNT_PAISE * 100) / mrpPaise);
 }
 
 // Cart totals live in cart-totals.ts (import them from there, not through here): the lazy cart

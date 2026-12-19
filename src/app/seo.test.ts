@@ -7,7 +7,7 @@ import { generateMetadata } from "./layout";
 afterEach(() => vi.unstubAllEnvs());
 
 describe("root metadata", () => {
-  it("uses the storefront title and template, with no ₹20 lead", async () => {
+  it("uses the storefront title and template, with no discount lead", async () => {
     const m = await generateMetadata();
     const title = m.title as { default: string; template: string };
     expect(title.default).toBe("Aarvion Pharmaceuticals · Buy Aarvion medicines online");

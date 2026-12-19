@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const n = (await getCachedProducts()).filter((p) => p.category === slug).length;
   return {
     title: category.name,
-    description: `${n} ${category.name} medicines from Aarvion Pharmaceuticals. Each price is the product’s MRP, less ₹20.`,
+    description: `${n} ${category.name} medicines from Aarvion Pharmaceuticals. Each price is 30% off the product’s MRP.`,
   };
 }
 

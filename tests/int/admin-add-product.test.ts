@@ -162,7 +162,7 @@ describe("POST /api/admin/products", () => {
       active: false,
       mrpPaise: 85000,
       mrpSource: "admin",
-      sellingPaise: 83000,
+      sellingPaise: 119000,
       imageSource: "aarvion",
       needsPhotoSwap: false,
     });
