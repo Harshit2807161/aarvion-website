@@ -42,7 +42,7 @@ const settle = () => act(() => vi.advanceTimersByTimeAsync(400));
 const submit = (input: HTMLElement) => fireEvent.submit(input.closest("form")!);
 
 it("Enter on a settled search opens its first result before the listbox chunk arrives", async () => {
-  render(<HeaderSearch chips={[]} />);
+  render(<HeaderSearch />);
   const input = screen.getByRole("combobox");
   input.focus();
   fireEvent.change(input, { target: { value: "valsartan" } });
@@ -54,7 +54,7 @@ it("Enter on a settled search opens its first result before the listbox chunk ar
 });
 
 it("Enter while the search is loading is remembered and fires once it settles, chunk or not", async () => {
-  render(<HeaderSearch chips={[]} />);
+  render(<HeaderSearch />);
   const input = screen.getByRole("combobox");
   input.focus();
   fireEvent.change(input, { target: { value: "valsartan" } });

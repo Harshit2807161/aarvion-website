@@ -6,7 +6,7 @@ import { Icon } from "@/components/base/icon";
 import { ROUTES } from "@/config/routes";
 import { Brand } from "./brand";
 
-/** The no-JS default search field; `withStoreChrome` passes `HeaderSearch` (suggestions, strength chips) as `search`. */
+/** The no-JS default search field; `withStoreChrome` passes `HeaderSearch` (suggestions) as `search`. */
 function StaticSearch() {
   return (
     <form className="search" role="search" action={ROUTES.medicines} autoComplete="off">
