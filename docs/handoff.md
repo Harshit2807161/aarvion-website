@@ -281,6 +281,9 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 44 | **Pricing, sale unit, prepaid discount, delivery (owner, 2026-12-19):** builds D2 and D3 in [the final-pass page](review/2026-12-19-final-pass.md) | the price rule is shown on every product and in the terms | launch |
 | 45 | ~~Banner provenance out of `public/`~~ **Done 2026-12-19 (build D5):** the banner and foil sidecars are in `assets/{banners,foil}/provenance/`, and a test fails if any JSON is under `public/` | — | — |
 | 46 | **Show the courier AWB on the customer order page? (owner decision, fix PR C, V3 m11)** Today the AWB is in the shipped SMS and email only; the customer order page shows the courier and the tracking link (rulings: kept off the customer view) | a customer whose staff left the tracking link empty has no number to give the courier on the page | — |
+| 47 | **Cash on delivery limit (₹5,000) against the larger packs?** A pack now costs ₹146 to ₹1,365. Ten packs of one medicine pass the limit for 24 of the 51 medicines, and Bemptor-R40 passes it at 4 packs (₹5,460). The limit is unchanged: keep ₹5,000, or set a new one | larger cash orders are refused, or more cash is at risk with the courier | launch |
+| 48 | **10 packs of one medicine per order?** The limit was 10 strips; a pack now holds at least 30 tablets, so it allows 300 or more tablets of one medicine (and 20 packs an order). Unchanged: keep 10 and 20, or lower them | a prescription is valid for 6 months; the pharmacist still checks every order | launch |
+| 49 | **Mucohelp: which is right?** The list gives a tablet form with a 200 ml pack. The store sells it as a strip of 10 tablets (a pack of 3 strips) at MRP ₹209 a strip | the wrong form, pack or price would be sold | launch |
 
 ## What is next
 

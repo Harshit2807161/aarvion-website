@@ -324,7 +324,7 @@ export function Dashboard() {
                           </Link>
                         </td>
                         <td>{o.customerName}</td>
-                        <td className="clip">{o.itemsLabel}</td>
+                        <td className="items-cell">{o.itemsLabel}</td>
                         <td>
                           <span className={o.method === "cod" ? "chip neutral" : "chip ok"}>
                             {o.method === "cod" ? COPY.cod : COPY.online}

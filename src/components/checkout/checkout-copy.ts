@@ -161,7 +161,9 @@ export const CHECKOUT_COPY = {
     noteRefund: " If it can’t be approved, we cancel the order and refund anything you paid.",
     // NEW (awaiting owner approval): everything below.
     priceChanged: (total: string) =>
-      `The total changed to ${total} because a price was updated. Check it and place the order again.`,
+      `A price or a pack was updated, so nothing has been ordered yet. The total is ${total}. Check it and place the order again.`,
+    /** Under it, each line that changed, as it is now. */
+    lineNow: (name: string, pack: string, price: string) => `${name}: ${pack}, ${price} a pack.`,
     rxProblem:
       "The prescription you chose can’t be used for this order. Choose another or upload a new one.",
     gateway: "We couldn’t start the payment just now. Try again in a minute.",

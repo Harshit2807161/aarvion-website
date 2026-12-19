@@ -174,7 +174,7 @@ categories with `status` and `sortOrder`:
   pack, and 70% of it rounded down to a whole rupee), throwing `RangeError` for an MRP below 2100 or a non-integer, or for a
   label it cannot read. Constants: `MIN_MRP_PAISE = 2100`, `DEFAULT_MRP_PAISE = 40400`.
 - `readPack(packLabel)` reads "Strip of N tablets|capsules" as N and the strips that reach 30
-  (ceil(30 / N)); any label without "strip" is a single. `null` is a strip label it cannot read: the
+  (ceil(30 / N)); "N ml", "N g" and "Bottle of N tablets|capsules" are singles. `null` is any other label: the
   seed schema rejects it, the admin routes answer 400 `pack_unreadable`, and the public queries leave
   such a product out until staff fix it (the staff table says "Fix the pack").
 - A stored cart keeps its quantities and reads them as packs, at today's price.

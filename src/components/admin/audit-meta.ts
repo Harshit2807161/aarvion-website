@@ -56,11 +56,13 @@ export function auditMetaLines(meta: Record<string, Value>): string[] {
   for (const [key, value] of Object.entries(meta)) {
     if (value === null || COPY.hidden.includes(key)) continue;
     if (key === "to" && "from" in meta && meta.from !== null) continue; // written with `from`
-    if (key === "mrpTo") continue; // written with `mrpFrom`
+    if (key === "mrpTo" || key === "packTo") continue; // written with `mrpFrom`, `packFrom`
     if (key === "from" && "to" in meta) {
       out.push(COPY.range(word(String(value)), word(String(meta.to))));
     } else if (key === "mrpFrom" && typeof meta.mrpTo === "number") {
       out.push(COPY.mrpRange(money(value), money(meta.mrpTo)));
+    } else if (key === "packFrom") {
+      out.push(COPY.packRange(String(value), String(meta.packTo)));
     } else if (key === "fields") {
       const names = String(value)
         .split(",")

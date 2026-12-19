@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from "node:util";
 import { MongoServerError, type Filter } from "mongodb";
 import { z } from "zod";
 import { findSlugClaims, findStaffCopyClaims, hasInvisibleChars } from "../../lib/claims.ts";
-import { MAX_MRP_PAISE, mrpNeedsConfirm } from "../admin/rules.ts";
+import { MAX_MRP_PAISE, mrpNeedsConfirm, packNeedsConfirm } from "../admin/rules.ts";
 import type { StaffContext } from "../admin/guard.ts";
 import { appendAudit } from "../audit.ts";
 import { getDb } from "../db/client.ts";
@@ -157,7 +157,7 @@ export function hasBannedClaims(texts: readonly (string | null | undefined)[]): 
 
 /**
  * Strict: any other field (photos, slug, schedule, sortOrder) is a 400. `expectedUpdatedAt` is the
- * `updatedAt` the screen was showing; an MRP change of more than 25% also needs
+ * `updatedAt` the screen was showing; an MRP change of more than 25%, or a label that changes the strips in a pack, also needs
  * `confirmLargeMrpChange`. The key order is the order `fields` lists changes in the audit row.
  */
 export const ProductEditBody = z.strictObject({
@@ -214,7 +214,7 @@ function renamedImages(p: Product, name: string): Pick<Product, "images" | "cuto
  * but not its count (`readPack`) is `pack_unreadable`: the sale unit comes from it. The write matches `{ slug, updatedAt: expectedUpdatedAt }`, so an edit from a stale
  * screen (or the loser of two at once) is `stale`; nothing is written or audited for a refusal.
  * The audit row `product.update` carries the slug, the changed field names, for an MRP its old
- * and new value (paise), and for a visibility change the new `active` value; never the copy itself. Deactivating a product, or moving it to another
+ * and new value (paise), for a pack label both labels, and for a visibility change the new `active` value; never the copy itself. Deactivating a product, or moving it to another
  * category, is refused (`last_active_product`) when it is the last active product of a `live`
  * category, so a live shelf is never left empty; the check runs in the write's transaction, which
  * also bumps the category's `guardRev`, so two such edits at once conflict and the retried loser
@@ -252,10 +252,11 @@ export async function updateProduct(i: {
   }
 
   const mrpChanged = changed.includes("mrpPaise");
+  const packChanged = changed.includes("packLabel");
   if (
-    mrpChanged &&
-    mrpNeedsConfirm(current.mrpPaise, body.mrpPaise!) &&
-    !body.confirmLargeMrpChange
+    !body.confirmLargeMrpChange &&
+    ((mrpChanged && mrpNeedsConfirm(current.mrpPaise, body.mrpPaise!)) ||
+      (packChanged && packNeedsConfirm(current.packLabel, body.packLabel!)))
   ) {
     return { ok: false, error: "confirm_required" };
   }
@@ -314,6 +315,8 @@ export async function updateProduct(i: {
           slug: i.slug,
           fields: changed.join(","),
           ...(mrpChanged ? { mrpFrom: current.mrpPaise, mrpTo: body.mrpPaise! } : {}),
+          // The label sets the strips and so the price: the trail names both (screened text, no person).
+          ...(packChanged ? { packFrom: current.packLabel, packTo: body.packLabel! } : {}),
           // So the trail can say hidden or shown, not only that visibility changed.
           ...(changed.includes("active") ? { active: body.active! } : {}),
         },

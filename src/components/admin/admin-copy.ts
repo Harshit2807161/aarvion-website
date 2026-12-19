@@ -892,9 +892,11 @@ export const ADMIN_COPY = {
       `Change MRP from ${from} to ${to}? That is more than 25%.`, // plan
     confirmMrpBody: "Check it is not a typo. It goes live on the store as soon as you save.", // prototype
     confirmMrpOk: "Change MRP", // prototype
+    confirmPackTitle: (from: string, to: string) => `Change the pack from ${from} to ${to}?`, // awaiting owner approval
+    confirmPackOk: "Change the pack", // awaiting owner approval
     was: "Was", // prototype
     now: "Now", // prototype
-    wasNow: (mrp: string, price: string) => `${mrp}, one pack sells at ${price}`, // awaiting owner approval
+    wasNow: (mrp: string, pack: string, price: string) => `MRP ${mrp}. ${pack} at ${price}`, // awaiting owner approval
     // The therapy-area panel
     areasTitle: "Therapy areas", // awaiting owner approval
     areasSub: "Rename an area, or change whether shoppers can see it.", // awaiting owner approval
@@ -1024,7 +1026,8 @@ export const ADMIN_COPY = {
         "This is the last active product of a live therapy area, so it cannot be hidden or moved. Switch on another product in that area first.", // awaiting owner approval
       pack_unreadable:
         "Use Strip of 10 tablets (or capsules), Bottle of 30 tablets (or capsules), 10 ml or 30 g.", // awaiting owner approval
-      confirm_required: "That MRP change is more than 25%. Confirm it, then save again.", // awaiting owner approval
+      confirm_required:
+        "That changes the MRP by more than 25%, or the strips in a pack. Confirm it, then save again.", // awaiting owner approval
       no_change: "Nothing was changed.", // awaiting owner approval
       not_found: "This product no longer exists. Reload the list.", // awaiting owner approval
       rate_limited: "Too many changes in a short time. Wait a few minutes, then try again.", // awaiting owner approval
@@ -1148,6 +1151,7 @@ export const ADMIN_COPY = {
       } as Record<string, string>,
       changed: "Changed", // awaiting owner approval
       range: (from: string, to: string) => `${from} to ${to}`, // awaiting owner approval
+      packRange: (from: string, to: string) => `Pack ${from} to ${to}`, // awaiting owner approval
       mrpRange: (from: string, to: string) => `MRP ${from} to ${to}`, // awaiting owner approval
       by: "By", // awaiting owner approval
       via: { cli: "From the command line" } as Record<string, string>, // awaiting owner approval
