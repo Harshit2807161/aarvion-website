@@ -9,7 +9,12 @@ import type { ClientSession, Filter, ObjectId } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { registerIndexes } from "../db/indexes.ts";
 import { withTransaction } from "../db/transaction.ts";
-import { enqueueEnquiryEmail } from "../notifications/outbox.ts";
+import {
+  ENQUIRY_ACK_TYPE,
+  ENQUIRY_NOTIFY_TYPE,
+  deleteEnquiryEmails,
+  enqueueEnquiryEmail,
+} from "../notifications/outbox.ts";
 import { verifiedDestination } from "../notifications/rules.ts";
 import { ENQUIRY_TTL_MS } from "../privacy/inventory.ts";
 import type { BulkEnquiryInput } from "./rules.ts";
@@ -59,12 +64,13 @@ const enquiries = async () => (await getDb()).collection<EnquiryDoc>(ENQUIRIES_C
 
 /**
  * Stores an enquiry and, with `notify`, queues its email to the inbox in the same transaction, so
- * there is a message only if the enquiry committed. Returns the new id.
+ * there is a message only if the enquiry committed; with `acknowledge`, the buyer's email too (D1).
+ * Returns the new id.
  */
 export async function createBulkEnquiry(
   input: Omit<BulkEnquiryInput, "website">,
   now: Date,
-  opts: { notify: boolean } = { notify: true },
+  opts: { notify: boolean; acknowledge?: boolean } = { notify: true },
 ): Promise<ObjectId> {
   const col = await enquiries();
   return withTransaction(async (session) => {
@@ -82,7 +88,10 @@ export async function createBulkEnquiry(
       expiresAt: new Date(now.getTime() + ENQUIRY_TTL_MS),
     };
     const { insertedId } = await col.insertOne(doc as EnquiryDoc, { session });
-    if (opts.notify) await enqueueEnquiryEmail({ enquiryId: insertedId, now, session });
+    const queue = (type: typeof ENQUIRY_NOTIFY_TYPE | typeof ENQUIRY_ACK_TYPE) =>
+      enqueueEnquiryEmail({ enquiryId: insertedId, type, now, session });
+    if (opts.notify) await queue(ENQUIRY_NOTIFY_TYPE);
+    if (opts.acknowledge) await queue(ENQUIRY_ACK_TYPE);
     return insertedId;
   });
 }
@@ -160,6 +169,8 @@ export async function countPartialEnquiries(c: Contacts): Promise<number> {
 /**
  * The erase's part, in the caller's transaction: deletes the account's own enquiries, and from one
  * that only shares a contact removes that contact (set to null), keeping the other person's record.
+ * Their queued and sent emails go too: both for a deleted enquiry, and the acknowledgement for one
+ * whose email was this person's.
  * Returns the ids of both kinds: each was also emailed to the inbox, which the operator cleans up
  * by its "Ref:" line (the privacy runbook).
  */
@@ -173,6 +184,7 @@ export async function eraseEnquiriesForContacts(
   const ownFilter = own(c);
   const deleted = ownFilter ? await ids(ownFilter) : [];
   if (deleted.length > 0) await col.deleteMany({ _id: { $in: deleted } }, { session });
+  await deleteEnquiryEmails(deleted, [ENQUIRY_NOTIFY_TYPE, ENQUIRY_ACK_TYPE], session);
   const scrubbed = new Map<string, ObjectId>();
   for (const field of ["phone", "email"] as const) {
     const value = c[field];
@@ -180,6 +192,7 @@ export async function eraseEnquiriesForContacts(
     const hit = await ids({ [field]: { $eq: value } });
     if (hit.length === 0) continue;
     await col.updateMany({ _id: { $in: hit } }, { $set: { [field]: null } }, { session });
+    if (field === "email") await deleteEnquiryEmails(hit, [ENQUIRY_ACK_TYPE], session);
     for (const id of hit) scrubbed.set(id.toHexString(), id);
   }
   return { deleted, scrubbed: [...scrubbed.values()] };
