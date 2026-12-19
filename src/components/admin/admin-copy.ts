@@ -856,7 +856,8 @@ export const ADMIN_COPY = {
       "MRP, price-affecting and status changes are written to the audit trail with your name and the time.", // prototype
     errName: "Enter the product name.", // prototype
     errPack: "Enter the pack, for example Strip of 10 tablets.", // awaiting owner approval
-    errPackStrip: "Write a strip as Strip of 10 tablets or Strip of 10 capsules.", // awaiting owner approval
+    errPackStrip:
+      "Use Strip of 10 tablets (or capsules), Bottle of 30 tablets (or capsules), 10 ml or 30 g.", // awaiting owner approval
     packFix: "Fix the pack", // awaiting owner approval (in place of a price: a strip with no readable count)
     errForm: "Enter the dosage form.", // awaiting owner approval
     errIngredient: "Ingredient needed.", // prototype
@@ -1021,7 +1022,8 @@ export const ADMIN_COPY = {
       stale: "This product changed since you opened it. Reload to see the latest version.", // awaiting owner approval
       last_active_product:
         "This is the last active product of a live therapy area, so it cannot be hidden or moved. Switch on another product in that area first.", // awaiting owner approval
-      pack_unreadable: "Write a strip as Strip of 10 tablets or Strip of 10 capsules.", // awaiting owner approval
+      pack_unreadable:
+        "Use Strip of 10 tablets (or capsules), Bottle of 30 tablets (or capsules), 10 ml or 30 g.", // awaiting owner approval
       confirm_required: "That MRP change is more than 25%. Confirm it, then save again.", // awaiting owner approval
       no_change: "Nothing was changed.", // awaiting owner approval
       not_found: "This product no longer exists. Reload the list.", // awaiting owner approval

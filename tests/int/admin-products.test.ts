@@ -379,7 +379,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
     // A visible accent is stored as typed.
     const ok = await patch("bemptor-r40", {
       expectedUpdatedAt: SEEDED_AT,
-      packLabel: "Caf\u00e9 pack",
+      dosageForm: "Caf\u00e9 tablet",
     });
     expect(ok.status).toBe(200);
   });

@@ -15,13 +15,14 @@ const MIN_COUNT = 30;
 export type Pack = { strips: number; count: number; noun: string };
 
 /**
- * "Strip of N tablets" (or capsules) needs ceil(30 / N) strips; any other label (a bottle, drops)
- * is sold singly, with `count` 0. `null`: the label names a strip but not in that form, so the
- * minimum is unknown and nothing may save or sell it.
+ * "Strip of N tablets" (or capsules) needs ceil(30 / N) strips; a known single ("10 ml", "30 g",
+ * "Bottle of 30 tablets") has `count` 0. `null`: any other label, so the minimum is unknown and
+ * nothing may save or sell it. "10 tablets" must never pass for a single.
  */
 export function readPack(packLabel: string): Pack | null {
   const m = /^strip of ([1-9]\d{0,2}) (tablets|capsules)$/i.exec(packLabel);
-  if (!m) return /strip/i.test(packLabel) ? null : { strips: 1, count: 0, noun: "" };
+  const single = /^([1-9]\d{0,3} (ml|g)|bottle of [1-9]\d{0,2} (tablets|capsules))$/i;
+  if (!m) return single.test(packLabel) ? { strips: 1, count: 0, noun: "" } : null;
   const count = Number(m[1]);
   return { strips: Math.ceil(MIN_COUNT / count), count, noun: m[2]!.toLowerCase() };
 }
@@ -29,7 +30,7 @@ export function readPack(packLabel: string): Pack | null {
 /** The strips in one pack we sell of this label; 1 for a bottle. */
 export function stripsPerPack(packLabel: string): number {
   const pack = readPack(packLabel);
-  if (!pack) throw new RangeError("pack label names a strip but cannot be read");
+  if (!pack) throw new RangeError("pack label cannot be read");
   return pack.strips;
 }
 

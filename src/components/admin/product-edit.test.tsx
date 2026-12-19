@@ -64,9 +64,7 @@ describe("the MRP field", () => {
     expect(within(dlg).getByText("Cannot compute yet")).toBeInTheDocument();
     await save(dlg);
     expect(pack).toBeInvalid();
-    expect(
-      within(dlg).getByText("Write a strip as Strip of 10 tablets or Strip of 10 capsules."),
-    ).toBeInTheDocument();
+    expect(within(dlg).getByText(/^Use Strip of 10 tablets/)).toBeInTheDocument();
     expect(patches(calls)).toHaveLength(0);
   });
 

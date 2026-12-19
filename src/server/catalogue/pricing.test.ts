@@ -22,7 +22,7 @@ describe("readPack", () => {
     expect(readPack(label)).toEqual({ strips, count, noun });
   });
 
-  it.each(["10 ml", "200 ml", "Bottle of 30 tablets", "Tube of 5 µg"])(
+  it.each(["10 ml", "200 ml", "30 g", "Bottle of 30 tablets", "bottle of 60 Capsules"])(
     "%s is sold singly",
     (label) => {
       expect(readPack(label)).toEqual({ strips: 1, count: 0, noun: "" });
@@ -38,6 +38,12 @@ describe("readPack", () => {
     "Strip of 10 tablets x 3",
     " Strip of 10 tablets",
     "10 tablets strip",
+    "10 tablets",
+    "Blister of 10 tablets",
+    "10 x 10 tablets",
+    "Pack of 10 capsules",
+    "Stirp of 10 tablets",
+    "\u0405trip of 10 tablets",
   ])("%j cannot be read, so it is never taken for a single", (label) => {
     expect(readPack(label)).toBeNull();
     expect(() => saleUnit({ mrpPaise: 40700, packLabel: label })).toThrow(RangeError);
