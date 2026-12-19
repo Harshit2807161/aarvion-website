@@ -156,8 +156,8 @@ describe("a payment captured after the Rx was rejected", () => {
     expect(await outbox(order._id)).toEqual([
       "order_placed:email",
       "order_placed:sms",
-      "rx_rejected:email",
-      "rx_rejected:sms",
+      "on_hold:email",
+      "on_hold:sms",
     ]);
   });
 
@@ -204,8 +204,8 @@ describe("a COD placement whose Rx is rejected after the checks", () => {
     expect(await outbox(held._id)).toEqual([
       "order_placed:email",
       "order_placed:sms",
-      "rx_rejected:email",
-      "rx_rejected:sms",
+      "on_hold:email",
+      "on_hold:sms",
     ]);
     // The placement still committed as a whole: the cart is cleared, both rows are written.
     expect(await readCart(s.user._id)).toMatchObject({ lines: [] });

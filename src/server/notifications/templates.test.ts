@@ -37,14 +37,14 @@ function stripTags(html: string): string {
 }
 
 describe("DLT_TEXT", () => {
-  it("has the 10 registered texts, pinned word for word", () => {
+  it("has the 11 texts to register, pinned word for word", () => {
     expect(DLT_TEXT).toEqual({
       otp: "{#var#} is your Aarvion login code. It expires in {#var#} minutes. Do not share it with anyone. - Aarvion",
       order_placed: "Aarvion: we have received your order {#var#}. Track it here: {#var#}",
       rx_approved:
         "Aarvion: your prescription for order {#var#} is approved and the order is confirmed. We will pack it next. Details: {#var#}",
       rx_rejected:
-        "Aarvion: order {#var#} is on hold and needs your attention. See what to do next: {#var#}",
+        "Aarvion: we could not approve the prescription for order {#var#}, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}",
       shipped: "Aarvion: order {#var#} has shipped with {#var#}, AWB {#var#}. Details: {#var#}",
       delivered: "Aarvion: order {#var#} has been delivered. Details: {#var#}",
       cancelled: "Aarvion: order {#var#} is cancelled. Details: {#var#}",
@@ -54,6 +54,8 @@ describe("DLT_TEXT", () => {
         "Aarvion: sorry, an item in order {#var#} is out of stock, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}",
       returned_to_sender:
         "Aarvion: the courier could not deliver order {#var#} and returned it to us, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}",
+      on_hold:
+        "Aarvion: order {#var#} is on hold and needs your attention. See what to do next: {#var#}",
     });
   });
   it("is ASCII only, names Aarvion and has one {#var#} per declared variable", () => {
@@ -87,11 +89,12 @@ describe("DLT_TEXT", () => {
       delivered: 1,
       cancelled: 1,
       rx_approved: 2,
-      rx_rejected: 1,
+      rx_rejected: 2,
       shipped: 2,
       refunded: 2,
       out_of_stock: 2,
       returned_to_sender: 2,
+      on_hold: 1,
     };
     for (const t of SMS_TEMPLATES) {
       const len = fillDlt(t, longest).length;
@@ -219,6 +222,10 @@ describe("renderEmail", () => {
         "Your prescription is approved and the order is confirmed. We will pack your medicines next.",
       ],
       rx_rejected: [
+        `Order ${NUMBER} is cancelled`,
+        "We could not approve the prescription for your order, so the order is cancelled. If you paid online, we will refund the full amount to the account you paid from. If you chose cash on delivery, there is nothing to pay.",
+      ],
+      on_hold: [
         `Order ${NUMBER} is on hold`,
         "Your order is on hold. The order page says what to do next. If you have a question, contact us.",
       ],
@@ -350,13 +357,18 @@ describe("privacy and claims", () => {
     }
   });
   it("does not assume a prescription on hold (an order with no Rx can be put on hold)", () => {
-    // rx_rejected also fires when an order with no prescription is held, so no word of it
+    // on_hold also fires when an order with no prescription is held, so no word of it
     // may mention one; the next step is the order page.
-    const e = renderEmail("rx_rejected", vars);
-    for (const text of [DLT_TEXT.rx_rejected, e.subject, e.text, stripTags(e.html)]) {
+    const e = renderEmail("on_hold", vars);
+    for (const text of [DLT_TEXT.on_hold, e.subject, e.text, stripTags(e.html)]) {
       expect(text.toLowerCase()).not.toMatch(/prescription|\brx\b|upload/);
     }
-    expect(DLT_TEXT.rx_rejected).toContain("See what to do next");
+    expect(DLT_TEXT.on_hold).toContain("See what to do next");
+  });
+  it("a rejection names the prescription and the way to order again, never the reason or a pharmacist", () => {
+    const e = renderEmail("rx_rejected", vars);
+    expect(e.text).toContain("You can order again with a new prescription.");
+    expect(`${DLT_TEXT.rx_rejected} ${e.text}`.toLowerCase()).not.toContain("pharmacist");
   });
 });
 

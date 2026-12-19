@@ -221,9 +221,9 @@ Production refuses to build or boot until section B is right and until section E
 2. **Resend** (G2): add the domain, verify SPF, DKIM and DMARC, turn **open and click tracking
    off**, and create a sending-only API key.
 3. **MSG91 and DLT** (G2): register the entity and the six-letter header; register the
-   **10 templates** word for word from [register-sms-templates.md](register-sms-templates.md)
+   **11 templates** word for word from [register-sms-templates.md](register-sms-templates.md)
    (`otp`, `order_placed`, `rx_approved`, `rx_rejected`, `shipped`, `delivered`, `cancelled`,
-   `refunded`, `out_of_stock`, `returned_to_sender`); whitelist `https://<domain>/order/`. Only
+   `refunded`, `out_of_stock`, `returned_to_sender`, `on_hold`); whitelist `https://<domain>/order/`. Only
    `otp` is enforced by the gate: a missing order template silently skips that SMS.
 4. **Vercel Pro team** linked to GitHub (G3): Deployment Protection on Previews and Git Fork
    Protection on (never authorize a fork deployment without reading its `.github/` diff); the build
@@ -276,7 +276,7 @@ or `NEXT_PUBLIC_DEBUG` containing `blob`. `VERCEL_ENV` and `NODE_ENV` come from 
 4. `pnpm db:indexes --check` again: it must be clean.
 5. The first admin: `pnpm -s staff grant … --confirm-production` (ideally two admins and the G13
    person; [manage-staff.md](manage-staff.md)).
-6. Each pharmacist's name and registration number: `pnpm -s staff profile`.
+6. If you use pharmacist accounts, each one's name and registration number: `pnpm -s staff profile`.
 
 **D. Preview checks, before production** (step 6.2)
 

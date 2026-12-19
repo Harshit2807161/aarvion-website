@@ -1240,13 +1240,14 @@ export const ADMIN_COPY = {
     types: {
       order_placed: "Order placed",
       rx_approved: "Prescription approved",
-      rx_rejected: "Prescription rejected",
+      rx_rejected: "Cancelled: prescription rejected", // build D4
       shipped: "Shipped",
       delivered: "Delivered",
       cancelled: "Cancelled",
       refunded: "Refunded",
       out_of_stock: "Cancelled: out of stock", // NEW (D24 I2)
       returned_to_sender: "Cancelled: returned to sender", // NEW (D24 I2)
+      on_hold: "On hold", // build D4
     } satisfies Record<NotifyType, string>, // awaiting owner approval
     channels: { sms: "SMS", email: "Email" } satisfies Record<NotifyChannel, string>, // awaiting owner approval
     status: {

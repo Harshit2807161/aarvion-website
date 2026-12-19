@@ -1,5 +1,5 @@
 /**
- * The words of every customer message: the ten DLT SMS texts and the nine order emails.
+ * The words of every customer message: the eleven DLT SMS texts and the ten order emails.
  * Pure: no env, no clock, no I/O. Every text is pinned and awaits owner approval
  * (`docs/owner/copy-approvals.md`); the SMS texts are registered with DLT word for word, so a
  * change here is a re-registration (`docs/dev/runbooks/register-sms-templates.md`).
@@ -15,16 +15,17 @@ const VAR = "{#var#}";
 
 /**
  * The registered SMS text: ASCII only (straight apostrophes, a hyphen in "5-7"), "Aarvion" in each,
- * every variable `{#var#}`. `rx_rejected` also fires when an order with no prescription goes on
- * hold, so it names no prescription.
+ * every variable `{#var#}`. `on_hold` also fires when an order with no prescription goes on
+ * hold, so it names no prescription; `rx_rejected` only ever cancels an order that needs one.
  */
 export const DLT_TEXT: Record<SmsTemplate, string> = {
   otp: "{#var#} is your Aarvion login code. It expires in {#var#} minutes. Do not share it with anyone. - Aarvion",
   order_placed: "Aarvion: we have received your order {#var#}. Track it here: {#var#}",
   rx_approved:
     "Aarvion: your prescription for order {#var#} is approved and the order is confirmed. We will pack it next. Details: {#var#}",
+  // Reworded 2026-12-19 (build D4), awaiting the owner and DLT registration.
   rx_rejected:
-    "Aarvion: order {#var#} is on hold and needs your attention. See what to do next: {#var#}",
+    "Aarvion: we could not approve the prescription for order {#var#}, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}",
   shipped: "Aarvion: order {#var#} has shipped with {#var#}, AWB {#var#}. Details: {#var#}",
   delivered: "Aarvion: order {#var#} has been delivered. Details: {#var#}",
   cancelled: "Aarvion: order {#var#} is cancelled. Details: {#var#}",
@@ -35,6 +36,9 @@ export const DLT_TEXT: Record<SmsTemplate, string> = {
     "Aarvion: sorry, an item in order {#var#} is out of stock, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}",
   returned_to_sender:
     "Aarvion: the courier could not deliver order {#var#} and returned it to us, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}",
+  // `rx_rejected`'s text until 2026-12-19, now for holds only.
+  on_hold:
+    "Aarvion: order {#var#} is on hold and needs your attention. See what to do next: {#var#}",
 };
 
 /** The variable names of each template, in the order its `{#var#}` slots appear. */
@@ -49,6 +53,7 @@ export const SMS_VAR_ORDER: Record<SmsTemplate, readonly string[]> = {
   refunded: ["number", "link"],
   out_of_stock: ["number", "link"],
   returned_to_sender: ["number", "link"],
+  on_hold: ["number", "link"],
 };
 
 const ORDER_NUMBER = /^AAR-\d{4}-\d{5,}$/;
@@ -123,8 +128,8 @@ function esc(s: string): string {
 }
 
 const FOOTER = "This is a service message about your Aarvion order.";
-/** What a cancel after packing says about money: true for prepaid and COD alike (D24 I2). */
-const LATE_CANCEL_MONEY =
+/** What a cancel by us says about money: true for prepaid and COD alike (D24 I2). */
+const CANCEL_MONEY =
   "If you paid online, we will refund the full amount to the account you paid from. If you chose cash on delivery, there is nothing to pay.";
 const ENQUIRY_FOOTER = "Sent by the bulk-order form on the Aarvion store.";
 
@@ -146,6 +151,14 @@ function bodyFor(type: NotifyType, number: string): Body {
       };
     case "rx_rejected":
       return {
+        subject: `Order ${number} is cancelled`,
+        sentences: [
+          `We could not approve the prescription for your order, so the order is cancelled. ${CANCEL_MONEY}`,
+          "The order page says why. You can order again with a new prescription.",
+        ],
+      };
+    case "on_hold":
+      return {
         subject: `Order ${number} is on hold`,
         sentences: [
           "Your order is on hold. The order page says what to do next. If you have a question, contact us.",
@@ -164,14 +177,14 @@ function bodyFor(type: NotifyType, number: string): Body {
       return {
         subject: `Order ${number} is cancelled`,
         sentences: [
-          `We are sorry: an item in your order is out of stock, so the order is cancelled. ${LATE_CANCEL_MONEY}`,
+          `We are sorry: an item in your order is out of stock, so the order is cancelled. ${CANCEL_MONEY}`,
         ],
       };
     case "returned_to_sender":
       return {
         subject: `Order ${number} is cancelled`,
         sentences: [
-          `The courier could not deliver your order and returned it to us, so the order is cancelled. ${LATE_CANCEL_MONEY}`,
+          `The courier could not deliver your order and returned it to us, so the order is cancelled. ${CANCEL_MONEY}`,
         ],
       };
     case "refunded":

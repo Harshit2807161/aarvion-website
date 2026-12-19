@@ -416,7 +416,7 @@ describe("reject", () => {
       meta: { revoked: true, reason: "patient_mismatch", moved: 2, untouched: 1 },
     });
     for (const o of [a, b]) {
-      expect(await outbox(o)).toEqual(["rx_rejected:email", "rx_rejected:sms"]);
+      expect(await outbox(o)).toEqual(["on_hold:email", "on_hold:sms"]);
     }
     expect(await outbox(c)).toEqual([]);
   });
@@ -647,8 +647,8 @@ describe("an order that goes live after the rejection (review I1)", () => {
     expect(await outbox(o)).toEqual([
       "order_placed:email",
       "order_placed:sms",
-      "rx_rejected:email",
-      "rx_rejected:sms",
+      "on_hold:email",
+      "on_hold:sms",
     ]);
   });
 
