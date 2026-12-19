@@ -19,7 +19,7 @@ const COPY = ADMIN_COPY.rx.review;
 const CHIP = { pending: "warn", approved: "ok", rejected: "danger" } as const;
 
 /**
- * One prescription for the pharmacist (`/admin/prescriptions/[id]`): the file in the sandboxed
+ * One prescription for its reviewer (`/admin/prescriptions/[id]`): the file in the sandboxed
  * viewer beside the linked orders' items and the decision. The id comes from `useParams()`, so the
  * page is a leaf Suspense around this. Operations never get here: no request is made for them.
  */
@@ -207,7 +207,7 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
                   />
                 )
               ) : (
-                <p className="panel-body muted">{COPY.onlyPharmacist}</p>
+                <p className="panel-body muted">{COPY.needsRegNo}</p>
               ))}
           </section>
         </div>
@@ -253,6 +253,11 @@ function Record({ rx }: { rx: RxStaffView }) {
   const R = COPY.record;
   const r = rx.review;
   if (!r) return null;
+  const reviewer = R.reviewer(
+    r.byName,
+    r.byRole ? ADMIN_COPY.roles[r.byRole] : null,
+    r.pharmacistRegNo,
+  );
   const day = (d: string | null) => (d ? formatIstDay(d) : "–");
   return (
     <div className="panel-body decided">
@@ -266,8 +271,8 @@ function Record({ rx }: { rx: RxStaffView }) {
           <dd>{day(rx.rxDateDay)}</dd>
           <dt>{R.validUntil}</dt>
           <dd>{day(rx.validUntilDay)}</dd>
-          <dt>{R.pharmacist}</dt>
-          <dd>{R.regNo(r.byName, r.pharmacistRegNo)}</dd>
+          <dt>{R.decidedBy}</dt>
+          <dd>{reviewer}</dd>
           <dt>{R.checked}</dt>
           <dd>{R.checkedValue}</dd>
           <dt>{R.decided}</dt>
@@ -283,7 +288,7 @@ function Record({ rx }: { rx: RxStaffView }) {
           <dt>{R.note}</dt>
           <dd>{r.note ?? R.noNote}</dd>
           <dt>{R.decided}</dt>
-          <dd>{`${R.regNo(r.byName, r.pharmacistRegNo)}, ${formatWhen(r.at)}`}</dd>
+          <dd>{`${reviewer}, ${formatWhen(r.at)}`}</dd>
         </dl>
       )}
       {rx.expired && <p className="notice">{R.expired}</p>}

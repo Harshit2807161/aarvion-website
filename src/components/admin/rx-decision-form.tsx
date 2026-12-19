@@ -96,7 +96,7 @@ function useDecision(rx: RxStaffView, onDecided: (r: DecisionResult) => void, on
     flying.current = false;
     setBusy(false);
     if (res.ok) return onDecided(res.data);
-    // `decision_conflict` and `already_reviewed` are the same answer to a pharmacist.
+    // `decision_conflict` and `already_reviewed` are the same answer to the reviewer.
     if (res.status === 409) return onStale();
     setError(
       res.status === 429
@@ -120,7 +120,7 @@ type Wiring = {
 };
 
 function ApproveForm({ send: sender, viewerStatus }: Wiring) {
-  // Approving waits until the pharmacist has been shown the file.
+  // Approving waits until the reviewer has been shown the file.
   const blocked = viewerStatus !== "ready";
   // Say so (politely, once) when Approve turns from waiting to available; never at first paint.
   const [wasBlocked, setWasBlocked] = useState(false);

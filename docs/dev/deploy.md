@@ -69,7 +69,7 @@ stays blocked until both of these are done. There is no "off" value for SMS or e
   domain settings turn **open tracking and click tracking off**: messages are transactional and
   carry no tracking pixel or rewritten links. Create a sending-only API key for `RESEND_API_KEY`.
 - **MSG91 / DLT:** register the entity and the 6-letter sender id (header) on a DLT portal, register
-  the 10 templates word for word, whitelist the site's `https://<domain>/order/` URL, then put the
+  the 11 templates word for word, whitelist the site's `https://<domain>/order/` URL, then put the
   header in `MSG91_SENDER_ID` and each MSG91 template id in `MSG91_TEMPLATES`
   ([runbook](runbooks/register-sms-templates.md)). A non-OTP template not yet registered only
   skips that SMS (`no_template`); `otp` is required.

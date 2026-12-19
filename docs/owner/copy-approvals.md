@@ -571,3 +571,11 @@ Facts are the owner's (handoff rows 7, 23, 24, 36); the wording is new and await
 - [ ] Checkout, a prescription never checked within 180 days (`CHECKOUT_COPY.rx.staleWhy`): "You uploaded this 180 days ago or more and it was never checked. Upload a newer one."
 - [ ] Privacy policy, prescriptions: "…180 days after you upload it, or a day later if we have not reviewed it. If it is approved and still valid then, it is kept until it expires."
 - [ ] Terms, Prescriptions: removed the promise that a replacement prescription can be used on an order already placed
+## Build D4: the admin role and the hold message (2026-12-19)
+
+All awaiting owner approval. Staff strings are in `src/components/admin/admin-copy.ts` (`rx.review`).
+- [ ] SMS `rx_rejected`, reworded: "Aarvion: we could not approve the prescription for order {#var#}, so the order is cancelled. If you paid online, we will refund you in full. Details: {#var#}"
+- [ ] Email `rx_rejected`, reworded: "Order <number> is cancelled"; "We could not approve the prescription for your order, so the order is cancelled. If you paid online, we will refund the full amount to the account you paid from. If you chose cash on delivery, there is nothing to pay."; "The order page says why. You can order again with a new prescription."
+- [ ] `on_hold` (SMS and email), NEW type with the words `rx_rejected` had: "Aarvion: order {#var#} is on hold and needs your attention. See what to do next: {#var#}"; staff label "On hold" (`messages.types`)
+- [ ] Staff, a pharmacist account with no number: "A pharmacist account needs a registration number before it can decide prescriptions. Ask an admin to add it." (was "Only a registered pharmacist can decide prescriptions.")
+- [ ] Staff, decided already: "Someone else has already decided this prescription." (was "Another pharmacist …"); the record's label "Decided by" (was "Pharmacist") with "<name> (<role>)" and ", reg. <number>" only when there is one
