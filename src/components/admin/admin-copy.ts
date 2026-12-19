@@ -132,7 +132,7 @@ export const ADMIN_COPY = {
       waiting: (age: string) => `waiting ${age}`, // prototype
       viewerNote: "Compare the doctor, date and every medicine with the order items.", // prototype
       itemsTitle: "Order items", // prototype
-      cols: { medicine: "Medicine", pack: "Pack", qty: "Qty" }, // prototype (Pack: awaiting owner approval)
+      cols: { medicine: "Medicine", pack: "Pack", total: "In all" }, // prototype ("In all" was "Qty"; "Pack", "In all": awaiting owner approval)
       decisionTitle: "Decision", // prototype
       decisionLabel: "Decision", // prototype
       approve: "Approve", // plan
@@ -659,7 +659,8 @@ export const ADMIN_COPY = {
         : `If this is not resolved, the order is cancelled on ${when}. Nothing was paid, so there is nothing to refund.`, // awaiting owner approval
     heldFor: (why: string) => `On hold: ${why}.`, // awaiting owner approval
     itemsTitle: "Items", // prototype
-    cols2: { medicine: "Medicine", qty: "Qty", amount: "Amount" }, // prototype
+    cols2: { medicine: "Medicine", pick: "To pack", amount: "Amount" }, // prototype ("To pack" was "Qty", awaiting owner approval)
+    packs: (n: number) => `${n} ${n === 1 ? "pack" : "packs"}`, // awaiting owner approval
     totals: {
       mrp: "MRP total",
       discount: "Discount",
@@ -880,6 +881,8 @@ export const ADMIN_COPY = {
       "MRP, price-affecting and status changes are written to the audit trail with your name and the time.", // prototype
     errName: "Enter the product name.", // prototype
     errPack: "Enter the pack, for example Strip of 10 tablets.", // awaiting owner approval
+    errPackStrip: "Write a strip as Strip of 10 tablets or Strip of 10 capsules.", // awaiting owner approval
+    packFix: "Fix the pack", // awaiting owner approval (in place of a price: a strip with no readable count)
     errForm: "Enter the dosage form.", // awaiting owner approval
     errIngredient: "Ingredient needed.", // prototype
     errStrength: "Strength needed.", // prototype
@@ -1043,6 +1046,7 @@ export const ADMIN_COPY = {
       stale: "This product changed since you opened it. Reload to see the latest version.", // awaiting owner approval
       last_active_product:
         "This is the last active product of a live therapy area, so it cannot be hidden or moved. Switch on another product in that area first.", // awaiting owner approval
+      pack_unreadable: "Write a strip as Strip of 10 tablets or Strip of 10 capsules.", // awaiting owner approval
       confirm_required: "That MRP change is more than 25%. Confirm it, then save again.", // awaiting owner approval
       no_change: "Nothing was changed.", // awaiting owner approval
       not_found: "This product no longer exists. Reload the list.", // awaiting owner approval

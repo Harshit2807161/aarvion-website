@@ -69,8 +69,8 @@ const PENDING: RxStaffView = {
       paymentStatus: "paid",
       payablePaise: 77_400,
       lines: [
-        { name: "Minoxidil 5%", packLabel: "60 ml bottle", qty: 2 },
-        { name: "Bemptor-R40", packLabel: "Strip of 10 tablets", qty: 1 },
+        { name: "Minoxidil 5%", packLabel: "60 ml bottle", stripsPerPack: 1, qty: 2 },
+        { name: "Bemptor-R40", packLabel: "Strip of 10 tablets", stripsPerPack: 3, qty: 2 },
       ],
     },
     {
@@ -80,7 +80,9 @@ const PENDING: RxStaffView = {
       method: "prepaid",
       paymentStatus: "pending",
       payablePaise: 38_700,
-      lines: [{ name: "Finasteride 1 mg", packLabel: "Strip of 15 tablets", qty: 1 }],
+      lines: [
+        { name: "Finasteride 1 mg", packLabel: "Strip of 15 tablets", stripsPerPack: 1, qty: 1 },
+      ],
     },
   ],
 };
@@ -184,6 +186,11 @@ describe("the review page", () => {
     expect(within(items).getByText("AAR-2026-00041")).toBeInTheDocument();
     expect(within(items).getByText("Minoxidil 5%")).toBeInTheDocument();
     expect(within(items).getByText("60 ml bottle")).toBeInTheDocument();
+    // The pharmacist judges tablets: 2 packs of 3 strips are 60, not 2 strips.
+    expect(within(items).getByText("Pack of 3 strips (30 tablets)")).toBeInTheDocument();
+    expect(within(items).getByText("6 strips (60 tablets)").closest("td")).toHaveTextContent(
+      /^6 strips \(60 tablets\)2 packs$/,
+    );
     expect(within(items).getAllByRole("row").length).toBeGreaterThan(3);
     expect(screen.getByRole("link", { name: /Queue/ })).toHaveAttribute(
       "href",

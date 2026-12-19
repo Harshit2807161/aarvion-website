@@ -951,3 +951,9 @@ Copied from the Phase H execution ledger ([phase-h-ledger.md](phase-h-ledger.md)
 - Ruling: a customer who cancels at the same moment as a rejection gets the cancelled order back, not "already being packed". Cost if wrong: one condition.
 - Ruling (D4 review, 2026-12-19): an unpaid order on a rejected prescription can never be paid for. Placement judges the prescription under its lock for prepaid too, `/pay` refuses it, and whoever but the customer ends it later (the cron, staff with any reason, a re-order that supersedes it) does so as `prescription_rejected`, so the customer is told. Cost if wrong: one condition each in `placeOrder`, `ensureGatewayOrder` and `applyTransition`.
 - Ruling (controller, 2026-12-19): no step to attach a new prescription to a held order. A hold is settled through customer care, or the order is cancelled (and refunded if paid) at the time the page shows; the customer can order again with a new prescription. Customer text asks for no upload on a held order. The 7-day flow is unchanged. Cost if wrong: the copy, or a new attach step.
+
+## Build D2: 30% off and the sale unit (2026-12-19)
+
+- **A label that contains "strip" anywhere but does not read "Strip of N tablets" or "Strip of N capsules" is refused, and a product already stored with one is off the store until staff fix it (2026-12-19).** The 30-tablet minimum comes from the label alone, so a typo must not turn a strip product into a single. Cost if wrong: staff reword a label, or a product is hidden until they do.
+- **Re-ordering matches tablets, not packs (2026-12-19).** 3 single strips of 10 ordered before the sale unit come back as 1 pack of 3, not 9 strips. Cost if wrong: the customer changes the quantity in the cart.
+- **Staff and customer order lists say the strips beside the packs where a pack holds several (2026-12-19).** A packer may work from the list. Cost if wrong: a longer label.

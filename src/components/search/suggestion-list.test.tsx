@@ -8,6 +8,7 @@ const item = (over: Partial<SearchResult> = {}): SearchResult => ({
   name: "Entresto 50",
   salt: "Sacubitril 24 mg + Valsartan 26 mg",
   pack: "10 tablets",
+  packLabel: "Strip of 10 tablets",
   mrpPaise: 50000,
   pricePaise: 48000,
   image: {

@@ -47,7 +47,10 @@ import { announce, clearAnnouncement } from "@/components/feedback/live-region";
 import { RX_REJECT_REASONS } from "@/components/rx/rx-page-copy";
 import { ROUTES } from "@/config/routes";
 import { cartStore } from "@/lib/cart/store";
+import { keepUnits } from "@/lib/catalogue/pack";
 import { formatRupees } from "@/lib/format/rupees";
+import { packText } from "@/server/catalogue/pricing";
+import { stripsOf } from "@/server/orders/rules";
 import type { OrderView } from "@/server/orders/view";
 import { CancelDialog } from "./cancel-dialog";
 import { notifyClause, ORDER_COPY as C, STATUS_TONE, unpaidRejected } from "./order-copy";
@@ -205,7 +208,7 @@ function Lines({ order }: { order: OrderView }) {
               {l.name}
               {l.rxRequired && <RxBadge />}
             </h3>
-            <p className="line-pack">{l.packLabel}</p>
+            <p className="line-pack">{keepUnits(packText(l.packLabel, stripsOf(l)))}</p>
           </div>
           <p className="line-price">
             <s className="mrp">

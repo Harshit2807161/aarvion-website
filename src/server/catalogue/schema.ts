@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MIN_MRP_PAISE } from "./pricing.ts";
+import { MIN_MRP_PAISE, readPack } from "./pricing.ts";
 
 export const CATEGORY_SLUGS = [
   "cardiology",
@@ -102,6 +102,10 @@ export const ProductJson = z
     path: ["heroImage"],
   })
   .refine(rxRule, { message: rxMessage, path: ["rxRequired"] })
+  .refine((p) => readPack(p.packLabel) !== null, {
+    message: 'a strip must read "Strip of N tablets" or "Strip of N capsules"',
+    path: ["packLabel"],
+  })
   .refine((p) => (p.mrpPaise === null) === (p.mrpSource === "default"), {
     message: 'mrpPaise must be null exactly when mrpSource is "default"',
     path: ["mrpSource"],

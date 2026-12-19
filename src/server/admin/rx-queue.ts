@@ -10,6 +10,7 @@ import { getDb } from "../db/client.ts";
 import { HttpError } from "../http.ts";
 import { RX_STATUS_AWAITING_CONFIRM, rxRejectEffect, type RxRejectEffect } from "./rules.ts";
 import { ORDERS_COLLECTION, type OrderDoc } from "../orders/orders.ts";
+import { stripsOf } from "../orders/rules.ts";
 import type { OrderStatus, PaymentMethod, PaymentStatus } from "../orders/status.ts";
 import { itemsLabel } from "../orders/view.ts";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc, getRxById } from "../prescriptions/prescriptions.ts";
@@ -78,7 +79,7 @@ export type RxStaffView = Omit<RxQueueRow, "orders"> & {
     method: PaymentMethod;
     paymentStatus: PaymentStatus;
     payablePaise: number;
-    lines: { name: string; packLabel: string; qty: number }[];
+    lines: { name: string; packLabel: string; stripsPerPack: number; qty: number }[];
   }[];
 };
 
@@ -212,7 +213,12 @@ export async function getRxForStaff(id: ObjectId, now: Date): Promise<RxStaffVie
       method: o.payment.method,
       paymentStatus: o.payment.status,
       payablePaise: o.totals.payablePaise,
-      lines: o.lines.map((l) => ({ name: l.name, packLabel: l.packLabel, qty: l.qty })),
+      lines: o.lines.map((l) => ({
+        name: l.name,
+        packLabel: l.packLabel,
+        stripsPerPack: stripsOf(l),
+        qty: l.qty,
+      })),
     })),
   };
 }

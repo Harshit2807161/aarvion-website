@@ -3,10 +3,11 @@ import { z } from "zod";
 import { plainText } from "../account/addresses.ts";
 import type { UserDoc } from "../auth/users.ts";
 import { mergeGuestCart, type CartView } from "../cart/service.ts";
+import { getPurchasableBySlugs } from "../catalogue/queries.ts";
 import { applyTransition, findOrderForUser, type OrderDoc } from "./orders.ts";
 import { checkBeforeCancel } from "./payment.ts";
 import { executeRefund } from "./refunds.ts";
-import { CANCEL_NOTE_MAX, CANCEL_REASONS } from "./rules.ts";
+import { CANCEL_NOTE_MAX, CANCEL_REASONS, reorderQty } from "./rules.ts";
 import { RX_REJECTED_CANCEL_REASON } from "./status.ts";
 import { log } from "../log.ts";
 
@@ -107,6 +108,7 @@ async function refundAfterCancel(orderId: ObjectId, now: Date): Promise<void> {
  * Puts the user's order's lines in their cart by the guest-merge rule (`mergeGuestCart`): the
  * larger quantity per slug, cut at 20 packs (`trimmed`; a full cart takes no new pack, and a
  * bigger line can cut the user's own last one), retired products dropped and listed in `removed`.
+ * A line sold in another pack size is matched by its tablets (`reorderQty`).
  * Idempotent, so a double tap does not double the cart.
  */
 export async function reorder(i: {
@@ -118,6 +120,10 @@ export async function reorder(i: {
 > {
   const order = await findOrderForUser(i.number, i.user._id);
   if (!order) return { ok: false, error: "not_found" };
-  const lines = order.lines.map(({ slug, qty }) => ({ slug, qty }));
+  const now = await getPurchasableBySlugs(order.lines.map((l) => l.slug));
+  const lines = order.lines.map((l) => {
+    const p = now.get(l.slug);
+    return { slug: l.slug, qty: p ? reorderQty(l, p.packLabel) : l.qty };
+  });
   return { ok: true, cart: await mergeGuestCart(i.user._id, lines, i.now) };
 }

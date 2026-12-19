@@ -55,6 +55,7 @@ describe("ProductJson", () => {
 
   it.each([
     ["mrp below minimum", { mrpPaise: 2099 }, "mrpPaise"],
+    ["a strip whose count cannot be read", { packLabel: "Strip of ten tablets" }, "packLabel"],
     ["hero not in images", { heroImage: "assets/products/original/nope.webp" }, "heroImage"],
     ["H without rx", { schedule: "H", rxRequired: false }, "rxRequired"],
     ["H1 without rx", { schedule: "H1", rxRequired: false }, "rxRequired"],

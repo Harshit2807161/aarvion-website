@@ -1,4 +1,5 @@
 import type { StaffOrderRow } from "@/server/admin/orders";
+import { pickText, type OrderLine } from "@/server/orders/rules";
 import type { OrderStatus } from "@/server/orders/status";
 import { ADMIN_COPY } from "./admin-copy";
 
@@ -55,4 +56,23 @@ export function PayChip({
         ? "warn"
         : "neutral";
   return <span className={`chip ${tone}`}>{payWords(order)}</span>;
+}
+
+/**
+ * What to take off the shelf for a line, with the packs it was sold as underneath. One cell, on two
+ * lines: as neighbouring columns "2" and "2 strips" read as "22 strips".
+ */
+export function PickCell({
+  line,
+}: {
+  line: Pick<OrderLine, "packLabel" | "stripsPerPack" | "qty">;
+}) {
+  return (
+    <>
+      <strong>{pickText(line)}</strong>
+      <span className="muted" style={{ display: "block", fontSize: "0.75rem" }}>
+        {COPY.packs(line.qty)}
+      </span>
+    </>
+  );
 }

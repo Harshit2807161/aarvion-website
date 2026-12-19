@@ -286,7 +286,10 @@ describe("GET /api/admin/prescriptions/[id]", () => {
       ],
     });
     expect(view.review.byName).toMatch(/^Staff /);
-    expect(view.orders[0].lines[0].packLabel).toEqual(expect.any(String));
+    expect(view.orders[0].lines[0]).toMatchObject({
+      packLabel: "Strip of 14 tablets",
+      stripsPerPack: order.lines[0]!.stripsPerPack,
+    });
   });
 
   it("404s a malformed or unknown id with the same body", async () => {

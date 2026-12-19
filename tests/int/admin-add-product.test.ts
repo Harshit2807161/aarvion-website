@@ -110,7 +110,12 @@ describe("POST /api/admin/products without a photo", () => {
     const res = await create(body([], { imageSource: "placeholder" }));
     expect(res.status).toBe(201);
     const { product } = await res.json();
-    expect(product).toMatchObject({ slug: SLUG, active: false, imageSource: "placeholder", needsPhotoSwap: true });
+    expect(product).toMatchObject({
+      slug: SLUG,
+      active: false,
+      imageSource: "placeholder",
+      needsPhotoSwap: true,
+    });
     const doc = (await productDoc(SLUG))!;
     expect(doc.images).toHaveLength(1);
     expect(doc.images[0]).toMatchObject({
@@ -125,7 +130,10 @@ describe("POST /api/admin/products without a photo", () => {
     for (const over of [
       { imageSource: "aarvion" },
       { imageSource: "win2age" },
-      { imageSource: "placeholder", cutout: "/media/products/vildage-m-50-1000/cutout-0a1b2c3d.webp" },
+      {
+        imageSource: "placeholder",
+        cutout: "/media/products/vildage-m-50-1000/cutout-0a1b2c3d.webp",
+      },
     ]) {
       const res = await create(body([], over));
       expect(res.status, JSON.stringify(over)).toBe(400);
@@ -194,6 +202,15 @@ describe("POST /api/admin/products", () => {
     expect(publish.status).toBe(200);
     expect(nextCache.revalidateTag).toHaveBeenCalledTimes(1);
     expect((await getProductBySlug(SLUG))!.name).toBe("Vildage-M 50/850");
+  });
+
+  it("refuses a strip label it cannot count (400 pack_unreadable)", async () => {
+    const res = await create(
+      body([], { imageSource: "placeholder", packLabel: "Strip of fifteen tablets" }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "pack_unreadable" });
+    expect(await productDoc(SLUG)).toBeNull();
   });
 
   it("stores a null MRP as the default 40400 with mrpSource default, and a cutout", async () => {

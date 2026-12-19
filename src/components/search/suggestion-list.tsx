@@ -91,7 +91,7 @@ function Options({ id, items, tokens, active, onChoose, emptyText, optionId }: P
               {p.salt} · {p.pack}
             </span>
           </span>
-          <PriceInline mrpPaise={p.mrpPaise} />
+          <PriceInline mrpPaise={p.mrpPaise} packLabel={p.packLabel} />
         </li>
       ))}
     </ul>

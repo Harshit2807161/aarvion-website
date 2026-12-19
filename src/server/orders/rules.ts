@@ -7,7 +7,7 @@
 import type { ProductImage } from "@/server/catalogue/schema";
 import type { PricedLine } from "@/server/cart/service";
 import { cartTotals, type CartTotals } from "@/server/catalogue/cart-totals";
-import { sellingPricePaise } from "@/server/catalogue/pricing";
+import { readPack, saleUnit, stripsPerPack } from "@/server/catalogue/pricing";
 import { isRxValidOn, RX_UNUSED_MS, type RxSnapshot } from "@/server/prescriptions/validity";
 import type { OrderStatus } from "./status";
 
@@ -78,13 +78,43 @@ export type OrderLine = {
   name: string;
   packLabel: string;
   rxRequired: boolean;
+  /**
+   * Strips in one of the `qty` packs. Absent on an order placed before packs held several strips:
+   * one strip (`stripsOf`). A bottle is 1.
+   */
+  stripsPerPack?: number;
+  /** The MRP of one whole pack, and what it was sold at. Frozen. */
   mrpPaise: number;
   unitPaise: number;
   qty: number;
   image: ProductImage;
 };
 
-/** The lines as stored on an order, with the unit price frozen, and their totals. */
+/** Strips in one pack of a stored line. */
+export const stripsOf = (l: { stripsPerPack?: number }): number => l.stripsPerPack ?? 1;
+
+type Counted = { packLabel: string; stripsPerPack?: number; qty: number };
+
+/** What staff take off the shelf for a line: "6 strips (60 tablets)", or "2 × 10 ml". */
+export function pickText(l: Counted): string {
+  const n = l.qty * stripsOf(l);
+  const pack = readPack(l.packLabel);
+  if (!pack?.count) return `${n} × ${l.packLabel}`;
+  return `${n} ${n === 1 ? "strip" : "strips"} (${n * pack.count} ${pack.noun})`;
+}
+
+/**
+ * How many of today's packs (`packLabel`) give at least the tablets a past line held, so ordering
+ * 3 single strips again does not put 3 packs of 3 strips in the cart.
+ */
+export function reorderQty(l: Counted, packLabel: string): number {
+  const then = readPack(l.packLabel);
+  const now = readPack(packLabel);
+  if (!then?.count || !now?.count) return l.qty;
+  return Math.ceil((l.qty * stripsOf(l) * then.count) / (stripsPerPack(packLabel) * now.count));
+}
+
+/** The lines as stored on an order, with the pack, its MRP and its price frozen, and their totals. */
 export function snapshotLines(lines: readonly PricedLine[]): {
   lines: OrderLine[];
   totals: CartTotals;
@@ -95,8 +125,7 @@ export function snapshotLines(lines: readonly PricedLine[]): {
       name: l.name,
       packLabel: l.packLabel,
       rxRequired: l.rxRequired,
-      mrpPaise: l.mrpPaise,
-      unitPaise: sellingPricePaise(l.mrpPaise),
+      ...saleUnit(l),
       qty: l.qty,
       image: l.image,
     })),

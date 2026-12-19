@@ -165,9 +165,14 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 
 **Prices**
 
-- Selling price = MRP − ₹20, in integer paise, computed only by `sellingPricePaise(mrpPaise)`
+- Selling price = MRP − ₹20, in integer paise, computed only by `saleUnit({ mrpPaise, packLabel })`
   in [src/server/catalogue/pricing.ts](src/server/catalogue/pricing.ts). It is derived at read
-  time and never stored. MRP must be at least ₹21 (2100 paise).
+  time and never stored (an order line freezes it). MRP must be at least ₹21 (2100 paise).
+- A product's `mrpPaise` and `packLabel` are per strip or bottle. What a customer buys is the sale
+  unit: `saleUnit` gives its strips, MRP and price, and every price, MRP, line and total goes through
+  it. A label that names a strip but not as "Strip of N tablets|capsules" is refused (`readPack`).
+  Staff see strips to pack (`pickText`), never only the number of packs. A line stored without
+  `stripsPerPack` is one strip.
 - A pack whose MRP is unknown gets ₹404 (`DEFAULT_MRP_PAISE = 40400`, price ₹384), with
   `mrpSource: "default"`.
 - % off is floored, never rounded up: use `percentOff(mrpPaise)` in `pricing.ts`, never inline the maths in UI code. No headline, banner, section or
@@ -484,7 +489,7 @@ A change is done only when all of these hold:
 
 ## Do not
 
-- Do not store, hard-code or recompute a price outside `sellingPricePaise()`; never write
+- Do not store, hard-code or recompute a price outside `saleUnit()`; never write
   `- 2000` in UI code.
 - Do not let mocks, `/dev/*` routes or `ALLOW_MOCKS_IN_PROD_BUILD` reach production.
 - Do not log codes, tokens, phone numbers, emails or prescription content, and do not call

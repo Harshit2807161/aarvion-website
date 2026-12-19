@@ -2,7 +2,7 @@ import type { WithId } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "./collections.ts";
 import { compareVariants } from "./order.ts";
-import { sellingPricePaise } from "./pricing.ts";
+import { readPack, saleUnit } from "./pricing.ts";
 import { matchesTokens, queryTokens } from "./search.ts";
 import { Slug, type Category, type Product, type ProductImage } from "./schema.ts";
 
@@ -11,6 +11,7 @@ export type PublicProduct = Omit<
   "internalNotes" | "mrpSource" | "createdAt" | "updatedAt"
 > & {
   id: string;
+  /** Our price for one pack as sold (`saleUnit`), not for one strip. */
   pricePaise: number;
 };
 
@@ -24,9 +25,12 @@ export function toPublicProduct(doc: WithId<Product>): PublicProduct {
   return {
     ...(pub as Omit<Product, "internalNotes" | "mrpSource" | "createdAt" | "updatedAt">),
     id: _id.toHexString(),
-    pricePaise: sellingPricePaise(doc.mrpPaise),
+    pricePaise: saleUnit(doc).unitPaise,
   };
 }
+
+/** A label the sale unit cannot be read from is never shown or sold: staff fix it first (`admin.ts`). */
+const sellable = (d: Product) => readPack(d.packLabel) !== null;
 
 async function categories() {
   const db = await getDb();
@@ -80,7 +84,9 @@ export async function listProducts(
     .find({ active: true, category: (opts.category ?? { $in: live }) as Product["category"] })
     .sort({ sortOrder: 1, name: 1 })
     .toArray();
-  return docs.filter((d) => !tokens || matchesTokens(d, tokens)).map(toPublicProduct);
+  return docs
+    .filter((d) => sellable(d) && (!tokens || matchesTokens(d, tokens)))
+    .map(toPublicProduct);
 }
 
 export async function getProductBySlug(slug: string): Promise<PublicProduct | null> {
@@ -94,7 +100,7 @@ export async function getProductBySlug(slug: string): Promise<PublicProduct | nu
     active: true,
     category: { $in: live as Product["category"][] },
   });
-  return doc ? toPublicProduct(doc) : null;
+  return doc && sellable(doc) ? toPublicProduct(doc) : null;
 }
 
 export async function getFamily(familySlug: string): Promise<PublicProduct[]> {
@@ -110,7 +116,7 @@ export async function getFamily(familySlug: string): Promise<PublicProduct[]> {
       category: { $in: live as Product["category"][] },
     })
     .toArray();
-  return docs.sort(compareVariants).map(toPublicProduct);
+  return docs.filter(sellable).sort(compareVariants).map(toPublicProduct);
 }
 
 /** What a cart line shows: the product facts, its current MRP and one image. */
@@ -144,7 +150,7 @@ export async function getPurchasableBySlugs(
   )
     .find({ slug: { $in: valid }, active: true, category: { $in: live as Product["category"][] } })
     .toArray();
-  for (const d of docs) {
+  for (const d of docs.filter(sellable)) {
     out.set(d.slug, {
       slug: d.slug,
       name: d.name,

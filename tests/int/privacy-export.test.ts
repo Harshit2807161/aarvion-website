@@ -161,6 +161,7 @@ describe("GET /api/account/privacy/export", () => {
     expect(body.orders[0].lines[0]).toEqual({
       name: order.lines[0]!.name,
       packLabel: order.lines[0]!.packLabel,
+      stripsPerPack: order.lines[0]!.stripsPerPack,
       qty: 2,
       unitPaise: order.lines[0]!.unitPaise,
     });
