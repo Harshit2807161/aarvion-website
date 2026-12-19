@@ -123,11 +123,11 @@ JOBS = {
     },
     "eye": {
         "packs": [
-            # back pedestal: about 85% of the front packs' scale, so size recedes with depth;
-            # every eye pack takes the scene's dappled leaf light and its softness
-            ("sysnet-ultra", 1452, 396, 116, {"light": -1, "cast": 60, "haze": 0.07, "haze_rgb": (205, 218, 206), "relit": 1.8, "soft": 1.0}),
-            ("hyloage", 1030, 490, 184, {"light": -1, "cast": 60, "relit": 1.8, "soft": 0.7}),
-            ("hyloage-pg", 1232, 490, 180, {"light": -1, "cast": 60, "relit": 1.8, "soft": 0.7}),
+            # back pedestal: about 85% of the front packs' scale, so size recedes with depth.
+            # Lit like the Sacuwin packs (no relight, blur or heavy haze), so they read solid.
+            ("sysnet-ultra", 1452, 396, 116, {"light": -1, "cast": 60, "haze": 0.03}),
+            ("hyloage", 1030, 490, 184, {"light": -1, "cast": 60}),
+            ("hyloage-pg", 1224, 490, 180, {"light": -1, "cast": 60}),
         ],
         "desk_y": 150,
         "mob": (880, 210, 800, 450),

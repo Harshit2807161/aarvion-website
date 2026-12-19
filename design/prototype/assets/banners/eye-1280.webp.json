@@ -1,6 +1,6 @@
 {
  "prompt": "Composite, not generated as one image. Scene: assets/banners/store/eye-scene.png (gpt-image-2.5-flare, run in Figma; Figma file dlvnZAbqR9Vbnk3Sg7Eixi, node 4:2; generation prompt not recorded; no products, text or logos in it). Real pack cutouts placed by scripts/composite_store_banners.py: sysnet-ultra, hyloage, hyloage-pg.",
- "createdAt": "2026-12-19T08:06:14.000Z",
+ "createdAt": "2026-12-19T08:53:31.000Z",
  "file": "eye-1280.webp",
  "origin": "AI-generated scene with real product photographs composited on top",
  "scene": "assets/banners/store/eye-scene.png",
@@ -28,7 +28,7 @@
   420
  ],
  "encode": "Pillow WebP quality 86 method 6",
- "bytes": 33228,
+ "bytes": 36820,
  "text": "none baked in; headline, line and button are live HTML",
  "date": "2026-12-19"
 }
