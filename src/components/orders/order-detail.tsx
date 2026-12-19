@@ -71,6 +71,9 @@ type Head = { title: string; sub: string };
 
 const rxNeeded = (o: OrderView) => o.timeline.some((s) => s.key === "rx");
 const prepaid = (o: OrderView) => o.payment.method === "prepaid";
+/** A rejected prescription cancelled it (`RX_REJECTED_CANCEL_REASON`, owner 2026-12-19). */
+const rxRejected = (o: OrderView) =>
+  o.status === "cancelled" && o.cancel?.reason === "prescription_rejected";
 
 function headOf(o: OrderView, confirming: boolean): Head {
   const amount = formatRupees(o.totals.payablePaise);
@@ -118,7 +121,7 @@ function headOf(o: OrderView, confirming: boolean): Head {
         else if (o.payment.status === "pending") sub = h.maybePaid;
         else sub = h.refunding(amount);
       }
-      return { title: h.title, sub };
+      return { title: h.title, sub: rxRejected(o) ? `${h.rxRejected} ${sub}` : sub };
     }
   }
 }
@@ -539,6 +542,26 @@ export function OrderDetail() {
                           {C.actions.cancel}
                         </Button>
                       ) : null}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+              {rxRejected(order) ? (
+                <div className="note note--hold">
+                  <Icon name="alert" size={22} />
+                  <div>
+                    <b>{C.rxRejected.lead}</b>{" "}
+                    {order.rx?.rejection && order.rx.rejection.reason !== "other"
+                      ? RX_REJECT_REASONS[order.rx.rejection.reason] + " "
+                      : ""}
+                    {C.rxRejected.again}
+                    <div className="note-actions">
+                      <Link
+                        className={buttonClass({ variant: "forest", size: "sm" })}
+                        href={ROUTES.uploadRx}
+                      >
+                        {C.actions.uploadRx}
+                      </Link>
                     </div>
                   </div>
                 </div>

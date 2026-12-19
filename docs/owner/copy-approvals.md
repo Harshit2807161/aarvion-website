@@ -551,3 +551,11 @@ All awaiting owner approval.
 - [ ] Terms: "If we cannot approve the prescription, the order is cancelled and your payment is refunded in full." and, without online payment, "If we cannot approve the prescription, the order is cancelled."
 - [ ] Staff report after a decision (`rx.review.report`): "Cancelled <order>. Refund requested." (or the other refund words), "Cancelled <order>. No payment to refund."; not cancelled: "the gateway could not say whether it was paid. If a payment arrives, the order is cancelled and refunded. Check it under Queues."
 - [ ] Staff labels: reason "Prescription rejected"; message "Cancelled: prescription rejected"
+
+## Build D4: the pages for a rejected prescription (2026-12-19)
+
+All awaiting owner approval.
+- [ ] Order page (`order-copy.ts`): under "Order cancelled", "We couldn’t approve the prescription for this order." before the money sentence; the note "We couldn’t approve your prescription, so this order is cancelled. <the reason> To order again, upload a new prescription, then use Re-order on this page." with the button "Upload a new prescription"
+- [ ] Order timeline: "Prescription not approved" with the reason; "We couldn’t approve the prescription, so the order was cancelled."
+- [ ] Wording that named a pharmacist as the decider now says "we": on hold "We couldn’t approve it, so nothing has been packed."; "Upload a newer one and we will check it again."; the reason `other` "We couldn’t approve this prescription."; checkout "We couldn’t accept this prescription."
+- [ ] Staff confirmation (`rx.review.ask`): "Reject this prescription?" / "Revoke this approval?"; "<order> is cancelled and <₹X> is refunded to the customer."; "<order> is cancelled. It is not paid yet; a payment that arrives later is refunded."; "<order> is cancelled. It is cash on delivery, so nothing has been paid."; "<order> is already confirmed, so it goes on hold. If nothing is resolved in 7 days it is cancelled and refunded."; "<order> is not changed (<status>)."; "The customer gets one message for each order. This cannot be undone."; "No open order is linked to it."; buttons "Yes, reject", "Yes, revoke", "Not now"; under the form "Next you see what happens to each linked order."
