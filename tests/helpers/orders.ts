@@ -60,15 +60,15 @@ export async function seedOrder(overrides: Partial<OrderDoc> = {}): Promise<Orde
     { ...product, image: product.cutout ?? product.images[0]!, qty: 2 },
   ]);
   const rxId = "rxId" in overrides ? overrides.rxId! : (await seedRx(userId))._id;
-  seq += 1;
+  const n = ++seq; // taken before any await: parallel seeds must not share a number
   // Order messages go on the channels the account has, so an order of a user nobody made still
   // needs one: a customer with a verified phone and email (an existing user is left as it is).
   await (await getDb()).collection<UserDoc>("users").updateOne(
     { _id: userId },
     {
       $setOnInsert: {
-        phone: `+9197${String(20_000_000 + seq).padStart(8, "0")}`,
-        email: `orders-${seq}@example.com`,
+        phone: `+9197${String(20_000_000 + n).padStart(8, "0")}`,
+        email: `orders-${n}@example.com`,
         phoneVerifiedAt: now,
         emailVerifiedAt: now,
         role: "customer",
@@ -81,7 +81,7 @@ export async function seedOrder(overrides: Partial<OrderDoc> = {}): Promise<Orde
   );
   const doc: OrderDoc = {
     _id: new ObjectId(),
-    number: `AAR-2611-${String(seq).padStart(5, "0")}`,
+    number: `AAR-2611-${String(n).padStart(5, "0")}`,
     userId,
     idempotencyKey: randomUUID(),
     cartRev: 1,
