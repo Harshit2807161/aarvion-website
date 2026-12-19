@@ -26,7 +26,7 @@ import { addVerifiedEmail, placeInput, seedOrder, seedRx, seedShopper } from "..
  * An order that goes live after its Rx was rejected (D4 review I1): a prepaid payment captured
  * after the rejection, or a COD placement whose transaction runs after it. Both read the Rx under
  * the Rx lock inside their own transaction and land the order `on_hold` with
- * `prescription_not_approved`, so the customer gets `rx_rejected` and reconcile's 7-day
+ * `prescription_not_approved`, so the customer gets `on_hold` and reconcile's 7-day
  * auto-cancel (with refund) applies. A rejection that commits after them is the decision's
  * cascade (`admin/rx-review.ts`).
  */
@@ -154,10 +154,10 @@ describe("a payment captured after the Rx was rejected", () => {
       { from: "placed", to: "on_hold", by: "system" },
     ]);
     expect(await outbox(order._id)).toEqual([
-      "order_placed:email",
-      "order_placed:sms",
       "on_hold:email",
       "on_hold:sms",
+      "order_placed:email",
+      "order_placed:sms",
     ]);
   });
 
@@ -202,10 +202,10 @@ describe("a COD placement whose Rx is rejected after the checks", () => {
       },
     ]);
     expect(await outbox(held._id)).toEqual([
-      "order_placed:email",
-      "order_placed:sms",
       "on_hold:email",
       "on_hold:sms",
+      "order_placed:email",
+      "order_placed:sms",
     ]);
     // The placement still committed as a whole: the cart is cleared, both rows are written.
     expect(await readCart(s.user._id)).toMatchObject({ lines: [] });

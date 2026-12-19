@@ -645,10 +645,10 @@ describe("an order that goes live after the rejection (review I1)", () => {
     expect(after).toMatchObject({ status: "on_hold", payment: { status: "refund_pending" } });
     expect(lastReason(after)).toBe("prescription_not_approved");
     expect(await outbox(o)).toEqual([
-      "order_placed:email",
-      "order_placed:sms",
       "on_hold:email",
       "on_hold:sms",
+      "order_placed:email",
+      "order_placed:sms",
     ]);
   });
 
