@@ -930,6 +930,12 @@ Copied from the Phase H execution ledger ([phase-h-ledger.md](phase-h-ledger.md)
 - Ruling (H16 flake policy): CI keeps Playwright `retries: 1`, and the e2e job publishes every flaky test (failed, then passed on retry) in the job summary without failing the job, so a flake is seen and triaged instead of hidden. The heavy `sharp` unit tests get 20 s each, like `file-check.test.ts`, never a global timeout raise.
 - Ruling (H16): the unidentified K+R local e2e failure (logo preload suspected) has not recurred since K+R and is closed as not reproduced; a flaky report on the same spec reopens it.
 
+**Owner-decision build D1 (2026-12-19)**
+- Ruling: the "registered business name/address" the owner chose not to show is the postal address in the footer, contact page and policies. The store's trading name and the city stay; product pages keep the marketer's name and address exactly as the packs print them (Legal Metrology) — cost if wrong: one line per page.
+- Ruling: `/legal/grievance` keeps its URL and is titled "Complaints"; it names no officer and promises no response time — cost if wrong: one page.
+- Ruling: every deletable kind of personal data is at most 180 days (supersedes the H10 periods): unused reviewed prescriptions (was 2 years), closed deletion requests (was 3 years) and the sign-in, account and data-download audit rows (were 8 years). The other audit rows stay 8 years with the orders and dispensing records they explain; orders and the prescriptions they use are never deleted by a job; a prescription still waiting for review is kept until reviewed — cost if wrong: one constant and one index name each, but a deleted record cannot be restored.
+- Ruling: `RETENTION_NOTICE_APPROVED` is gone: the privacy page always lists the inventory's notices, so the policy cannot differ from what the store deletes — cost: none.
+
 ## Build D4: rejected prescriptions and the admin role (2026-12-19)
 
 - **Ruling (owner): an admin holds every capability, `rx.decide` included, without a registration number**; a pharmacist account still needs one, and operations keep their limits. Supersedes the Phase D capability ruling for admins. Cost if wrong: one condition in `can()`.

@@ -157,7 +157,7 @@ export function OrderingSteps({
                 </div>
                 <div>
                   <dt>From</dt>
-                  <dd>{`${SITE_CONFIG.legalName}, Patparganj, New Delhi 110092`}</dd>
+                  <dd>{`${SITE_CONFIG.storeName}, ${SITE_CONFIG.city}`}</dd>
                 </div>
                 <div>
                   <dt>Contents</dt>

@@ -11,53 +11,55 @@ import {
   type SiteConfig,
 } from "./site";
 
+const CARE = { phone: "+91 11 0000 0000", email: "care@example.test", hours: "9 AM to 5 PM" };
 const filled: SiteConfig = {
   ...SITE_CONFIG,
   drugLicenceNumbers: ["DL-1"],
-  registeredPharmacist: "A. Pharmacist",
-  grievanceOfficer: "B. Officer",
   gstin: "07AAAAA0000A1Z5",
-  customerCare: { phone: "+91 11 0000 0000", email: "care@example.test" },
+  customerCare: CARE,
 };
 
 describe("SITE_CONFIG", () => {
-  it("holds the owner-supplied identity and leaves every pending legal fact null", () => {
-    expect(SITE_CONFIG.legalName).toBe("Aarvion Pharmaceuticals");
-    expect(SITE_CONFIG.address).toEqual([
-      "Plot No. 70, Second Floor, Functional Industrial Estate,",
-      "Patparganj, New Delhi 110092",
-    ]);
-    expect(SITE_CONFIG.copyrightYear).toBe(2026);
-    expect(SITE_CONFIG.drugLicenceNumbers).toBeNull();
-    expect(SITE_CONFIG.registeredPharmacist).toBeNull();
-    expect(SITE_CONFIG.grievanceOfficer).toBeNull();
-    expect(SITE_CONFIG.gstin).toBeNull();
-    expect(SITE_CONFIG.customerCare).toBeNull();
-    expect(SITE_CONFIG.onlinePayments).toBe(false);
+  it("holds the legal facts the owner supplied on 2026-12-19", () => {
+    expect(SITE_CONFIG).toEqual({
+      storeName: "Aarvion Pharmaceuticals",
+      city: "New Delhi",
+      copyrightYear: 2026,
+      drugLicenceNumbers: ["WLF21B2025DL000397"],
+      gstin: "07AROPK1998E1ZD",
+      customerCare: {
+        phone: "+91 99119 70955",
+        email: "aarvionpharmaceuticals@gmail.com",
+        hours: "9 AM to 5 PM",
+      },
+      onlinePayments: false,
+    });
     expect(POLICY_VERSION).toBe("2026-12-19");
+  });
+
+  it("holds no pharmacist, grievance officer, registered name or address (owner decision)", () => {
+    expect(Object.keys(SITE_CONFIG).join(" ")).not.toMatch(/pharmacist|grievance|legal|address/i);
   });
 });
 
 describe("legal config", () => {
-  it("lists the 5 pending fields", () => {
-    expect(pendingLegalFields()).toEqual([
-      "drugLicenceNumbers",
-      "registeredPharmacist",
-      "grievanceOfficer",
-      "gstin",
-      "customerCare",
-    ]);
+  const empty: SiteConfig = {
+    ...SITE_CONFIG,
+    drugLicenceNumbers: null,
+    gstin: null,
+    customerCare: null,
+  };
+
+  it("has nothing pending, so the production gate no longer refuses on it", () => {
+    expect(pendingLegalFields()).toEqual([]);
+    expect(() => assertLegalConfigComplete()).not.toThrow();
   });
 
-  it("assertLegalConfigComplete throws a LegalConfigError naming all 5", () => {
-    expect(() => assertLegalConfigComplete()).toThrow(LegalConfigError);
-    try {
-      assertLegalConfigComplete();
-    } catch (e) {
-      const msg = (e as Error).message;
-      for (const f of pendingLegalFields()) expect(msg).toContain(f);
-      expect((e as Error).name).toBe("LegalConfigError");
-    }
+  it("assertLegalConfigComplete throws a LegalConfigError naming every unset field", () => {
+    const fields = ["drugLicenceNumbers", "gstin", "customerCare"];
+    expect(pendingLegalFields(empty)).toEqual(fields);
+    expect(() => assertLegalConfigComplete(empty)).toThrow(LegalConfigError);
+    expect(() => assertLegalConfigComplete(empty)).toThrow(fields.join(", "));
   });
 
   it("does not throw for a filled config, which has nothing pending", () => {
@@ -73,12 +75,12 @@ describe("legal config", () => {
   });
 
   it("treats partial customer care details as pending", () => {
-    expect(
-      pendingLegalFields({ ...filled, customerCare: { phone: "+91 11 0000 0000", email: null } }),
-    ).toEqual(["customerCare"]);
-    expect(
-      pendingLegalFields({ ...filled, customerCare: { phone: null, email: "a@b.test" } }),
-    ).toEqual(["customerCare"]);
+    expect(pendingLegalFields({ ...filled, customerCare: { ...CARE, email: null } })).toEqual([
+      "customerCare",
+    ]);
+    expect(pendingLegalFields({ ...filled, customerCare: { ...CARE, phone: null } })).toEqual([
+      "customerCare",
+    ]);
   });
 
   it("legalValue shows the placeholder for null and the value otherwise", () => {

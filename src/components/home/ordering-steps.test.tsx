@@ -57,7 +57,7 @@ describe("OrderingSteps (static composition, C3)", () => {
     const c = setup();
     expect(c.querySelector(".label-fee dd")?.textContent).toBe("₹0");
     const dds = [...c.querySelectorAll(".label dd")].map((d) => d.textContent);
-    expect(dds).toContain(`${SITE_CONFIG.legalName}, Patparganj, New Delhi 110092`);
+    expect(dds).toContain(`${SITE_CONFIG.storeName}, ${SITE_CONFIG.city}`);
   });
 
   it("carries the film attributes the engine reads", () => {

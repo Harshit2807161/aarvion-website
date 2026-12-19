@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { Fact, LegalPage, LegalSection, legalMetadata } from "@/components/legal/legal-page";
+import { LegalPage, LegalSection, legalMetadata } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
-import { SITE_CONFIG } from "@/config/site";
 
 const SUB = "What a valid prescription is, how we check it, and how long it lasts.";
 
@@ -12,7 +11,6 @@ export const metadata = legalMetadata("Prescription policy", SUB);
  * listed medicine needs a prescription, so no sentence here may say so (findClaims guards it).
  */
 export default function PrescriptionPolicyPage() {
-  const { registeredPharmacist } = SITE_CONFIG;
   return (
     <LegalPage title="Prescription policy" sub={SUB}>
       <LegalSection title="The rule">
@@ -49,9 +47,6 @@ export default function PrescriptionPolicyPage() {
             by SMS or email; the order page says why.
           </li>
         </ul>
-        <p>
-          Pharmacist: <Fact value={registeredPharmacist} />
-        </p>
       </LegalSection>
 
       <LegalSection title="How long it is valid">
