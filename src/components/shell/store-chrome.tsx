@@ -4,13 +4,12 @@ import { CART_KNOWN_ID } from "@/components/cart/cart-known";
 import { CartPill } from "@/components/cart/cart-pill";
 import { CartSyncLoader } from "@/components/cart/cart-sync-loader";
 import { HeaderSearch } from "@/components/search/header-search";
-import { STRENGTH_CHIP_FAMILY, strengthChips } from "@/components/search/strength-chips";
 import { AnnounceBar } from "@/components/shell/announce-bar";
 import { CategoryBar } from "@/components/shell/category-bar";
 import { SkipLink } from "@/components/shell/skip-link";
 import { StoreFooter } from "@/components/shell/store-footer";
 import { StoreHeader } from "@/components/shell/store-header";
-import { getCachedCategories, getCachedFamily, getCachedProducts } from "@/lib/catalogue/cached";
+import { getCachedCategories, getCachedProducts } from "@/lib/catalogue/cached";
 
 /**
  * The customer chrome around a page: skip link, announcement line, sticky header, category bar,
@@ -33,7 +32,6 @@ export async function withStoreChrome(
   const known = Object.fromEntries(
     products.map((p) => [p.slug, { name: p.name, rx: p.rxRequired }]),
   );
-  const chips = strengthChips(await getCachedFamily(STRENGTH_CHIP_FAMILY));
   return (
     <>
       {/* usePathname suspends for a slug that was not prerendered; the fallback is the same link */}
@@ -47,11 +45,7 @@ export async function withStoreChrome(
         <SkipLink />
       </Suspense>
       <AnnounceBar />
-      <StoreHeader
-        search={<HeaderSearch chips={chips} />}
-        account={<AccountPill />}
-        cart={<CartPill />}
-      />
+      <StoreHeader search={<HeaderSearch />} account={<AccountPill />} cart={<CartPill />} />
       <CartSyncLoader slugs={slugs} />
       <script
         id={CART_KNOWN_ID}

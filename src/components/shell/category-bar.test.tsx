@@ -4,6 +4,7 @@ import { CATEGORY_LIST } from "@/server/catalogue/categories";
 import type { Category } from "@/server/catalogue/schema";
 import { mockPathname } from "../../../tests/helpers/navigation-mocks";
 import { CategoryBar } from "./category-bar";
+import { revealChip } from "./category-bar-link";
 
 const categories: Category[] = [
   { slug: "cardiology", name: "Heart care", status: "live", sortOrder: 0 },
@@ -108,5 +109,33 @@ describe("CategoryBar current page", () => {
     mockPathname.value = "/";
     const { container } = render(<CategoryBar categories={categories} />);
     expect(container.querySelector("[aria-current]")).toBeNull();
+  });
+});
+
+describe("revealChip (the phone chip row)", () => {
+  function row(chipLeft: number) {
+    const ul = document.createElement("ul");
+    ul.className = "catbar-in";
+    ul.style.paddingLeft = "16px";
+    const a = document.createElement("a");
+    ul.append(a);
+    document.body.append(ul);
+    Object.defineProperties(ul, { scrollWidth: { value: 1080 }, clientWidth: { value: 375 } });
+    const box = (left: number, width: number) => () => ({ left, right: left + width }) as DOMRect;
+    ul.getBoundingClientRect = box(0, 375);
+    a.getBoundingClientRect = box(chipLeft, 114);
+    return { ul, a };
+  }
+
+  it("scrolls the row so an off-screen current chip starts a gutter from the edge", () => {
+    const { ul, a } = row(813);
+    revealChip(a);
+    expect(ul.scrollLeft).toBe(797);
+  });
+
+  it("leaves the row alone when the chip already shows", () => {
+    const { ul, a } = row(120);
+    revealChip(a);
+    expect(ul.scrollLeft).toBe(0);
   });
 });

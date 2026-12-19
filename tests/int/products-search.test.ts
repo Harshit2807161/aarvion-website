@@ -64,6 +64,16 @@ describe("GET /api/products", () => {
     ]);
   });
 
+  it("flags typo matches as approximate, and only those", async () => {
+    const near = await hits("q=sacuwn");
+    expect(near.map((h) => [h.slug, h.approximate])).toEqual([
+      ["sacuwin-50", true],
+      ["sacuwin-100", true],
+      ["sacuwin-200", true],
+    ]);
+    expect((await hits("q=sacuwin")).some((h) => "approximate" in h)).toBe(false);
+  });
+
   it("filters by strength, alone or with a query", async () => {
     expect(await slugs("strength=50")).toEqual([
       "sacuwin-50",

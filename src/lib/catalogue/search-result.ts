@@ -1,4 +1,4 @@
-import { matchesTokens, queryTokens } from "@/server/catalogue/search";
+import { matchesTokens, normaliseSearchText, queryTokens } from "@/server/catalogue/search";
 import { sellingPricePaise } from "@/server/catalogue/pricing";
 import type { PublicProduct } from "@/server/catalogue/queries";
 import type { ProductImage } from "@/server/catalogue/schema";
@@ -21,6 +21,11 @@ export type SearchResult = {
   mrpPaise: number;
   pricePaise: number;
   image: ProductImage | null;
+  /**
+   * Only on a typo match: the name is close to the query, not a match for it. It may be a
+   * different medicine, so the search says so and never opens it on Enter alone.
+   */
+  approximate?: true;
 };
 
 /** Builds one search hit; the selling price always comes from sellingPricePaise. */
@@ -52,12 +57,43 @@ export function searchProducts(
 ): SearchResult[] {
   const tokens = queryTokens(q);
   if (tokens.length === 0 && strength === null) return [];
+  const hasStrength = (p: PublicProduct) =>
+    strength === null || strengthTokens(p.variantLabel).includes(strength);
+  const hits = products.filter((p) => matchesTokens(p, tokens) && hasStrength(p));
+  if (hits.length > 0) return hits.slice(0, MAX_RESULTS).map(toSearchResult);
+  // Only when the exact search finds nothing: a brand one typo away ("sacuwn", "hyloge").
   return products
-    .filter(
-      (p) =>
-        matchesTokens(p, tokens) &&
-        (strength === null || strengthTokens(p.variantLabel).includes(strength)),
-    )
+    .filter((p) => nearMatch(p, tokens) && hasStrength(p))
     .slice(0, MAX_RESULTS)
-    .map(toSearchResult);
+    .map((p) => ({ ...toSearchResult(p), approximate: true }));
+}
+
+/** Typo fallback only for words this long: shorter ones are one edit from too many brands. */
+const TYPO_MIN_LENGTH = 4;
+
+/**
+ * A product near a query: every token either matches as the exact search does, or (four letters
+ * or more) is one edit from the brand, the first word of the name ("sacuwin" in "Sacuwin 100").
+ * Deterministic and literal, like the exact search: no token becomes a regex.
+ */
+function nearMatch(p: PublicProduct, tokens: string[]): boolean {
+  const brand = normaliseSearchText(p.name).split(" ")[0] ?? "";
+  return tokens.every(
+    (t) => matchesTokens(p, [t]) || (t.length >= TYPO_MIN_LENGTH && withinOneEdit(t, brand)),
+  );
+}
+
+/**
+ * Whether `a` becomes `b` with at most one edit: a substitution, an insertion, a deletion or a
+ * swap of two neighbouring letters ("scauwin" for "sacuwin").
+ */
+export function withinOneEdit(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (i === a.length && i === b.length) return true;
+  const rest = (x: string, y: string) => a.slice(i + x.length) === b.slice(i + y.length);
+  if (a.length === b.length)
+    return rest("x", "x") || (a[i] === b[i + 1] && a[i + 1] === b[i] && rest("xx", "xx"));
+  return a.length > b.length ? rest("x", "") : rest("", "x");
 }
