@@ -1,6 +1,7 @@
 import type { ClientSession, ObjectId } from "mongodb";
 import { getDb } from "../db/client.ts";
 import { COD_CASH_DUE, ORDERS_COLLECTION, type OrderDoc } from "../orders/orders.ts";
+import { RX_PENDING_RETENTION_MS, RX_RETENTION_MS } from "./inventory.ts";
 import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "../prescriptions/prescriptions.ts";
 
 /**
@@ -30,18 +31,26 @@ export async function rxReferencedByOrder(
  * records that are kept and never reach the deletable ones behind them. It is a read-only hint:
  * the delete's own transaction (`retention.ts`) decides, with `rxReferencedByOrder`.
  */
-export async function unreferencedRxCandidates(cutoff: Date, limit: number, now: Date) {
+export async function unreferencedRxCandidates(limit: number, now: Date) {
   return (await getDb())
     .collection<RxDoc>(PRESCRIPTIONS_COLLECTION)
     .aggregate<Pick<RxDoc, "_id" | "status" | "file">>([
       {
         $match: {
-          createdAt: { $lte: cutoff },
+          createdAt: { $lte: new Date(now.getTime() - RX_RETENTION_MS) },
           // Never a prescription that can still be used: an approved one only after its validity
           // ended (`validUntil`, which never exceeds `rxDate` + 6 months, so this is at least as
           // late as `rxEnd`), whatever its age. A prepaid placement does not write the Rx, so the
           // in-transaction check alone cannot fence an order placed on a still-valid one.
-          $or: [{ status: "rejected" }, { status: "approved", validUntil: { $lte: now } }],
+          // A pending one waits a day longer than it can be used, for the same reason.
+          $or: [
+            { status: "rejected" },
+            { status: "approved", validUntil: { $lte: now } },
+            {
+              status: "pending",
+              createdAt: { $lte: new Date(now.getTime() - RX_PENDING_RETENTION_MS) },
+            },
+          ],
         },
       },
       { $sort: { createdAt: 1, _id: 1 } },

@@ -1,7 +1,13 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { getDeps } from "@/server/deps";
 import { createBulkEnquiry } from "@/server/enquiries/enquiries";
-import { BulkEnquiryInput, ENQUIRY_INBOX_CAP, ENQUIRY_IP_LIMIT } from "@/server/enquiries/rules";
+import {
+  BulkEnquiryInput,
+  ENQUIRY_ACK_LIMIT,
+  ENQUIRY_INBOX_CAP,
+  ENQUIRY_IP_LIMIT,
+} from "@/server/enquiries/rules";
 import { HttpError, jsonResponse, readJson, withErrors } from "@/server/http";
 import { log } from "@/server/log";
 import { clientIp, ipBucket } from "@/server/security/client-ip";
@@ -24,7 +30,8 @@ const FIELD_CODES: Record<string, string> = {
  * per IP (`enquiry:ip:<bucket>`, every post counts) → the honeypot (`website` filled: the same 201,
  * nothing stored or sent) → the inbox cap (`enquiry:inbox`, 20 emails an hour across all
  * enquiries) → store, and queue the inbox email in the same transaction while under the cap (past
- * it the enquiry is stored with `notified: false` and no email) → 201 `{ ok: true }`. The IP limit
+ * it the enquiry is stored with `notified: false` and no email), and the buyer's acknowledgement with
+ * it, at most one a day per address (`enquiry:ack:<hash>`; past it none is queued) → 201 `{ ok: true }`. The IP limit
  * is 429 `rate_limited` with `Retry-After`; nothing else refuses a buyer. Responses are `no-store`. Logs carry no field of the enquiry.
  */
 export const POST = withErrors(async (req) => {
@@ -50,7 +57,18 @@ export const POST = withErrors(async (req) => {
     return jsonResponse({ ok: true }, { status: 201 });
   }
   const notify = (await hitRateLimit({ key: "enquiry:inbox", ...ENQUIRY_INBOX_CAP, now })).allowed;
-  const id = await createBulkEnquiry(input, now, { notify });
+  // Counted per mailbox (`name+tag@` is `name@`), on a hash, so the limiter holds no address.
+  const mailbox = input.email.replace(/\+[^@]*@/, "@");
+  const acknowledge =
+    notify &&
+    (
+      await hitRateLimit({
+        key: `enquiry:ack:${createHash("sha256").update(mailbox).digest("hex")}`,
+        ...ENQUIRY_ACK_LIMIT,
+        now,
+      })
+    ).allowed;
+  const id = await createBulkEnquiry(input, now, { notify, acknowledge });
   log.info("enquiry stored", { enquiryId: id.toHexString(), notified: notify });
   return jsonResponse({ ok: true }, { status: 201 });
 });

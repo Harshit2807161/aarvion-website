@@ -70,7 +70,14 @@ export async function ensureIndexes(
       // NamespaceNotFound: the collection does not exist yet; createIndexes will make it.
       if ((err as { code?: number }).code !== 26) throw err;
     }
-    for (const name of dropped) await db.collection(collection).dropIndex(name);
+    for (const name of dropped) {
+      try {
+        await db.collection(collection).dropIndex(name);
+      } catch (err) {
+        // IndexNotFound: a run at the same time dropped it first.
+        if ((err as { code?: number }).code !== 27) throw err;
+      }
+    }
     const missing = specs.filter((s) => !existing.has(s.name));
     if (missing.length > 0) {
       await db.collection(collection).createIndexes(missing);

@@ -54,6 +54,8 @@ handoff row numbers). Tick them off here, in the PR or issue tracking the launch
 - `FILE_STORE=blob` and `BLOB_READ_WRITE_TOKEN` (the Production store's) must be set **before any
   `pnpm privacy erase`**: against production it refuses without both
   (`file_store_required`), because the files are not reachable from a laptop otherwise.
+- `ENQUIRY_INBOX` is `aarvionpharmaceuticals@gmail.com`. The store deletes an enquiry after 180 days, but
+  not its copy in that mailbox: the privacy policy says so, and the owner clears old ones by hand.
 - The privacy policy says the database is Atlas in Mumbai. If that changes, change the policy first.
 - Confirm the Vercel project runs `pnpm vercel-build` with no dashboard override, and that
   `check:rx-trace` stays a required CI check (handoff row 27).
@@ -186,8 +188,23 @@ change; confirm with `pnpm smoke:prod`). Then follow
 [handle-a-failed-deploy.md](handle-a-failed-deploy.md): fix forward on a `fix/` branch or open a
 revert PR; never force-push or reset `main`. After an Instant Rollback Vercel stops auto-assigning
 production domains to new deployments (check Vercel's current docs), so the fix-forward deploy
-will not go live until you **Promote** it too. Promote does not undo database changes: indexes are
-only ever added (a changed index gets a new name), so an older deployment keeps working.
+will not go live until you **Promote** it too. Promote does not undo database changes. Most index
+changes only add, so an older deployment keeps working.
+
+**Rolling back the 180-day retention (D1).** A revert alone leaves both TTL indexes deleting rows for
+good, and the older code's `pnpm db:indexes` then fails with `IndexOptionsConflict`. In this order:
+
+1. Stop the deletion first. Run each command by itself, once per database:
+
+   ```
+   mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); d.audit_logs.dropIndex("at_ttl_account_180d")'
+   mongosh "$MONGODB_URI" --quiet --eval 'const d = db.getSiblingDB(process.env.MONGODB_DB); d.privacy_requests.dropIndex("closedAt_ttl_180d")'
+   ```
+
+2. Promote the older deployment: its retention cron uses the older, longer prescription period.
+3. Revert the PRs, then run `pnpm db:indexes` from the reverted checkout. It creates the 3-year
+   `closedAt_ttl` again. `pnpm db:indexes --check` must then report no differences.
+4. Change `/legal/privacy` back too (the revert does). Rows already deleted come back only from a backup.
 
 ## Launch checklist
 
@@ -256,7 +273,7 @@ Preview gets its own, different values; the full rules are the gate table in
 | `SMS_PROVIDER` | `msg91`, with `MSG91_AUTH_KEY`, `MSG91_SENDER_ID` (six capitals) and `MSG91_TEMPLATES` (JSON with `otp` and all 11 templates) |
 | `EMAIL_PROVIDER` | `resend`, with `RESEND_API_KEY` (`re_…`) and `EMAIL_FROM` = `Name <address@your-domain>` (not `resend.dev`). `EMAIL_REPLY_TO` is optional but must be a valid email if set: the gate refuses any key the env schema refuses |
 | `PAYMENTS_PROVIDER` | `none` at a cash-on-delivery launch, or `razorpay` with `RAZORPAY_KEY_ID` (`rzp_live_…` once online payments are on), `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` |
-| `ENQUIRY_INBOX` | the inbox for bulk-order enquiries (handoff row 36) |
+| `ENQUIRY_INBOX` | `aarvionpharmaceuticals@gmail.com` (handoff row 36) |
 | `FILE_STORE` | `blob` (build and run time) |
 | `BLOB_READ_WRITE_TOKEN` | set by connecting the Production Blob store |
 

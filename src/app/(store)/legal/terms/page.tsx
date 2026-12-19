@@ -55,9 +55,7 @@ export default function TermsPage() {
         <p>
           A prescription is valid for 6 months from the date it was written, or until an earlier
           date the pharmacist records when approving it. It is judged on the date you place the
-          order, and checked again when the order is confirmed, packed and shipped. Those later
-          checks use the prescription attached to the order at the time, which can be a replacement
-          the pharmacist has approved.
+          order, and checked again when the order is confirmed, packed and shipped.
         </p>
       </LegalSection>
 
