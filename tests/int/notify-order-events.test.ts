@@ -224,13 +224,13 @@ describe("placement and capture", () => {
 });
 
 describe("staff and customer transitions", () => {
-  it("confirm sends rx_approved; hold sends rx_rejected; a real repeat of hold sends again", async () => {
+  it("confirm sends rx_approved; hold sends on_hold; a real repeat of hold sends again", async () => {
     const order = await codOrder();
     expect((await staff(order, { type: "hold", reason: "unreadable" })).ok).toBe(true);
     expect((await staff(order, { type: "confirm" })).ok).toBe(true);
     expect((await staff(order, { type: "hold", reason: "expired" })).ok).toBe(true);
 
-    expect((await messages({ type: "rx_rejected" })).map((d) => d.dedupeKey)).toEqual(
+    expect((await messages({ type: "on_hold" })).map((d) => d.dedupeKey)).toEqual(
       [...keysOf(order, 0), ...keysOf(order, 2)].sort(),
     );
     expect((await messages({ type: "rx_approved" })).map((d) => d.dedupeKey)).toEqual(

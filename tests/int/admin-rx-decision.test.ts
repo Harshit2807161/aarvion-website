@@ -1,6 +1,7 @@
 import { Collection, ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { requireStaff, type StaffContext } from "@/server/admin/guard";
+import { getRxForStaff } from "@/server/admin/rx-queue";
 import { decideRx, RxDecisionBody } from "@/server/admin/rx-review";
 import type { AuditEntry } from "@/server/audit";
 import type { StaffRole } from "@/server/auth/users";
@@ -195,6 +196,7 @@ describe("approve", () => {
       kind: "approved",
       by: staff.user._id.toHexString(),
       byName: staff.displayName,
+      byRole: "pharmacist",
       pharmacistRegNo: staff.user.staff!.pharmacistRegNo,
       attested: true,
       doctorName: DOCTOR,
@@ -280,6 +282,29 @@ describe("approve", () => {
   });
 });
 
+describe("an admin decides (owner, 2026-12-19)", () => {
+  it("without a registration number: the name and role are recorded, and no number", async () => {
+    const staff = await staffCtx("admin");
+    const [a, b] = [await pendingRx(), await pendingRx()];
+    const now = clock.now();
+    expect((await decideRx({ rxId: a._id, body: approve(), staff, now })).ok).toBe(true);
+    expect((await decideRx({ rxId: b._id, body: reject(), staff, now })).ok).toBe(true);
+    for (const id of [a._id, b._id]) {
+      expect((await rx(id)).review).toMatchObject({
+        by: staff.user._id.toHexString(),
+        byName: staff.displayName,
+        byRole: "admin",
+        pharmacistRegNo: null,
+      });
+    }
+    expect((await getRxForStaff(b._id, now))!.review).toMatchObject({
+      byName: staff.displayName,
+      byRole: "admin",
+      pharmacistRegNo: null,
+    });
+  });
+});
+
 describe("reject", () => {
   it("holds a placed order on a pending Rx with rx_rejected", async () => {
     const staff = await staffCtx();
@@ -304,6 +329,7 @@ describe("reject", () => {
       kind: "rejected",
       revoked: false,
       byName: staff.displayName,
+      byRole: "pharmacist",
       pharmacistRegNo: staff.user.staff!.pharmacistRegNo,
     });
     expect((await audits("rx.reject"))[0]).toMatchObject({
@@ -390,7 +416,7 @@ describe("reject", () => {
       meta: { revoked: true, reason: "patient_mismatch", moved: 2, untouched: 1 },
     });
     for (const o of [a, b]) {
-      expect(await outbox(o)).toEqual(["rx_rejected:email", "rx_rejected:sms"]);
+      expect(await outbox(o)).toEqual(["on_hold:email", "on_hold:sms"]);
     }
     expect(await outbox(c)).toEqual([]);
   });
@@ -467,14 +493,13 @@ describe("refusals", () => {
       error: "decision_conflict",
     });
 
-    // R5: the route lets pharmacists and admins in on rx.read; deciding needs a registration number.
+    // R5: the route lets pharmacists in on rx.read; deciding needs their registration number.
     const r = await pendingRx();
-    for (const nobody of [await staffCtx("pharmacist", { regNo: null }), await staffCtx("admin")]) {
-      expect(await decideRx({ rxId: r._id, body: reject(), staff: nobody, now })).toEqual({
-        ok: false,
-        error: "pharmacist_reg_required",
-      });
-    }
+    const nobody = await staffCtx("pharmacist", { regNo: null });
+    expect(await decideRx({ rxId: r._id, body: reject(), staff: nobody, now })).toEqual({
+      ok: false,
+      error: "pharmacist_reg_required",
+    });
     expect((await rx(r._id)).status).toBe("pending");
     expect(await (await db()).collection(AUDIT).countDocuments()).toBe(0);
   });
@@ -620,10 +645,10 @@ describe("an order that goes live after the rejection (review I1)", () => {
     expect(after).toMatchObject({ status: "on_hold", payment: { status: "refund_pending" } });
     expect(lastReason(after)).toBe("prescription_not_approved");
     expect(await outbox(o)).toEqual([
+      "on_hold:email",
+      "on_hold:sms",
       "order_placed:email",
       "order_placed:sms",
-      "rx_rejected:email",
-      "rx_rejected:sms",
     ]);
   });
 

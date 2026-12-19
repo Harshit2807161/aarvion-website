@@ -5,6 +5,7 @@
  * (operations never get them: ruling R16, their order views carry `{ id, status }` instead).
  */
 import { ObjectId, type Filter, type Sort } from "mongodb";
+import type { StaffRole } from "../auth/roles.ts";
 import { getDb } from "../db/client.ts";
 import { HttpError } from "../http.ts";
 import { RX_STATUS_AWAITING_CONFIRM } from "./rules.ts";
@@ -50,7 +51,10 @@ export type RxQueueRow = {
 export type RxStaffReview = {
   kind: RxReview["kind"];
   byName: string;
-  pharmacistRegNo: string;
+  /** Null on a decision recorded before the role was stored. */
+  byRole: StaffRole | null;
+  /** Null when the reviewer had none (an admin). */
+  pharmacistRegNo: string | null;
   at: string;
   doctorName?: string;
   doctorRegNo?: string;
@@ -185,6 +189,7 @@ export async function getRxForStaff(id: ObjectId, now: Date): Promise<RxStaffVie
       ? {
           kind: r.kind,
           byName: r.byName,
+          byRole: r.byRole ?? null,
           pharmacistRegNo: r.pharmacistRegNo,
           at: r.at.toISOString(),
           ...(r.kind === "approved"
