@@ -74,7 +74,7 @@ describe("findOrCreateUserByIdentifier", () => {
   it("writes the sign-up name and consents on insert only", async () => {
     const consents: UserConsents = {
       channel: "email",
-      termsPrivacy: { version: "2026-11-17", at: T },
+      termsPrivacy: { version: "2026-12-19", at: T },
       adult: { at: T },
       marketing: { optedIn: false, at: T },
     };

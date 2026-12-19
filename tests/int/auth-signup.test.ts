@@ -128,7 +128,7 @@ describe("sign-up on OTP verify", () => {
     expect(user?.name).toBe("Asha Rao");
     expect(user?.consents).toEqual({
       channel: "email",
-      termsPrivacy: { version: "2026-11-17", at: T },
+      termsPrivacy: { version: "2026-12-19", at: T },
       adult: { at: T },
       marketing: { optedIn: false, at: T },
     });

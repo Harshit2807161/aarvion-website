@@ -8,7 +8,7 @@
 export const LEGAL_PLACEHOLDER = "To be added";
 
 /** Version stamp of the policy copy; bump it when a policy page changes in substance. */
-export const POLICY_VERSION = "2026-11-17";
+export const POLICY_VERSION = "2026-12-19";
 
 export type SiteConfig = {
   legalName: string;

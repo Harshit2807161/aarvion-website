@@ -39,8 +39,8 @@ describe("LegalPage", () => {
     expect(h1.closest(".band")).not.toBeNull();
     expect(container.querySelector(".band-sub")?.textContent).toBe("How we use your data.");
     const article = container.querySelector(".work article.prose")!;
-    expect(article.textContent).toContain("Last updated 17 November 2026");
-    expect(article.querySelector("time")?.getAttribute("datetime")).toBe("2026-11-17");
+    expect(article.textContent).toContain("Last updated 19 December 2026");
+    expect(article.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-19");
     const section = article.querySelector("section")!;
     expect(section.querySelector("h2")?.textContent).toBe("Who we are");
     expect(section.textContent).toContain("body");
@@ -137,9 +137,9 @@ describe("Privacy policy", () => {
     const { container } = render(<PrivacyPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Privacy policy" })).toBeInTheDocument();
     expect(container.querySelector(".band-sub")?.textContent).toBe(sub);
-    expect(container.textContent).toContain("Last updated 17 November 2026");
+    expect(container.textContent).toContain("Last updated 19 December 2026");
     // The date is stated once, at the top (13b review).
-    expect(container.textContent!.split("17 November 2026")).toHaveLength(2);
+    expect(container.textContent!.split("19 December 2026")).toHaveLength(2);
     expect(privacyMetadata).toEqual({ title: "Privacy policy", description: sub });
   });
 
@@ -260,7 +260,7 @@ describe("Terms of use", () => {
     const { container } = render(<TermsPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Terms of use" })).toBeInTheDocument();
     expect(container.querySelector(".band-sub")?.textContent).toBe(sub);
-    expect(container.textContent).toContain("Last updated 17 November 2026");
+    expect(container.textContent).toContain("Last updated 19 December 2026");
     expect(termsMetadata).toEqual({ title: "Terms of use", description: sub });
   });
 
