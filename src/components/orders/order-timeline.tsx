@@ -2,7 +2,7 @@ import { Icon, type IconName } from "@/components/base/icon";
 import { formatIstDay, RX_REJECT_REASONS } from "@/components/rx/rx-page-copy";
 import { formatRupees } from "@/lib/format/rupees";
 import type { OrderView, TimelineStep } from "@/server/orders/view";
-import { CANCEL_REASON_LABELS, ORDER_COPY } from "./order-copy";
+import { CANCEL_REASON_LABELS, ORDER_COPY, unpaidRejected } from "./order-copy";
 import { formatIstStamp } from "./order-time";
 
 const S = ORDER_COPY.status;
@@ -18,7 +18,8 @@ export function OrderTimeline({
 }) {
   return (
     <ol className="tl" aria-label={S.heading}>
-      {order.timeline.map((s) => (
+      {/* No later step will happen to an unpaid order on a rejected prescription. */}
+      {(unpaidRejected(order) ? order.timeline.slice(0, 1) : order.timeline).map((s) => (
         <Step key={s.key} step={s} order={order} confirming={confirming} />
       ))}
     </ol>
@@ -92,7 +93,10 @@ function Step({
   // (`placed` and `rx` have their own in-progress titles.)
   const inProgress = state === "current" && key !== "placed" && key !== "rx";
 
-  if (key === "placed") {
+  if (key === "placed" && unpaidRejected(order)) {
+    title = S.checkingPayment;
+    body = S.cannotPay;
+  } else if (key === "placed") {
     title = unpaid ? S.steps.awaitingPayment : S.steps.placed;
     // An online order that is not confirmed paid never says "to pay": the payment may have been
     // sent (confirming), or taken (a cancelled order), so it says what the page says.

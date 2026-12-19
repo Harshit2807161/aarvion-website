@@ -503,7 +503,12 @@ describe("an online order", () => {
     const order = prepaid("pending_payment", { canPay: false, rx: orderViewOf("on_hold").rx });
     await show(order);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Prescription not approved");
-    expect(text()).not.toMatch(/pay now|to place it/i);
+    expect(text()).not.toMatch(/pay now|to place it|awaiting payment|waiting for|to pay online/i);
+    const steps = [...document.querySelectorAll(".tl-item")].map((s) => s.textContent);
+    expect(steps).toEqual(["Checking its paymentThis order can’t be paid for."]);
+    expect([...document.querySelectorAll(".tag")].map((t) => t.textContent)).toEqual(
+      expect.arrayContaining(["Prescription not approved", "Payment not confirmed"]),
+    );
     expect(screen.queryByRole("button", { name: "Pay now" })).toBeNull();
   });
 

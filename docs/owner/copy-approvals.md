@@ -607,4 +607,5 @@ All awaiting owner approval. Nothing attaches a new prescription to a placed ord
 - [ ] Timeline: "On hold: a question about your prescription"; "Contact customer care to settle it." (was "On hold: prescription not approved"; "Upload a newer one and we will check it again.")
 - [ ] A paid order on hold is tagged "Paid online" (was "Refund in progress": the refund starts only if the order is cancelled)
 - [ ] Staff: "The customer is asked to contact customer care." in the put-on-hold question, its answer and the lapsed-prescription hint (was "asked for a new prescription")
+- [ ] Order page, unpaid online order on a rejected prescription: status tag "Prescription not approved", payment tag "Payment not confirmed", and one timeline step, "Checking its payment" / "This order can’t be paid for." (was "Awaiting payment", "Waiting for payment", "<amount> to pay online")
 - Unchanged: the `on_hold` SMS and email. They say to see the order page or contact us, which is still right.

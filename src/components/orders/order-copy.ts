@@ -8,6 +8,7 @@
 import type { StatusTone } from "@/components/base/badge";
 import type { CancelReason } from "@/server/orders/rules";
 import type { OrderStatus } from "@/server/orders/status";
+import type { OrderView } from "@/server/orders/view";
 
 /** Said to a customer whose prepaid order was cancelled before the payment was confirmed. */
 const MAYBE_PAID =
@@ -128,6 +129,9 @@ export const ORDER_COPY = {
     rxHoldText: "Contact customer care to settle it.",
     // NEW (build D4): the rx and cancelled steps of an order a rejected prescription cancelled.
     rxRejected: "Prescription not approved",
+    // NEW: the one step of an unpaid order on a rejected prescription (never "to pay").
+    checkingPayment: "Checking its payment",
+    cannotPay: "This order can’t be paid for.",
     rxRejectedWhy: "We couldn’t approve the prescription, so the order was cancelled.",
     validUntil: (day: string) => `Valid until ${day}.`,
     paidOnline: (amount: string) => `Paid ${amount} online`,
@@ -295,6 +299,13 @@ export const ORDER_COPY = {
     doneRefund: " Your refund has started.",
   },
 } as const;
+
+/**
+ * An online order left unpaid on a rejected prescription (the gateway could not be asked when it
+ * was rejected): it can't be paid for and is about to be cancelled, so nothing may ask for money.
+ */
+export const unpaidRejected = (o: Pick<OrderView, "status" | "rx">): boolean =>
+  o.status === "pending_payment" && o.rx?.status === "rejected";
 
 /** The tag's colour for each status, on the order page's status panel and in the order list. */
 export const STATUS_TONE: Record<OrderStatus, StatusTone> = {
