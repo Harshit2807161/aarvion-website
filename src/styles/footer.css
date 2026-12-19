@@ -23,7 +23,7 @@
 .foot-col .foot-dl { margin-top: 14px; }
 .foot-dl div { display: grid; gap: 1px; }
 .foot-dl dt { color: var(--color-text-on-dark-muted); font-size: var(--text-xs); }
-.foot-dl dd { color: var(--color-white); }
+.foot-dl dd { color: var(--color-white); overflow-wrap: anywhere; }
 .foot-legal { margin-top: 40px; padding-top: 24px; border-top: 1px dashed rgb(255 255 255 / 0.22); }
 .foot-legal .foot-dl { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 32px; }
 .foot-pay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 24px; }

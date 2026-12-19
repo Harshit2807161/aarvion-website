@@ -258,7 +258,7 @@ Preview gets its own, different values; the full rules are the gate table in
 | `SMS_PROVIDER` | `msg91`, with `MSG91_AUTH_KEY`, `MSG91_SENDER_ID` (six capitals) and `MSG91_TEMPLATES` (JSON with `otp` and all 10 templates) |
 | `EMAIL_PROVIDER` | `resend`, with `RESEND_API_KEY` (`re_…`) and `EMAIL_FROM` = `Name <address@your-domain>` (not `resend.dev`). `EMAIL_REPLY_TO` is optional but must be a valid email if set: the gate refuses any key the env schema refuses |
 | `PAYMENTS_PROVIDER` | `none` at a cash-on-delivery launch, or `razorpay` with `RAZORPAY_KEY_ID` (`rzp_live_…` once online payments are on), `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` |
-| `ENQUIRY_INBOX` | `aarvionpharmaceuticals@gmail.com` (handoff row 36) |
+| `ENQUIRY_INBOX` | the inbox for bulk-order enquiries (handoff row 36) |
 | `FILE_STORE` | `blob` (build and run time) |
 | `BLOB_READ_WRITE_TOKEN` | set by connecting the Production Blob store |
 
