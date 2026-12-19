@@ -66,9 +66,9 @@ export function HeaderSearch() {
   const submitPending = useRef(false);
   // The listbox component once its chunk has arrived. Until then the panel shows no list, the
   // combobox has no options (aria-expanded false, no aria-controls), and what is typed stays in `q`.
-  const [List, setList] = useState<ComponentType<Parameters<typeof SuggestionListType>[0]> | null>(
-    null,
-  );
+  const [List, setList] = useState<ComponentType<
+    Parameters<typeof SuggestionListType>[0]
+  > | null>(null);
   const listLoading = useRef(false);
   function warm() {
     if (List || listLoading.current) return;

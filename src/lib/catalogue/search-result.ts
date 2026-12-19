@@ -78,13 +78,9 @@ const TYPO_MIN_LENGTH = 4;
  */
 function nearMatch(p: PublicProduct, tokens: string[]): boolean {
   const brand = normaliseSearchText(p.name).split(" ")[0] ?? "";
-  let typo = false;
-  for (const t of tokens) {
-    if (matchesTokens(p, [t])) continue;
-    if (t.length < TYPO_MIN_LENGTH || !withinOneEdit(t, brand)) return false;
-    typo = true;
-  }
-  return typo;
+  return tokens.every(
+    (t) => matchesTokens(p, [t]) || (t.length >= TYPO_MIN_LENGTH && withinOneEdit(t, brand)),
+  );
 }
 
 /**

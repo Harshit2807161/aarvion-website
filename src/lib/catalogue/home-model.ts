@@ -59,12 +59,7 @@ export type BentoTile = {
 };
 
 /** How many of the 4 columns each `tile-more` cell spans, for a row of 1 to 4 of them. */
-const MORE_SPANS: Record<number, readonly number[]> = {
-  1: [4],
-  2: [2, 2],
-  3: [1, 1, 2],
-  4: [1, 1, 1, 1],
-};
+const MORE_SPANS: Record<number, readonly number[]> = { 1: [4], 2: [2, 2], 3: [1, 1, 2], 4: [1, 1, 1, 1] };
 
 /**
  * [C26] The tiles: BENTO_LAYOUT's categories in its key order, then any other live category by
