@@ -8,7 +8,7 @@ import type { ProductImage } from "@/server/catalogue/schema";
 import type { PricedLine } from "@/server/cart/service";
 import { cartTotals, type CartTotals } from "@/server/catalogue/cart-totals";
 import { sellingPricePaise } from "@/server/catalogue/pricing";
-import { isRxValidOn, type RxSnapshot } from "@/server/prescriptions/validity";
+import { isRxValidOn, RX_UNUSED_MS, type RxSnapshot } from "@/server/prescriptions/validity";
 import type { OrderStatus } from "./status";
 
 /** Cash on delivery is allowed up to and including Rs 5,000. */
@@ -57,10 +57,19 @@ export function rxNeeded(lines: readonly { rxRequired: boolean }[]): boolean {
   return lines.some((l) => l.rxRequired);
 }
 
-/** Whether the Rx can authorise dispatch at `at`: pending is fine, approved must be in date. */
-export function rxUsableAt(rx: RxSnapshot, at: Date): "ok" | "rx_rejected" | "rx_expired" {
+/**
+ * Whether a new order may use the Rx at `at`: an approved one must be in date, and a pending one
+ * under `RX_UNUSED_MS` old. The retention run deletes an unused pending one a day after that, so an
+ * order judged here has committed long before its Rx could go: never widen this without that.
+ */
+export function rxUsableAt(
+  rx: RxSnapshot & { createdAt: Date },
+  at: Date,
+): "ok" | "rx_rejected" | "rx_expired" {
   if (rx.status === "rejected") return "rx_rejected";
-  if (rx.status === "pending") return "ok";
+  if (rx.status === "pending") {
+    return at.getTime() - rx.createdAt.getTime() < RX_UNUSED_MS ? "ok" : "rx_expired";
+  }
   return isRxValidOn(rx, at) ? "ok" : "rx_expired";
 }
 

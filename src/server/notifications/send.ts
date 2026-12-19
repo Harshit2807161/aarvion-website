@@ -14,6 +14,8 @@ import { ProviderError } from "../providers/provider-error.ts";
 import { maskEmail, maskPhone } from "../security/mask.ts";
 import { hitRateLimit } from "../security/rate-limit.ts";
 import {
+  ENQUIRY_ACK_TYPE,
+  ENQUIRY_NOTIFY_TYPE,
   lostEnquiryEmails,
   claimNext,
   originOf,
@@ -26,7 +28,13 @@ import {
 } from "./outbox.ts";
 import { NOTIFY_RATE, SEND_BATCH, STALE_AFTER_MS, retryAt, verifiedDestination } from "./rules.ts";
 import { assertSendable } from "./sendable.ts";
-import { DEV_ENQUIRY_INBOX, renderEmail, renderEnquiryEmail, renderSms } from "./templates.ts";
+import {
+  DEV_ENQUIRY_INBOX,
+  renderEmail,
+  renderEnquiryAck,
+  renderEnquiryEmail,
+  renderSms,
+} from "./templates.ts";
 
 /**
  * After this long a run claims no new message, so it ends inside the route's `maxDuration` (60 s)
@@ -91,17 +99,24 @@ const SKIPPED_NO_CHANNEL: Decision = {
 };
 
 /**
- * An enquiry email (B1), after the stale and sendable checks: to `ENQUIRY_INBOX`, or the dev sink
- * when that is unset and the email provider is the mock; `skipped` `no_channel` when there is no
- * inbox or the enquiry is gone (erased, or past its TTL). No per-user rate limit: the route limits
- * enquiries per IP, and the inbox cap limits their emails.
+ * An enquiry email, after the stale and sendable checks. The inbox's (B1) goes to `ENQUIRY_INBOX`, or
+ * the dev sink when that is unset and the email provider is the mock; the acknowledgement (D1) goes
+ * to the buyer's address. `skipped` `no_channel` when there is no address (no inbox, or an erase
+ * removed the buyer's) or the enquiry is gone (erased, or past its TTL). No per-user rate limit: the
+ * route limits enquiries per IP, the inbox cap limits their emails and `ENQUIRY_ACK_LIMIT` limits
+ * acknowledgements per address.
  */
 async function decideEnquiry(msg: EnquiryNotificationDoc, now: Date): Promise<Decision> {
   const deps = getDeps();
-  const to = getEnv().ENQUIRY_INBOX ?? (deps.email.kind === "mock" ? DEV_ENQUIRY_INBOX : null);
-  const enquiry = to ? await findEnquiry(msg.enquiryId) : null;
-  if (!to || !enquiry) return SKIPPED_NO_CHANNEL;
-  const rendered = renderEnquiryEmail({ ...enquiry, ref: enquiry._id.toHexString() });
+  const enquiry = await findEnquiry(msg.enquiryId);
+  if (!enquiry) return SKIPPED_NO_CHANNEL;
+  const ack = msg.type === ENQUIRY_ACK_TYPE;
+  const inbox = getEnv().ENQUIRY_INBOX ?? (deps.email.kind === "mock" ? DEV_ENQUIRY_INBOX : null);
+  const to = ack ? enquiry.email : inbox;
+  if (!to) return SKIPPED_NO_CHANNEL;
+  const rendered = ack
+    ? renderEnquiryAck(enquiry)
+    : renderEnquiryEmail({ ...enquiry, ref: enquiry._id.toHexString() });
   let providerMessageId: string;
   try {
     ({ providerMessageId } = await deps.email.send({
@@ -132,7 +147,7 @@ async function decide(msg: OutboxDoc, now: Date): Promise<Decision> {
       error: e,
     };
   }
-  if (msg.type === "bulk_enquiry") return decideEnquiry(msg, now);
+  if ("enquiryId" in msg) return decideEnquiry(msg, now);
   return decideOrder(msg, deps, now);
 }
 
@@ -271,7 +286,7 @@ export async function sendDueNotifications(i: { now: Date; limit?: number }): Pr
     counts[COUNTER[decision.outcome.kind]]++;
     // An enquiry email that settled for good: the enquiry records it, so staff see it (B1 part 2).
     const final = ENQUIRY_OUTCOME[decision.outcome.kind];
-    if (msg.type === "bulk_enquiry" && final) {
+    if (msg.type === ENQUIRY_NOTIFY_TYPE && final) {
       const id = msg.enquiryId;
       await writeBack(() => recordEnquiryEmail([id], final), fields.notificationId);
     }

@@ -247,7 +247,14 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
         </p>
       ) : null}
       <div>
-        <Button type="submit" variant="forest" disabled={!ready} busy={busy ? C.sending : false}>
+        {/* Enabled at hydration: at once, not through the colour fade, whose middle is unreadable. */}
+        <Button
+          type="submit"
+          variant="forest"
+          className="transition-transform"
+          disabled={!ready}
+          busy={busy ? C.sending : false}
+        >
           {C.submit}
         </Button>
       </div>
