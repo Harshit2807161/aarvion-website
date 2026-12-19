@@ -260,9 +260,9 @@ describe("renderEmail", () => {
     expect(i).toBeGreaterThanOrEqual(0);
     expect(j).toBeGreaterThan(i);
     expect(k).toBeGreaterThan(j);
-    expect(e.text.trimEnd().endsWith(SITE_CONFIG.legalName)).toBe(true);
+    expect(e.text.trimEnd().endsWith(SITE_CONFIG.storeName)).toBe(true);
     expect(stripTags(e.html)).toContain(
-      `This is a service message about your Aarvion order. ${SITE_CONFIG.legalName}`,
+      `This is a service message about your Aarvion order. ${SITE_CONFIG.storeName}`,
     );
   });
   it("is plain accessible HTML: lang, title, no images, no external loads, one <a> per link", () => {
