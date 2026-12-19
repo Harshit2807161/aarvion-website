@@ -54,6 +54,9 @@ test("a new address signs up, then signs in again without the profile step", asy
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "You’re signed in" })).toBeVisible();
   await page.waitForURL("/");
+  // The header (in the persistent layout) shows the account at once, with no reload (V2 M1).
+  await expect(page.locator("[data-account-pill]")).toHaveAccessibleName("Your account");
+  await expect(page.locator(".toast").getByText("Signed in as E2E")).toBeVisible();
   const cookies = await context.cookies();
   expect(cookies.some((c) => c.name === "__Host-aarv_sid")).toBe(true);
 
@@ -63,14 +66,15 @@ test("a new address signs up, then signs in again without the profile step", asy
     async () => (await fetch("/api/auth/logout", { method: "POST" })).status,
   );
   expect(logout).toBe(204);
-  await page.goto("/login");
+  await page.goto("/login?next=/legal/terms");
   const before = await outboxCount(request, email);
   await sendByEmail(page, email);
   await page.getByRole("button", { name: "Send a new code" }).click({ timeout: 40_000 });
   await page.getByLabel("6-digit code").fill(await lastCode(request, email, before));
   await expect(page.getByRole("heading", { name: "You’re signed in" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Create your account" })).toHaveCount(0);
-  await page.waitForURL("/");
+  await page.waitForURL("/legal/terms");
+  await expect(page.locator("[data-account-pill]")).toHaveAccessibleName("Your account");
 
   // Signed in, /login completes at once, and an unsafe next never leaves the site.
   for (const next of ["//evil.com", "/.//evil.com"]) {

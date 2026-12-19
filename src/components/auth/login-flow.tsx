@@ -15,14 +15,16 @@
  * - When a verify ends in `network`, the machine sets `sessionCheck`: call `fetchSession()` and
  *   dispatch `sessionChecked`, since the sign-in may have worked.
  * - On sign-in the done step shows "You’re signed in" and the dialog gets `onDone`; the page goes
- *   to `sanitizeNext(next)` 900 ms later, passed to `router.replace` undecoded. A visitor who is
- *   already signed in skips the done step and goes at once.
+ *   to `sanitizeNext(next)` 900 ms later, passed to `router.replace` undecoded, and toasts
+ *   "Signed in as <first name>" (the header pill hears `SIGNED_IN_EVENT`). A visitor who is
+ *   already signed in skips the done step and goes at once, with no toast.
  */
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import { Button } from "@/components/base/button";
 import { Icon } from "@/components/base/icon";
 import { announce } from "@/components/feedback/live-region";
+import { toast } from "@/components/feedback/toast";
 import { Segmented } from "@/components/form/segmented";
 import { TextField } from "@/components/form/text-field";
 import { sanitizeNext } from "@/lib/next-url";
@@ -122,7 +124,11 @@ export function LoginFlow({ mode, allowDemo = false, onDone, next: nextProp }: L
     document.getElementById(`${p}-done`)?.focus();
     if (mode !== "page") return;
     // Long enough to read "You’re signed in"; the timer (not `finish`) is re-armed under Strict Mode.
-    const t = setTimeout(() => goNext(), DONE_MS);
+    const t = setTimeout(() => {
+      goNext();
+      // The page is going away, so confirm in the layout's toast, as the header dialog does.
+      toast(LOGIN_COPY.signedInToast(name.current?.trim().split(/\s+/)[0] || null));
+    }, DONE_MS);
     return () => clearTimeout(t);
   }, [doneNew, p, mode]);
 

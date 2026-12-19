@@ -7,6 +7,9 @@ import { SIGNED_IN_EVENT } from "./events";
 import { LoginFlow } from "./login-flow";
 import { LOGIN_COPY } from "./login-machine";
 
+vi.mock("@/components/feedback/toast", () => ({ toast: vi.fn() }));
+import { toast } from "@/components/feedback/toast";
+
 /**
  * The /login flow's id and code steps against a fetch mocked by URL. Each endpoint answers from
  * its queue of replies (the last one repeats); a reply can be a promise, so a test can hold a
@@ -36,6 +39,7 @@ function held(): { promise: Promise<Reply>; resolve: (r: Reply) => void } {
 }
 
 beforeEach(() => {
+  vi.mocked(toast).mockClear();
   vi.useFakeTimers({ now: new Date("2026-11-26T10:00:00Z") });
   posted = [];
   replies = { [SEND]: [SENT], [VERIFY]: [WRONG], [SESSION]: [SIGNED_OUT] };
@@ -336,6 +340,8 @@ describe("LoginFlow: done step", () => {
     expect(routerSpies.replace).not.toHaveBeenCalled();
     await advance(1);
     expect(routerSpies.replace).toHaveBeenCalledWith("/");
+    // The same confirmation the header dialog gives, since the page itself is going away.
+    expect(toast).toHaveBeenCalledWith("Signed in as Asha");
   });
 
   it("page mode announces the sign-in on window right before it navigates, so a mounted cart store can merge", async () => {
