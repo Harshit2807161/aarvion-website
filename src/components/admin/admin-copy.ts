@@ -438,7 +438,11 @@ export const ADMIN_COPY = {
       approveCod: "Approve this return? You hand the cash back yourself, then mark it here.",
       reject: "Reject this return? The customer is not refunded.",
       settle: "Record that the customer has the cash back?",
-      hold: "Put this order on hold and ask the customer for a new prescription? If it was paid, its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded.",
+      // By the order's state: paid online waits and is refunded; otherwise nothing was paid.
+      hold: (refunds: boolean) =>
+        refunds
+          ? "Put this order on hold and ask the customer for a new prescription? If it was paid, its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded."
+          : "Put this order on hold and ask the customer for a new prescription? Nothing was paid, so if nothing is resolved in 7 days the order is cancelled and there is nothing to refund.", // awaiting owner approval
     },
     why: {
       label: "Why is no refund needed?",

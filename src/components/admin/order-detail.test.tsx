@@ -621,6 +621,22 @@ describe("the order detail", () => {
     expect(screen.queryByText(/cancelled and refunded/)).toBeNull();
   });
 
+  it("says a prepaid order on hold with its refund pending is cancelled and refunded (V3 m6)", async () => {
+    const base = view();
+    mockApi([
+      view({
+        status: "on_hold",
+        paymentStatus: "refund_pending",
+        payment: { ...base.payment, status: "refund_pending" },
+        actions: ["confirm", "cancel"],
+        holdAutoCancelAt: at(9),
+      }),
+    ]);
+    await mount();
+    expect(screen.getByText(/cancelled and refunded on/)).toBeInTheDocument();
+    expect(screen.queryByText(/nothing to refund/)).toBeNull();
+  });
+
   it("names the reason an order is on hold, and only there (V3 m5)", async () => {
     const base = view();
     mockApi([
