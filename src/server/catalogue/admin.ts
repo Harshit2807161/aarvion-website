@@ -210,8 +210,8 @@ function renamedImages(p: Product, name: string): Pick<Product, "images" | "cuto
  * Applies the fields of `body` that differ from the stored product. An MRP sets `mrpSource:
  * "admin"`. The write matches `{ slug, updatedAt: expectedUpdatedAt }`, so an edit from a stale
  * screen (or the loser of two at once) is `stale`; nothing is written or audited for a refusal.
- * The audit row `product.update` carries the slug, the changed field names, and for an MRP its old
- * and new value (paise); never the copy itself. Deactivating a product, or moving it to another
+ * The audit row `product.update` carries the slug, the changed field names, for an MRP its old
+ * and new value (paise), and for a visibility change the new `active` value; never the copy itself. Deactivating a product, or moving it to another
  * category, is refused (`last_active_product`) when it is the last active product of a `live`
  * category, so a live shelf is never left empty; the check runs in the write's transaction, which
  * also bumps the category's `guardRev`, so two such edits at once conflict and the retried loser
@@ -308,6 +308,8 @@ export async function updateProduct(i: {
           slug: i.slug,
           fields: changed.join(","),
           ...(mrpChanged ? { mrpFrom: current.mrpPaise, mrpTo: body.mrpPaise! } : {}),
+          // So the trail can say hidden or shown, not only that visibility changed.
+          ...(changed.includes("active") ? { active: body.active! } : {}),
         },
       },
       { session },

@@ -20,7 +20,7 @@ import { PRESCRIPTIONS_COLLECTION, type RxDoc } from "@/server/prescriptions/pre
 import { createFakePayments, FAKE_GATEWAY_COLLECTION } from "@/server/providers/fake-payments";
 import { installClock } from "../helpers/clock";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
-import { placeInput, seedOrder, seedRx, seedShopper } from "../helpers/orders";
+import { addVerifiedEmail, placeInput, seedOrder, seedRx, seedShopper } from "../helpers/orders";
 
 /**
  * An order that goes live after its Rx was rejected (D4 review I1): a prepaid payment captured
@@ -181,6 +181,7 @@ describe("a payment captured after the Rx was rejected", () => {
 describe("a COD placement whose Rx is rejected after the checks", () => {
   it("lands the order on hold in the placement's own transaction", async () => {
     const s = await seedShopper();
+    await addVerifiedEmail(s.user._id); // both channels: this test lists both messages
     // The rejection commits after placement judged the Rx usable, before its transaction.
     hooks.beforeNumber = async () => {
       await rejectRx(s.rx._id);

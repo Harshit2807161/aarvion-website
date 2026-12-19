@@ -1,13 +1,18 @@
 import type { ClientSession } from "mongodb";
+import type { ObjectId } from "mongodb";
+import { findUserById } from "../auth/users.ts";
 import { getSiteEnv } from "../env.ts";
 import type { OrderDoc } from "../orders/orders.ts";
 import type { OrderStatus } from "../orders/status.ts";
 import { isMockForbidden } from "../providers/guard.ts";
 import { enqueueNotification } from "./outbox.ts";
 import {
+  NOTIFY_CHANNELS,
   notifyTypeFor,
   notifyVarsSchema,
   orderLink,
+  verifiedDestination,
+  type NotifyChannel,
   type NotifyType,
   type NotifyVars,
 } from "./rules.ts";
@@ -49,7 +54,18 @@ function orderVars(order: OrderDoc): NotifyVars {
 }
 
 /**
- * Enqueues the message a status change makes, if any (`notifyTypeFor`), for both channels.
+ * The channels a message to `userId` can go on: those where the account has a verified phone or
+ * email now, read in the caller's transaction. A phone-only customer gets no email row (and an
+ * email-only one no SMS row): the sender would only skip it, and the staff Messages card listed it
+ * as a waiting message that never goes anywhere (V3 m12). An erased account has no channel.
+ */
+async function channelsFor(userId: ObjectId, session: ClientSession): Promise<NotifyChannel[]> {
+  const user = await findUserById(userId, { session });
+  return user ? NOTIFY_CHANNELS.filter((c) => verifiedDestination(user, c) !== null) : [];
+}
+
+/**
+ * Enqueues the message a status change makes, if any (`notifyTypeFor`), on each channel the customer has.
  * `order` is the order after the change and `from` its status before, null for a COD placement.
  * The key's `seq` is the history entry the change pushed, or `"placed"` for a COD placement
  * (inserted with an empty history; index 0 belongs to its first change). Returns the type, or null.
@@ -65,6 +81,7 @@ export async function enqueueOrderNotifications(i: {
   if (type === null) return null;
   const seq = i.from === null ? "placed" : order.statusHistory.length - 1;
   await enqueueNotification({
+    channels: await channelsFor(order.userId, i.session),
     key: { orderId: order._id, seq },
     type,
     userId: order.userId,
@@ -82,6 +99,7 @@ export async function enqueueRefunded(i: {
   session: ClientSession;
 }): Promise<void> {
   await enqueueNotification({
+    channels: await channelsFor(i.order.userId, i.session),
     key: { orderId: i.order._id, seq: "refund" },
     type: "refunded",
     userId: i.order.userId,

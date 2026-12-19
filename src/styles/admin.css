@@ -219,6 +219,8 @@
 .admin-root .count-n { font: 600 2.25rem/1.05 var(--font-mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--color-forest-900) }
 .admin-root .count-s { font-size: 0.75rem; color: var(--color-text-muted); min-height: 1rem }
 .admin-root .dash-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.25rem; align-items: start }
+.admin-root .dash-grid.solo { grid-template-columns: minmax(0, 1fr) }
+.admin-root .dash-grid.solo > .stack:empty { display: none }
 .admin-root .stack { display: grid; gap: 1.25rem }
 .admin-root .dash-grid > *, .admin-root .stack > * { min-width: 0 }
 .admin-root .tbl-wrap.flush { border: 0; border-radius: 0 0 var(--radius-md) var(--radius-md) }
@@ -226,7 +228,7 @@
 .admin-root .tbl .btn { text-decoration: none }
 .admin-root .tbl a.id { text-decoration: none; color: var(--color-forest-800) }
 .admin-root .tbl a.id:hover { text-decoration: underline }
-.admin-root .tbl td.empty { display: table-cell; height: auto; white-space: normal }
+.admin-root .tbl td.empty { display: table-cell; height: auto; padding: 2rem 1rem; white-space: normal }
 .admin-root .attn { list-style: none; margin: 0; padding: 0 }
 .admin-root .attn li + li { border-top: 1px solid var(--adm-line) }
 .admin-root .attn a { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; text-decoration: none; color: inherit; font-weight: 500; min-height: 2.75rem }
@@ -419,3 +421,12 @@
 /* Enquiries (B1 part 2): the buyer's request keeps its line breaks; the email hint sits under its chip. */
 .admin-root .enq-text { margin: 0.25rem 0 0; max-width: 36rem; white-space: pre-wrap; overflow-wrap: anywhere }
 .admin-root .enq-hint { margin: 0.375rem 0 0; max-width: 16rem; font-size: 0.75rem; white-space: normal }
+
+/* ── Table scroll cue (V3 m1): a soft shadow on an edge that has more to scroll to ───────────── */
+.admin-root .tbl-scroll { position: relative }
+.admin-root .tbl-scroll::before { content: ""; position: absolute; top: 0; bottom: 0; width: 1.5rem; pointer-events: none; opacity: 0; transition: opacity 120ms; z-index: 2; left: 0; background: linear-gradient(to right, rgb(16 42 30 / 0.2), rgb(16 42 30 / 0)); border-top-left-radius: var(--radius-md); border-bottom-left-radius: var(--radius-md) }
+.admin-root .tbl-scroll::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1.5rem; pointer-events: none; opacity: 0; transition: opacity 120ms; z-index: 2; right: 0; background: linear-gradient(to left, rgb(16 42 30 / 0.2), rgb(16 42 30 / 0)); border-top-right-radius: var(--radius-md); border-bottom-right-radius: var(--radius-md) }
+.admin-root .tbl-scroll[data-more-start="true"]::before, .admin-root .tbl-scroll[data-more-end="true"]::after { opacity: 1 }
+@media (prefers-reduced-motion: reduce) { .admin-root .tbl-scroll::before, .admin-root .tbl-scroll::after { transition: none } }
+/* The audit filter's record id problem sits on its own line under the filters, not squeezed beside the field (V3 m2). */
+.admin-root .audit-filter .id-err { flex-basis: 100%; margin: 0; font-size: 0.8125rem; font-weight: 500; color: var(--adm-danger) }

@@ -224,13 +224,13 @@ export function OrderActionForm({
                 : undefined
             }
             disabled={busy}
+            title={a === "hold" ? COPY.act.holdTitle : undefined}
             onClick={() => click(a)}
           >
             {COPY.act[a]}
           </button>
         ))}
       </div>
-      {order.actions.includes("hold") && <p className="why">{COPY.act.holdReason}</p>}
 
       {open === "ship" && (
         <form className="inline-form" onSubmit={submitShip} noValidate>

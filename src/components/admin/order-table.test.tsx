@@ -9,6 +9,7 @@ import {
 import type { StaffOrderRow } from "@/server/admin/orders";
 import type { StaffCap } from "@/server/admin/permissions";
 import { ADMIN_LIVE_PAGES, AdminShell, type StaffMe } from "./admin-shell";
+import { ORDER_NUMBER } from "@/lib/audit-record";
 import { OrderTable } from "./order-table";
 
 const OPERATIONS: StaffMe = {
@@ -32,7 +33,13 @@ function row(n: number, over: Partial<StaffOrderRow> = {}): StaffOrderRow {
     method: "prepaid",
     paymentStatus: "paid",
     rxStatus: "approved",
-    flags: { checkBlocked: false, refundBlocked: null, codToCollect: false, returnOpen: false },
+    flags: {
+      checkBlocked: false,
+      refundBlocked: null,
+      codToCollect: false,
+      codCollected: false,
+      returnOpen: false,
+    },
     updatedAt: "2026-12-12T08:00:00.000Z",
     rev: 1,
     ...over,
@@ -161,6 +168,14 @@ describe("the orders table", () => {
     ]);
   });
 
+  it("hints the real order number format, AAR-YYMM-NNNNN, not a year (V3 m4)", async () => {
+    mockApi([{ rows: [], next: null }]);
+    await mount();
+    const hint = screen.getByLabelText("Order number").getAttribute("placeholder")!;
+    expect(hint).toMatch(/^AAR-\d{2}(0[1-9]|1[0-2])-\d{5}$/);
+    expect(ORDER_NUMBER.test(hint)).toBe(true);
+  });
+
   it("looks up an exact order number, and refuses anything else without asking the server", async () => {
     const fn = mockApi([{ rows: [], next: null }]);
     await mount();
@@ -168,7 +183,7 @@ describe("the orders table", () => {
     fireEvent.change(box, { target: { value: "Karan" } });
     fireEvent.submit(box.closest("form")!);
     expect(
-      screen.getByText("Enter the full order number, like AAR-2026-00041."),
+      screen.getByText("Enter the full order number, like AAR-2612-00041."),
     ).toBeInTheDocument();
     expect(routerSpies.replace).not.toHaveBeenCalled();
     fireEvent.change(box, { target: { value: " aar-2026-00041 " } });

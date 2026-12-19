@@ -427,6 +427,26 @@ describe("listOrdersForStaff and GET /api/admin/orders", () => {
     const rows = await listOrdersForStaff({ number: o.number }, clock.now());
     expect(rows.rows[0]).toMatchObject({ customerName: "Test Customer", method: "cod" });
   });
+
+  it("marks a delivered COD order's cash as collected, not unpaid, once it is recorded (V3 M1)", async () => {
+    const cash = new Date("2026-11-28T09:00:00Z");
+    const collected = await mk("delivered", { rxId: null, rxRequired: false }).then(async (o) => {
+      await setOrder(o, { "payment.codCollectedAt": cash });
+      return o;
+    });
+    const owed = await mk("delivered", { rxId: null, rxRequired: false });
+    const flags = async (n: string) =>
+      (await listOrdersForStaff({ number: n }, clock.now())).rows[0]!;
+    // The payment status stays "pending" by design; the flags say where the cash stands.
+    expect(await flags(collected.number)).toMatchObject({
+      paymentStatus: "pending",
+      flags: { codCollected: true, codToCollect: false },
+    });
+    expect(await flags(owed.number)).toMatchObject({
+      paymentStatus: "pending",
+      flags: { codCollected: false, codToCollect: true },
+    });
+  });
 });
 
 describe("GET /api/admin/orders/[number]", () => {

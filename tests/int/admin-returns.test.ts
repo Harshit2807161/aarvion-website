@@ -143,11 +143,16 @@ async function seedDelivered(
   const order: OrderDoc = { ...base, status, payment, statusHistory };
   await (await db()).collection<OrderDoc>(ORDERS_COLLECTION).replaceOne({ _id: base._id }, order);
   // openReturn refuses an order whose customer is gone (erased, H16 m13): the customer exists.
+  // (seedOrder already made one with both channels; this only makes sure it exists.)
   await (
     await db()
   )
     .collection(USERS_COLLECTION)
-    .insertOne({ _id: base.userId, role: "customer", createdAt: T() });
+    .updateOne(
+      { _id: base.userId },
+      { $setOnInsert: { role: "customer", createdAt: T() } },
+      { upsert: true },
+    );
   return order;
 }
 
