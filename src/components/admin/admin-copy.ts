@@ -132,7 +132,7 @@ export const ADMIN_COPY = {
       waiting: (age: string) => `waiting ${age}`, // prototype
       viewerNote: "Compare the doctor, date and every medicine with the order items.", // prototype
       itemsTitle: "Order items", // prototype
-      cols: { medicine: "Medicine", pack: "Pack", qty: "Qty" }, // prototype (Pack: awaiting owner approval)
+      cols: { medicine: "Medicine", pack: "Pack", total: "In all" }, // prototype ("In all" was "Qty"; "Pack", "In all": awaiting owner approval)
       decisionTitle: "Decision", // prototype
       decisionLabel: "Decision", // prototype
       approve: "Approve", // plan
@@ -238,7 +238,8 @@ export const ADMIN_COPY = {
         title: "What happened to the orders", // awaiting owner approval
         confirmed: (n: string) => `Confirmed ${n}`, // plan
         onHold: (n: string) => `Put on hold ${n}`, // plan
-        // `refund` is the refund's outcome in words, null when nothing was paid.
+        unpaid: "Not paid yet; a late payment is refunded", // awaiting owner approval (build D4)
+        // `refund` is the refund's outcome in words, null for cash on delivery.
         cancelled: (n: string, refund: string | null) =>
           `Cancelled ${n}. ${refund ?? "No payment to refund"}.`, // awaiting owner approval (build D4)
         moved: (n: string, status: string) => `${n} moved to ${status}`, // awaiting owner approval
@@ -251,7 +252,9 @@ export const ADMIN_COPY = {
             delivered: "it has already been delivered.",
           },
           payment_unchecked:
-            "the gateway could not say whether it was paid. If a payment arrives, the order is cancelled and refunded. Check it under Queues.", // build D4
+            "the gateway could not say whether it was paid. A payment already under way is refunded. It is cancelled automatically once the gateway answers.", // build D4
+          payment_mismatch:
+            "a payment was found that does not match the order, and it is not refunded automatically. Settle it under Queues, Payment mismatches. If the order is also listed there as unpaid, then use Cancel unpaid.", // build D4
           invalid_transition: "its status does not allow this move.",
           forbidden_actor: "staff cannot make this move.",
           rx_not_valid: "the prescription is not valid for it.",
@@ -378,7 +381,7 @@ export const ADMIN_COPY = {
       },
       rxLapsed: {
         title: "Orders on a lapsed prescription",
-        hint: "The approved prescription on these orders is no longer valid, so they cannot be confirmed, packed or shipped. Next step: put the order on hold with the reason Prescription query, so the customer is asked for a new prescription.",
+        hint: "The approved prescription on these orders is no longer valid, so they cannot be confirmed, packed or shipped. Next step: put the order on hold with the reason Prescription query, so the customer is asked to contact customer care.",
       },
       deadNotifications: {
         title: "Failed messages",
@@ -467,8 +470,8 @@ export const ADMIN_COPY = {
       // By the order's state: paid online waits and is refunded; otherwise nothing was paid.
       hold: (refunds: boolean) =>
         refunds
-          ? "Put this order on hold and ask the customer for a new prescription? If it was paid, its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded."
-          : "Put this order on hold and ask the customer for a new prescription? Nothing was paid, so if nothing is resolved in 7 days the order is cancelled and there is nothing to refund.", // awaiting owner approval
+          ? "Put this order on hold? The customer is asked to contact customer care about the prescription. If it was paid, its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded."
+          : "Put this order on hold? The customer is asked to contact customer care about the prescription. Nothing was paid, so if nothing is resolved in 7 days the order is cancelled and there is nothing to refund.", // awaiting owner approval
     },
     why: {
       label: "Why is no refund needed?",
@@ -495,7 +498,7 @@ export const ADMIN_COPY = {
       approvedCod: "Return approved. Hand the cash back, then mark it under COD return cash.",
       rejected: "Return rejected.",
       settled: "Cash handed back is recorded.",
-      held: "Order put on hold. The customer is asked for a new prescription.",
+      held: "Order put on hold. The customer is asked to contact customer care.",
       opened: "Return opened.",
     },
     refund: {
@@ -656,7 +659,8 @@ export const ADMIN_COPY = {
         : `If this is not resolved, the order is cancelled on ${when}. Nothing was paid, so there is nothing to refund.`, // awaiting owner approval
     heldFor: (why: string) => `On hold: ${why}.`, // awaiting owner approval
     itemsTitle: "Items", // prototype
-    cols2: { medicine: "Medicine", qty: "Qty", amount: "Amount" }, // prototype
+    cols2: { medicine: "Medicine", pick: "To pack", amount: "Amount" }, // prototype ("To pack" was "Qty", awaiting owner approval)
+    packs: (n: number) => `${n} ${n === 1 ? "pack" : "packs"}`, // awaiting owner approval
     totals: {
       mrp: "MRP total",
       discount: "Discount",
@@ -877,6 +881,8 @@ export const ADMIN_COPY = {
       "MRP, price-affecting and status changes are written to the audit trail with your name and the time.", // prototype
     errName: "Enter the product name.", // prototype
     errPack: "Enter the pack, for example Strip of 10 tablets.", // awaiting owner approval
+    errPackStrip: "Write a strip as Strip of 10 tablets or Strip of 10 capsules.", // awaiting owner approval
+    packFix: "Fix the pack", // awaiting owner approval (in place of a price: a strip with no readable count)
     errForm: "Enter the dosage form.", // awaiting owner approval
     errIngredient: "Ingredient needed.", // prototype
     errStrength: "Strength needed.", // prototype
@@ -1040,6 +1046,7 @@ export const ADMIN_COPY = {
       stale: "This product changed since you opened it. Reload to see the latest version.", // awaiting owner approval
       last_active_product:
         "This is the last active product of a live therapy area, so it cannot be hidden or moved. Switch on another product in that area first.", // awaiting owner approval
+      pack_unreadable: "Write a strip as Strip of 10 tablets or Strip of 10 capsules.", // awaiting owner approval
       confirm_required: "That MRP change is more than 25%. Confirm it, then save again.", // awaiting owner approval
       no_change: "Nothing was changed.", // awaiting owner approval
       not_found: "This product no longer exists. Reload the list.", // awaiting owner approval

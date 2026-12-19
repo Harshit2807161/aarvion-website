@@ -2,9 +2,11 @@ import { ROUTES } from "@/config/routes";
 import { SITE_CONFIG } from "@/config/site";
 import type { Metadata } from "next";
 import { formatRupees } from "@/lib/format/rupees";
-import { sellingPricePaise } from "@/server/catalogue/pricing";
+import { packText, saleUnit, stripsPerPack } from "@/server/catalogue/pricing";
 import type { PublicProduct } from "@/server/catalogue/queries";
 import { actives, fullComposition } from "./display";
+
+const packOf = (p: PublicProduct) => packText(p.packLabel, stripsPerPack(p.packLabel));
 
 export type ProductJsonLd = {
   "@context": "https://schema.org";
@@ -26,7 +28,7 @@ export type ProductJsonLd = {
 
 /**
  * schema.org Product data for a product page. Only what the catalogue states: the price is our
- * selling price (MRP less the flat discount), the manufacturer is named only when the catalogue
+ * price for the pack the description names, the manufacturer is named only when the catalogue
  * has one, and there is deliberately no `availability`, `aggregateRating` or `review`: we hold no
  * stock feed and no reviews, and an unbacked claim in structured data is worse than none.
  */
@@ -38,14 +40,14 @@ export function productJsonLd(p: PublicProduct, base: URL): ProductJsonLd {
     name: p.name,
     sku: p.slug, // the catalogue has no SKU field: the slug is the stable identifier
     image: p.images.map((i) => new URL(i.src, base).href),
-    description: `${fullComposition(p.composition)}. ${p.packLabel}.`,
+    description: `${fullComposition(p.composition)}. ${packOf(p)}.`,
     brand: { "@type": "Brand", name: SITE_CONFIG.storeName },
     ...(maker ? { manufacturer: { "@type": "Organization" as const, name: maker } } : {}),
     offers: {
       "@type": "Offer",
       url: new URL(ROUTES.product(p.slug), base).href,
       priceCurrency: "INR",
-      price: (sellingPricePaise(p.mrpPaise) / 100).toFixed(2),
+      price: (saleUnit(p).unitPaise / 100).toFixed(2),
       itemCondition: "https://schema.org/NewCondition",
     },
   };
@@ -66,11 +68,11 @@ export function productMetadata(p: PublicProduct): Metadata {
   const activeText = actives(p.composition)
     .map((a) => `${a.name} ${a.strength}`.replace(/\u00a0/g, " "))
     .join(" + ");
-  const price = formatRupees(sellingPricePaise(p.mrpPaise));
+  const unit = saleUnit(p);
   const rx = p.rxRequired ? " Needs a valid prescription; a pharmacist checks every order." : "";
   const photo = p.images[0]!;
   const name = `${p.name}, ${activeText}`;
-  const description = `MRP ${formatRupees(p.mrpPaise)}, our price ${price}. ${p.packLabel}.${rx}`;
+  const description = `MRP ${formatRupees(unit.mrpPaise)}, our price ${formatRupees(unit.unitPaise)}. ${packOf(p)}.${rx}`;
   return {
     title: name,
     description,

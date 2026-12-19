@@ -5,12 +5,12 @@ import {
   categoryAnchor,
   countWord,
   fullComposition,
-  packDisplay,
   plural,
   pocketImage,
   shortName,
   strengthTokens,
 } from "./display";
+import { packDisplay } from "./pack";
 
 const NB = " ";
 const catalogue = publicCatalogue();

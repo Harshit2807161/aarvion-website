@@ -1,14 +1,18 @@
 import { cx } from "@/lib/cx";
-import { percentOff, sellingPricePaise } from "@/server/catalogue/pricing";
+import { percentOff, saleUnit } from "@/server/catalogue/pricing";
 import { Rupees } from "./rupees";
 
+/** A product's MRP per strip or bottle and its label, which together give the pack it is sold in. */
+type Priced = { mrpPaise: number; packLabel: string };
+
 /**
- * The dot-matrix price: the struck MRP, the store's % off, and our price below. Takes only
- * the MRP; the price and the % always come from pricing.ts (src/lib/price-source.test.ts
- * keeps UI code from re-deriving them). Throws RangeError for an MRP that cannot carry a price.
+ * The dot-matrix price: the struck MRP, the store's % off, and our price below, all for one pack
+ * as sold. Takes the product's own MRP and label; the pack, the price and the % always come from
+ * pricing.ts (src/lib/price-source.test.ts keeps UI code from re-deriving them). Throws RangeError
+ * for a product that cannot carry a price.
  */
-export function StampPrice({ mrpPaise, className }: { mrpPaise: number; className?: string }) {
-  const price = sellingPricePaise(mrpPaise);
+export function StampPrice({ className, ...product }: Priced & { className?: string }) {
+  const { mrpPaise, unitPaise } = saleUnit(product);
   const off = percentOff(mrpPaise);
   return (
     <p className={cx("stamp", className)}>
@@ -30,7 +34,7 @@ export function StampPrice({ mrpPaise, className }: { mrpPaise: number; classNam
       <span className="stamp-price">
         <span className="sr-only">, our price </span>
         <span className="dm">
-          <Rupees paise={price} />
+          <Rupees paise={unitPaise} />
         </span>
       </span>
     </p>
@@ -38,7 +42,8 @@ export function StampPrice({ mrpPaise, className }: { mrpPaise: number; classNam
 }
 
 /** Compact solid-mono price for lists and the cart: struck MRP, then the price. */
-export function PriceInline({ mrpPaise }: { mrpPaise: number }) {
+export function PriceInline(product: Priced) {
+  const { mrpPaise, unitPaise } = saleUnit(product);
   return (
     <span className="price-inline">
       <span className="sr-only">Printed </span>
@@ -47,7 +52,7 @@ export function PriceInline({ mrpPaise }: { mrpPaise: number }) {
       </s>
       <span className="sr-only">, our price </span>
       <b>
-        <Rupees paise={sellingPricePaise(mrpPaise)} />
+        <Rupees paise={unitPaise} />
       </b>
     </span>
   );

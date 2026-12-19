@@ -17,6 +17,7 @@ describe("toSearchResult", () => {
       name: "Sacuwin 100",
       salt: "Sacubitril (as sodium) 49 mg + Valsartan 51 mg",
       pack: `Strip of 14${NB}tablets`,
+      packLabel: "Strip of 14 tablets",
       mrpPaise: 40700,
       pricePaise: 38700,
       image: p.cutout,

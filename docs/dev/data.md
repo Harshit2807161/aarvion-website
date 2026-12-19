@@ -169,17 +169,26 @@ categories with `status` and `sortOrder`:
 
 ## Prices
 
-- `sellingPricePaise(mrpPaise)` in `src/server/catalogue/pricing.ts` is the only price function:
-  MRP − 2000 paise, throwing `RangeError` below 2100 or for a non-integer. Constants:
-  `MRP_DISCOUNT_PAISE = 2000`, `MIN_MRP_PAISE = 2100`, `DEFAULT_MRP_PAISE = 40400`.
+- `saleUnit({ mrpPaise, packLabel })` in `src/server/catalogue/pricing.ts` is the only price
+  function: `{ stripsPerPack, mrpPaise, unitPaise }` for one pack as sold (the MRP of the whole
+  pack, and MRP − 2000 paise), throwing `RangeError` for an MRP below 2100 or a non-integer, or for a
+  label it cannot read. Constants: `MIN_MRP_PAISE = 2100`, `DEFAULT_MRP_PAISE = 40400`.
+- `readPack(packLabel)` reads "Strip of N tablets|capsules" as N and the strips that reach 30
+  (ceil(30 / N)); any label without "strip" is a single. `null` is a strip label it cannot read: the
+  seed schema rejects it, the admin routes answer 400 `pack_unreadable`, and the public queries leave
+  such a product out until staff fix it (the staff table says "Fix the pack"). The strips are not
+  sold together yet: `stripsPerPack` is 1 until the 30-tablet minimum is switched on.
+- An order line freezes the sale unit: `stripsPerPack`, `mrpPaise` (the whole pack's) and
+  `unitPaise`. A line from before has no `stripsPerPack`, which reads as 1. Re-order matches a past
+  line by its tablets (`reorderQty`), not its pack count.
 - The price is never stored. `toPublicProduct()` adds `pricePaise` at read time and strips
   `internalNotes`, `mrpSource`, `createdAt` and `updatedAt`.
-- `percentOff(mrpPaise) = Math.floor(200000 / mrpPaise)` sits beside it (same `RangeError`; 0 above
+- `percentOff(mrpPaise) = Math.floor(200000 / mrpPaise)` sits beside it (0 above
   ₹2,000, where `StampPrice` omits the tag); UI code
   renders prices only through `StampPrice`, `PriceInline` or `Rupees`, and
   `src/lib/price-source.test.ts` forbids `pricePaise`, `MRP_DISCOUNT_PAISE` or `- 2000` under
   `src/app/**` and `src/components/**`.
-- `cartTotals(items)` in the same file totals a cart from each line's current MRP: `packs`, `mrpPaise`, `discountPaise` (MRP minus payable), `discountPerPackPaise` (always 2000, even for an empty cart), `deliveryPaise` (always 0) and `payablePaise` (the sum of `sellingPricePaise(mrp) × qty`). A bad MRP or a qty that is not a non-negative integer throws `RangeError`. Cart rules (10 per product, 20 per order) are pure code in `src/server/cart/rules.ts`; a cart stores slugs and quantities only, never a price.
+- `cartTotals(items)` (`cart-totals.ts`) totals a cart from each line's current MRP: `packs`, `mrpPaise`, `discountPaise` (MRP minus the packs' prices), the rule it was sold under (`discountPerPackPaise` 2000; `discountPercent` for an order sold on a percent), `deliveryPaise` (always 0) and `payablePaise` (the amount charged: the sum of `unitPaise × qty`). A bad MRP or a qty that is not a non-negative integer throws `RangeError`. Cart rules (10 per product, 20 per order) are pure code in `src/server/cart/rules.ts`; a cart stores slugs and quantities only, never a price.
 - Orders (O phase) will snapshot prices computed on the server; the browser is never trusted.
 
 ## Search

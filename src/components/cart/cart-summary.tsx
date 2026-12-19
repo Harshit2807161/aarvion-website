@@ -42,8 +42,8 @@ export function CartSummary({
         </dl>
         {busy}
         <p className="sum-tax">
-          {S.mrp} <Rupees paise={totals.mrpPaise} /> {S.less} <Rupees paise={totals.discountPaise} />{" "}
-          {S.discount}
+          {S.mrp} <Rupees paise={totals.mrpPaise} /> {S.less}{" "}
+          <Rupees paise={totals.discountPaise} /> {S.discount}
           <br />
           {S.freeDelivery} · {S.tax}
         </p>
@@ -64,7 +64,14 @@ export function CartSummary({
           <dt>
             {S.discount}{" "}
             <small>
-              <Rupees paise={totals.discountPerPackPaise} /> × {packs(totals.packs)}
+              {/* An order keeps the rule it was sold under: a percent, or an amount per pack. */}
+              {totals.discountPerPackPaise === undefined ? (
+                S.percentOff(totals.discountPercent ?? 0)
+              ) : (
+                <>
+                  <Rupees paise={totals.discountPerPackPaise} /> × {packs(totals.packs)}
+                </>
+              )}
             </small>
           </dt>
           <dd>

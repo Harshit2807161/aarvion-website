@@ -5,7 +5,8 @@ import { CartControl } from "@/components/cart/cart-control";
 import { Pocket } from "@/components/catalogue/pocket";
 import { OperateShell } from "@/components/shell/operate-shell";
 import { ROUTES } from "@/config/routes";
-import { fullComposition, packDisplay } from "@/lib/catalogue/display";
+import { fullComposition } from "@/lib/catalogue/display";
+import { packDisplay } from "@/lib/catalogue/pack";
 import { CART_LIMITS } from "@/lib/cart/cart";
 import type { PublicProduct } from "@/server/catalogue/queries";
 import type { Category } from "@/server/catalogue/schema";
@@ -47,7 +48,7 @@ export function ProductView({
             {`${packDisplay(product)} · ${product.dosageForm}`}
           </p>
           <div className="product-price" data-hierarchy="price">
-            <StampPrice mrpPaise={product.mrpPaise} />
+            <StampPrice mrpPaise={product.mrpPaise} packLabel={product.packLabel} />
             <p className="tax-note">Inclusive of all taxes</p>
           </div>
           <VariantSwitcher family={family} current={product} />

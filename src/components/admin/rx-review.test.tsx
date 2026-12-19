@@ -69,8 +69,8 @@ const PENDING: RxStaffView = {
       paymentStatus: "paid",
       payablePaise: 77_400,
       lines: [
-        { name: "Minoxidil 5%", packLabel: "60 ml bottle", qty: 2 },
-        { name: "Bemptor-R40", packLabel: "Strip of 10 tablets", qty: 1 },
+        { name: "Minoxidil 5%", packLabel: "60 ml bottle", stripsPerPack: 1, qty: 2 },
+        { name: "Bemptor-R40", packLabel: "Strip of 10 tablets", stripsPerPack: 3, qty: 2 },
       ],
     },
     {
@@ -80,7 +80,9 @@ const PENDING: RxStaffView = {
       method: "prepaid",
       paymentStatus: "pending",
       payablePaise: 38_700,
-      lines: [{ name: "Finasteride 1 mg", packLabel: "Strip of 15 tablets", qty: 1 }],
+      lines: [
+        { name: "Finasteride 1 mg", packLabel: "Strip of 15 tablets", stripsPerPack: 1, qty: 1 },
+      ],
     },
   ],
 };
@@ -184,6 +186,11 @@ describe("the review page", () => {
     expect(within(items).getByText("AAR-2026-00041")).toBeInTheDocument();
     expect(within(items).getByText("Minoxidil 5%")).toBeInTheDocument();
     expect(within(items).getByText("60 ml bottle")).toBeInTheDocument();
+    // The pharmacist judges tablets: 2 packs of 3 strips are 60, not 2 strips.
+    expect(within(items).getByText("Pack of 3 strips (30 tablets)")).toBeInTheDocument();
+    expect(within(items).getByText("6 strips (60 tablets)").closest("td")).toHaveTextContent(
+      /^6 strips \(60 tablets\)2 packs$/,
+    );
     expect(within(items).getAllByRole("row").length).toBeGreaterThan(3);
     expect(screen.getByRole("link", { name: /Queue/ })).toHaveAttribute(
       "href",
@@ -395,9 +402,11 @@ describe("rejecting and revoking", () => {
               { number: "AAR-2026-00041", to: "cancelled", refund: "processed" },
               { number: "AAR-2026-00043", to: "cancelled", refund: null },
               { number: "AAR-2026-00044", to: "on_hold" },
+              { number: "AAR-2026-00045", to: "cancelled", refund: "unpaid" },
             ],
             untouched: [
               { number: "AAR-2026-00042", status: "pending_payment", why: "payment_unchecked" },
+              { number: "AAR-2026-00046", status: "pending_payment", why: "payment_mismatch" },
             ],
           },
         });
@@ -438,6 +447,18 @@ describe("rejecting and revoking", () => {
       within(region).getByText("Cancelled AAR-2026-00043. No payment to refund."),
     ).toBeVisible();
     expect(within(region).getByText("Put on hold AAR-2026-00044")).toBeVisible();
+    expect(
+      within(region).getByText(
+        "Cancelled AAR-2026-00045. Not paid yet; a late payment is refunded.",
+      ),
+    ).toBeVisible();
+    const mismatch = within(region).getByText(/AAR-2026-00046/);
+    expect(mismatch).toHaveTextContent(
+      /not refunded automatically.*Payment mismatches.*Cancel unpaid/,
+    );
+    expect(within(region).getByText(/AAR-2026-00042/)).toHaveTextContent(
+      "A payment already under way is refunded. It is cancelled automatically once the gateway answers.",
+    );
     expect(within(region).getByText(/AAR-2026-00042/)).toHaveTextContent(
       /could not say whether it was paid/,
     );

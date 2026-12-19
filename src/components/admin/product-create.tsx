@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { findSlugClaims, findStaffCopyClaims } from "@/lib/claims";
 import type { ProductCreateBody, StaffProductRow } from "@/server/catalogue/admin";
+import { readPack } from "@/server/catalogue/pricing";
 import type { Category, ImageSource } from "@/server/catalogue/schema";
 import { adminFetch } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
@@ -172,6 +173,7 @@ export function ProductCreate({
     });
     if (tidy(f.dosageForm) === "") e.dosageForm = COPY.errForm;
     if (tidy(f.packLabel) === "") e.packLabel = COPY.errPack;
+    else if (!readPack(tidy(f.packLabel))) e.packLabel = COPY.errPackStrip;
     if (tidy(f.marketer) === "") e.marketer = COPY.errMarketer;
     if (mrp && !mrp.ok) e.mrp = mrp.error;
     if (done.length === 0 && f.source !== "placeholder") e.photos = COPY.errPhoto;

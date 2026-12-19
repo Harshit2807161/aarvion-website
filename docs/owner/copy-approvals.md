@@ -555,6 +555,13 @@ Staff-facing unless noted; all awaiting owner approval. Strings are in `src/comp
 - [ ] Customer order page, refunded (`src/components/orders/order-copy.ts`, `head.cancelled.refunded`): "We refunded <₹X> to the account you paid from. It can take 5–7 working days to show there." (was "<₹X> was refunded to the account you paid from.")
 - [ ] Put on hold question in the queues (`queues.ask.hold`): paid online as before ("...its refund waits while it is on hold, and if nothing is resolved in 7 days the order is cancelled and refunded."); otherwise "Put this order on hold and ask the customer for a new prescription? Nothing was paid, so if nothing is resolved in 7 days the order is cancelled and there is nothing to refund."
 
+## D2: the sale unit, staff pages (2026-12-19), awaiting owner approval
+
+- [ ] Order page items (`orders.cols2`): the column "To pack" (was "Qty"), e.g. "6 strips (60 tablets)" with "2 packs" under it, or "2 × 10 ml"
+- [ ] Prescription review items (`rx.review.cols`): the column "In all" (was "Qty"), the same counts
+- [ ] Order lists: a pack of several strips also says them, "Sacuwin 100 × 2 (6 strips)"
+- [ ] Product editor and Add product (`products.errPackStrip`): "Write a strip as Strip of 10 tablets or Strip of 10 capsules."; the table's price cell for a product with such a label (`products.packFix`): "Fix the pack"
+
 ## Build D1: legal details, policies and the enquiry acknowledgement (2026-12-19)
 
 Facts are the owner's (handoff rows 7, 23, 24, 36); the wording is new and awaits approval. Contractual: counsel may review.
@@ -595,3 +602,23 @@ All awaiting owner approval.
 - [ ] Order timeline: "Prescription not approved" with the reason; "We couldn’t approve the prescription, so the order was cancelled."
 - [ ] Wording that named a pharmacist as the decider now says "we": on hold "We couldn’t approve it, so nothing has been packed."; "Upload a newer one and we will check it again."; the reason `other` "We couldn’t approve this prescription."; checkout "We couldn’t accept this prescription."
 - [ ] Staff confirmation (`rx.review.ask`): "Reject this prescription?" / "Revoke this approval?"; "<order> is cancelled and <₹X> is refunded to the customer."; "<order> is cancelled. It is not paid yet; a payment that arrives later is refunded."; "<order> is cancelled. It is cash on delivery, so nothing has been paid."; "<order> is already confirmed, so it goes on hold. If nothing is resolved in 7 days it is cancelled and refunded."; "<order> is not changed (<status>)."; "The customer gets one message for each order. This cannot be undone."; "No open order is linked to it."; buttons "Yes, reject", "Yes, revoke", "Not now"; under the form "Next you see what happens to each linked order."
+
+## Build D4, review round 1 (2026-12-19)
+
+All awaiting owner approval.
+- [ ] Prescription policy: "Rejected. The order is cancelled, and refunded in full if you paid online. We tell you by SMS or email; the order page says why."
+- [ ] Prescription policy, how long it is valid: "You cannot change the prescription on an order you have placed: to use a new one, order again." (was "That includes a replacement prescription that the pharmacist approves."; no such step exists)
+- [ ] Home FAQ and ordering steps: "... we cancel the order and refund your payment. We tell you by SMS or email; the order page says why." and, without online payment, "... we cancel the order. We tell you by SMS or email; the order page says why."
+- [ ] Order page, unpaid order on a rejected prescription: "Prescription not approved"; "We couldn’t approve the prescription for this order, so it can’t be paid for. We’ll cancel it once we’ve checked its payment."
+- [ ] Staff report: "Cancelled <order>. Not paid yet; a late payment is refunded."; "the gateway could not say whether it was paid. A payment already under way is refunded. It is cancelled automatically once the gateway answers."; "a payment was found that does not match the order, and it is not refunded automatically. Settle it under Queues, Payment mismatches. If the order is also listed there as unpaid, then use Cancel unpaid."
+
+## Held orders: what really settles a hold (2026-12-19)
+
+All awaiting owner approval. Nothing attaches a new prescription to a placed order, so no text asks for an upload on one.
+- [ ] Order page on hold (`order-copy.ts`): "Your order is on hold"; "We have a question about your prescription. Nothing has been sent." (was "We need a new prescription"; "Nothing has been packed. Upload a valid prescription to continue.")
+- [ ] Its note: "We have a question about your prescription. <the reason, if it was rejected> Contact customer care with your order number. If it is not settled by <date, time>, the order is cancelled." or, paid online, "... the order is cancelled and your payment is refunded in full."; "You can also order again with a new prescription."; button "Contact customer care" (was "Upload a new prescription")
+- [ ] Timeline: "On hold: a question about your prescription"; "Contact customer care to settle it." (was "On hold: prescription not approved"; "Upload a newer one and we will check it again.")
+- [ ] A paid order on hold is tagged "Paid online" (was "Refund in progress": the refund starts only if the order is cancelled)
+- [ ] Staff: "The customer is asked to contact customer care." in the put-on-hold question, its answer and the lapsed-prescription hint (was "asked for a new prescription")
+- [ ] Order page, unpaid online order on a rejected prescription: status tag "Prescription not approved", payment tag "Payment not confirmed", and one timeline step, "Checking its payment" / "This order can’t be paid for." (was "Awaiting payment", "Waiting for payment", "<amount> to pay online")
+- Unchanged: the `on_hold` SMS and email. They say to see the order page or contact us, which is still right.

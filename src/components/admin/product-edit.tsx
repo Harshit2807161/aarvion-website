@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { formatRupees } from "@/lib/format/rupees";
 import { mrpNeedsConfirm } from "@/server/admin/rules";
 import type { ProductEditBody, StaffProductRow } from "@/server/catalogue/admin";
-import { sellingPricePaise } from "@/server/catalogue/pricing";
+import { packText, readPack } from "@/server/catalogue/pricing";
 import type { Category } from "@/server/catalogue/schema";
 import { adminFetch, type AdminResult } from "./admin-api";
 import { ADMIN_COPY } from "./admin-copy";
@@ -15,7 +15,9 @@ import {
   failureText,
   mrpText,
   parseMrp,
+  priceText,
   tidy,
+  unitOf,
 } from "./product-parts";
 
 const COPY = ADMIN_COPY.products;
@@ -32,7 +34,6 @@ type Form = {
   active: boolean;
 };
 type Ask = "mrp" | "hide" | "discard";
-const price = (paise: number) => formatRupees(sellingPricePaise(paise));
 
 const formOf = (r: StaffProductRow): Form => ({
   name: r.name,
@@ -81,6 +82,9 @@ export function ProductEdit({
     );
 
   const mrp = parseMrp(f.mrp);
+  const label = tidy(f.packLabel);
+  /** The pack these fields would sell, or null while the MRP or the label cannot be read. */
+  const unit = mrp.ok ? unitOf(mrp.paise, label) : null;
   const [mrpSeen, setMrpSeen] = useState(false); // the MRP error shows after the first blur or Save
   const mrpErr = mrpSeen && !mrp.ok ? mrp.error : "";
   /** The fields that differ from the row, as the request carries them. */
@@ -111,6 +115,7 @@ export function ProductEdit({
     const e: Record<string, string> = {};
     if (tidy(f.name) === "") e.name = COPY.errName;
     if (tidy(f.packLabel) === "") e.packLabel = COPY.errPack;
+    else if (!readPack(tidy(f.packLabel))) e.packLabel = COPY.errPackStrip;
     if (tidy(f.dosageForm) === "") e.dosageForm = COPY.errForm;
     f.composition.forEach((c, i) => {
       if (tidy(c.ingredient) === "") e[`ingredient${i}`] = COPY.errIngredient;
@@ -408,14 +413,16 @@ export function ProductEdit({
             <div className="field">
               <span className="lbl">{COPY.selling}</span>
               <div className={`price-preview${!mrp.ok && f.mrp.trim() ? " bad" : ""}`}>
-                {mrp.ok ? (
+                {unit ? (
                   <>
-                    <span>{COPY.selling}</span>
-                    <b>{price(mrp.paise)}</b>
+                    <span>{packText(label, unit.stripsPerPack)}</span>
+                    <b>{formatRupees(unit.unitPaise)}</b>
                     <span>{COPY.sellingFormula}</span>
                   </>
                 ) : (
-                  <span className="muted">{f.mrp.trim() ? COPY.cannotCompute : COPY.enterMrp}</span>
+                  <span className="muted">
+                    {mrp.ok || f.mrp.trim() ? COPY.cannotCompute : COPY.enterMrp}
+                  </span>
                 )}
               </div>
               <span className="hint">{COPY.sellingNote}</span>
@@ -443,8 +450,11 @@ export function ProductEdit({
           title={COPY.confirmMrpTitle(formatRupees(row.mrpPaise), formatRupees(mrp.paise))}
           body={COPY.confirmMrpBody}
           rows={[
-            [COPY.was, COPY.wasNow(formatRupees(row.mrpPaise), price(row.mrpPaise))],
-            [COPY.now, COPY.wasNow(formatRupees(mrp.paise), price(mrp.paise))],
+            [
+              COPY.was,
+              COPY.wasNow(formatRupees(row.mrpPaise), priceText(row.mrpPaise, row.packLabel)),
+            ],
+            [COPY.now, COPY.wasNow(formatRupees(mrp.paise), priceText(mrp.paise, label))],
           ]}
           ok={COPY.confirmMrpOk}
           danger

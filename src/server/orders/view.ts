@@ -3,7 +3,7 @@ import type { CartTotals } from "../catalogue/cart-totals.ts";
 import { verifiedDestination } from "../notifications/rules.ts";
 import type { RxListItem } from "../prescriptions/review.ts";
 import type { OrderDoc } from "./orders.ts";
-import { canCustomerCancel, type OrderLine } from "./rules.ts";
+import { canCustomerCancel, ON_HOLD_TTL_MS, stripsOf, type OrderLine } from "./rules.ts";
 import {
   RX_REJECTED_CANCEL_REASON,
   type Actor,
@@ -123,6 +123,17 @@ export function orderTimeline(order: OrderDoc, rx: RxListItem | null): TimelineS
   return steps;
 }
 
+/**
+ * When reconcile auto-cancels (with refund) an `on_hold` order that is not resolved: 7 days after
+ * the hold, whatever its reason (ruling R8). Null for an order not on hold. Staff and the customer
+ * are shown the same instant.
+ */
+export function holdAutoCancelAt(order: OrderDoc): Date | null {
+  if (order.status !== "on_hold") return null;
+  const held = order.statusHistory.at(-1);
+  return held ? new Date(held.at.getTime() + ON_HOLD_TTL_MS) : null;
+}
+
 export type OrderNotify = { sms: boolean; email: boolean };
 
 /** The part of the customer's user document the view reads: which channels are verified. */
@@ -141,6 +152,8 @@ export type OrderView = {
   timeline: TimelineStep[];
   canCancel: boolean;
   canPay: boolean;
+  /** When an order on hold is cancelled if nothing is settled (ISO), else null. */
+  holdEndsAt: string | null;
   /**
    * Which channels the customer has verified, so the page can say how they will hear about the
    * order. Booleans only: the number and address themselves never leave the server here.
@@ -180,7 +193,11 @@ export function toOrderView(
     timeline: orderTimeline(order, rx),
     canCancel: canCustomerCancel(order.status),
     canPay:
-      order.payment.method === "prepaid" && order.status === "pending_payment" && onlineEnabled,
+      order.payment.method === "prepaid" &&
+      order.status === "pending_payment" &&
+      rx?.status !== "rejected" &&
+      onlineEnabled,
+    holdEndsAt: holdAutoCancelAt(order)?.toISOString() ?? null,
     notify: {
       sms: verifiedDestination(user, "sms") !== null,
       email: verifiedDestination(user, "email") !== null,
@@ -193,14 +210,22 @@ export type OrderSummary = {
   number: string;
   status: OrderStatus;
   placedAt: string;
-  /** "Sacuwin 100 × 2, Hyloage Eye Drops × 1", the prototype's form. */
+  /** "Sacuwin 100 × 2 (6 strips), Hyloage Eye Drops × 1". */
   itemsLabel: string;
   packs: number;
   payablePaise: number;
 };
 
-export function itemsLabel(lines: readonly { name: string; qty: number }[]): string {
-  return lines.map((l) => `${l.name} × ${l.qty}`).join(", ");
+/** One line per medicine; a pack of several strips also says the strips, which is what is packed. */
+export function itemsLabel(
+  lines: readonly { name: string; qty: number; stripsPerPack?: number }[],
+): string {
+  return lines
+    .map((l) => {
+      const strips = stripsOf(l) > 1 ? ` (${l.qty * stripsOf(l)} strips)` : "";
+      return `${l.name} × ${l.qty}${strips}`;
+    })
+    .join(", ");
 }
 
 export function toOrderSummary(order: OrderDoc): OrderSummary {

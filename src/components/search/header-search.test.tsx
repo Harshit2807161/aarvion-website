@@ -10,6 +10,7 @@ const hit = (slug: string, name: string): SearchResult => ({
   name,
   salt: "Sacubitril + Valsartan",
   pack: "10 tablets",
+  packLabel: "Strip of 10 tablets",
   mrpPaise: 50000,
   pricePaise: 48000,
   image: null,

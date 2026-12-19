@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Rupees } from "@/components/base/rupees";
+import { packText } from "@/server/catalogue/pricing";
+import { stripsOf } from "@/server/orders/rules";
 import { formatIstStamp } from "@/components/orders/order-time";
 import type { StaffOrderView } from "@/server/admin/orders";
 import { adminFetch } from "./admin-api";
@@ -10,7 +12,7 @@ import { ADMIN_COPY } from "./admin-copy";
 import { hasCap, useStaff } from "./admin-shell";
 import { NotificationsPanel } from "./notifications-panel";
 import { OrderActionForm, type ActionResult } from "./order-action-form";
-import { PayChip, RxChip, StatusChip } from "./order-parts";
+import { PayChip, PickCell, RxChip, StatusChip } from "./order-parts";
 import { CheckBlockedActions, RefundBlockedActions, useAct } from "./queue-actions";
 import { ReturnForm } from "./return-form";
 
@@ -328,9 +330,7 @@ export function OrderDetail({ number }: { number: string }) {
                 <thead>
                   <tr>
                     <th scope="col">{COPY.cols2.medicine}</th>
-                    <th scope="col" className="r">
-                      {COPY.cols2.qty}
-                    </th>
+                    <th scope="col">{COPY.cols2.pick}</th>
                     <th scope="col" className="r">
                       {COPY.cols2.amount}
                     </th>
@@ -342,11 +342,13 @@ export function OrderDetail({ number }: { number: string }) {
                       <td>
                         <strong>{l.name}</strong>
                         <span className="muted" style={{ display: "block", fontSize: "0.75rem" }}>
-                          {l.packLabel} · MRP <Rupees paise={l.mrpPaise} />, price{" "}
-                          <Rupees paise={l.unitPaise} />
+                          {packText(l.packLabel, stripsOf(l))} · MRP <Rupees paise={l.mrpPaise} />,
+                          price <Rupees paise={l.unitPaise} />
                         </span>
                       </td>
-                      <td className="r">{l.qty}</td>
+                      <td>
+                        <PickCell line={l} />
+                      </td>
                       <td className="r">
                         <Rupees paise={l.unitPaise * l.qty} />
                       </td>

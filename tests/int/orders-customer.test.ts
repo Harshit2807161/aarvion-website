@@ -458,6 +458,19 @@ describe("POST /api/orders/[number]/reorder", () => {
     expect(await cartLines()).toEqual({ "sacuwin-100": 2 });
   });
 
+  it("puts in as many tablets as the order held, whatever pack it was sold in", async () => {
+    const o = await mine();
+    const lines = [{ ...o.lines[0]!, packLabel: "Strip of 14 tablets", stripsPerPack: 3, qty: 1 }];
+    await (
+      await getDb()
+    )
+      .collection<OrderDoc>(ORDERS_COLLECTION)
+      .updateOne({ _id: o._id }, { $set: { lines } });
+    await fillCart(s.user._id, []);
+    await reorderAs(o.number);
+    expect(await cartLines()).toEqual({ "sacuwin-100": 3 });
+  });
+
   it("two parallel re-orders equal one, and the larger quantity per slug wins", async () => {
     const o = await mine();
     await fillCart(s.user._id, [["sacuwin-100", 5]]);

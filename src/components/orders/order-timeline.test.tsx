@@ -30,11 +30,12 @@ describe("OrderTimeline", () => {
     expect(text()).toContain("Cash on delivery, ₹774");
   });
 
-  it("marks a rejected prescription as a hold, with its own words", () => {
+  it("marks an order on hold, and asks for no upload", () => {
     render(<OrderTimeline order={orderViewOf("on_hold")} />);
     const held = document.querySelector(".tl-item.is-hold");
-    expect(held?.textContent).toContain("On hold: prescription not approved");
-    expect(held?.textContent).toContain("Upload a newer one and we will check it again.");
+    expect(held?.textContent).toContain("On hold: a question about your prescription");
+    expect(held?.textContent).toContain("Contact customer care to settle it.");
+    expect(held?.textContent).not.toMatch(/upload/i);
     expect(held?.getAttribute("aria-current")).toBe("step");
   });
 

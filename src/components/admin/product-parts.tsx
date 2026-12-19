@@ -2,8 +2,9 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { findStaffCopyClaims } from "@/lib/claims";
+import { formatRupees } from "@/lib/format/rupees";
 import { MAX_MRP_PAISE } from "@/server/admin/rules";
-import { MIN_MRP_PAISE } from "@/server/catalogue/pricing";
+import { MIN_MRP_PAISE, readPack, saleUnit } from "@/server/catalogue/pricing";
 import { ADMIN_COPY } from "./admin-copy";
 
 const COPY = ADMIN_COPY.products;
@@ -156,6 +157,16 @@ export function parseMrp(input: string): MrpParse {
   if (total > MAX_MRP_PAISE) return { ok: false, error: COPY.errMrpHigh };
   return { ok: true, paise: total };
 }
+
+/** One pack as sold at this MRP and label, or null while the label names a strip it cannot read. */
+export const unitOf = (mrpPaise: number, packLabel: string) =>
+  readPack(packLabel) ? saleUnit({ mrpPaise, packLabel }) : null;
+
+/** The price of that pack in words, or that its label needs fixing. */
+export const priceText = (mrpPaise: number, packLabel: string) => {
+  const unit = unitOf(mrpPaise, packLabel);
+  return unit ? formatRupees(unit.unitPaise) : COPY.packFix;
+};
 
 /** Paise as the MRP field shows it: "630", "404.50". */
 export const mrpText = (paise: number) =>

@@ -5,7 +5,7 @@ import type { OrderDoc } from "./orders";
 import type { StatusHistoryEntry } from "./status";
 import { rxListItem } from "../../../tests/helpers/rx-list-item";
 import { pricedLine } from "../../../tests/helpers/cart";
-import { orderTimeline, toOrderSummary, toOrderView } from "./view";
+import { itemsLabel, orderTimeline, toOrderSummary, toOrderView } from "./view";
 
 const T0 = new Date("2026-11-16T05:00:00Z");
 const at = (min: number) => new Date(T0.getTime() + min * 60_000);
@@ -162,6 +162,21 @@ describe("orderTimeline", () => {
     ]);
   });
 
+  it("says when an order on hold is cancelled: 7 days after the hold, null otherwise", () => {
+    const held = order({ status: "on_hold", statusHistory: [h("placed", "on_hold", 10)] });
+    const ends = (o: OrderDoc) => toOrderView(o, rxListItem(), NOW, true, {}).holdEndsAt;
+    expect(ends(held)).toBe(at(10 + 7 * 24 * 60).toISOString());
+    expect(ends(order())).toBeNull();
+  });
+
+  it("an unpaid order can be paid, unless its prescription is rejected", () => {
+    const o = order({ status: "pending_payment" });
+    o.payment.method = "prepaid";
+    const can = (status: "under_review" | "rejected") =>
+      toOrderView(o, { ...rxListItem(), status }, NOW, true, {}).canPay;
+    expect([can("under_review"), can("rejected")]).toEqual([true, false]);
+  });
+
   it("orders a cancelled order's steps by time: confirmed, then the prescription rejected", () => {
     const o = order({
       status: "cancelled",
@@ -281,6 +296,14 @@ describe("toOrderView", () => {
     for (const leak of ["SECRET1", String(o.userId), String(o.rxId), "idempotency"]) {
       expect(s).not.toContain(leak);
     }
+  });
+});
+
+describe("itemsLabel", () => {
+  it("adds the strips only where a pack holds several", () => {
+    const line = { name: "Sacuwin 100", qty: 2 };
+    expect(itemsLabel([{ ...line, stripsPerPack: 3 }])).toBe("Sacuwin 100 × 2 (6 strips)");
+    expect(itemsLabel([line])).toBe("Sacuwin 100 × 2");
   });
 });
 

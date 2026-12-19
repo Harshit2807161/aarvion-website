@@ -165,9 +165,14 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 
 **Prices**
 
-- Selling price = MRP − ₹20, in integer paise, computed only by `sellingPricePaise(mrpPaise)`
+- Selling price = MRP − ₹20, in integer paise, computed only by `saleUnit({ mrpPaise, packLabel })`
   in [src/server/catalogue/pricing.ts](src/server/catalogue/pricing.ts). It is derived at read
-  time and never stored. MRP must be at least ₹21 (2100 paise).
+  time and never stored (an order line freezes it). MRP must be at least ₹21 (2100 paise).
+- A product's `mrpPaise` and `packLabel` are per strip or bottle. What a customer buys is the sale
+  unit: `saleUnit` gives its strips, MRP and price, and every price, MRP, line and total goes through
+  it. A label that names a strip but not as "Strip of N tablets|capsules" is refused (`readPack`).
+  Staff see strips to pack (`pickText`), never only the number of packs. A line stored without
+  `stripsPerPack` is one strip.
 - A pack whose MRP is unknown gets ₹404 (`DEFAULT_MRP_PAISE = 40400`, price ₹384), with
   `mrpSource: "default"`.
 - % off is floored, never rounded up: use `percentOff(mrpPaise)` in `pricing.ts`, never inline the maths in UI code. No headline, banner, section or
@@ -193,8 +198,10 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   `placed`, `on_hold`; reason `prescription_rejected`, owner 2026-12-19) and holds `confirmed` and
   `packed` ones (`rx_revoked`, the 7-day path). `rxRejectEffect` in
   [admin/rules.ts](src/server/admin/rules.ts) is the one table. Refunds run after the commit through
-  `executeRefund`; an unpaid order with blocked payment checks is asked about first
-  (`checkBeforeCancel`), never cancelled blind. Never write a review without its cascade, and never catch a write conflict in
+  `executeRefund`; every unpaid order with a gateway order is asked about first
+  (`checkBeforeCancel`), never cancelled blind. An order left because of that cannot be paid for
+  (`ensureGatewayOrder`), and any later staff or system cancel of it becomes
+  `prescription_rejected` (`applyTransition`), so its customer is told. Never write a review without its cascade, and never catch a write conflict in
   it: the driver retries the whole decision. Each review records who decided (`by`, `byName`,
   `byRole`, and `pharmacistRegNo` or null); an approval needs `attested: true`. A pharmacist needs a
   registration number to decide; an admin does not (owner, 2026-12-19) and is never called a
@@ -224,8 +231,8 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   order (one exception: `confirm` from `on_hold` also accepts `refund_pending`, below); `pack` checks the Rx only. `hold` and `cancel` need a 1–500 character reason.
 - Actors, checked after the edge and before the guards (else `forbidden_actor`):
   `payment_captured` is `system` only; `confirm`, `pack`, `ship` and `deliver` are `staff` only;
-  `hold` is `staff` or `system`; `cancel` is open to any actor. A payment captured, or a COD
-  placement committed, on an Rx that reads rejected under its lock is cancelled by the store in the
+  `hold` is `staff` or `system`; `cancel` is open to any actor. A payment captured, or a
+  placement (COD or prepaid) committed, on an Rx that reads rejected under its lock is cancelled by the store in the
   same transaction (`system`, `prescription_rejected`), so no order goes live on a rejected Rx. The customer may cancel only until packed: that is the
   cancel edges (`CUSTOMER_CANCELLABLE` in [rules.ts](src/server/orders/rules.ts)).
 - `OrderForTransition.rx` is `null` when no line needs a prescription; the Rx guard is then
@@ -482,7 +489,7 @@ A change is done only when all of these hold:
 
 ## Do not
 
-- Do not store, hard-code or recompute a price outside `sellingPricePaise()`; never write
+- Do not store, hard-code or recompute a price outside `saleUnit()`; never write
   `- 2000` in UI code.
 - Do not let mocks, `/dev/*` routes or `ALLOW_MOCKS_IN_PROD_BUILD` reach production.
 - Do not log codes, tokens, phone numbers, emails or prescription content, and do not call

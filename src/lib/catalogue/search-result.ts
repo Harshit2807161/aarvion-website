@@ -1,14 +1,9 @@
 import { matchesTokens, normaliseSearchText, queryTokens } from "@/server/catalogue/search";
-import { sellingPricePaise } from "@/server/catalogue/pricing";
+import { saleUnit } from "@/server/catalogue/pricing";
 import type { PublicProduct } from "@/server/catalogue/queries";
 import type { ProductImage } from "@/server/catalogue/schema";
-import {
-  fullComposition,
-  strengthTokens,
-  packDisplay,
-  pocketImage,
-  type PocketProduct,
-} from "./display";
+import { fullComposition, strengthTokens, pocketImage, type PocketProduct } from "./display";
+import { packDisplay } from "./pack";
 
 /** What the header search shows per hit. Deliberately small: no raw composition, no notes. */
 export type SearchResult = {
@@ -18,7 +13,10 @@ export type SearchResult = {
   salt: string;
   /** The pack line (packDisplay). */
   pack: string;
+  /** The catalogue's own label and MRP, per strip or bottle: the UI prices the pack from them. */
+  packLabel: string;
   mrpPaise: number;
+  /** Our price for one pack as sold. */
   pricePaise: number;
   image: ProductImage | null;
   /**
@@ -28,15 +26,16 @@ export type SearchResult = {
   approximate?: true;
 };
 
-/** Builds one search hit; the selling price always comes from sellingPricePaise. */
+/** Builds one search hit; the price always comes from saleUnit. */
 export function toSearchResult(p: PocketProduct | PublicProduct): SearchResult {
   return {
     slug: p.slug,
     name: p.name,
     salt: fullComposition(p.composition),
     pack: packDisplay(p),
+    packLabel: p.packLabel,
     mrpPaise: p.mrpPaise,
-    pricePaise: sellingPricePaise(p.mrpPaise),
+    pricePaise: saleUnit(p).unitPaise,
     image: pocketImage(p),
   };
 }

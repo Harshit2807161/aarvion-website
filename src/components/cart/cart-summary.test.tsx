@@ -14,8 +14,8 @@ const seen = (el: Element) => {
 describe("CartSummary", () => {
   // The K1 example: 3 packs, MRP total Rs 1,077, payable Rs 1,017.
   const totals = cartTotals([
-    { mrpPaise: 40700, qty: 1 },
-    { mrpPaise: 33500, qty: 2 },
+    { mrpPaise: 40700, packLabel: "10 ml", qty: 1 },
+    { mrpPaise: 33500, packLabel: "10 ml", qty: 2 },
   ]);
 
   it("reads the prototype's receipt for the K1 totals", () => {
@@ -37,9 +37,22 @@ describe("CartSummary", () => {
 
   it("says '1 pack' for one pack", () => {
     const { container } = render(
-      <CartSummary totals={cartTotals([{ mrpPaise: 40700, qty: 1 }])} kind="full" />,
+      <CartSummary
+        totals={cartTotals([{ mrpPaise: 40700, packLabel: "10 ml", qty: 1 }])}
+        kind="full"
+      />,
     );
     expect(seen(container.querySelector(".sum-off dt")!)).toBe("Aarvion discount ₹20 × 1 pack");
+  });
+
+  it("says the percent for totals sold on one, and the amount per pack for an older order's", () => {
+    const { container } = render(
+      <CartSummary
+        totals={{ ...totals, discountPerPackPaise: undefined, discountPercent: 30 }}
+        kind="full"
+      />,
+    );
+    expect(seen(container.querySelector(".sum-off dt")!)).toBe("Aarvion discount 30% off MRP");
   });
 
   it("renders the mini summary", () => {

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatIstDay } from "@/components/rx/rx-page-copy";
 import type { RxStaffView } from "@/server/admin/rx-queue";
+import { packText } from "@/server/catalogue/pricing";
 import { adminFetch } from "./admin-api";
 import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
@@ -13,6 +14,7 @@ import { formatAge } from "./dashboard";
 import { refundWords } from "./order-action-form";
 import { DecisionForms, type DecisionResult } from "./rx-decision-form";
 import { formatWhen } from "./format";
+import { PickCell } from "./order-parts";
 import { rxCode } from "./rx-queue";
 import { RxViewer, type ViewerStatus } from "./rx-viewer";
 
@@ -156,9 +158,7 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
                       <tr>
                         <th scope="col">{COPY.cols.medicine}</th>
                         <th scope="col">{COPY.cols.pack}</th>
-                        <th scope="col" className="r">
-                          {COPY.cols.qty}
-                        </th>
+                        <th scope="col">{COPY.cols.total}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -167,8 +167,10 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
                           <td>
                             <strong>{l.name}</strong>
                           </td>
-                          <td>{l.packLabel}</td>
-                          <td className="r">{l.qty}</td>
+                          <td>{packText(l.packLabel, l.stripsPerPack)}</td>
+                          <td>
+                            <PickCell line={l} />
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -236,7 +238,10 @@ function Report({ done }: { done: DecisionResult }) {
             {m.to === "confirmed"
               ? R.confirmed(m.number)
               : m.to === "cancelled"
-                ? R.cancelled(m.number, refundWords(m.refund ?? null))
+                ? R.cancelled(
+                    m.number,
+                    m.refund === "unpaid" ? R.unpaid : refundWords(m.refund ?? null),
+                  )
                 : m.to === "on_hold"
                   ? R.onHold(m.number)
                   : R.moved(m.number, COPY.orderStatus[m.to])}

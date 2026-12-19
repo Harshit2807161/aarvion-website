@@ -18,7 +18,7 @@ import type { FileStore } from "../providers/types.ts";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "./collections.ts";
 import { placeholderImages } from "./placeholder.ts";
 import { storedPhotoSize } from "./photos.ts";
-import { DEFAULT_MRP_PAISE, MIN_MRP_PAISE, sellingPricePaise } from "./pricing.ts";
+import { DEFAULT_MRP_PAISE, MIN_MRP_PAISE, readPack, saleUnit } from "./pricing.ts";
 import {
   CATEGORY_SLUGS,
   CategoryStatus,
@@ -54,7 +54,8 @@ export type StaffProductRow = {
   category: CategorySlug;
   mrpPaise: number;
   mrpSource: Product["mrpSource"];
-  sellingPaise: number;
+  /** Our price for one pack as sold, or null while the label cannot be read (not on sale). */
+  sellingPaise: number | null;
   imageSource: ImageSource;
   /** True while the photos are not Aarvion's own (`imageSource !== "aarvion"`). */
   needsPhotoSwap: boolean;
@@ -83,7 +84,7 @@ function toRow(p: Product): StaffProductRow {
     category: p.category,
     mrpPaise: p.mrpPaise,
     mrpSource: p.mrpSource,
-    sellingPaise: sellingPricePaise(p.mrpPaise),
+    sellingPaise: readPack(p.packLabel) ? saleUnit(p).unitPaise : null,
     imageSource: p.imageSource,
     needsPhotoSwap: p.imageSource !== "aarvion",
     active: p.active,
@@ -192,6 +193,7 @@ export type UpdateProductResult =
         | "confirm_required"
         | "no_change"
         | "claims_not_allowed"
+        | "pack_unreadable"
         | "last_active_product";
     };
 
@@ -208,7 +210,8 @@ function renamedImages(p: Product, name: string): Pick<Product, "images" | "cuto
 
 /**
  * Applies the fields of `body` that differ from the stored product. An MRP sets `mrpSource:
- * "admin"`. The write matches `{ slug, updatedAt: expectedUpdatedAt }`, so an edit from a stale
+ * "admin"`. A pack label that names a strip
+ * but not its count (`readPack`) is `pack_unreadable`: the sale unit comes from it. The write matches `{ slug, updatedAt: expectedUpdatedAt }`, so an edit from a stale
  * screen (or the loser of two at once) is `stale`; nothing is written or audited for a refusal.
  * The audit row `product.update` carries the slug, the changed field names, for an MRP its old
  * and new value (paise), and for a visibility change the new `active` value; never the copy itself. Deactivating a product, or moving it to another
@@ -244,6 +247,9 @@ export async function updateProduct(i: {
         : [],
   );
   if (hasBannedClaims(typed)) return { ok: false, error: "claims_not_allowed" };
+  if (changed.includes("packLabel") && !readPack(body.packLabel!)) {
+    return { ok: false, error: "pack_unreadable" };
+  }
 
   const mrpChanged = changed.includes("mrpPaise");
   if (
@@ -494,13 +500,19 @@ export type CreateProductResult =
   | { ok: true; row: StaffProductDetail }
   | {
       ok: false;
-      error: "slug_taken" | "image_missing" | "invalid_image" | "rx_rule" | "claims_not_allowed";
+      error:
+        | "slug_taken"
+        | "image_missing"
+        | "invalid_image"
+        | "rx_rule"
+        | "claims_not_allowed"
+        | "pack_unreadable";
     };
 
 /**
  * Adds the product and its `product.create` audit row in one transaction. Refusals, before any
  * write: `claims_not_allowed` (the slug or family slug has therapeutic wording; any copy field
- * has a banned or therapeutic claim), `rx_rule`, `slug_taken` (found up front, or by the unique
+ * has a banned or therapeutic claim), `rx_rule`, `pack_unreadable` (`readPack`), `slug_taken` (found up front, or by the unique
  * index when two creates race), then the photo checks of `resolveImages`.
  *
  * The row is inactive (`active: false`) with `internalNotes` null. `sortOrder` is the highest
@@ -533,6 +545,7 @@ export async function createProduct(i: {
   if ((body.schedule === "H" || body.schedule === "H1") && !body.rxRequired) {
     return { ok: false, error: "rx_rule" };
   }
+  if (!readPack(body.packLabel)) return { ok: false, error: "pack_unreadable" };
   const col = await products();
   if (await col.findOne({ slug: body.slug }, { projection: { _id: 1 } })) {
     return { ok: false, error: "slug_taken" };

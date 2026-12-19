@@ -8,9 +8,10 @@ import { announce } from "@/components/feedback/live-region";
 import { CART_LIMITS, cartCount } from "@/lib/cart/cart";
 import { cartStore } from "@/lib/cart/store";
 import { useCartLines } from "@/lib/cart/use-cart-lines";
-import { fullComposition, packDisplay } from "@/lib/catalogue/display";
+import { fullComposition } from "@/lib/catalogue/display";
+import { packDisplay } from "@/lib/catalogue/pack";
 import type { PricedLine } from "@/server/cart/service";
-import { sellingPricePaise } from "@/server/catalogue/pricing";
+import { saleUnit } from "@/server/catalogue/pricing";
 import { CART_COPY } from "./cart-copy";
 
 /** The prototype's trash glyph (flows.js `icon("trash")`); drawn here so the shared icon set, which is first-load code, does not grow for a cart-only icon. */
@@ -32,8 +33,8 @@ export function TrashIcon() {
 
 /**
  * One cart line, as the prototype's `lineEl` draws it. `line` is a priced line (see
- * `useCartView`): the price shown is the server's MRP for the pack, the selling price comes from
- * `sellingPricePaise`. `compact` is the drawer's line (the Remove text is dropped).
+ * `useCartView`): the MRP and the price shown are both for the packs in the line, from the
+ * product's own MRP and label through `saleUnit`. `compact` is the drawer's line (the Remove text is dropped).
  *
  * The quantity is a plain `span`: `<output>` is an implicit live region, and changes are spoken
  * once, through `announce()`. At a limit the + stays focusable with `aria-disabled`, and a press
@@ -57,15 +58,13 @@ export function CartLineItem({
   const productFull = qty >= CART_LIMITS.perProduct;
   const orderFull = cartCount(lines) >= CART_LIMITS.perOrder;
   const incDisabled = productFull || orderFull;
-  const each = sellingPricePaise(line.mrpPaise);
+  const unit = saleUnit(line);
 
   /** A relative change: signed in, "+" lands on the server's quantity, not this tab's cached one. */
   function step(type: "inc" | "dec") {
     const blocked = cartStore.dispatch({ type, slug });
     if (blocked) {
-      announce(
-        blocked === "product_limit" ? CART_COPY.productLimit(name) : CART_COPY.orderLimit,
-      );
+      announce(blocked === "product_limit" ? CART_COPY.productLimit(name) : CART_COPY.orderLimit);
       return;
     }
     announce(CART_COPY.inCart(name, cartStore.getSnapshot()[slug] ?? 0));
@@ -98,15 +97,15 @@ export function CartLineItem({
       <p className="line-price">
         <s className="mrp">
           <span className="sr-only">MRP </span>
-          <Rupees paise={line.mrpPaise * qty} />
+          <Rupees paise={unit.mrpPaise * qty} />
         </s>{" "}
         <b className="price mono">
           <span className="sr-only">, you pay </span>
-          <Rupees paise={each * qty} />
+          <Rupees paise={unit.unitPaise * qty} />
         </b>
         {qty > 1 && (
           <span className="each mono">
-            <Rupees paise={each} /> {CART_COPY.each}
+            <Rupees paise={unit.unitPaise} /> {CART_COPY.each}
           </span>
         )}
       </p>
