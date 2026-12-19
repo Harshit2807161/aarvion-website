@@ -78,18 +78,27 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
   const sentRef = useRef<HTMLHeadingElement>(null);
   const honeypot = useRef<HTMLInputElement>(null);
 
-  // Signed in: start with the account's name, mobile and email (still editable). A field the
-  // buyer has already typed in is never overwritten.
+  // Fields the buyer has used, even if cleared again: the account's details never go in them.
+  const touched = useRef(new Set<Field>());
+  // Signed in: start with the account's name, mobile and email (still editable).
   useEffect(() => {
     let live = true;
+    // Text typed before hydration is in the inputs but not in state: take it in first, or the next
+    // render would put the state's empty value back over it.
+    const typed: Partial<Values> = {};
+    for (const f of ORDER) {
+      const el = document.getElementById(ID[f]) as HTMLInputElement | HTMLTextAreaElement | null;
+      if (!el || el.value === el.defaultValue) continue;
+      typed[f] = el.value;
+      touched.current.add(f);
+    }
+    queueMicrotask(() => setValues((v) => ({ ...v, ...typed })));
     void fetchSessionContact().then((c) => {
       if (!live || !c) return;
-      setValues((v) => ({
-        ...v,
-        name: v.name || c.name,
-        phone: v.phone || c.phone,
-        email: v.email || c.email,
-      }));
+      const fill: Partial<Values> = {};
+      for (const f of ["name", "phone", "email"] as const)
+        if (!touched.current.has(f)) fill[f] = c[f];
+      setValues((v) => ({ ...v, ...fill }));
     });
     return () => {
       live = false;
@@ -103,6 +112,7 @@ export function BulkEnquiryForm({ product }: { product?: { slug: string; name: s
   }, [sent]);
 
   const change = (field: Field, value: string) => {
+    touched.current.add(field);
     setValues((v) => ({ ...v, [field]: value }));
     if (errors[field]) setErrors((e) => ({ ...e, [field]: checkEnquiryField(field, value) }));
   };

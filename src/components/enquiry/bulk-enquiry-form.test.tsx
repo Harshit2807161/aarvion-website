@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { act, render, screen } from "@testing-library/react";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
@@ -32,6 +32,37 @@ describe("BulkEnquiryForm", () => {
     expect(screen.getByLabelText("Email address")).toHaveValue("");
     await userEvent.clear(screen.getByLabelText("Your name"));
     expect(screen.getByLabelText("Your name")).toHaveValue("");
+  });
+
+  it("never fills a field the buyer has used, even one cleared before the session answers", async () => {
+    let answer!: (c: { name: string; phone: string; email: string }) => void;
+    contact.mockReturnValue(new Promise((r) => (answer = r)));
+    render(<BulkEnquiryForm />);
+    await userEvent.type(screen.getByLabelText("Your name"), "Bob");
+    await userEvent.type(screen.getByLabelText("Mobile number"), "9");
+    await userEvent.clear(screen.getByLabelText("Mobile number"));
+    await act(async () => answer({ name: "Asha", phone: "9876543210", email: "a@example.com" }));
+    expect(screen.getByLabelText("Your name")).toHaveValue("Bob");
+    expect(screen.getByLabelText("Mobile number")).toHaveValue("");
+    expect(screen.getByLabelText("Email address")).toHaveValue("a@example.com");
+  });
+
+  it("keeps, and sends, what was typed before hydration", async () => {
+    contact.mockResolvedValue({ name: "Asha", phone: "9876543210", email: "a@example.com" });
+    post.mockResolvedValue({ ok: true });
+    const container = document.createElement("div");
+    document.body.append(container);
+    container.innerHTML = renderToString(<BulkEnquiryForm />);
+    container.querySelector<HTMLInputElement>("#bo-name")!.value = "Bob Early";
+    container.querySelector<HTMLTextAreaElement>("#bo-request")!.value = "Forty packs a month.";
+    await act(async () => void render(<BulkEnquiryForm />, { container, hydrate: true }));
+    expect(screen.getByLabelText("Your name")).toHaveValue("Bob Early");
+    expect(screen.getByLabelText("Mobile number")).toHaveValue("9876543210");
+    await send();
+    expect(post.mock.calls[0]![0]).toMatchObject({
+      name: "Bob Early",
+      request: "Forty packs a month.",
+    });
   });
 
   it("labels every field and ties the hints to them", () => {
