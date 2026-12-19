@@ -72,8 +72,9 @@ e2e/                Playwright specs (production build)
 scripts/            pr-size, merge-gate.sh, sync-product-images, seed, db-indexes (+ Python asset tools)
 data/               products.json (seed source), product-images.json (generated), source/
 public/products/    generated, content-hashed product images (never edit by hand)
-public/foil/, public/banners/  rasters copied unchanged from design/prototype/assets/, with .json
-                    provenance sidecars (pinned by scripts/public-provenance.test.ts)
+public/foil/, public/banners/  rasters copied unchanged from design/prototype/assets/; their .json
+                    provenance sidecars are in assets/{foil,banners}/provenance/, never in public/
+                    (pinned by scripts/public-provenance.test.ts)
 assets/             source photos, cutouts, brand/official/ (logo masters), banner scenes, fonts/
 design/prototype/   approved hi-fi prototype (reference, not app code)
 docs/               requirements, catalogue, decisions/, superpowers/plans/, dev/, handoff.md
@@ -485,7 +486,8 @@ A change is done only when all of these hold:
 - Do not invent ratings, reviews, counts, badges, certifications or medical claims.
 - Do not hand-edit `public/products/` or `data/product-images.json`; run `pnpm images:sync`.
   Files in `public/foil/` and `public/banners/` are copied unchanged from
-  `design/prototype/assets/` with their sidecars; `scripts/public-provenance.test.ts` pins them.
+  `design/prototype/assets/`; their sidecars live in `assets/{foil,banners}/provenance/`. Never put a
+  JSON file under `public/`: it is downloadable (`scripts/public-provenance.test.ts` pins both).
 - Do not re-run `scripts/build_stage0_docs.py`: it overwrites `data/products.json` and the
   catalogue docs.
 - Do not change an existing index in place, or add a collection index without a name.
