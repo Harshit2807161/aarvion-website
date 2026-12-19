@@ -346,11 +346,12 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   per-slug `updateOne` of product `sortOrder`).
 - The seed gives Sacuwin 50, 100 and 200 `sortOrder` 0–2, so the Aarvion-printed packs lead
   Heart care (controller ruling, `rulings.md`). Keep new products after them.
-- **Win2Age placeholder photos:** only the Sacuwin packs are Aarvion-printed. 7 products show
-  packs printed under Win2Age (Aarvion's earlier marketer) and Caftop's pack is unbranded.
-  `imageSource` in `data/products.json` marks each; keep it accurate. A Win2Age pack never
-  leads a banner, and product pages will caption Win2Age photos (UI plan Task 32). Swap them
-  with [the runbook](docs/dev/runbooks/swap-a-product-photo.md).
+- **Only the owner's photos:** the site shows only the owner's own Aarvion pack photos
+  (owner, 2026-12-19); a listed product without one shows the shared placeholder pack.
+  `imageSource` in `data/products.json` marks each; keep it accurate. Banners and category tiles
+  use `aarvion` packs only (`banners.test.ts`, `home-model.test.ts`). The `win2age` and
+  `unbranded` values stay for staff (the inactive Bemptor-180 is `win2age`; product pages caption
+  a Win2Age photo). Swap a photo with [the runbook](docs/dev/runbooks/swap-a-product-photo.md).
 
 **Environments**
 

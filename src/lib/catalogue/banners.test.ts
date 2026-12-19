@@ -24,11 +24,44 @@ describe("bannerSlides, the banner fallback", () => {
   });
 
   it("drops the eye slide when one of its packs is not live", () => {
-    expect(ids(without("caftop"))).toEqual(["sacuwin", "rx", "delivery"]);
+    expect(ids(without("hyloage-pg"))).toEqual(["sacuwin", "rx", "delivery"]);
   });
 
   it("always keeps prescription and delivery", () => {
     expect(ids([])).toEqual(["rx", "delivery"]);
+  });
+
+  it("shows only the owner's own pack photos on every slide", () => {
+    const printer = new Map(seed.products.map((p) => [p.slug, p.imageSource]));
+    for (const s of BANNER_SLIDES) {
+      expect(
+        s.needs.filter((slug) => printer.get(slug) !== "aarvion"),
+        s.id,
+      ).toEqual([]);
+    }
+  });
+
+  it("names exactly the packs composited into each slide's shipped images", () => {
+    for (const s of BANNER_SLIDES) {
+      for (const file of [s.desktop.src, s.phone.src]) {
+        const meta = JSON.parse(
+          readFileSync(path.join(root, "public", `${file}.json`), "utf8"),
+        ) as {
+          cutouts?: string[];
+        };
+        const packs = (meta.cutouts ?? []).map((c) => path.basename(c, ".webp"));
+        expect(packs.toSorted(), file).toEqual([...s.needs].toSorted());
+      }
+    }
+  });
+
+  it("the eye slide's line and alt name the eye packs it shows, and no others", () => {
+    const eye = BANNER_SLIDES.find((s) => s.id === "eye")!;
+    expect(eye.needs).toEqual(["hyloage", "hyloage-pg", "sysnet-ultra"]);
+    expect(eye.line).toBe("Hyloage, Hyloage-PG and Sysnet Ultra.");
+    expect(eye.alt).toBe(
+      "Hyloage and Hyloage-PG eye drop packs on a stone pedestal, Sysnet Ultra on a taller one behind",
+    );
   });
 
   it("never leads with a pack that is not Aarvion-printed", () => {

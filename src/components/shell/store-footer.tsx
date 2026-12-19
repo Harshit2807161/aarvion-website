@@ -84,7 +84,6 @@ export function StoreFooter({
           </h2>
           <ul>
             <Pending label="About Aarvion" />
-            <FootLink href={ROUTES.faqWin2age}>Why some packs say Win2Age</FootLink>
             <FootLink href={ROUTES.account}>Your account</FootLink>
             <FootLink href={ROUTES.contact}>Contact</FootLink>
           </ul>

@@ -97,7 +97,16 @@ describe("bentoTiles", () => {
   it("takes the art in layout order", () => {
     const tiles = bentoTiles(model);
     expect(tiles[0]!.art.map((p) => p.slug)).toEqual(BENTO_LAYOUT.cardiology.art);
-    expect(tiles[1]!.art.map((p) => p.slug)).toEqual(["sysnet-ultra", "oloage-kt", "caftop"]);
+    expect(tiles[1]!.art.map((p) => p.slug)).toEqual(["sysnet-ultra", "hyloage-pg", "hyloage"]);
+  });
+
+  it("draws every tile's art from the owner's own pack photos, never a placeholder or Win2Age pack", () => {
+    for (const t of bentoTiles(model)) {
+      expect(
+        t.art.filter((p) => p.imageSource !== "aarvion").map((p) => p.slug),
+        t.tile,
+      ).toEqual([]);
+    }
   });
 
   it("skips art slugs that are not in the group", () => {

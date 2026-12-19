@@ -595,7 +595,7 @@ The mood is calm, exact and physical. Colour lives on grounds and rules while te
 - A scroll engine (one passive listener, one rAF tick, transform and opacity only) for the ordering film, the bento rise, the rail rise and the close, with a complete static composition under reduced motion.
 
 **Owner-pending (not final; do not treat as settled):**
-- **Banner composites.** The four banners are generated scenes with the real pack cutouts placed by `scripts/composite_store_banners.py`. They read as one photograph at 1280px; the owner has not yet seen them, and the eye scene carries Win2Age-printed packs until Aarvion photos exist.
+- **Banner composites.** The four banners are generated scenes with the real pack cutouts placed by `scripts/composite_store_banners.py`. They read as one photograph at 1280px; the owner has not yet seen them. Since 2026-12-19 every pack in them is the owner's own Aarvion photo (the eye scene: Hyloage and Hyloage-PG in front, Sysnet Ultra behind).
 - **Real-device frame timing.** The v2 store home has only been measured in headless Chromium at 4× CPU throttle (p95 16.7–16.8 ms; 1.4–1.5% of frames over 17 ms from the top to the end of the close, at 1440 and 390). A rAF log on a mid-range Android phone in Chrome and on a 2× Mac in Safari is still owed.
 - **Logo source.** The official logo is traced from the owner's low-resolution phone screenshot (IoU 0.99 per colour layer; `assets/brand/official/README.md`). If the original vector artwork turns up, it replaces the trace.
 
@@ -937,5 +937,5 @@ The store home keeps the v1 film's craft where the owner asked for it, on the br
 - **Don't** set people's names in Geist Mono, even in admin tables and the audit trail.
 - **Don't** lead a headline, banner, section or meta title with the ₹20. It is a plain price fact in the stamp pair and the % off tag, nothing more.
 - **Don't** invent ratings, reviews, customer counts, "bestseller", "trending" or certifications, and don't use therapy-area words where a shopper reads: Heart care, Diabetes care, Eye care, Respiratory care.
-- **Don't** let a Win2Age-printed pack lead a banner; the lead banner shows Sacuwin, which carries Aarvion's print.
+- **Don't** put a pack that is not the owner's own Aarvion photo in a banner or a category tile (no Win2Age, unbranded or placeholder packs); the lead banner shows Sacuwin.
 - **Don't** redraw, recolour, retype or stretch the logo, or use its mint or navy in the UI; use the files in `public/brand/`.

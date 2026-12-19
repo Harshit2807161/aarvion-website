@@ -12,7 +12,7 @@ function faq(allRx: boolean, onlinePayments = false) {
 const answers = (c: HTMLElement) => [...c.querySelectorAll("details p")].map((p) => p.textContent);
 
 describe("Faq (static composition, C3)", () => {
-  it("is the questions section with the six verbatim questions", () => {
+  it("is the questions section with the five verbatim questions", () => {
     const c = faq(true);
     const sec = c.querySelector("section#questions.faq");
     expect(sec?.getAttribute("aria-labelledby")).toBe("faq-title");
@@ -23,21 +23,25 @@ describe("Faq (static composition, C3)", () => {
       "How can I pay?",
       "What happens if my prescription is rejected?",
       "Can I cancel or return an order?",
-      "Why do some packs say Win2Age Pharma?",
     ]);
   });
 
   it("carries the anchors that links target, and the footer's route constants resolve to them", () => {
     const c = faq(true);
     expect(c.querySelector("details#faq-returns")).not.toBeNull();
-    expect(c.querySelector("details#faq-win2age summary")?.textContent).toContain("Win2Age");
     expect(ROUTES.questions).toBe("/#questions");
-    expect(ROUTES.faqWin2age).toBe("/#faq-win2age");
+  });
+
+  it("no longer explains Win2Age packs: no product photo shows one (owner, 2026-12-19)", () => {
+    const c = faq(true);
+    expect(c.querySelector("#faq-win2age")).toBeNull();
+    expect(c.textContent).not.toMatch(/win2age/i);
+    expect(ROUTES).not.toHaveProperty("faqWin2age");
   });
 
   it("uses native disclosure with no live region and no script hooks", () => {
     const c = faq(true);
-    expect(c.querySelectorAll("details").length).toBe(6);
+    expect(c.querySelectorAll("details").length).toBe(5);
     expect(c.querySelector("[aria-live], [role=status], [role=alert]")).toBeNull();
   });
 
@@ -75,16 +79,24 @@ describe("Faq (static composition, C3)", () => {
 });
 
 describe("FaqHashOpen", () => {
-  it("opens the details the hash names, on load and on hashchange", () => {
-    window.location.hash = "#faq-win2age";
+  it("opens the details the hash names on load", () => {
+    window.location.hash = "#faq-returns";
     const c = faq(true);
-    expect((c.querySelector("#faq-win2age") as HTMLDetailsElement).open).toBe(true);
+    expect((c.querySelector("#faq-returns") as HTMLDetailsElement).open).toBe(true);
+    expect(c.querySelectorAll("details[open]").length).toBe(1);
+    window.location.hash = "";
+  });
+
+  it("opens the details the hash names on hashchange", () => {
+    window.location.hash = "";
+    const c = faq(true);
     expect((c.querySelector("#faq-returns") as HTMLDetailsElement).open).toBe(false);
     act(() => {
       window.location.hash = "#faq-returns";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
     expect((c.querySelector("#faq-returns") as HTMLDetailsElement).open).toBe(true);
+    window.location.hash = "";
   });
 
   it("ignores a hash that is not a details", () => {

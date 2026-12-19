@@ -48,11 +48,11 @@ export const BANNER_SLIDES: readonly BannerSlide[] = [
   },
   {
     id: "eye",
-    needs: ["hyloage", "sysnet-ultra", "caftop", "oloage-kt"],
+    needs: ["hyloage", "hyloage-pg", "sysnet-ultra"],
     title: "Eye drops, delivered to your door",
-    line: "Hyloage, Sysnet Ultra, Caftop and Oloage-KT.",
+    line: "Hyloage, Hyloage-PG and Sysnet Ultra.",
     cta: { label: "Shop eye care", href: "#eye-care", icon: "arrow" },
-    alt: "Hyloage, Caftop, Sysnet Ultra and Oloage-KT eye drop packs on two stone pedestals",
+    alt: "Hyloage and Hyloage-PG eye drop packs on a stone pedestal, Sysnet Ultra on a taller one behind",
     dot: "Eye drops",
     ...art("eye"),
   },
@@ -81,8 +81,8 @@ export const BANNER_SLIDES: readonly BannerSlide[] = [
 /**
  * The slides to show for the live catalogue, in order (plan ruling "Banner fallback"). A slide
  * shows only while every pack it names is in `products` (the public catalogue: active, in a live
- * category); prescription and delivery always show. Only Sacuwin's packs are Aarvion-printed, so
- * without the Sacuwin slide prescription leads and eye moves last: a Win2Age pack never leads.
+ * category); prescription and delivery always show. Every slide shows only the owner's own
+ * Aarvion pack photos; without the Sacuwin slide prescription leads and eye moves last.
  * The first slide returned is the page's LCP image.
  */
 export function bannerSlides(

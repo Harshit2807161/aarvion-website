@@ -48,9 +48,14 @@ describe("StoreFooter", () => {
     expect(href("Privacy policy")).toBe("/legal/privacy");
     expect(href("Terms of use")).toBe("/legal/terms");
     expect(href("Grievances")).toBe("/legal/grievance");
-    expect(href("Why some packs say Win2Age")).toBe("/#faq-win2age");
     expect(href("Your account")).toBe("/account");
     expect(href("Contact")).toBe("/contact");
+  });
+
+  it("has no Win2Age link: no product photo shows a Win2Age pack (owner, 2026-12-19)", () => {
+    const { container } = render(<StoreFooter categories={categories} />);
+    expect(container.textContent).not.toMatch(/win2age/i);
+    expect(container.querySelector('a[href*="faq-win2age"]')).toBeNull();
   });
 
   it("keeps About Aarvion as a placeholder, not a link", () => {

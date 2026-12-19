@@ -2,9 +2,9 @@
 
 A product may be listed on a **placeholder** photo: the one shared, neutral Aarvion carton
 (`imageSource: "placeholder"`, no product text; the page shows the name and strength around it).
-Since the owner's list of 2026-12-17, 19 products are listed that way
-([missing-products.md](../../missing-products.md)), plus Oloage-KT (Win2Age pack) and Caftop
-(unbranded pack). All of them show in the staff products page under "Needs photo swap"
+Since 2026-12-19, 21 products are listed that way
+([missing-products.md](../../missing-products.md)), Oloage-KT and Caftop included (their earlier
+Win2Age and unbranded packs came off the site). All of them show in the staff products page under "Needs photo swap"
 (`GET /api/admin/products?needsPhotoSwap=1`). Swapping one changes only its photos: it is
 already listed, priced and in its category.
 
@@ -36,10 +36,9 @@ are committed).
 
 ## Git path (the seed)
 
-30 products show the owner's Aarvion pack photos (2026-12-17). Still to swap: the 19 on the
-shared placeholder (`"placeholder"`, listed in [missing-products.md](../../missing-products.md)),
-`oloage-kt` (a Win2Age Pharma pack, `"win2age"`), `caftop` (no mark, `"unbranded"`) and the
-inactive `bemptor-180` (Win2Age). This runbook replaces any of them with Aarvion photos.
+30 products show the owner's Aarvion pack photos (2026-12-17). Still to swap: the 21 on the
+shared placeholder (`"placeholder"`, listed in [missing-products.md](../../missing-products.md))
+and the inactive `bemptor-180` (Win2Age). This runbook replaces any of them with Aarvion photos.
 
 ## Before you start
 
@@ -67,7 +66,7 @@ inactive `bemptor-180` (Win2Age). This runbook replaces any of them with Aarvion
 6. Tests that pin photo details: `scripts/sync-product-images.test.ts` expects 3 photos for
    `sacuwin-50` and 1 for `mucohelp`, and 1500 × 1500 for the first Sacuwin 50 photo;
    `src/server/catalogue/catalogue-data.test.ts` lists which of the owner's rows had a photo
-   (`"photo"` / `"no-photo"`) and expects exactly those 19 on the placeholder: flip the row to
+   (`"photo"` / `"no-photo"`) and expects exactly those 21 on the placeholder: flip the row to
    `"photo"` for a product you swap; `tests/int/admin-products.test.ts` counts the
    "Needs photo swap" list (22). Then:
 
@@ -75,10 +74,13 @@ inactive `bemptor-180` (Win2Age). This runbook replaces any of them with Aarvion
    pnpm lint && pnpm typecheck && pnpm test:unit && pnpm test:int && pnpm build
    ```
 
-7. Banners: if the product is in a banner (the Eye slide shows `hyloage`, `sysnet-ultra`,
-   `caftop` and `oloage-kt`), re-composite with
-   `python3 -I scripts/composite_store_banners.py .` (Pillow; writes
-   `design/prototype/assets/banners/*` and their `.json` sidecars; not verified here). Then copy
+7. Banners: if the product is in a banner (the Eye slide shows `hyloage`, `hyloage-pg` and
+   `sysnet-ultra`), re-composite with
+   `python3 -I scripts/composite_store_banners.py . --review <dir>` (Pillow; the scene PNGs in
+   `assets/banners/store/` are gitignored, so copy them from a checkout that has them and check
+   their hash against a sidecar's `sceneSha256`; writes `design/prototype/assets/banners/*` and
+   their `.json` sidecars, and full-size composites into `<dir>` to look at). Keep only the scenes
+   you meant to change: `git checkout` the others' files. Then copy
    the served pair **unchanged** into `public/banners/`: `<scene>-1792.webp`, `<scene>-m.webp`
    and both `.json` sidecars (not the 1280). `scripts/public-provenance.test.ts` (in
    `pnpm test:unit`) must pass: exact file set, sidecars with `generator`
@@ -111,7 +113,7 @@ only through:
 
 - The product page's Win2Age caption disappears when `imageSource` is no longer `win2age`.
 - A placeholder product's page, pocket and bento art switch from the shared carton to its pack.
-- The banner rule still holds: a Win2Age pack never leads a banner (DESIGN.md).
+- The banner rule still holds: banners and category tiles show only `aarvion` packs (DESIGN.md).
 
 ## Files touched
 

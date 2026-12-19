@@ -123,15 +123,14 @@ JOBS = {
     },
     "eye": {
         "packs": [
-            # back pedestal: about 85% of the front packs' scale, so size recedes with depth;
-            # every eye pack takes the scene's dappled leaf light and its softness
-            ("sysnet-ultra", 1350, 396, 122, {"light": -1, "cast": 60, "haze": 0.07, "haze_rgb": (205, 218, 206), "relit": 1.8, "soft": 1.0}),
-            ("oloage-kt", 1498, 396, 124, {"light": -1, "cast": 60, "haze": 0.07, "haze_rgb": (205, 218, 206), "relit": 1.8, "soft": 1.0}),
-            ("hyloage", 1044, 490, 190, {"light": -1, "cast": 60, "relit": 1.8, "soft": 0.7}),
-            ("caftop", 1214, 490, 116, {"light": -1, "cast": 60, "relit": 1.8, "soft": 0.7}),
+            # back pedestal: about 85% of the front packs' scale, so size recedes with depth.
+            # Lit like the Sacuwin packs (no relight, blur or heavy haze), so they read solid.
+            ("sysnet-ultra", 1452, 396, 116, {"light": -1, "cast": 60, "haze": 0.03}),
+            ("hyloage", 1030, 490, 184, {"light": -1, "cast": 60}),
+            ("hyloage-pg", 1224, 490, 180, {"light": -1, "cast": 60}),
         ],
         "desk_y": 150,
-        "mob": (900, 210, 800, 450),
+        "mob": (880, 210, 800, 450),
     },
     "rx": {"packs": [], "desk_y": 180, "mob": (960, 300, 820, 461)},
     "delivery": {"packs": [], "desk_y": 160, "mob": (992, 300, 800, 450)},

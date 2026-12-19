@@ -75,10 +75,17 @@ a.tile:active .tile-in { transform: scale(0.98); }
   .tile-diab .tile-text, .tile-resp .tile-text, .tile-span-1 .tile-text { max-width: 100%; padding-right: 0; }
   .tile-diab .tile-go, .tile-resp .tile-go, .tile-span-1 .tile-go { display: none; }
   .tile-diab .tile-name, .tile-resp .tile-name, .tile-more .tile-name { font-size: 1.375rem; }
-  .tile-diab .ta-1, .tile-resp .ta-1, .tile-more .ta-1 { height: 52%; }
+  .tile-more .ta-1 { height: 52%; }
   /* A half-width cell has room for two lines of names before the art; the count gives the rest. */
   .tile-diab .tile-list, .tile-resp .tile-list, .tile-span-1 .tile-list { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .tile-soon { flex-direction: column; align-items: flex-start; gap: 8px; }
   .tile-soon ul { font-size: 1.0625rem; gap: 6px 18px; }
   .tile-eye, .tile-diab, .tile-resp, .tile-more { min-height: 190px; }
+  /* Phones: the packs sit in a band below the text, so names and packs never overlap. The eye
+     tile's three packs stand side by side; a half-width tile's one pack is a fixed 96px. */
+  .tile-eye .tile-text { max-width: 70%; }
+  .tile-eye .tile-in, .tile-diab .tile-in, .tile-resp .tile-in, .tile-span-1 .tile-in { padding-bottom: 112px; }
+  .tile-eye .ta { height: 92px; bottom: -6px; }
+  .tile-eye .ta-1 { right: 58%; } .tile-eye .ta-2 { right: 27%; height: 88px; } .tile-eye .ta-3 { right: -2%; height: 84px; }
+  .tile-diab .ta-1, .tile-resp .ta-1, .tile-span-1 .ta-1 { height: 96px; bottom: -10px; }
 }

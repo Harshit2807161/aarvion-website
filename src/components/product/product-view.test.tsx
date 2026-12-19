@@ -79,7 +79,8 @@ describe("ProductView", () => {
   it("has no Win2Age caption for an Aarvion-printed pack, and one for a Win2Age pack", () => {
     expect(view(sacuwin).textContent).not.toContain("Win2Age");
     document.body.innerHTML = "";
-    const c = view(bySlug("oloage-kt"));
+    // No listed product shows a Win2Age pack any more; the caption stays for staff who set one.
+    const c = view({ ...sacuwin, imageSource: "win2age" });
     expect(c.textContent).toContain(
       "Photo shows the pack printed under Win2Age Pharma, Aarvion’s earlier marketing name.",
     );

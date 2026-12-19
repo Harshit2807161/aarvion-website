@@ -29,7 +29,7 @@ describe("price source", () => {
 
 /**
  * Review I2 (2026-12-17): MRPs now come from the owner's product list as well as from packs, and
- * 19 products have no pack photo, so no copy may say the MRP is the one printed on the pack. The
+ * 21 products have no pack photo, so no copy may say the MRP is the one printed on the pack. The
  * price rule reads the same everywhere (wording to be approved by the owner; terms by counsel).
  */
 describe("the price rule's wording", () => {

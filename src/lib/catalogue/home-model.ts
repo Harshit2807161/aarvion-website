@@ -39,7 +39,7 @@ export function homeModel(products: PublicProduct[], categories: readonly Catego
  */
 export const BENTO_LAYOUT = {
   cardiology: { tile: "tile-cardio", art: ["bemptor-r40", "sacuwin-200", "sacuwin-100"] },
-  ophthalmology: { tile: "tile-eye", art: ["sysnet-ultra", "oloage-kt", "caftop"] },
+  ophthalmology: { tile: "tile-eye", art: ["sysnet-ultra", "hyloage-pg", "hyloage"] },
   diabetology: { tile: "tile-diab", art: ["vildage-m-50-500"] },
   respiratory: { tile: "tile-resp", art: ["mucohelp"] },
   gastroenterology: { tile: "tile-more", art: ["qraft"] },

@@ -1,7 +1,7 @@
 # Runbook: add a product
 
 Every product in the owner's list (2026-12-17) is already in `data/products.json` and listed;
-19 of them show the shared placeholder pack until their photo arrives
+21 of them show the shared placeholder pack until their photo arrives
 ([docs/missing-products.md](../../missing-products.md)): for those, **swap the photo**
 ([swap-a-product-photo.md](swap-a-product-photo.md)), do not add them again. This runbook is for
 a product that is not in the catalogue at all.

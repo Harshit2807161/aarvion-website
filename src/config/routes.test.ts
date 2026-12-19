@@ -7,7 +7,6 @@ describe("ROUTES", () => {
     expect(ROUTES.medicines).toBe("/#medicines");
     expect(ROUTES.how).toBe("/#how");
     expect(ROUTES.questions).toBe("/#questions");
-    expect(ROUTES.faqWin2age).toBe("/#faq-win2age");
     expect(ROUTES.uploadRx).toBe("/account/prescriptions");
     expect(ROUTES.checkout).toBe("/checkout");
     expect(ROUTES.order("AAR-2612-00042")).toBe("/order/AAR-2612-00042");
@@ -45,6 +44,9 @@ describe("ROUTES", () => {
   it("lists the home sections that links target but nothing builds yet (none today)", () => {
     expect(PENDING_ANCHORS).toEqual([]);
     expect(ROUTES.questions).toBe("/#questions");
-    expect(ROUTES.faqWin2age).toBe("/#faq-win2age");
+  });
+
+  it("has no Win2Age FAQ link: no product photo shows a Win2Age pack (owner, 2026-12-19)", () => {
+    expect(ROUTES).not.toHaveProperty("faqWin2age");
   });
 });

@@ -511,3 +511,9 @@ Staff-facing; listed for completeness.
 
 Staff-facing; the accessible name of the rail's brand link now starts with its visible text (WCAG 2.5.3).
 - [ ] "Staff admin, Aarvion Pharmaceuticals dashboard" (was "Aarvion Pharmaceuticals admin, dashboard")
+
+## Only the owner's photos (2026-12-19)
+
+The site now shows only the owner's own Aarvion pack photos, so copy about Win2Age packs is gone.
+- [ ] Removed: the home FAQ item "Why do some packs say Win2Age Pharma?" and the footer link "Why some packs say Win2Age" (no product photo on the site shows a Win2Age pack).
+- [ ] Eye drops banner (`src/lib/catalogue/banners.ts`), NEW: the line "Hyloage, Hyloage-PG and Sysnet Ultra." (was "Hyloage, Sysnet Ultra, Caftop and Oloage-KT.") and the image's alt text "Hyloage and Hyloage-PG eye drop packs on a stone pedestal, Sysnet Ultra on a taller one behind".
