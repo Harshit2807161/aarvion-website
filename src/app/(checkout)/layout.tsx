@@ -3,6 +3,7 @@ import { ReducedHeader } from "@/components/checkout/reduced-header";
 import { SkipLink } from "@/components/shell/skip-link";
 import { StoreFooter } from "@/components/shell/store-footer";
 import { getCachedCategories } from "@/lib/catalogue/cached";
+import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
 /**
  * Layout for /checkout: the reduced header ("Secure checkout") and the full store footer (the
@@ -25,7 +26,7 @@ export default async function CheckoutLayout({ children }: { children: React.Rea
       </Suspense>
       <ReducedHeader />
       {children}
-      <StoreFooter categories={live} />
+      <StoreFooter categories={live} onlinePayments={onlinePaymentsOffered()} />
     </>
   );
 }

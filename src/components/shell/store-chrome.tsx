@@ -17,9 +17,13 @@ import { getCachedCategories, getCachedFamily, getCachedProducts } from "@/lib/c
  * the page, then the store footer. Two places need it: the `(store)` layout, and the root
  * `not-found`, which Next renders for URLs that match no route and which sits outside the
  * `(store)` group. Both call this, so the chrome exists once. It is a function, not a component,
- * so the two callers (and their tests) can await it directly.
+ * so the two callers (and their tests) can await it directly. `onlinePayments` is the checkout's
+ * switch for the footer's "Pay with" line (the callers read `onlinePaymentsEnabled()`).
  */
-export async function withStoreChrome(children: ReactNode): Promise<ReactNode> {
+export async function withStoreChrome(
+  children: ReactNode,
+  { onlinePayments }: { onlinePayments?: boolean } = {},
+): Promise<ReactNode> {
   // Read at build time (cached, tagged `catalogue`): the build needs a seeded database.
   const live = (await getCachedCategories()).filter((c) => c.status === "live");
   const products = await getCachedProducts();
@@ -57,7 +61,7 @@ export async function withStoreChrome(children: ReactNode): Promise<ReactNode> {
       />
       <CategoryBar categories={live} />
       {children}
-      <StoreFooter categories={live} />
+      <StoreFooter categories={live} onlinePayments={onlinePayments} />
     </>
   );
 }
