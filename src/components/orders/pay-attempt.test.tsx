@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CONFIRMING_TTL_MS, clearConfirming, isConfirming, markConfirming } from "./pay-attempt";
+import {
+  CONFIRMING_TTL_MS,
+  clearConfirming,
+  isConfirming,
+  markConfirming,
+  markTried,
+  wasTried,
+} from "./pay-attempt";
 
 const A = "AAR-2612-00042";
 beforeEach(() => {
@@ -24,6 +31,21 @@ describe("pay-attempt", () => {
     expect(isConfirming(A)).toBe(true);
     clearConfirming(A);
     expect(isConfirming(A)).toBe(false);
+  });
+
+  it("remembers a payment that was opened, until a confirming mark or a clear replaces it (V2 m2)", () => {
+    expect(wasTried(A)).toBe(false);
+    markTried(A, 1_000);
+    expect(wasTried(A, 2_000)).toBe(true);
+    expect(isConfirming(A, 2_000)).toBe(false); // opened is not "sent and unconfirmed"
+    expect(wasTried("AAR-2612-00043", 2_000)).toBe(false);
+    expect(wasTried(A, 1_000 + CONFIRMING_TTL_MS)).toBe(false);
+    markConfirming(A, 3_000);
+    expect(wasTried(A, 4_000)).toBe(false);
+    expect(isConfirming(A, 4_000)).toBe(true);
+    markTried(A);
+    clearConfirming(A);
+    expect(wasTried(A)).toBe(false);
   });
 
   it("reads corrupt or blocked storage as no attempt, and never throws", () => {

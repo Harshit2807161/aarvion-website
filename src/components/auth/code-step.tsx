@@ -178,7 +178,15 @@ export function CodeStep({
         <h2 tabIndex={-1}>{LOGIN_COPY.codeTitle}</h2>
         <p className="auth-sent">
           <span id={`${p}-sent`}>
-            {LOGIN_COPY.codeSent} <b>{s.sentTo}</b>.
+            {s.sentEarlier ? (
+              <>
+                {LOGIN_COPY.codeSentEarlier} <b>{s.sentTo}</b> {LOGIN_COPY.codeSentEarlierTail}
+              </>
+            ) : (
+              <>
+                {LOGIN_COPY.codeSent} <b>{s.sentTo}</b>.
+              </>
+            )}
           </span>{" "}
           <button type="button" className="link" onClick={change}>
             {LOGIN_COPY.change}

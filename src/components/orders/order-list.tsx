@@ -5,7 +5,7 @@
  * tab rail): one `li > a.oitem` row per order in a `ul`, newest first as the API sends them, each a link to the
  * order's page with the number, what was ordered, the day it was placed, the total payable and a
  * status tag. It loads after hydration from `GET /api/orders` (it is per-user, so nothing is on the
- * server). A 401 shows the sign-in panel, whose plain click opens the header's dialog
+ * server). A 401 shows the account's `SignInPanel`, whose plain click opens the header's dialog
  * (`openLogin`; a modified click keeps the /login link); any sign-in re-reads the list and moves
  * focus to it. Nothing is said about payment here: the tag is the order's status, and the order's
  * page is the source of truth for what was paid. While the rows show, `useSignedOutWatch` drops
@@ -14,8 +14,8 @@
  * and the rows wait for it, so the watch's baseline is always the user the rows were read for.
  */
 import Link from "next/link";
-import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
-import { openLogin } from "@/components/auth/account-pill";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { SignInPanel } from "@/components/account/sign-in-panel";
 import { useSignedOutWatch } from "@/components/account/use-signed-out-watch";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { fetchSessionState } from "@/components/auth/session-state";
@@ -35,7 +35,6 @@ import { listOrders } from "./orders-api";
 const C = ORDER_COPY.list;
 const LIST_ID = "orders-list";
 const FAILED_ID = "orders-failed";
-const LOGIN_HREF = `${ROUTES.login}?next=${encodeURIComponent(ROUTES.orders)}`;
 
 type View =
   | { kind: "loading" }
@@ -119,13 +118,6 @@ export function OrderList() {
     }
   }, [view]);
 
-  function onSignIn(e: MouseEvent<HTMLAnchorElement>) {
-    // A modified or non-primary click keeps the link's own meaning (a new tab of /login).
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    openLogin(ROUTES.orders, { returnFocusId: LIST_ID });
-  }
-
   if (view.kind === "loading") {
     return (
       <p className="co-loading" aria-busy="true">
@@ -135,17 +127,7 @@ export function OrderList() {
   }
 
   if (view.kind === "out") {
-    return (
-      <EmptyState
-        count="In"
-        title={C.signInTitle}
-        actions={
-          <Link className={buttonClass()} href={LOGIN_HREF} onClick={onSignIn}>
-            {C.signIn}
-          </Link>
-        }
-      />
-    );
+    return <SignInPanel next={ROUTES.orders} title={C.signInTitle} returnFocusId={LIST_ID} />;
   }
 
   if (view.kind === "failed") {

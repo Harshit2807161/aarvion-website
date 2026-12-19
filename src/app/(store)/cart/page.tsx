@@ -4,9 +4,9 @@ import { CartPageLoader } from "@/components/cart/cart-page-loader";
 import { CART_COPY } from "@/components/cart/cart-copy";
 import { OperateShell } from "@/components/shell/operate-shell";
 import { ROUTES } from "@/config/routes";
-import { SITE_CONFIG } from "@/config/site";
 import { getCachedProducts } from "@/lib/catalogue/cached";
 import { countWord } from "@/lib/catalogue/display";
+import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
 export const metadata: Metadata = { title: "Your cart", robots: { index: false } };
 
@@ -27,7 +27,7 @@ export default async function CartRoute() {
     <OperateShell title={P.title} sub={P.sub} back={{ href: ROUTES.medicines, label: P.back }}>
       <CartPageLoader
         medicineWord={countWord(products.length).toLowerCase()}
-        onlinePayments={SITE_CONFIG.onlinePayments}
+        onlinePayments={onlinePaymentsOffered()}
         known={known}
       />
     </OperateShell>

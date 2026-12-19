@@ -102,6 +102,12 @@ export function RxUploadForm({ onUploaded, onCancel }: RxUploadFormProps) {
 
   const many = summary.length > 1;
 
+  /** A field that is now valid loses its error and its summary line at once (V2 m4). */
+  function fixed(key: "file" | "patient" | "declare", id: string) {
+    setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
+    setSummary((list) => (list.some((x) => x.id === id) ? list.filter((x) => x.id !== id) : list));
+  }
+
   function onFile(next: RxPickedFile | null) {
     // A new file is a new upload: the old slot and its wait no longer apply.
     resume.current = undefined;
@@ -110,7 +116,7 @@ export function RxUploadForm({ onUploaded, onCancel }: RxUploadFormProps) {
     setNote(null);
     if (next) {
       setFileErr(null);
-      setErrors((e) => ({ ...e, file: undefined }));
+      fixed("file", ID.pick);
     }
   }
 
@@ -219,7 +225,11 @@ export function RxUploadForm({ onUploaded, onCancel }: RxUploadFormProps) {
         hint={RX_COPY.patientHint}
         autoComplete="off"
         value={patient}
-        onChange={(e) => setPatient(e.target.value)}
+        onChange={(e) => {
+          setPatient(e.target.value);
+          // Only a fix clears: typing never raises a new error before the next Send.
+          if (!patientError(e.target.value)) fixed("patient", ID.patient);
+        }}
         error={errors.patient}
         errorAlert={!many && !errors.quiet}
       />
@@ -227,7 +237,10 @@ export function RxUploadForm({ onUploaded, onCancel }: RxUploadFormProps) {
         id={ID.declare}
         label={RX_COPY.declaration}
         checked={declared}
-        onChange={(e) => setDeclared(e.target.checked)}
+        onChange={(e) => {
+          setDeclared(e.target.checked);
+          if (e.target.checked) fixed("declare", ID.declare);
+        }}
         error={errors.declare}
         errorAlert={!many}
       />

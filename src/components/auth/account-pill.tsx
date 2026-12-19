@@ -4,7 +4,8 @@
  * The header's account control (prototype `.sh-acct`, styles in src/styles/header.css), passed to
  * `StoreHeader`'s `account` slot by `withStoreChrome`. It renders signed out first (a real link to
  * /login, so it works without JS and for a modified click), asks `fetchSession()` once the page
- * is idle, and then shows either "Sign in" or the account with the shopper's initial; the 7.5rem
+ * is idle (and again on every `SIGNED_IN_EVENT`, such as the /login page's), and then shows
+ * either "Sign in" or the account with the shopper's initial; the 7.5rem
  * width is the same either way, so the header never shifts.
  *
  * A plain click on "Sign in" opens the sign-in dialog instead of leaving the page. The dialog and
@@ -25,6 +26,7 @@ import {
 import { Icon } from "@/components/base/icon";
 import { ROUTES } from "@/config/routes";
 import { fetchSession } from "./session-call";
+import { SIGNED_IN_EVENT } from "./events";
 import { loadLoginDialog } from "./load-login-dialog";
 import type { LoginDialogProps } from "./login-dialog";
 
@@ -105,8 +107,14 @@ export function AccountPill() {
       void show(detail?.next, detail?.returnFocusId);
     };
     window.addEventListener(LOGIN_EVENT, onRequest);
-    return () => window.removeEventListener(LOGIN_EVENT, onRequest);
-  }, [show]);
+    // The pill lives in the persistent layout, so a sign-in on the /login page (which then soft-
+    // navigates) never remounts it: ask again whenever anyone announces a sign-in.
+    window.addEventListener(SIGNED_IN_EVENT, refresh);
+    return () => {
+      window.removeEventListener(LOGIN_EVENT, onRequest);
+      window.removeEventListener(SIGNED_IN_EVENT, refresh);
+    };
+  }, [show, refresh]);
 
   function onClick(e: MouseEvent<HTMLAnchorElement>) {
     // A modified or non-primary click keeps the link's own meaning (a new tab of /login).
@@ -149,13 +157,7 @@ export function AccountPill() {
         </Link>
       )}
       {Dialog ? (
-        <Dialog
-          open={open}
-          onOpenChange={setOpen}
-          next={next}
-          onSignedIn={refresh}
-          returnFocusTo={returnTo}
-        />
+        <Dialog open={open} onOpenChange={setOpen} next={next} returnFocusTo={returnTo} />
       ) : null}
     </>
   );
