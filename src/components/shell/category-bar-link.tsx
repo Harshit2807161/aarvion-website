@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, type ReactNode } from "react";
 
 /**
  * A category bar link that marks itself `aria-current="page"` when the shopper is on that path.
@@ -12,12 +12,30 @@ import { Suspense, type ReactNode } from "react";
  * without `aria-current` as its static fallback.
  */
 function CurrentLink({ href, children }: { href: string; children: ReactNode }) {
-  const pathname = usePathname();
+  const current = usePathname() === href;
+  const ref = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (current && ref.current) revealChip(ref.current);
+  }, [current]);
   return (
-    <Link href={href} aria-current={pathname === href ? "page" : undefined}>
+    <Link ref={ref} href={href} aria-current={current ? "page" : undefined}>
       {children}
     </Link>
   );
+}
+
+/**
+ * On phones the bar is a sideways-scrolling chip row: scroll it (only it, never the page) so the
+ * current chip is on screen, a gutter from the edge. Nothing moves when the chip already shows.
+ */
+export function revealChip(chip: HTMLElement) {
+  const row = chip.closest<HTMLElement>(".catbar-in");
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const r = row.getBoundingClientRect();
+  const c = chip.getBoundingClientRect();
+  if (c.left >= r.left && c.right <= r.right) return;
+  const gutter = parseFloat(getComputedStyle(row).paddingLeft) || 0;
+  row.scrollLeft += c.left - r.left - gutter;
 }
 
 export function CategoryBarLink({ href, children }: { href: string; children: ReactNode }) {

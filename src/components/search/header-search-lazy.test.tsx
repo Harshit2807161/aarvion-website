@@ -55,7 +55,7 @@ describe("HeaderSearch before and after the listbox chunk arrives", () => {
   it("keeps the same input and the text typed before the chunk, then lists results for it", async () => {
     render(
       <>
-        <HeaderSearch chips={[]} />
+        <HeaderSearch />
         <LiveRegion />
       </>,
     );

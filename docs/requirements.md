@@ -210,7 +210,7 @@ Aarvion staff use an admin dashboard to verify prescriptions and fulfil orders. 
 
 ## 12. Needed from you before go-live (not blocking design or build)
 1. **Domain**, for sending email OTP and notifications.
-2. **DLT registration** with MSG91 (sender ID + 6 SMS templates). This is legally required for any SMS in India and takes days.
+2. **DLT registration** with MSG91 (sender ID + 11 SMS templates). This is legally required for any SMS in India and takes days.
 3. **Vercel Pro**: the free plan doesn't allow commercial sites.
 4. **MongoDB Atlas** account (Mumbai region).
 5. **Razorpay test keys**, then KYC for live keys.
