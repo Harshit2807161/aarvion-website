@@ -196,11 +196,13 @@ export async function placeInput(
   s: Shopper,
   o: Partial<PlaceOrderInput> = {},
 ): Promise<PlaceOrderInput> {
-  const { totals } = await getCart(s.user._id, getDeps().now());
+  const cart = await getCart(s.user._id, getDeps().now());
   return {
     idempotencyKey: randomUUID(),
     cartRev: (await readCart(s.user._id))?.rev ?? 1,
-    expectedPayablePaise: (o.method === "prepaid" ? prepaidTotals(totals) : totals).payablePaise,
+    expectedPayablePaise: (o.method === "prepaid" ? prepaidTotals(cart.totals) : cart.totals)
+      .payablePaise,
+    expectedPacks: cart.lines.map((l) => l.packLabel),
     addressId: s.addressId,
     rxId: s.rx._id.toHexString(),
     method: "cod",

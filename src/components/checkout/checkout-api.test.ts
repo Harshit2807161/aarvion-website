@@ -11,6 +11,7 @@ const PLACE = {
   idempotencyKey: "0b8f9c9e-4a5c-4f43-9c5b-2f0a6f7d1a11",
   cartRev: 3,
   expectedPayablePaise: 38700,
+  expectedPacks: ["Strip of 14 tablets"],
   addressId: "a".repeat(24),
   rxId: null,
   method: "cod" as const,

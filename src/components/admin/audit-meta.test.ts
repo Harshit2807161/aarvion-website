@@ -33,6 +33,16 @@ describe("auditMetaLines", () => {
     ).toEqual(["Showing Handled", "Count 1"]);
   });
 
+  it("names both labels of a pack change", () => {
+    expect(
+      auditMetaLines({
+        fields: "packLabel",
+        packFrom: "Strip of 10 tablets",
+        packTo: "Strip of 15 tablets",
+      }),
+    ).toEqual(["Changed pack size", "Pack Strip of 10 tablets to Strip of 15 tablets"]);
+  });
+
   it("names the fields a product edit changed, with the MRP range", () => {
     expect(
       auditMetaLines({

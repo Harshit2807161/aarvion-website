@@ -174,7 +174,9 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   already the minimum; the limits (10 of a medicine, 20 an order) count packs too.
 - A product's `mrpPaise` and `packLabel` are per strip or bottle. What a customer buys is the sale
   unit (a pack): `saleUnit` gives its strips, MRP and price, and every price, MRP, line and total goes through
-  it. A label that names a strip but not as "Strip of N tablets|capsules" is refused (`readPack`).
+  it. `readPack` accepts "Strip of N tablets|capsules" and the known singles ("N ml", "N g", "Bottle of N
+  tablets|capsules"); any other label is refused and kept off the store. A label edit that changes the
+  strips asks first, like a large MRP change.
   Staff see strips to pack (`pickText`), never only the number of packs. A line stored without
   `stripsPerPack` is one strip.
 - A pack whose MRP is unknown gets ₹404 (`DEFAULT_MRP_PAISE = 40400`), with

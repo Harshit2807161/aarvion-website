@@ -276,11 +276,11 @@ describe("PATCH /api/admin/products/[slug]", () => {
     expect(rows[0]!.meta).toEqual({ slug: "caftop", fields: "active", active: false });
   });
 
-  it("edits copy fields and lists them by name only in the audit row", async () => {
+  it("edits copy fields and lists them by name in the audit row, with only the pack label in words", async () => {
     const res = await patch("bemptor-r40", {
       expectedUpdatedAt: SEEDED_AT,
       name: "Bemptor R40 tablets",
-      packLabel: "Strip of 15 tablets",
+      packLabel: "Strip of 14 tablets",
       dosageForm: "Tablet",
       composition: [{ ingredient: "Example ingredient", strength: "40 mg" }],
       category: "diabetology",
@@ -289,7 +289,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
     const doc = (await productDoc("bemptor-r40"))!;
     expect(doc).toMatchObject({
       name: "Bemptor R40 tablets",
-      packLabel: "Strip of 15 tablets",
+      packLabel: "Strip of 14 tablets",
       dosageForm: "Tablet",
       category: "diabetology",
       mrpPaise: 65000,
@@ -299,6 +299,8 @@ describe("PATCH /api/admin/products/[slug]", () => {
     expect(row!.meta).toEqual({
       slug: "bemptor-r40",
       fields: "name,composition,dosageForm,packLabel,category",
+      packFrom: "Strip of 10 tablets",
+      packTo: "Strip of 14 tablets",
     });
     expect(JSON.stringify(row)).not.toContain("Bemptor R40 tablets");
   });
@@ -379,7 +381,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
     // A visible accent is stored as typed.
     const ok = await patch("bemptor-r40", {
       expectedUpdatedAt: SEEDED_AT,
-      packLabel: "Caf\u00e9 pack",
+      dosageForm: "Caf\u00e9 tablet",
     });
     expect(ok.status).toBe(200);
   });
@@ -439,7 +441,25 @@ describe("PATCH /api/admin/products/[slug]", () => {
     expect(await res.json()).toEqual({ error: "pack_unreadable" });
     expect((await productDoc("bemptor-r40"))!.packLabel).toBe("Strip of 10 tablets");
     expect(await auditOf("product.update")).toHaveLength(0);
-    expect((await edit("Strip of 15 tablets")).status).toBe(200);
+  });
+
+  it("asks before a label changes the strips in a pack, and audits both labels", async () => {
+    const body = { expectedUpdatedAt: SEEDED_AT, packLabel: "Strip of 15 tablets" };
+    const asked = await patch("bemptor-r40", body);
+    expect(asked.status).toBe(409);
+    expect(await asked.json()).toEqual({ error: "confirm_required" });
+    expect((await productDoc("bemptor-r40"))!.packLabel).toBe("Strip of 10 tablets");
+    expect(await auditOf("product.update")).toHaveLength(0);
+
+    const res = await patch("bemptor-r40", { ...body, confirmLargeMrpChange: true });
+    expect(res.status).toBe(200);
+    expect((await res.json()).product.sellingPaise).toBe(91_000);
+    expect((await auditOf("product.update"))[0]!.meta).toEqual({
+      slug: "bemptor-r40",
+      fields: "packLabel",
+      packFrom: "Strip of 10 tablets",
+      packTo: "Strip of 15 tablets",
+    });
   });
 
   it("keeps a placed order's line as it was when the MRP is edited", async () => {

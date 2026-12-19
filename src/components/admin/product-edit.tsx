@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { formatRupees } from "@/lib/format/rupees";
-import { mrpNeedsConfirm } from "@/server/admin/rules";
+import { mrpNeedsConfirm, packNeedsConfirm } from "@/server/admin/rules";
 import type { ProductEditBody, StaffProductRow } from "@/server/catalogue/admin";
 import { packText, readPack } from "@/server/catalogue/pricing";
 import type { Category } from "@/server/catalogue/schema";
@@ -34,6 +34,14 @@ type Form = {
   active: boolean;
 };
 type Ask = "mrp" | "hide" | "discard";
+
+/** A question's row: the MRP, the whole pack it makes and that pack's price. */
+const wasNow = (mrpPaise: number, label: string) =>
+  COPY.wasNow(
+    formatRupees(mrpPaise),
+    packText(label, unitOf(mrpPaise, label)?.stripsPerPack ?? 1),
+    priceText(mrpPaise, label),
+  );
 
 const formOf = (r: StaffProductRow): Form => ({
   name: r.name,
@@ -85,6 +93,9 @@ export function ProductEdit({
   const label = tidy(f.packLabel);
   /** The pack these fields would sell, or null while the MRP or the label cannot be read. */
   const unit = mrp.ok ? unitOf(mrp.paise, label) : null;
+  /** The question is about the pack: its strips change and the MRP does not change much. */
+  const packOnly =
+    mrp.ok && packNeedsConfirm(row.packLabel, label) && !mrpNeedsConfirm(row.mrpPaise, mrp.paise);
   const [mrpSeen, setMrpSeen] = useState(false); // the MRP error shows after the first blur or Save
   const mrpErr = mrpSeen && !mrp.ok ? mrp.error : "";
   /** The fields that differ from the row, as the request carries them. */
@@ -158,7 +169,7 @@ export function ProductEdit({
       );
       return;
     }
-    if (res.error === "confirm_required" && changes.mrpPaise !== undefined) {
+    if (res.error === "confirm_required") {
       mustConfirm.current = true;
       setAsk("mrp");
       return;
@@ -180,12 +191,14 @@ export function ProductEdit({
     });
   };
 
-  /** Save: check, then the two questions (a big MRP change, hiding), then send. */
+  /** Save: check, then the two questions (a big MRP or pack change, hiding), then send. */
   const submit = (answered: { mrp?: boolean; hide?: boolean } = {}) => {
     if (busy || !check() || Object.keys(changes).length === 0) return;
     const bigMrp =
       changes.mrpPaise !== undefined && mrpNeedsConfirm(row.mrpPaise, changes.mrpPaise);
-    if (!answered.mrp && bigMrp) {
+    const newPack =
+      changes.packLabel !== undefined && packNeedsConfirm(row.packLabel, changes.packLabel);
+    if (!answered.mrp && (bigMrp || newPack)) {
       setAsk("mrp");
       return;
     }
@@ -193,7 +206,7 @@ export function ProductEdit({
       setAsk("hide");
       return;
     }
-    void send(bigMrp);
+    void send(bigMrp || newPack);
   };
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -447,16 +460,17 @@ export function ProductEdit({
       </Panel>
       {ask === "mrp" && mrp.ok && (
         <Confirm
-          title={COPY.confirmMrpTitle(formatRupees(row.mrpPaise), formatRupees(mrp.paise))}
+          title={
+            packOnly
+              ? COPY.confirmPackTitle(row.packLabel, label)
+              : COPY.confirmMrpTitle(formatRupees(row.mrpPaise), formatRupees(mrp.paise))
+          }
           body={COPY.confirmMrpBody}
           rows={[
-            [
-              COPY.was,
-              COPY.wasNow(formatRupees(row.mrpPaise), priceText(row.mrpPaise, row.packLabel)),
-            ],
-            [COPY.now, COPY.wasNow(formatRupees(mrp.paise), priceText(mrp.paise, label))],
+            [COPY.was, wasNow(row.mrpPaise, row.packLabel)],
+            [COPY.now, wasNow(mrp.paise, label)],
           ]}
-          ok={COPY.confirmMrpOk}
+          ok={packOnly ? COPY.confirmPackOk : COPY.confirmMrpOk}
           danger
           onYes={() => yes("mrp")}
           onNo={() => setAsk(null)}

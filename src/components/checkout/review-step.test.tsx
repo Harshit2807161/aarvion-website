@@ -136,6 +136,7 @@ describe("ReviewStep", () => {
       idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
       cartRev: 3,
       expectedPayablePaise: cartTotals(LINES).payablePaise,
+      expectedPacks: LINES.map((l) => l.packLabel),
       addressId: ADDR.id,
       rxId: APPROVED.id,
       method: "cod",
@@ -187,7 +188,7 @@ describe("ReviewStep", () => {
     const { onRefused } = review();
     await userEvent.click(placeBtn());
     const note = await screen.findByText(
-      `The total changed to ₹${(cart.totals.payablePaise / 100).toLocaleString("en-IN")} because a price was updated. Check it and place the order again.`,
+      /^A price or a pack was updated, so nothing has been ordered yet\. The total is ₹2,100\./,
     );
     expect(onRefused).toHaveBeenCalledWith({
       kind: "price_changed",
@@ -197,6 +198,23 @@ describe("ReviewStep", () => {
     });
     await waitFor(() => expect(document.activeElement).toBe(note.closest("p")));
     expect(placeBtn().getAttribute("aria-busy")).toBeNull();
+    expect(note.closest("p")).toHaveTextContent(
+      "Sacuwin 100: Pack of 3 strips (42 tablets), ₹1,050 a pack.",
+    );
+  });
+
+  it("a corrected pack at the same price names the pack now, and only the line that changed", async () => {
+    const other = pricedLine(1, { slug: "hyloage", name: "Hyloage", packLabel: "10 ml" });
+    const was = [...LINES, other];
+    const lines = [pricedLine(2, { packLabel: "Strip of 10 tablets" }), other];
+    const cart = { lines, totals: cartTotals(lines), removed: [] };
+    expect(cart.totals.payablePaise).toBe(cartTotals(was).payablePaise);
+    place.mockResolvedValue({ ok: false, error: "price_changed", cart, cartRev: 5 });
+    review(viewOf({ cart: { lines: was, totals: cartTotals(was), removed: [] } }));
+    await userEvent.click(placeBtn());
+    const note = (await screen.findByText(/nothing has been ordered yet/)).closest("p")!;
+    expect(note).toHaveTextContent("Sacuwin 100: Pack of 3 strips (30 tablets), ₹854 a pack.");
+    expect(note).not.toHaveTextContent("Hyloage");
   });
 
   it.each([

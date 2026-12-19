@@ -20,27 +20,25 @@ describe("StampPrice", () => {
   });
 
   it("merges className", () => {
-    const { container } = render(
-      <StampPrice mrpPaise={40700} packLabel="30 tablets" className="x" />,
-    );
+    const { container } = render(<StampPrice mrpPaise={40700} packLabel="10 ml" className="x" />);
     expect(container.querySelector("p.stamp.x")).not.toBeNull();
   });
 
   it("throws RangeError for an MRP that cannot carry a price", () => {
-    expect(() => render(<StampPrice mrpPaise={2000} packLabel="30 tablets" />)).toThrow(RangeError);
+    expect(() => render(<StampPrice mrpPaise={2000} packLabel="10 ml" />)).toThrow(RangeError);
   });
 });
 
 describe("PriceInline", () => {
   it("shows the struck MRP and the price in solid mono with sans commas", () => {
-    const { container } = render(<PriceInline mrpPaise={117900} packLabel="30 tablets" />);
+    const { container } = render(<PriceInline mrpPaise={117900} packLabel="10 ml" />);
     expect(container.querySelector("span.price-inline > s")?.textContent).toBe("MRP ₹1,179");
     expect(container.querySelector("span.price-inline > b")?.textContent).toBe("₹825");
     expect(container.querySelectorAll("span.cm")).toHaveLength(1);
   });
 
   it("reads as MRP, then our price, with the hidden words outside s and b", () => {
-    const { container } = render(<PriceInline mrpPaise={117900} packLabel="30 tablets" />);
+    const { container } = render(<PriceInline mrpPaise={117900} packLabel="10 ml" />);
     expect(container.querySelector("span.price-inline")?.textContent).toBe(
       "MRP ₹1,179, our price ₹825",
     );

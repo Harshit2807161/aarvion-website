@@ -294,7 +294,7 @@ export function OrderTable() {
                   </Link>
                 </td>
                 <td>{o.customerName}</td>
-                <td className="clip">{o.itemsLabel}</td>
+                <td className="items-cell">{o.itemsLabel}</td>
                 <td className="r">
                   <Rupees paise={o.payablePaise} />
                 </td>

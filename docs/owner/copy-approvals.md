@@ -560,7 +560,7 @@ Staff-facing unless noted; all awaiting owner approval. Strings are in `src/comp
 - [ ] Order page items (`orders.cols2`): the column "To pack" (was "Qty"), e.g. "6 strips (60 tablets)" with "2 packs" under it, or "2 × 10 ml"
 - [ ] Prescription review items (`rx.review.cols`): the column "In all" (was "Qty"), the same counts
 - [ ] Order lists: a pack of several strips also says them, "Sacuwin 100 × 2 (6 strips)"
-- [ ] Product editor and Add product (`products.errPackStrip`): "Write a strip as Strip of 10 tablets or Strip of 10 capsules."; the table's price cell for a product with such a label (`products.packFix`): "Fix the pack"
+- [ ] Product editor and Add product (`products.errPackStrip`): "Use Strip of 10 tablets (or capsules), Bottle of 30 tablets (or capsules), 10 ml or 30 g."; the table's price cell for a product with such a label (`products.packFix`): "Fix the pack"
 
 ## Build D1: legal details, policies and the enquiry acknowledgement (2026-12-19)
 
@@ -587,7 +587,9 @@ All awaiting owner approval. Staff strings are in `src/components/admin/admin-co
 - [ ] Terms, Prices (contractual): that sentence, then "It is rounded down to a whole rupee, so it is never more than 70% of the MRP.", and the NEW paragraph "Tablets and capsules that come in strips are sold in packs of at least 30: for example, a strip of 10 is sold as a pack of 3 strips, and a strip of 15 as a pack of 2. The product page shows what one pack holds, with the MRP and the price of the whole pack. Bottles are sold singly." `POLICY_VERSION` is 2026-12-20.
 - [ ] What a pack holds, everywhere it is named: "Pack of 3 strips (30 tablets)"; the tag "30% off"; the receipt caption "30% off MRP" (was "₹20 × 3 packs")
 - [ ] Product details: "Net quantity: Pack of 3 strips (42 tablets). Strip of 14 tablets each"; "MRP: ₹1,221 for the pack, ₹407 a strip, inclusive of all taxes"
-- [ ] Staff products page: the sentence under the title, "MRP (one strip or bottle)", "Selling price (one pack)"; editor: "MRP (₹ per strip or bottle)", "(30% off MRP)", "Never stored. Always 30% off the MRP of the pack, rounded down to a whole rupee.", "One strip or bottle, e.g. Strip of 10 tablets. Strips are sold in packs of at least 30.", "MRP must be ₹21 or more."; the MRP question's "₹650, one pack sells at ₹1,365"
+- [ ] Staff products page: the sentence under the title, "MRP (one strip or bottle)", "Selling price (one pack)"; editor: "MRP (₹ per strip or bottle)", "(30% off MRP)", "Never stored. Always 30% off the MRP of the pack, rounded down to a whole rupee.", "One strip or bottle, e.g. Strip of 10 tablets. Strips are sold in packs of at least 30.", "MRP must be ₹21 or more."; the MRP question's rows "MRP ₹650. Pack of 3 strips (30 tablets) at ₹1,365"
+- [ ] Editor, a label that changes the strips: "Change the pack from Strip of 10 tablets to Strip of 15 tablets?" with "Change the pack"; the server's refusal "That changes the MRP by more than 25%, or the strips in a pack. Confirm it, then save again."; audit trail "Pack <old> to <new>"
+- [ ] Checkout, a price or pack that changed while ordering: "A price or a pack was updated, so nothing has been ordered yet. The total is ₹X. Check it and place the order again." (was "The total changed to ₹X because a price was updated. …"), then each changed line, "Bemptor-R40: Pack of 2 strips (30 tablets), ₹910 a pack."
 
 ## D3: 10% off orders paid online (2026-12-20), awaiting owner approval
 

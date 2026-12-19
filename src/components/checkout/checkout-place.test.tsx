@@ -148,7 +148,7 @@ describe("payment and review in the page", () => {
     // The re-read never answers: only the refusal's own cart can have changed the summary.
     get.mockReturnValue(new Promise(() => {}));
     await click("Place order");
-    await screen.findByText(/The total changed to/);
+    await screen.findByText(/The total is/);
     const total = document.querySelector(".co-aside .sum-total")!;
     const old = cartTotals(LINES).payablePaise;
     expect(cart.totals.payablePaise).not.toBe(old);

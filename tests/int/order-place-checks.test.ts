@@ -120,6 +120,21 @@ describe("Review Focus 4: the cart or a price changed since Review", () => {
     });
   });
 
+  it("a corrected label is price_changed even when the price is the same", async () => {
+    // 3 strips either way, at the same MRP: the customer was shown 42 tablets, not 30.
+    const i = await input();
+    await setProduct("sacuwin-100", { packLabel: "Strip of 10 tablets" });
+    expect(await prepare(i)).toMatchObject({
+      ok: false,
+      error: "price_changed",
+      cart: {
+        lines: [{ packLabel: "Strip of 10 tablets" }],
+        totals: { payablePaise: i.expectedPayablePaise },
+      },
+    });
+    expect(await prepare(await input())).toMatchObject({ ok: true });
+  });
+
   it("an MRP edited by staff is price_changed with the repriced cart", async () => {
     const i = await input();
     await setProduct("sacuwin-100", { mrpPaise: 41700 });
@@ -159,6 +174,7 @@ describe("a 409 carries the fresh cart's rev, so a resubmit with it is accepted"
       ...i,
       cartRev: refused.cartRev!,
       expectedPayablePaise: refused.cart.totals.payablePaise,
+      expectedPacks: refused.cart.lines.map((l) => l.packLabel),
     };
     return { refused, retried: await prepare(next) };
   }

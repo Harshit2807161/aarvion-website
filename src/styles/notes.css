@@ -3,6 +3,7 @@
 .note { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 4px 12px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--color-forest-50); color: var(--color-ink); font-size: var(--text-sm); line-height: 1.5; }
 .note > .i { width: 22px; height: 22px; color: var(--color-forest-700); }
 .note b, .note strong { font-weight: 600; }
+.note .note-line { display: block; margin-top: 4px; font-weight: 600; }
 .note-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
 .note--sand { background: var(--color-sand-50); }
 .note--sand > .i { color: var(--color-wait-ink); }

@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { AWB_RE, COURIER_RE, trackingUrlSchema } from "@/server/notifications/rules";
+import { readPack } from "@/server/catalogue/pricing";
 import { LATE_CANCEL_REASON, ORDER_EDGES, type OrderStatus } from "@/server/orders/status";
 import { istDay, istMidnight } from "@/server/prescriptions/validity";
 
@@ -86,6 +87,14 @@ export const MAX_MRP_PAISE = 10_000_000;
 export function mrpNeedsConfirm(fromPaise: number, toPaise: number): boolean {
   if (!(fromPaise > 0)) return true;
   return Math.abs(toPaise - fromPaise) > fromPaise * MRP_CONFIRM_RATIO;
+}
+
+/**
+ * True when a new pack label changes how many strips one pack holds, and with them its price and
+ * what staff pack. Asked like a large MRP change (`confirmLargeMrpChange`).
+ */
+export function packNeedsConfirm(fromLabel: string, toLabel: string): boolean {
+  return readPack(fromLabel)?.strips !== readPack(toLabel)?.strips;
 }
 
 /**
