@@ -213,7 +213,9 @@ describe("the order detail", () => {
     expect(steps[2]).toContain("Staff");
     expect(steps.at(-1)).toContain("Packed");
     expect(screen.getByText("Minoxidil 5%")).toBeInTheDocument();
-    expect(screen.getByText("2 × 60 ml")).toBeInTheDocument();
+    // One cell for both counts: side by side, "2" and "2 strips" read as "22 strips".
+    expect(screen.getByText("2 × 60 ml").closest("td")).toHaveTextContent(/^2 × 60 ml2 packs$/);
+    expect(screen.queryByRole("cell", { name: "2" })).toBeNull();
     expect(screen.getAllByText((_, el) => el?.textContent === "₹1,299").length).toBeGreaterThan(0);
     expect(screen.getByText(/12 Park Road/)).toBeInTheDocument();
     expect(screen.getByText(/Karnataka/)).toBeInTheDocument();

@@ -132,7 +132,7 @@ export const ADMIN_COPY = {
       waiting: (age: string) => `waiting ${age}`, // prototype
       viewerNote: "Compare the doctor, date and every medicine with the order items.", // prototype
       itemsTitle: "Order items", // prototype
-      cols: { medicine: "Medicine", pack: "Pack", qty: "Packs", total: "In all" }, // prototype ("Pack", "Packs", "In all": awaiting owner approval)
+      cols: { medicine: "Medicine", pack: "Pack", total: "In all" }, // prototype ("In all" was "Qty"; "Pack", "In all": awaiting owner approval)
       decisionTitle: "Decision", // prototype
       decisionLabel: "Decision", // prototype
       approve: "Approve", // plan
@@ -629,7 +629,8 @@ export const ADMIN_COPY = {
         : `If this is not resolved, the order is cancelled on ${when}. Nothing was paid, so there is nothing to refund.`, // awaiting owner approval
     heldFor: (why: string) => `On hold: ${why}.`, // awaiting owner approval
     itemsTitle: "Items", // prototype
-    cols2: { medicine: "Medicine", qty: "Packs", pick: "To pack", amount: "Amount" }, // prototype ("Packs" was "Qty"; "To pack" is new, awaiting owner approval)
+    cols2: { medicine: "Medicine", pick: "To pack", amount: "Amount" }, // prototype ("To pack" was "Qty", awaiting owner approval)
+    packs: (n: number) => `${n} ${n === 1 ? "pack" : "packs"}`, // awaiting owner approval
     totals: {
       mrp: "MRP total",
       discount: "Discount",

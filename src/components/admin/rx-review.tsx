@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatIstDay } from "@/components/rx/rx-page-copy";
 import type { RxStaffView } from "@/server/admin/rx-queue";
 import { packText } from "@/server/catalogue/pricing";
-import { pickText } from "@/server/orders/rules";
 import { adminFetch } from "./admin-api";
 import { readFailureText, type ReadFailure } from "./read-failure";
 import { ADMIN_COPY } from "./admin-copy";
@@ -14,6 +13,7 @@ import { hasCap, useStaff } from "./admin-shell";
 import { formatAge } from "./dashboard";
 import { DecisionForms, type DecisionResult } from "./rx-decision-form";
 import { formatWhen } from "./format";
+import { PickCell } from "./order-parts";
 import { rxCode } from "./rx-queue";
 import { RxViewer, type ViewerStatus } from "./rx-viewer";
 
@@ -157,9 +157,6 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
                       <tr>
                         <th scope="col">{COPY.cols.medicine}</th>
                         <th scope="col">{COPY.cols.pack}</th>
-                        <th scope="col" className="r">
-                          {COPY.cols.qty}
-                        </th>
                         <th scope="col">{COPY.cols.total}</th>
                       </tr>
                     </thead>
@@ -170,8 +167,9 @@ function Review({ id, canDecide }: { id: string; canDecide: boolean }) {
                             <strong>{l.name}</strong>
                           </td>
                           <td>{packText(l.packLabel, l.stripsPerPack)}</td>
-                          <td className="r">{l.qty}</td>
-                          <td>{pickText(l)}</td>
+                          <td>
+                            <PickCell line={l} />
+                          </td>
                         </tr>
                       ))}
                     </tbody>

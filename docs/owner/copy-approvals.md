@@ -557,7 +557,7 @@ Staff-facing unless noted; all awaiting owner approval. Strings are in `src/comp
 
 ## D2: the sale unit, staff pages (2026-12-19), awaiting owner approval
 
-- [ ] Order page items (`orders.cols2`): the column "Packs" (was "Qty") and the NEW column "To pack", e.g. "6 strips (60 tablets)" or "2 × 10 ml"
-- [ ] Prescription review items (`rx.review.cols`): "Packs" (was "Qty") and the NEW column "In all", the same counts
+- [ ] Order page items (`orders.cols2`): the column "To pack" (was "Qty"), e.g. "6 strips (60 tablets)" with "2 packs" under it, or "2 × 10 ml"
+- [ ] Prescription review items (`rx.review.cols`): the column "In all" (was "Qty"), the same counts
 - [ ] Order lists: a pack of several strips also says them, "Sacuwin 100 × 2 (6 strips)"
 - [ ] Product editor and Add product (`products.errPackStrip`): "Write a strip as Strip of 10 tablets or Strip of 10 capsules."; the table's price cell for a product with such a label (`products.packFix`): "Fix the pack"

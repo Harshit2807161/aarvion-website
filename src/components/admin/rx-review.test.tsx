@@ -176,6 +176,11 @@ describe("the review page", () => {
     expect(within(items).getByText("AAR-2026-00041")).toBeInTheDocument();
     expect(within(items).getByText("Minoxidil 5%")).toBeInTheDocument();
     expect(within(items).getByText("60 ml bottle")).toBeInTheDocument();
+    // The pharmacist judges tablets: 2 packs of 3 strips are 60, not 2 strips.
+    expect(within(items).getByText("Pack of 3 strips (30 tablets)")).toBeInTheDocument();
+    expect(within(items).getByText("6 strips (60 tablets)").closest("td")).toHaveTextContent(
+      /^6 strips \(60 tablets\)2 packs$/,
+    );
     expect(within(items).getAllByRole("row").length).toBeGreaterThan(3);
     expect(screen.getByRole("link", { name: /Queue/ })).toHaveAttribute(
       "href",
