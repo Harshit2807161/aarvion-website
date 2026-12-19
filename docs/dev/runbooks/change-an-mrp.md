@@ -1,8 +1,6 @@
 # Runbook: change an MRP
 
-The selling price is never stored: it is always `saleUnit({ mrpPaise, packLabel })`: the MRP of one
-strip or bottle, times the strips in a pack (at least 30 tablets), at 30% off rounded down to a whole
-rupee. The pack label sets the strips, so changing it changes the price too. So
+The selling price is never stored: it is always `sellingPricePaise(mrpPaise)` = MRP − ₹20. So
 changing a price means changing the MRP, and nothing else.
 
 There are two places an MRP lives: the seed source `data/products.json`, and the `products`
@@ -17,7 +15,7 @@ database that already has the product.
    list). If the product had `mrpPaise: null` with `"default"`, change
    both: the schema requires `null` exactly when the source is `"default"`. Update or clear
    `notes` if it held the open question (for example Bemptor-R40's "Confirm.").
-3. In `src/server/catalogue/pricing.test.ts`, update the slug's entry in `pins` (strips, pack MRP, price), if it has one.
+3. In `src/server/catalogue/pricing.test.ts`, set the expected price to the new MRP − 2000.
 4. Find every other pin. Tests pin the **price** as well as the MRP (for example
    `tests/int/catalogue-queries.test.ts` pins `sacuwin-100` at `38700`), and UI tests will pin
    rupee strings, so grep all four:
@@ -45,7 +43,7 @@ a reference artefact and does not need regenerating for a price change.
 - **Admin API (use this first):** `PATCH /api/admin/products/<slug>` as a staff user with
   `products.edit` (the admin role), same-origin, body
   `{ "expectedUpdatedAt": "<the product's updatedAt>", "mrpPaise": <paise> }` (get `updatedAt` from
-  `GET /api/admin/products/<slug>`). The selling price follows at 30% off the pack, `mrpSource` becomes
+  `GET /api/admin/products/<slug>`). The selling price follows as MRP − ₹20, `mrpSource` becomes
   `"admin"`, a `product.update` audit row records the old and new MRP, and the route calls
   `revalidateCatalogue()` so the next page view shows the new price. A change of more than 25 %
   answers 409 `confirm_required`; resend with `"confirmLargeMrpChange": true` once you have checked
@@ -79,6 +77,6 @@ finds, `docs/dev/data.md`, `CHANGELOG.md`.
 
 ## Never
 
-- Never store a price, do discount maths in UI code, or round a price up.
+- Never store a price, write `- 2000` in UI code, or round a price or % off up.
 - Never set an MRP below ₹21 (the schema rejects it).
-- Never lead a headline or banner with the discount.
+- Never lead a headline or banner with the ₹20.

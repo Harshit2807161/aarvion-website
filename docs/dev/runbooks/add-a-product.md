@@ -22,7 +22,7 @@ created **inactive**, so nothing is public until you switch it on.
    composition, dosageForm, packLabel, mrpPaise, schedule, rxRequired, manufacturer, marketer,
    images: [src, …], cutout, imageSource }`:
    - `mrpPaise` in paise from the back panel (₹21 to ₹1,00,000); `null` when it cannot be read,
-     which stores ₹404 with `mrpSource: "default"`. A number stores `mrpSource:
+     which stores ₹404 with `mrpSource: "default"` (price ₹384). A number stores `mrpSource:
      "admin"`;
    - `schedule` from the pack; Schedule H and H1 need `rxRequired: true` (else 400 `rx_rule`);
    - `familySlug` and `variantLabel` join an existing family (e.g. another strength);
@@ -82,7 +82,7 @@ fresh database.
 4. Add the product to `data/products.json` with all 20 fields ([data.md](../data.md#productsjson)):
    - `mrpPaise` in paise from the back panel with `mrpSource: "pack-back-panel"`, or from the
      owner's price list with `mrpSource: "price-list"`; if the MRP is unknown, `mrpPaise: null`
-     and `mrpSource: "default"` (the seed stores ₹404);
+     and `mrpSource: "default"` (the seed stores ₹404, price ₹384);
    - `schedule` from the pack; `rxRequired: true` for `H` and `H1`;
    - `familySlug` and `variantLabel` to join an existing family (e.g. another Sacuwin strength);
    - `sortOrder` after the category's existing products. In cardiology never go below the Sacuwin
@@ -92,9 +92,10 @@ fresh database.
    - anything unconfirmed goes in `notes` (internal only).
 5. `pnpm images:sync`. It adds `public/products/<slug>/` and updates `data/product-images.json`.
 6. Update the tests pinned to the catalogue:
-   - `src/server/catalogue/pricing.test.ts`: update the count; pin the slug in `pins` (strips, pack MRP, price) if a test or page names it. The new
-     count. It calls `saleUnit(p)` on the raw JSON, which throws for a `null`
-     MRP, so for an unknown-MRP product pass `mrpPaise: p.mrpPaise ?? DEFAULT_MRP_PAISE`;
+   - `src/server/catalogue/pricing.test.ts`: add the slug and its price (MRP − 2000) and the new
+     count. It calls `sellingPricePaise(p.mrpPaise)` on the raw JSON, which throws for a `null`
+     MRP, so for an unknown-MRP product make the loop use
+     `sellingPricePaise(p.mrpPaise ?? DEFAULT_MRP_PAISE)` and expect `38400`;
    - `src/server/catalogue/schema.test.ts` and `src/server/catalogue/seed.test.ts`: the product
      count (`toHaveLength(52)`, "all 52 products");
    - `src/server/catalogue/catalogue-data.test.ts`: it pins the catalogue to the owner's list of
