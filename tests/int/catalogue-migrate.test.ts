@@ -460,11 +460,52 @@ describe("only the owner's photos (OWNER_PHOTOS_2026_12_19)", () => {
     expect(CATALOGUE_MIGRATIONS).toEqual([XLSX_2026_12_17, OWNER_PHOTOS_2026_12_19]);
   });
 
-  it("puts Caftop and Oloage-KT on the placeholder pack in a database that still shows their old photos", async () => {
+  /** Caftop's and Oloage-KT's photos, cutout, source and notes as the seed before this change made them. */
+  const OLD: Record<
+    string,
+    Pick<Product, "images" | "cutout" | "imageSource" | "internalNotes">
+  > = {
+    caftop: {
+      images: ["01d64b76", "305dfee4", "f5cf0479"].map((h, i) => ({
+        src: `/products/caftop/${h}.webp`,
+        width: 1000,
+        height: 1000,
+        alt: `Caftop Eye Drops pack, photo ${i + 1} of 3`,
+      })),
+      cutout: {
+        src: "/products/caftop/cutout-b7579b94.webp",
+        width: 552,
+        height: 744,
+        alt: "Caftop Eye Drops pack",
+      },
+      imageSource: "unbranded",
+      internalNotes: "Pack shows no Win2Age or Aarvion mark.",
+    },
+    "oloage-kt": {
+      images: ["bbf57a70", "acc74404", "e4e589ed"].map((h, i) => ({
+        src: `/products/oloage-kt/${h}.webp`,
+        width: 1000,
+        height: 1000,
+        alt: `Oloage-KT Eye Drops pack, photo ${i + 1} of 3`,
+      })),
+      cutout: {
+        src: "/products/oloage-kt/cutout-ce5d8262.webp",
+        width: 721,
+        height: 737,
+        alt: "Oloage-KT Eye Drops pack",
+      },
+      imageSource: "win2age",
+      internalNotes: null,
+    },
+  };
+  /** Puts back the old seed's values, as a database seeded before this change holds them. */
+  async function asBefore() {
     const col = await products();
-    for (const c of OWNER_PHOTOS_2026_12_19.products) {
-      await col.updateOne({ slug: c.slug }, { $set: c.when });
-    }
+    for (const [slug, old] of Object.entries(OLD)) await col.updateOne({ slug }, { $set: old });
+  }
+
+  it("puts Caftop and Oloage-KT on the placeholder pack in a database that still shows their old photos", async () => {
+    await asBefore();
     const report = await applyCatalogueMigration(OWNER_PHOTOS_2026_12_19, current, { now: NOW });
     expect(report.map((r) => [r.slug, r.group, r.outcome])).toEqual([
       ["caftop", "photos", "applied"],
@@ -472,14 +513,47 @@ describe("only the owner's photos (OWNER_PHOTOS_2026_12_19)", () => {
       ["oloage-kt", "photos", "applied"],
       ["oloage-kt", "notes", "applied"],
     ]);
-    for (const slug of ["caftop", "oloage-kt"]) {
+    for (const slug of Object.keys(OLD)) {
       const d = (await doc(slug))!;
-      expect(d.imageSource, slug).toBe("placeholder");
-      expect(d.images.map((i) => i.src)).toEqual(current.get(slug)!.images.map((i) => i.src));
+      const want = current.get(slug)!;
+      for (const k of [...FIELD_GROUPS.photos, ...FIELD_GROUPS.notes]) {
+        expect(d[k], `${slug}.${k}`).toEqual(want[k]);
+      }
+      expect(d.imageSource).toBe("placeholder");
+      expect(d.images).toHaveLength(1);
+      expect(d.cutout!.src).toMatch(new RegExp(`^/products/${slug}/cutout-`));
+      expect(d.cutout!.src).not.toBe(OLD[slug]!.cutout!.src);
       expect(d.internalNotes).toMatch(/^Placeholder photo: /);
+      expect(d.updatedAt.getTime()).toBeGreaterThanOrEqual(NOW.getTime());
     }
     const again = await applyCatalogueMigration(OWNER_PHOTOS_2026_12_19, current, { now: NOW });
     expect(again.every((r) => r.outcome === "done")).toBe(true);
+  });
+
+  it("leaves a photo staff changed since alone, as a conflict", async () => {
+    await asBefore();
+    const col = await products();
+    const staffHero = {
+      src: "/products/caftop/5eaff00d.webp",
+      width: 1200,
+      height: 1200,
+      alt: "x",
+    };
+    await col.updateOne(
+      { slug: "caftop" },
+      { $set: { "images.0": staffHero, imageSource: "aarvion" } },
+    );
+    const before = (await doc("caftop"))!;
+    const report = await applyCatalogueMigration(OWNER_PHOTOS_2026_12_19, current, { now: NOW });
+    expect(report.find((r) => r.slug === "caftop" && r.group === "photos")!.outcome).toBe(
+      "conflict",
+    );
+    const after = (await doc("caftop"))!;
+    for (const k of FIELD_GROUPS.photos) expect(after[k], k).toEqual(before[k]);
+    expect(after.images[0]).toEqual(staffHero);
+    expect(after.imageSource).toBe("aarvion");
+    // Oloage-KT, untouched by staff, still moves.
+    expect((await doc("oloage-kt"))!.imageSource).toBe("placeholder");
   });
 
   it("names changes that are not no-ops: each old value differs from the seed's", () => {
