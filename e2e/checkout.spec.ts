@@ -96,11 +96,14 @@ test("prepaid: a failed payment leaves an unpaid order that Pay now completes", 
   await page.getByRole("button", { name: "Place order" }).click();
   await pressOnFakeGateway(page, "Fail");
   await page.waitForURL(/\/order\/AAR-\d{4}-\d{5,}$/);
-  // The failure is named, from what the server has: no payment for the order (V2 m2).
+  // The failure is named, from what the server has: no payment recorded yet (V2 m2). A late UPI
+  // capture is still possible, so the page says where such money goes, never that none was taken.
   await expect(
     page.getByRole("heading", { name: "Your payment didn’t go through", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByText(/^No money was taken for this order\./)).toBeVisible();
+  await expect(
+    page.getByText(/^If money left your account, it will be applied to this order or refunded\./),
+  ).toBeVisible();
   const payNow = page.getByRole("button", { name: "Pay now" });
   await expect(payNow).toBeVisible();
   // (The money wording of a cancelled prepaid order is pinned in orders.spec.ts.)

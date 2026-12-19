@@ -52,10 +52,11 @@ export const ORDER_COPY = {
       sub: "Your order is saved. Pay to place it: an order that is not paid within 60 minutes is cancelled.",
     },
     // NEW (fix PR A, V2 m2): pending_payment and still unpaid on the server after this tab opened
-    // the gateway. "No money was taken" holds because the server has no payment for the order.
+    // the gateway. It never says no money was taken: a UPI payment approved after the window
+    // closed is captured later (webhook, reconcile), so the line says what then happens to it.
     payFailed: {
       title: "Your payment didn’t go through",
-      sub: "No money was taken for this order. Try again with Pay now: an order that is not paid within 60 minutes is cancelled.",
+      sub: "If money left your account, it will be applied to this order or refunded. To pay now, use Pay now: an order that is not paid within 60 minutes is cancelled.",
     },
     // NEW: pending_payment with a payment sent from this tab that the server has not confirmed.
     confirming: {

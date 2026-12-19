@@ -433,6 +433,8 @@ describe("an online order", () => {
       ORDER_COPY.head.payFailed.title,
     );
     expect(text()).toContain(ORDER_COPY.head.payFailed.sub);
+    // A UPI payment approved after the window closed is captured later: never claim none was taken.
+    expect(text()).not.toMatch(/no money|nothing (was|has been) (taken|charged)/i);
     expect(screen.getByRole("button", { name: "Pay now" })).toBeInTheDocument();
   });
 

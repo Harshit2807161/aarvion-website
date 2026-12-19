@@ -73,8 +73,9 @@ const rxNeeded = (o: OrderView) => o.timeline.some((s) => s.key === "rx");
 const prepaid = (o: OrderView) => o.payment.method === "prepaid";
 
 /**
- * This tab opened the gateway for the order and the server still has no payment for it: the
- * payment did not go through (V2 m2). Never while a sent payment is confirming.
+ * This tab opened the gateway for the order and the server still has no payment recorded for it:
+ * the payment did not go through, as far as anyone knows yet (V2 m2). A late UPI capture may still
+ * arrive, so the words never claim no money was taken. Never while a sent payment is confirming.
  */
 const payFailed = (o: OrderView, confirming: boolean) =>
   !confirming &&
