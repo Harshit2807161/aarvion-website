@@ -41,7 +41,7 @@ export type UserStatus = "active" | "suspended";
 
 export type StaffProfile = {
   displayName: string;
-  /** Needed for `rx.decide` (`admin/permissions.ts` `can`); null for staff who are not pharmacists. */
+  /** A pharmacist needs it for `rx.decide` (`admin/permissions.ts` `can`); null for staff without one. */
   pharmacistRegNo: string | null;
 };
 

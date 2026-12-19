@@ -41,7 +41,7 @@ export function productJsonLd(p: PublicProduct, base: URL): ProductJsonLd {
     sku: p.slug, // the catalogue has no SKU field: the slug is the stable identifier
     image: p.images.map((i) => new URL(i.src, base).href),
     description: `${fullComposition(p.composition)}. ${packOf(p)}.`,
-    brand: { "@type": "Brand", name: SITE_CONFIG.legalName },
+    brand: { "@type": "Brand", name: SITE_CONFIG.storeName },
     ...(maker ? { manufacturer: { "@type": "Organization" as const, name: maker } } : {}),
     offers: {
       "@type": "Offer",

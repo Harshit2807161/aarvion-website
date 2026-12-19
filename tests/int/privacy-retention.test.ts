@@ -88,8 +88,18 @@ const auditRows = async () =>
   (await getDb()).collection(AUDIT).find({ action: "retention.run" }).toArray();
 
 describe("runRetention", () => {
-  it("keeps the period at two years", () => {
-    expect(RX_RETENTION_MS).toBe(63_115_200_000);
+  it("keeps the period at 180 days", () => {
+    expect(RX_RETENTION_MS).toBe(180 * 86_400_000);
+  });
+
+  it("deletes an unused Rx after 180 days and keeps one just under", async () => {
+    const day = 86_400_000;
+    const at = (days: number) => new Date(clock.now().getTime() - days * day);
+    const seed = (days: number) =>
+      seedRx(new ObjectId(), { status: "rejected", createdAt: at(days), updatedAt: at(days) });
+    const [old, recent] = [await seed(181), await seed(179)];
+    expect((await runRetention(clock.now())).deleted).toBe(1);
+    expect([await exists(old._id), await exists(recent._id)]).toEqual([false, true]);
   });
 
   it("deletes a rejected Rx from 25 months ago with no order, and its file", async () => {
@@ -150,8 +160,8 @@ describe("runRetention", () => {
     expect(await fileExists(old.file.key)).toBe(true);
   });
 
-  it("leaves a rejected Rx from 23 months ago alone", async () => {
-    const young = await rx(23, "rejected");
+  it("leaves a rejected Rx from 5 months ago alone", async () => {
+    const young = await rx(5, "rejected");
     expect(await runRetention(clock.now())).toMatchObject({ examined: 0, deleted: 0 });
     expect(await exists(young._id)).toBe(true);
   });

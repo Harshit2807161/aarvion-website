@@ -118,7 +118,7 @@ review and merge.
 
 The decisions themselves are in [handoff.md](../handoff.md), "Owner decisions, 2026-12-19".
 
-- **D1 Legal details and policies:** show the drug licence number, GSTIN and customer care (email,
+- **D1 Legal details and policies (built, the acknowledgement email in a second PR):** show the drug licence number, GSTIN and customer care (email,
   phone, 9 AM to 5 PM) from the owner's answers; remove the pharmacist, grievance officer and
   registered business name/address from the site and from the production gate's required fields;
   privacy policy: personal data kept up to 6 months, longer only where a law requires (for example

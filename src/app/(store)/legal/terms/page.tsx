@@ -1,5 +1,10 @@
 import Link from "next/link";
-import { LegalPage, LegalSection, legalMetadata, Pending } from "@/components/legal/legal-page";
+import {
+  LegalDetails,
+  LegalPage,
+  LegalSection,
+  legalMetadata,
+} from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
 import { SITE_CONFIG } from "@/config/site";
 
@@ -9,20 +14,21 @@ export const metadata = legalMetadata("Terms of use", SUB);
 
 /**
  * /legal/terms. Every rule comes from docs/requirements.md (§5, §7), the accepted defaults and
- * the "Prescription validity" ruling in docs/decisions/rulings.md, and SITE_CONFIG; terms the
- * owner has not supplied render Pending. The prescription rule is stated as a rule, not as a
+ * the "Prescription validity" ruling in docs/decisions/rulings.md, and SITE_CONFIG; the
+ * liability and governing-law terms follow the owner's decisions of 2026-12-19 (Indian law, Delhi
+ * courts) and must never exclude a liability the law protects. The prescription rule is stated as a rule, not as a
  * claim about the catalogue [C25]. Bump POLICY_VERSION when the copy changes in substance.
  */
 export default function TermsPage() {
-  const { legalName, address, onlinePayments } = SITE_CONFIG;
+  const { storeName, city, onlinePayments } = SITE_CONFIG;
   return (
     <LegalPage title="Terms of use" sub={SUB}>
       <LegalSection title="About these terms">
         <p>
           These terms apply when you use the Aarvion store and order medicines from it. The store is
-          run by {legalName}, {address.join(" ")}. In these terms, “Aarvion”, “we” and “us” mean{" "}
-          {legalName}.
+          run by {storeName}, {city}. In these terms, “Aarvion”, “we” and “us” mean {storeName}.
         </p>
+        <LegalDetails />
         <p>
           When you create an account, you agree to these terms and to the{" "}
           <Link href={ROUTES.legal.privacy}>Privacy policy</Link> by ticking a box.
@@ -118,18 +124,38 @@ export default function TermsPage() {
 
       <LegalSection title="Liability and governing law">
         <p>
-          Limits on our liability: <Pending />
+          If we do not do what these terms say, we are responsible for the loss this causes you, as
+          long as it is a loss we could both have expected when you placed the order.
+        </p>
+        <p>We are not responsible for:</p>
+        <ul>
+          <li>
+            delays or failures caused by something we could not reasonably control, such as a flood,
+            a strike or a network outage;
+          </li>
+          <li>harm caused by using a medicine against your doctor’s advice or its label;</li>
+          <li>business losses, such as lost profit, if you buy for a business.</li>
+        </ul>
+        <p>
+          Where the law lets us set a limit, the most we pay for a claim about an order is the
+          amount of that order.
         </p>
         <p>
-          Governing law and jurisdiction: <Pending />
+          Nothing in these terms limits or excludes a liability that the law does not let us limit
+          or exclude. That includes liability for death or injury caused by our negligence, for
+          fraud, and for a defective medicine, and your rights under the Consumer Protection Act,
+          2019.
+        </p>
+        <p>
+          Indian law applies to these terms. Disputes go to the courts at Delhi. If you are a
+          consumer, you can still go to the consumer commission where you live or work.
         </p>
       </LegalSection>
 
-      <LegalSection title="Grievances">
+      <LegalSection title="Complaints">
         <p>
           If you have a complaint about the store or an order, see{" "}
-          <Link href={ROUTES.legal.grievance}>Grievances</Link> for how to reach our grievance
-          officer.
+          <Link href={ROUTES.legal.grievance}>Complaints</Link> for how to reach customer care.
         </p>
       </LegalSection>
 

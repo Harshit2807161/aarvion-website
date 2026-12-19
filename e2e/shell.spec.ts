@@ -13,8 +13,10 @@ test("an unknown URL is a 404 inside the store chrome", async ({ page }) => {
   await expect(page.locator("nav.catbar")).toBeVisible();
   await expect(page.locator("footer#contact")).toBeVisible();
   const legal = page.locator(".foot-legal dd");
-  await expect(legal).toHaveCount(4);
-  for (const text of await legal.allTextContents()) expect(text).toBe("To be added");
+  await expect(legal).toHaveText(["WLF21B2025DL000397", "07AROPK1998E1ZD"]);
+  await page.setViewportSize({ width: 390, height: 844 }); // the email must wrap
+  const contact = page.locator(".foot-col", { hasText: "@" });
+  expect(await contact.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
   await expect(page.locator("#live")).toHaveCount(1);
   expect(errors()).toEqual([]);
 });

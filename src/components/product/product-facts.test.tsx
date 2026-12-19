@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { SITE_CONFIG } from "@/config/site";
 import { publicCatalogue } from "../../../tests/helpers/catalogue";
@@ -22,8 +22,9 @@ function facts(slug: string) {
 }
 
 describe("ProductFacts", () => {
+  const owner = SITE_CONFIG.customerCare;
   afterEach(() => {
-    SITE_CONFIG.customerCare = null;
+    SITE_CONFIG.customerCare = owner;
   });
 
   it("lists the declarations in order", () => {
@@ -76,21 +77,28 @@ describe("ProductFacts", () => {
     expect(get("Net quantity").textContent).toBe(`10${NB}ml bottle`);
   });
 
-  it("shows customer care as Pending while SITE_CONFIG has none", () => {
+  it("shows the owner's customer care, and Pending if SITE_CONFIG has none", () => {
+    expect(facts("sacuwin-100").get("Customer care").textContent).toBe(
+      "+91 99119 70955, aarvionpharmaceuticals@gmail.com",
+    );
+    cleanup();
+    SITE_CONFIG.customerCare = null;
     const { get } = facts("sacuwin-100");
     expect(get("Customer care").querySelector(".pending")?.textContent).toBe("To be added");
   });
 
   it("prints customer care once phone and email are both set, Pending if only one is", () => {
-    const saved = SITE_CONFIG.customerCare;
-    SITE_CONFIG.customerCare = { phone: "+91 11 5555 0100", email: "care@example.test" };
+    SITE_CONFIG.customerCare = {
+      phone: "+91 11 5555 0100",
+      email: "care@example.test",
+      hours: "9 AM to 5 PM",
+    };
     expect(facts("sacuwin-100").get("Customer care").textContent).toBe(
       "+91 11 5555 0100, care@example.test",
     );
     document.body.innerHTML = "";
-    SITE_CONFIG.customerCare = { phone: "+91 11 5555 0100", email: null };
+    SITE_CONFIG.customerCare = { phone: "+91 11 5555 0100", email: null, hours: null };
     expect(facts("sacuwin-100").get("Customer care").textContent).toBe("To be added");
-    SITE_CONFIG.customerCare = saved;
   });
 
   it("makes no banned claim and adds no live region", () => {

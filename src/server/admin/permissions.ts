@@ -25,7 +25,7 @@ export type StaffCap = (typeof STAFF_CAPS)[number];
 
 /**
  * What each staff role may do. Operations never get the Rx queue or files (DPDP); admin gets
- * everything, though `rx.decide` still needs a registration number (see `can`).
+ * everything (owner, 2026-12-19).
  */
 export const ROLE_CAPS: Readonly<Record<StaffRole, readonly StaffCap[]>> = Object.freeze({
   pharmacist: Object.freeze(["dashboard.read", "rx.read", "rx.file", "rx.decide", "orders.read"]),
@@ -43,9 +43,9 @@ export const ROLE_CAPS: Readonly<Record<StaffRole, readonly StaffCap[]>> = Objec
 } satisfies Record<StaffRole, readonly StaffCap[]>);
 
 /**
- * Whether `user` holds `cap`. A customer holds nothing. `rx.decide` also needs a non-blank
- * `staff.pharmacistRegNo`: only a registered pharmacist may decide a prescription, so an admin
- * without one cannot. Fails closed on a role outside `ROLE_CAPS` (a legacy value read from the DB).
+ * Whether `user` holds `cap`. A customer holds nothing. A pharmacist also needs a non-blank
+ * `staff.pharmacistRegNo` for `rx.decide`; an admin decides without one (owner, 2026-12-19).
+ * Fails closed on a role outside `ROLE_CAPS` (a legacy value read from the DB).
  */
 export function can(
   user: { role: Role; staff?: { pharmacistRegNo: string | null } },
@@ -53,6 +53,7 @@ export function can(
 ): boolean {
   if (user.role === "customer" || !Object.hasOwn(ROLE_CAPS, user.role)) return false;
   if (!ROLE_CAPS[user.role].includes(cap)) return false;
-  if (cap === "rx.decide") return (user.staff?.pharmacistRegNo?.trim() ?? "") !== "";
+  if (cap === "rx.decide" && user.role === "pharmacist")
+    return (user.staff?.pharmacistRegNo?.trim() ?? "") !== "";
   return true;
 }

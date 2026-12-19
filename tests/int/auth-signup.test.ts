@@ -6,6 +6,7 @@ import { GET as SESSION } from "@/app/api/auth/session/route";
 import { OTP_COLLECTION } from "@/server/auth/otp";
 import { SESSIONS_COLLECTION, createSession } from "@/server/auth/sessions";
 import { USERS_COLLECTION, type UserDoc } from "@/server/auth/users";
+import { POLICY_VERSION } from "@/config/site";
 import { getDb } from "@/server/db/client";
 import { resetDepsForTests } from "@/server/deps";
 import "@/server/db/register-all.ts";
@@ -128,7 +129,7 @@ describe("sign-up on OTP verify", () => {
     expect(user?.name).toBe("Asha Rao");
     expect(user?.consents).toEqual({
       channel: "email",
-      termsPrivacy: { version: "2026-12-20", at: T },
+      termsPrivacy: { version: POLICY_VERSION, at: T },
       adult: { at: T },
       marketing: { optedIn: false, at: T },
     });
