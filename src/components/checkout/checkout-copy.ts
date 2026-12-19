@@ -1,3 +1,5 @@
+import { PREPAID_PERCENT_OFF } from "@/server/catalogue/cart-totals";
+
 /**
  * Customer-facing strings of the checkout shell (O14). Verbatim from the design prototype
  * (checkout.html and flows.js) except the entries marked NEW, which the brief does not fix and
@@ -127,6 +129,9 @@ export const CHECKOUT_COPY = {
   pay: {
     legend: "How do you want to pay?",
     online: "Pay online",
+    // NEW (awaiting owner approval): the offer and both amounts, shown before a method is chosen.
+    onlineOffer: (amount: string) => `${PREPAID_PERCENT_OFF}% off, you pay ${amount}`,
+    youPay: (amount: string) => `You pay ${amount}`,
     onlineText: "UPI, debit or credit card, or netbanking, through Razorpay.",
     onlineWhy:
       "If the pharmacist can’t approve your prescription, the full amount goes back to the account you paid from.",

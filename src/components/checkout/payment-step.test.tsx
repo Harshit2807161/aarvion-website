@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { prepaidTotals } from "@/server/catalogue/cart-totals";
 import type { CheckoutView } from "@/server/orders/checkout";
 import { findClaims } from "../../../tests/helpers/claims";
 import { PaymentStep } from "./payment-step";
@@ -11,6 +12,15 @@ const pay = (onlineEnabled: boolean, payablePaise: number): CheckoutView["paymen
     onlineEnabled,
     codLimitPaise: 500_000,
     cod: { allowed, reason: allowed ? null : "over_limit" },
+    prepaidTotals: onlineEnabled
+      ? prepaidTotals({
+          packs: 1,
+          mrpPaise: payablePaise,
+          discountPaise: 0,
+          deliveryPaise: 0,
+          payablePaise,
+        })
+      : null,
   };
 };
 const step = (
@@ -40,7 +50,7 @@ describe("PaymentStep with online payments off", () => {
     expect(text()).toContain(
       "Pay in cash when the order reaches you. Available for orders up to ₹5,000.",
     );
-    expect(text()).not.toMatch(/UPI|card|refund|online|Razorpay/i);
+    expect(text()).not.toMatch(/UPI|card|refund|online|Razorpay|% off|discount/i);
     await userEvent.click(cont()!);
     expect(onChosen).toHaveBeenCalledWith("cod");
   });
@@ -57,6 +67,12 @@ describe("PaymentStep with online payments off", () => {
 });
 
 describe("PaymentStep with online payments on", () => {
+  it("shows what each method costs before either is chosen", () => {
+    step(true, 477_400);
+    expect(radio("Pay online").closest("label")).toHaveTextContent("10% off, you pay ₹4,296");
+    expect(radio("Cash on delivery").closest("label")).toHaveTextContent("You pay ₹4,774");
+  });
+
   it("offers online (preselected, with its refund line) and cash on delivery", async () => {
     const { onChosen, text } = step(true, 477_400);
     expect((radio("Pay online") as HTMLInputElement).checked).toBe(true);

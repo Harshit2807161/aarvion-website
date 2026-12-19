@@ -286,7 +286,15 @@ export function CheckoutPage() {
       if (r.kind === "price_changed") {
         setLoad((l) =>
           l.kind === "ready"
-            ? { kind: "ready", view: { ...l.view, cart: r.cart, cartRev: r.cartRev } }
+            ? {
+                kind: "ready",
+                view: {
+                  ...l.view,
+                  cart: r.cart,
+                  cartRev: r.cartRev,
+                  payment: { ...l.view.payment, prepaidTotals: r.prepaidTotals },
+                },
+              }
             : l,
         );
       } else if (r.kind === "rx") {
@@ -398,7 +406,7 @@ export function CheckoutPage() {
           )
         }
       />
-      <OrderSummary view={view} />
+      <OrderSummary view={view} method={state.method} />
     </div>
   );
 }

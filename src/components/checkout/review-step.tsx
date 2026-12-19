@@ -38,6 +38,7 @@ import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
 import { formatRupees } from "@/lib/format/rupees";
 import type { CartView } from "@/server/cart/service";
+import type { CartTotals } from "@/server/catalogue/cart-totals";
 import type { CheckoutView } from "@/server/orders/checkout";
 import type { OrderView } from "@/server/orders/view";
 import { addressSummary } from "./address-step";
@@ -49,7 +50,7 @@ import { PinIcon, CardIcon } from "./checkout-glyphs";
 import { ROUTES } from "@/config/routes";
 import { LOGIN_HREF } from "./login-href";
 import { payOnline } from "./pay-online";
-import { MethodSummary } from "./payment-step";
+import { MethodSummary, totalsFor } from "./payment-step";
 import { RxTag } from "./rx-option";
 import type { CheckoutState, Step } from "./stepper";
 
@@ -58,7 +59,14 @@ const C = CHECKOUT_COPY.review;
 /** An order to show on its page (`ROUTES.order`); a prepaid one being paid goes to `payOnline`. */
 export type Placed = { order: OrderView };
 export type Refused =
-  { kind: "price_changed"; cart: CartView; cartRev: number } | { kind: "reload" } | { kind: "rx" };
+  | {
+      kind: "price_changed";
+      cart: CartView;
+      cartRev: number;
+      prepaidTotals: CartTotals | null;
+    }
+  | { kind: "reload" }
+  | { kind: "rx" };
 
 const RELOAD = [
   "cart_changed",
@@ -140,7 +148,7 @@ export function ReviewStep({
   const rx = [...view.rx.saved, ...view.rx.past.map((p) => p.rx)].find(
     (r) => r.id === state.rxId && r.usable,
   );
-  const payable = view.cart.totals.payablePaise;
+  const payable = totalsFor(view, state.method).payablePaise;
   const prepaid = state.method === "prepaid";
 
   useEffect(() => {
@@ -198,8 +206,15 @@ export function ReviewStep({
       }
       placement.release();
       if (r.error === "price_changed" && r.cart && r.cartRev !== undefined) {
-        setNote({ text: C.priceChanged(formatRupees(r.cart.totals.payablePaise)) });
-        return onRefused({ kind: "price_changed", cart: r.cart, cartRev: r.cartRev });
+        const prepaidTotals = r.prepaidTotals ?? null;
+        const now = (method === "prepaid" && prepaidTotals) || r.cart.totals;
+        setNote({ text: C.priceChanged(formatRupees(now.payablePaise)) });
+        return onRefused({
+          kind: "price_changed",
+          cart: r.cart,
+          cartRev: r.cartRev,
+          prepaidTotals,
+        });
       }
       // An earlier unpaid order of this cart was just found paid: say so and link it, so the
       // shopper does not refill the cart and pay twice.

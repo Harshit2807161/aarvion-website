@@ -22,7 +22,12 @@ const viewOf = (rxNeeded = true, ids: string[] = ["a"]): CheckoutView => ({
   cartRev: 3,
   addresses: ids.map((id) => addressView({ id })),
   rx: { needed: rxNeeded, saved: [opt({ id: "r" })], past: [] },
-  payment: { onlineEnabled: false, codLimitPaise: 500_000, cod: { allowed: true, reason: null } },
+  payment: {
+    onlineEnabled: false,
+    codLimitPaise: 500_000,
+    cod: { allowed: true, reason: null },
+    prepaidTotals: null,
+  },
   keyId: null,
 });
 /** The page's own composition (page.tsx), with a restored state: a page component takes no props. */

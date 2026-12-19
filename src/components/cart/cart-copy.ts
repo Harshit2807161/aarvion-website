@@ -24,6 +24,8 @@ export const CART_COPY = {
     discount: "Aarvion discount",
     // NEW (owner approval needed): the caption under it, "30% off MRP".
     percentOff: (percent: number) => `${percent}% off MRP`,
+    // NEW (owner approval needed): the further discount on an order paid online.
+    prepaid: "Online payment discount",
     delivery: "Delivery",
     free: "Free",
     payable: "Total payable",

@@ -638,6 +638,7 @@ export const ADMIN_COPY = {
     totals: {
       mrp: "MRP total",
       discount: "Discount",
+      prepaid: "Online payment discount",
       delivery: "Delivery",
       free: "Free",
       total: "Total",

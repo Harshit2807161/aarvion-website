@@ -17,6 +17,7 @@
  */
 import type { AddressInput, AddressView } from "@/server/account/addresses";
 import type { CartView } from "@/server/cart/service";
+import type { CartTotals } from "@/server/catalogue/cart-totals";
 import type { CheckoutView } from "@/server/orders/checkout";
 import type { GatewayHandoff, PlaceOrderInput } from "@/server/orders/place";
 import type { OrderView } from "@/server/orders/view";
@@ -27,6 +28,8 @@ export type CheckoutFailure = {
   error: string;
   cart?: CartView;
   cartRev?: number;
+  /** That cart's totals if paid online; sent only while online payment is on. */
+  prepaidTotals?: CartTotals;
   retryAfterSec?: number;
   /** `earlier_order_paid`: the order that was just found paid. */
   orderNumber?: string;
@@ -103,6 +106,9 @@ function failure(r: NonNullable<Reply>): CheckoutFailure {
     error: code,
     ...(cart ? { cart } : {}),
     ...(cart && typeof b?.cartRev === "number" ? { cartRev: b.cartRev } : {}),
+    ...(cart && isObject(b?.prepaidTotals)
+      ? { prepaidTotals: b.prepaidTotals as unknown as CartTotals }
+      : {}),
     ...(typeof b?.retryAfterSec === "number" ? { retryAfterSec: b.retryAfterSec } : {}),
     ...(typeof b?.orderNumber === "string" && ORDER_NUMBER.test(b.orderNumber)
       ? { orderNumber: b.orderNumber }

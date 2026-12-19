@@ -7,6 +7,7 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests, setDepsForTests } from "@/server/deps";
 import { resetEnvForTests } from "@/server/env";
+import { getCheckout } from "@/server/orders/checkout";
 import { cancelOrderByCustomer } from "@/server/orders/customer";
 import { findOrderForUser } from "@/server/orders/orders";
 import { capturePayment } from "@/server/orders/payment";
@@ -72,7 +73,7 @@ describe("a pack of strips, from the product page to the refund", () => {
 
     const res = await placeOrder({
       user: s.user,
-      input: await placeInput(s, { method: "prepaid", expectedPayablePaise: 2 * 136_500 }),
+      input: await placeInput(s, { method: "prepaid", expectedPayablePaise: 245_700 }),
       now: clock.now(),
     });
     if (!res.ok) throw new Error(res.error);
@@ -86,7 +87,13 @@ describe("a pack of strips, from the product page to the refund", () => {
     });
 
     const gatewayOrderId = order.payment.gatewayOrderId!;
-    expect(await readFakeOrderAmount(gatewayOrderId)).toBe(273_000);
+    // Rs 2,730 in cash, 10% less online: the discount is stored and is the whole difference.
+    expect(order.totals).toEqual({
+      ...totals,
+      prepaidDiscountPaise: 27_300,
+      payablePaise: 245_700,
+    });
+    expect(await readFakeOrderAmount(gatewayOrderId)).toBe(245_700);
     const { paymentId } = await simulateFakePayment({ gatewayOrderId, outcome: "captured" });
     const now = clock.now();
     expect(await capturePayment({ order, paymentId, source: "checkout", now })).toBe("placed");
@@ -112,7 +119,7 @@ describe("a pack of strips, from the product page to the refund", () => {
       now,
     });
     expect(cancelled.ok).toBe(true);
-    expect(refunded).toEqual([273_000]);
+    expect(refunded).toEqual([245_700]);
     const after = (await findOrderForUser(order.number, s.user._id))!;
     expect(after.lines).toEqual(order.lines);
     expect(after.totals).toEqual(order.totals);
@@ -138,10 +145,58 @@ describe("a pack of strips, from the product page to the refund", () => {
     const stored = (await findOrderForUser(old.number, s.user._id))!;
     const view = toOrderView(stored, null, clock.now(), true, s.user);
     expect(view.totals).toEqual(old.totals);
+    expect(view.totals.prepaidDiscountPaise ?? 0).toBe(0);
     expect(view.lines[0]).toMatchObject({ mrpPaise: 40_700, unitPaise: 38_700, qty: 2 });
     const staff = await buildStaffOrderView(stored, clock.now());
     expect(staff.itemsLabel).toBe("Sacuwin 100 × 2");
     expect(staff.lines.map(pickText)).toEqual(["2 strips (28 tablets)"]);
     expect(staff.payablePaise).toBe(77_400);
+  });
+
+  it("gives the online discount only to an order paid online, at the server's amount", async () => {
+    await fillCart(s.user._id, [["bemptor-r40", 2]]);
+    const place = async (o: Parameters<typeof placeInput>[1]) =>
+      placeOrder({ user: s.user, input: await placeInput(s, o), now: clock.now() });
+
+    // Each method is confirmed at its own amount only; the refusal carries both fresh totals.
+    for (const o of [
+      { method: "cod", expectedPayablePaise: 245_700 },
+      { method: "prepaid", expectedPayablePaise: 273_000 },
+    ] as const) {
+      expect(await place(o)).toMatchObject({
+        ok: false,
+        error: "price_changed",
+        cart: { totals: { payablePaise: 273_000 } },
+        prepaidTotals: { payablePaise: 245_700 },
+      });
+    }
+    const cod = await place({ method: "cod" });
+    if (!cod.ok) throw new Error(cod.error);
+    expect(cod.order.totals.payablePaise).toBe(273_000);
+    expect(cod.order.totals).not.toHaveProperty("prepaidDiscountPaise");
+  });
+
+  it("judges the cash limit on the cash amount, and offers nothing while online is off", async () => {
+    // 4 packs: Rs 5,460 in cash, over the limit, though Rs 4,914 online is under it.
+    await fillCart(s.user._id, [["bemptor-r40", 4]]);
+    const input = await placeInput(s, { method: "cod" });
+    expect(await placeOrder({ user: s.user, input, now: clock.now() })).toEqual({
+      ok: false,
+      error: "cod_limit",
+    });
+    const on = await getCheckout(s.user, clock.now(), { onlineEnabled: true });
+    expect(on.payment.cod.allowed).toBe(false);
+    expect(on.payment.prepaidTotals?.payablePaise).toBe(491_400);
+
+    const off = await getCheckout(s.user, clock.now(), { onlineEnabled: false });
+    expect(off.payment.prepaidTotals).toBeNull();
+    delete process.env.ONLINE_PAYMENTS_PREVIEW;
+    resetEnvForTests();
+    const refused = await placeOrder({
+      user: s.user,
+      input: { ...input, expectedPayablePaise: 1 },
+      now: clock.now(),
+    });
+    expect(refused).not.toHaveProperty("prepaidTotals");
   });
 });

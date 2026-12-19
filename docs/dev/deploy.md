@@ -308,7 +308,8 @@ the [H17 owner checklist](runbooks/deploy-to-production.md#h17-owner-checklist) 
   delivery and name no online method. Once live Razorpay keys exist and prepaid checkout works
   (plan Stage 6), flip it to `true` in the same PR: the footer line then adds UPI, cards and
   netbanking through Razorpay, and the terms switch to paying online through Razorpay or by cash
-  on delivery, with the pay-first and refund rule. Never flip it earlier; the site must not claim
+  on delivery, with the pay-first and refund rule and the further 10% off online orders (bump `POLICY_VERSION` in
+  that PR: the published terms change). Never flip it earlier; the site must not claim
   methods that do not work.
 
 ## If a deploy fails

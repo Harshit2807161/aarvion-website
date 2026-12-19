@@ -356,6 +356,26 @@ describe("Terms of use", () => {
     expect(href("Complaints")).toBe(ROUTES.legal.grievance);
   });
 
+  it("states the online discount only where online payment is on, and what a refund is", () => {
+    const was = SITE_CONFIG.onlinePayments;
+    const text = () => {
+      const { container, unmount } = render(<TermsPage />);
+      const t = container.textContent!;
+      unmount();
+      return t;
+    };
+    try {
+      SITE_CONFIG.onlinePayments = false;
+      expect(text()).not.toContain("further 10%");
+      expect(text()).toContain("A refund of an order is the amount you paid for it.");
+      SITE_CONFIG.onlinePayments = true;
+      expect(text()).toContain("If you pay online, you get a further 10% off");
+      expect(text()).toContain("This does not apply to cash on delivery.");
+    } finally {
+      SITE_CONFIG.onlinePayments = was;
+    }
+  });
+
   it("names online payment only once onlinePayments is on, as the footer does", () => {
     const online = /Razorpay|UPI|cards|netbanking|pay online/i;
     const was = SITE_CONFIG.onlinePayments;

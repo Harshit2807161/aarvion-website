@@ -588,3 +588,10 @@ All awaiting owner approval. Staff strings are in `src/components/admin/admin-co
 - [ ] What a pack holds, everywhere it is named: "Pack of 3 strips (30 tablets)"; the tag "30% off"; the receipt caption "30% off MRP" (was "₹20 × 3 packs")
 - [ ] Product details: "Net quantity: Pack of 3 strips (42 tablets). Strip of 14 tablets each"; "MRP: ₹1,221 for the pack, ₹407 a strip, inclusive of all taxes"
 - [ ] Staff products page: the sentence under the title, "MRP (one strip or bottle)", "Selling price (one pack)"; editor: "MRP (₹ per strip or bottle)", "(30% off MRP)", "Never stored. Always 30% off the MRP of the pack, rounded down to a whole rupee.", "One strip or bottle, e.g. Strip of 10 tablets. Strips are sold in packs of at least 30.", "MRP must be ₹21 or more."; the MRP question's "₹650, one pack sells at ₹1,365"
+
+## D3: 10% off orders paid online (2026-12-20), awaiting owner approval
+
+Shown only where online payment is on.
+- [ ] Checkout, payment step: "10% off, you pay ₹1,537" under "Pay online", "You pay ₹1,708" under "Cash on delivery"
+- [ ] Checkout summary, order page and staff order page: the line "Online payment discount"
+- [ ] Terms, Prices (contractual), only once online payments are live: "If you pay online, you get a further 10% off the total of the order, and what you pay is rounded down to a whole rupee. This does not apply to cash on delivery."; always: "A refund of an order is the amount you paid for it."

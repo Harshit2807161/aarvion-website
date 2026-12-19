@@ -36,7 +36,7 @@ export const GET = withErrors(async (req) => {
  * - 201 `{ order, payment }` for a new order, 200 the same for a replay of the idempotency key;
  *   `payment` is the gateway handoff of a prepaid order awaiting payment, else null.
  * - 409 `{ error, cart?, cartRev?, orderNumber? }`: `cart_changed` and `price_changed` carry the
- *   fresh cart and its `rev`; `earlier_order_paid` carries the number of the earlier unpaid order a
+ *   fresh cart and its `rev` (and `prepaidTotals`, its totals if paid online, while that is on); `earlier_order_paid` carries the number of the earlier unpaid order a
  *   gateway check just found paid (it took the cart); every other refusal is its `PlaceError` alone.
  * - 503 `gateway_unavailable` with `Retry-After`: a prepaid order exists but has no gateway order
  *   yet; sending the same body again replays it and retries the gateway.
@@ -57,9 +57,9 @@ export const POST = withErrors(async (req) => {
     const input = await readJson(req, PlaceOrderInput);
     const placed = await placeOrder({ user: auth.user, input, now });
     if (!placed.ok) {
-      const { error, cart, cartRev, orderNumber } = placed;
+      const { error, cart, cartRev, prepaidTotals, orderNumber } = placed;
       const out = cart
-        ? { error, cart, cartRev }
+        ? { error, cart, cartRev, prepaidTotals }
         : orderNumber
           ? { error, orderNumber }
           : { error };

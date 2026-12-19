@@ -73,6 +73,13 @@ export default function TermsPage() {
           page shows what one pack holds, with the MRP and the price of the whole pack. Bottles are
           sold singly.
         </p>
+        {onlinePayments ? (
+          <p>
+            If you pay online, you get a further 10% off the total of the order, and what you pay is
+            rounded down to a whole rupee. This does not apply to cash on delivery.
+          </p>
+        ) : null}
+        <p>A refund of an order is the amount you paid for it.</p>
       </LegalSection>
 
       <LegalSection title="Orders and payment">

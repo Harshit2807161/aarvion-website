@@ -183,7 +183,13 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   inline the maths in UI code. No headline, banner, section or meta title leads with the discount.
 - An order keeps what it was sold at: never reprice a stored line or total. `totals.payablePaise` is
   what the customer is charged (gateway, webhook check, refund, cash); `discountPaise` is the MRP
-  discount alone. A stored cart holds quantities only, read as packs at today's price.
+  discount alone.
+- **Paying online takes a further 10% off**, rounded down to a whole rupee: `prepaidTotals`
+  ([cart-totals.ts](src/server/catalogue/cart-totals.ts)), computed on the server only, stored at
+  placement as `prepaidDiscountPaise` (absent reads as 0). Cash on delivery never gets it, the cash
+  limit is judged on the cash amount, and nothing changes an order's method after placement: a flow
+  that ever does must recompute the totals. Advertise it only where online payment is on.
+- A stored cart holds quantities only, read as packs at today's price.
 
 **Prescriptions** ([validity.ts](src/server/prescriptions/validity.ts))
 

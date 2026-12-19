@@ -68,7 +68,7 @@ test("prepaid: Pay on the fake gateway page places the order as paid online", as
 
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
-  await expect(page.getByText("₹1,708")).toBeVisible();
+  await expect(page.getByText("₹1,537")).toBeVisible();
   // H2's carry: the fake gateway page, a document of the store class, carries its headers once.
   expect(classify(new URL(page.url()).pathname)).toBe("store");
   const gatewayPage = await page.request.get(page.url(), { maxRedirects: 0 });
@@ -78,6 +78,9 @@ test("prepaid: Pay on the fake gateway page places the order as paid online", as
 
   await page.waitForURL(/\/order\/AAR-\d{4}-\d{5,}$/);
   await expect(page.getByText("Paid online", { exact: true }).first()).toBeVisible();
+  const receipt = page.locator(".ord-aside .receipt");
+  await expect(receipt.locator("[data-prepaid]")).toContainText("₹171");
+  await expect(receipt.locator(".sum-total")).toContainText("₹1,537");
   const [order] = await listOrders(page);
   expect(order).toMatchObject({ status: "placed" });
   expect(page.url()).toContain(order!.number);

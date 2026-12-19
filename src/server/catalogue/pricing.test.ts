@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cartTotals } from "./cart-totals.ts";
+import { cartTotals, prepaidTotals } from "./cart-totals.ts";
 import { MIN_MRP_PAISE, PERCENT_OFF, packText, readPack, saleUnit } from "./pricing.ts";
 
 const { products } = JSON.parse(readFileSync("data/products.json", "utf8")) as {
@@ -184,5 +184,34 @@ describe("cartTotals", () => {
 
   it.each([-1, 1.5, Number.NaN])("throws RangeError for a quantity of %s", (qty) => {
     expect(() => cartTotals([{ mrpPaise: 40700, packLabel: "10 ml", qty }])).toThrow(RangeError);
+  });
+});
+
+describe("prepaidTotals", () => {
+  const of = (mrpPaise: number, qty: number) =>
+    cartTotals([{ mrpPaise, packLabel: "Strip of 14 tablets", qty }]);
+
+  it("takes 10% off the payable, rounded down to a whole rupee, as its own line", () => {
+    const cod = of(40700, 2); // Rs 1,708; 90% is Rs 1,537.20
+    expect(prepaidTotals(cod)).toEqual({
+      ...cod,
+      prepaidDiscountPaise: 17100,
+      payablePaise: 153700,
+    });
+  });
+
+  it("adds up, and is never more than 90% nor a rupee less, for any total", () => {
+    for (let mrp = MIN_MRP_PAISE; mrp < 200_000; mrp += 777) {
+      const cod = of(mrp, 3);
+      const t = prepaidTotals(cod);
+      expect(t.mrpPaise - t.discountPaise - t.prepaidDiscountPaise!).toBe(t.payablePaise);
+      expect(t.payablePaise % 100).toBe(0);
+      expect(t.payablePaise * 10).toBeLessThanOrEqual(cod.payablePaise * 9);
+      expect((t.payablePaise + 100) * 10).toBeGreaterThan(cod.payablePaise * 9);
+    }
+  });
+
+  it("is never applied twice", () => {
+    expect(() => prepaidTotals(prepaidTotals(of(40700, 1)))).toThrow(RangeError);
   });
 });

@@ -4,6 +4,7 @@ import { addAddress } from "../../src/server/account/addresses";
 import type { UserDoc } from "../../src/server/auth/users";
 import { CARTS_COLLECTION, readCart } from "../../src/server/cart/carts";
 import { addToCart, getCart } from "../../src/server/cart/service";
+import { prepaidTotals } from "../../src/server/catalogue/cart-totals";
 import { CATEGORY_LIST } from "../../src/server/catalogue/categories";
 import { PRODUCTS_COLLECTION } from "../../src/server/catalogue/collections";
 import { seedCatalogue } from "../../src/server/catalogue/seed";
@@ -195,10 +196,11 @@ export async function placeInput(
   s: Shopper,
   o: Partial<PlaceOrderInput> = {},
 ): Promise<PlaceOrderInput> {
+  const { totals } = await getCart(s.user._id, getDeps().now());
   return {
     idempotencyKey: randomUUID(),
     cartRev: (await readCart(s.user._id))?.rev ?? 1,
-    expectedPayablePaise: (await getCart(s.user._id, getDeps().now())).totals.payablePaise,
+    expectedPayablePaise: (o.method === "prepaid" ? prepaidTotals(totals) : totals).payablePaise,
     addressId: s.addressId,
     rxId: s.rx._id.toHexString(),
     method: "cod",

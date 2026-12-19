@@ -12,12 +12,18 @@ import { useState } from "react";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
 import { formatRupees } from "@/lib/format/rupees";
+import type { CartTotals } from "@/server/catalogue/cart-totals";
 import type { CheckoutView } from "@/server/orders/checkout";
 import { CHECKOUT_COPY } from "./checkout-copy";
 import { CardIcon } from "./checkout-glyphs";
 
 const C = CHECKOUT_COPY.pay;
 export type Method = "cod" | "prepaid";
+
+/** The server's totals for the method: its prepaid ones for an order paid online, else the cart's. */
+export function totalsFor(view: CheckoutView, method: Method | null): CartTotals {
+  return (method === "prepaid" && view.payment.prepaidTotals) || view.cart.totals;
+}
 
 /** The done step's summary and the review row's text for a method. */
 export function MethodSummary({ method }: { method: Method }) {
@@ -83,6 +89,11 @@ export function PaymentStep({
                 <CardIcon />
                 {C.online}
               </span>
+              {payment.prepaidTotals ? (
+                <span className="opt-text">
+                  <b>{C.onlineOffer(formatRupees(payment.prepaidTotals.payablePaise))}</b>
+                </span>
+              ) : null}
               <span className="opt-text">{C.onlineText}</span>
               <span className="opt-why">
                 <Icon name="shield" />
@@ -108,6 +119,11 @@ export function PaymentStep({
               <Icon name="cash" />
               {C.cod}
             </span>
+            {online && codOk ? (
+              <span className="opt-text">
+                <b>{C.youPay(total)}</b>
+              </span>
+            ) : null}
             <span className="opt-text">{C.codText(limit)}</span>
             {codOk ? null : (
               <span className="opt-why" id="cod-why">

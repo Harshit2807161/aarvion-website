@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CheckoutRoute from "@/app/(checkout)/checkout/page";
-import { cartTotals } from "@/server/catalogue/cart-totals";
+import { cartTotals, prepaidTotals } from "@/server/catalogue/cart-totals";
 import type { CheckoutView } from "@/server/orders/checkout";
 import { addressView } from "../../../tests/helpers/address";
 import { pricedLine } from "../../../tests/helpers/cart";
@@ -31,7 +31,12 @@ const viewOf = (over: Partial<CheckoutView> = {}): CheckoutView => ({
   cartRev: 3,
   addresses: [PRIYA],
   rx: { needed: false, saved: [], past: [] },
-  payment: { onlineEnabled: true, codLimitPaise: 500_000, cod: { allowed: true, reason: null } },
+  payment: {
+    onlineEnabled: true,
+    codLimitPaise: 500_000,
+    cod: { allowed: true, reason: null },
+    prepaidTotals: prepaidTotals(cartTotals(LINES)),
+  },
   keyId: "fake",
   ...over,
 });
@@ -153,6 +158,49 @@ describe("payment and review in the page", () => {
     expect(total.textContent).not.toContain(`₹${(old / 100).toLocaleString("en-IN")}`);
   });
 
+  it("the summary, the review and the request all carry the total of the chosen method", async () => {
+    // Two packs at Rs 854: Rs 1,708 in cash, Rs 1,537 online.
+    place.mockResolvedValue({ ok: false, error: "network" });
+    await toReview(viewOf(), "Pay online");
+    const aside = document.querySelector(".co-aside")!;
+    expect(aside.querySelector("[data-prepaid]")?.textContent).toContain("₹171");
+    expect(aside.querySelector(".sum-total")!.textContent).toContain("₹1,537");
+    expect(document.querySelector(".place-total")!.textContent).toContain("₹1,537");
+    await click("Place order");
+    expect(place.mock.lastCall![0]).toMatchObject({
+      method: "prepaid",
+      expectedPayablePaise: 153_700,
+    });
+
+    await click("Change payment");
+    await userEvent.click(screen.getByRole("radio", { name: /Cash on delivery/ }));
+    await click("Continue to review");
+    expect(document.querySelector("[data-prepaid]")).toBeNull();
+    expect(aside.querySelector(".sum-total")!.textContent).toContain("₹1,708");
+    await click("Place order");
+    expect(place.mock.lastCall![0]).toMatchObject({ method: "cod", expectedPayablePaise: 170_800 });
+  });
+
+  it("a changed price on an online order states and resends the server's online total", async () => {
+    const lines = [pricedLine(2, { mrpPaise: 50_000 })];
+    const cart = { lines, totals: cartTotals(lines), removed: [] };
+    const online = prepaidTotals(cart.totals); // Rs 2,100 in cash, Rs 1,890 online
+    place.mockResolvedValue({
+      ok: false,
+      error: "price_changed",
+      cart,
+      cartRev: 4,
+      prepaidTotals: online,
+    });
+    await toReview(viewOf(), "Pay online");
+    get.mockReturnValue(new Promise(() => {}));
+    await click("Place order");
+    await screen.findByText(/The total changed to ₹1,890/);
+    expect(document.querySelector(".co-aside .sum-total")!.textContent).toContain("₹1,890");
+    await click("Place order");
+    expect(place.mock.lastCall![0]).toMatchObject({ cartRev: 4, expectedPayablePaise: 189_000 });
+  });
+
   it("a prescription refused at placing goes back to step 2 with the reason, focused", async () => {
     const view = viewOf({ rx: { needed: true, saved: [APPROVED], past: [] } });
     get.mockResolvedValue({ ok: true, view });
@@ -215,6 +263,7 @@ describe("payment and review in the page", () => {
         payment: {
           onlineEnabled: false,
           codLimitPaise: 500_000,
+          prepaidTotals: prepaidTotals(cartTotals(lines)),
           cod: { allowed: false, reason: "over_limit" },
         },
         keyId: null,
