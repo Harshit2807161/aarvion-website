@@ -94,18 +94,31 @@ Every product is Allopathy, Schedule H, prescription only. MRPs here are for one
 
 ## Flagged rows (the list and the pack photo disagree)
 
-Listed as the photo shows; each needs the owner's confirmation. The same notes are in each product's internal `notes`.
+Listed as the photo shows. The open rows need the owner's confirmation; the same notes are in each product's internal `notes`.
+
+### Resolved (2026-12-19)
+
+Checked against the listings 1mg shows for Aarvion Pharmaceuticals (marketer page https://www.1mg.com/marketer/aarvion-pharmaceuticals-114136) and, for Mucohelp, PlatinumRx.
+
+| Product | The list says | Listed as | Source |
+|---|---|---|---|
+| Mucohelp | Tablet, 200 ml bottle | Controlled-release tablet, strip of 10 tablets | [1mg](https://www.1mg.com/drugs/mucohelp-tablet-cr-1148559) ("Tablet CR", Ambroxol 75 mg) and [PlatinumRx](https://platinumrx.in/medicines/mucohelp-75mg-tablet-cr-10s/1893726) ("Strip of 10 Tablets") agree with the pack |
+| Qcerin-50 | Tablet | Capsule, strip of 10 capsules | [1mg](https://www.1mg.com/drugs/qcerin-50-capsule-1145240): "Qcerin 50 Capsule", Diacerein 50 mg, strip of 10 |
+| Qraft | Syrup; Sodium Bicarbonate "133.5/5ml" | Oral suspension; 133.5 mg per 5 ml | [1mg](https://www.1mg.com/drugs/qraft-suspension-mint-sugar-free-1154468): oral suspension, sodium bicarbonate 133.5 mg per 5 ml, bottle of 200 ml |
+| Dexmore-60 | Capsule | Modified-release capsule | [1mg](https://www.1mg.com/drugs/dexmore-60-capsule-mr-1145216): Dexlansoprazole 60 mg, "Capsule MR", strip of 10 |
+
+The same 1mg pages gave four manufacturers, now in the data and flagged "confirm against a current pack" in each product's notes: Qcerin-50 (Sarv Pharmaceuticals), Qraft (Marvellon Pharmaceuticals), Natesure Plus (Stafford Laboratories) and Hyloage-PG (Appasamy Occular Device). Existing databases get them from migration `catalogue-store-facts-2026-12-19`.
+
+1mg calls the three Natesure products "Tablet SR"; the owner's pack photos say "Tablets", so the pack wording stays.
+
+### Still open
 
 | Product | The list says | Listed as | Why |
 |---|---|---|---|
-| Mucohelp | Tablet, 200 ml bottle | Controlled-release tablet, strip of 10 tablets | the Aarvion pack photo shows Ambroxol 75 mg CR tablets, 10 × 10 |
-| Qcerin-50 | Tablet | Capsule, strip of 10 capsules | the pack photo says Diacerein Capsules IP 50 mg |
-| Sysnet Ultra | PEG 400 0.4% + PG 0.3% | as the list | the earlier Win2Age pack also listed Stabilized Oxychloro Complex 0.005% (preservative); the list omits it |
-| Qraft | Syrup; Sodium Bicarbonate "133.5/5ml" | Oral suspension; 133.5 mg per 5 ml | the pack photo says oral suspension; the list has no unit for the bicarbonate |
-| Glyciwin-M1, -M2 | Tablet | Extended-release tablet | the pack photos say extended-release tablets |
-| Istaglip-M 50/500, 50/1000 | Tablet | Film-coated tablet | the pack photos say film-coated tablets |
-| Dexmore-60 | Capsule | Modified-release capsule | the pack photo says MR capsules |
-| Irbepex-AM | Irbesartan 150 mg + Amlodipine 2.5 mg | as the list | no photo yet; confirm the amlodipine strength against the pack |
+| Sysnet Ultra | PEG 400 0.4% + PG 0.3% | as the list | the earlier Win2Age pack also listed Stabilized Oxychloro Complex 0.005% (preservative); the list omits it; no Aarvion listing was found to settle it |
+| Glyciwin-M1, -M2 | Tablet | Extended-release tablet | the pack photos say extended-release tablets; no listing found |
+| Istaglip-M 50/500, 50/1000 | Tablet | Film-coated tablet | the pack photos say film-coated tablets; 1mg says only "Tablet" |
+| Irbepex-AM | Irbesartan 150 mg + Amlodipine 2.5 mg | as the list | no photo yet; 1mg shows 2.5 mg but under another marketer (Shilpex Pharmysis), so it does not count; confirm against the pack |
 
 Typos fixed from the list: "Viitamin" (Vitamin D3, Imecal-XT) and "IP-0005%" (Benzalkonium Chloride 0.005%, Caftop).
 

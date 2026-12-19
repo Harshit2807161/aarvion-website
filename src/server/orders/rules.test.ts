@@ -135,6 +135,32 @@ describe("reorderQty", () => {
   });
 });
 
+describe("pickText", () => {
+  const strip = { packLabel: "Strip of 10 tablets" };
+  it("counts strips, not packs, so the packer never ships 2 strips for 2 packs of 3", () => {
+    expect(pickText({ ...strip, stripsPerPack: 3, qty: 2 })).toBe("6 strips (60 tablets)");
+    expect(pickText({ ...strip, stripsPerPack: 1, qty: 1 })).toBe("1 strip (10 tablets)");
+  });
+  it("reads an order placed before packs as single strips", () => {
+    expect(pickText({ ...strip, qty: 2 })).toBe("2 strips (20 tablets)");
+  });
+  it("counts bottles by the label", () => {
+    expect(pickText({ packLabel: "10 ml", stripsPerPack: 1, qty: 2 })).toBe("2 × 10 ml");
+  });
+});
+
+describe("reorderQty", () => {
+  it("is the same number when the pack has not changed", () => {
+    expect(reorderQty({ packLabel: "Strip of 10 tablets", qty: 3 }, "Strip of 10 tablets")).toBe(3);
+    expect(reorderQty({ packLabel: "10 ml", qty: 2 }, "10 ml")).toBe(2);
+  });
+  it("matches tablets when the pack sold then was larger, and never rounds down to none", () => {
+    const was = { packLabel: "Strip of 10 tablets", stripsPerPack: 3 };
+    expect(reorderQty({ ...was, qty: 1 }, "Strip of 10 tablets")).toBe(3);
+    expect(reorderQty({ packLabel: "Strip of 7 tablets", qty: 1 }, "Strip of 10 tablets")).toBe(1);
+  });
+});
+
 describe("customer cancel", () => {
   it("stops at packing", () => {
     expect(canCustomerCancel("packed")).toBe(false);

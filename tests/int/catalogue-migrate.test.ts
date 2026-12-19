@@ -13,6 +13,7 @@ import {
 import {
   CATALOGUE_MIGRATIONS,
   OWNER_PHOTOS_2026_12_19,
+  STORE_FACTS_2026_12_19,
   XLSX_2026_12_17,
 } from "@/server/catalogue/migrations";
 import type { Category, Product } from "@/server/catalogue/schema";
@@ -457,7 +458,11 @@ describe("only the owner's photos (OWNER_PHOTOS_2026_12_19)", () => {
   const current = targets();
 
   it("runs after the owner's list, oldest first", () => {
-    expect(CATALOGUE_MIGRATIONS).toEqual([XLSX_2026_12_17, OWNER_PHOTOS_2026_12_19]);
+    expect(CATALOGUE_MIGRATIONS).toEqual([
+      XLSX_2026_12_17,
+      OWNER_PHOTOS_2026_12_19,
+      STORE_FACTS_2026_12_19,
+    ]);
   });
 
   /** Caftop's and Oloage-KT's photos, cutout, source and notes as the seed before this change made them. */
@@ -563,6 +568,92 @@ describe("only the owner's photos (OWNER_PHOTOS_2026_12_19)", () => {
         ([k, v]) =>
           JSON.stringify(k.split(".").reduce<unknown>((o, p) => (o as never)?.[p], target)) !==
           JSON.stringify(v),
+      );
+      expect(differs, `${c.slug} ${c.group}`).toBe(true);
+    }
+  });
+});
+
+describe("product facts from 1mg's Aarvion listing (STORE_FACTS_2026_12_19)", () => {
+  const current = targets();
+  const SLUGS = ["qcerin-50", "qraft", "natesure-plus", "hyloage-pg"];
+
+  it("runs last, after the owner's photos", () => {
+    expect(CATALOGUE_MIGRATIONS.at(-1)).toBe(STORE_FACTS_2026_12_19);
+  });
+
+  /** Puts back the old seed's manufacturer and note, as a database seeded before this change holds them. */
+  async function asBefore() {
+    const col = await products();
+    for (const c of STORE_FACTS_2026_12_19.products) {
+      await col.updateOne({ slug: c.slug }, { $set: c.when });
+    }
+  }
+
+  it("adds the four manufacturers and notes to a database seeded before, then reports them done", async () => {
+    await asBefore();
+    const report = await applyCatalogueMigration(STORE_FACTS_2026_12_19, current, { now: NOW });
+    expect(report.map((r) => [r.slug, r.group, r.outcome])).toEqual(
+      SLUGS.flatMap((s) => [
+        [s, "manufacturer", "applied"],
+        [s, "notes", "applied"],
+      ]),
+    );
+    for (const slug of SLUGS) {
+      const d = (await doc(slug))!;
+      const want = current.get(slug)!;
+      expect(d.manufacturer, slug).toBe(want.manufacturer);
+      expect(d.manufacturer, slug).not.toBeNull();
+      expect(d.internalNotes, slug).toBe(want.internalNotes);
+      expect(d.internalNotes, slug).toMatch(/1mg.*2026-12-19/);
+      expect(d.internalNotes, slug).toMatch(/confirm against a current pack/);
+      // Nothing else on the product moved.
+      expect(d.mrpPaise).toBe(want.mrpPaise);
+      expect(d.dosageForm).toBe(want.dosageForm);
+      expect(d.packLabel).toBe(want.packLabel);
+      expect(d.name).toBe(want.name);
+      expect(d.updatedAt.getTime()).toBeGreaterThanOrEqual(NOW.getTime());
+    }
+    const audit = (await audits()).filter((a) => a.meta?.migration === STORE_FACTS_2026_12_19.id);
+    expect(audit).toHaveLength(8);
+  });
+
+  it("is already done on a database seeded from the committed data, and writes nothing", async () => {
+    const report = await applyCatalogueMigration(STORE_FACTS_2026_12_19, current, { now: NOW });
+    expect(report.every((r) => r.outcome === "done")).toBe(true);
+    expect(await audits()).toHaveLength(0);
+    await asBefore();
+    await applyCatalogueMigration(STORE_FACTS_2026_12_19, current, { now: NOW });
+    const again = await applyCatalogueMigration(STORE_FACTS_2026_12_19, current, { now: NOW });
+    expect(again.every((r) => r.outcome === "done")).toBe(true);
+  });
+
+  it("leaves a manufacturer or note staff set since alone, as a conflict", async () => {
+    await asBefore();
+    const col = await products();
+    await col.updateOne(
+      { slug: "qraft" },
+      { $set: { manufacturer: "Staff Pharma, Baddi (HP) 173205" } },
+    );
+    await col.updateOne({ slug: "hyloage-pg" }, { $set: { internalNotes: "Staff wrote this." } });
+    const before = { qraft: (await doc("qraft"))!, hyloage: (await doc("hyloage-pg"))! };
+    const report = await applyCatalogueMigration(STORE_FACTS_2026_12_19, current, { now: NOW });
+    const outcome = (slug: string, group: string) =>
+      report.find((r) => r.slug === slug && r.group === group)!.outcome;
+    expect(outcome("qraft", "manufacturer")).toBe("conflict");
+    expect(outcome("hyloage-pg", "notes")).toBe("conflict");
+    // The fields staff did not touch still move.
+    expect(outcome("qraft", "notes")).toBe("applied");
+    expect(outcome("hyloage-pg", "manufacturer")).toBe("applied");
+    expect((await doc("qraft"))!.manufacturer).toBe(before.qraft.manufacturer);
+    expect((await doc("hyloage-pg"))!.internalNotes).toBe("Staff wrote this.");
+  });
+
+  it("names changes that are not no-ops: each old value differs from the seed's", () => {
+    for (const c of STORE_FACTS_2026_12_19.products) {
+      const target = current.get(c.slug)!;
+      const differs = Object.entries(c.when).some(
+        ([k, v]) => JSON.stringify((target as Record<string, unknown>)[k]) !== JSON.stringify(v),
       );
       expect(differs, `${c.slug} ${c.group}`).toBe(true);
     }

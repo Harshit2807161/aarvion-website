@@ -9,8 +9,8 @@ const { products } = JSON.parse(readFileSync("data/products.json", "utf8")) as {
 describe("countryOfOrigin", () => {
   const withMaker = products.filter((p) => p.manufacturer !== null);
 
-  it("covers the nine manufactured products in the seed", () => {
-    expect(withMaker).toHaveLength(9);
+  it("covers the thirteen manufactured products in the seed", () => {
+    expect(withMaker).toHaveLength(13);
   });
 
   it.each(withMaker.map((p) => [p.slug, p.manufacturer!]))("%s is made in India", (_s, m) => {
@@ -21,6 +21,11 @@ describe("countryOfOrigin", () => {
     expect(countryOfOrigin("Unit 2, HARIDWAR 249403")).toBe("India");
     expect(countryOfOrigin("Plot 1, Baddi, Solan (hp) 173205")).toBe("India");
     expect(countryOfOrigin("12 Punjabi Bagh, Mumbai")).toBeNull();
+  });
+
+  it('reads Himachal\'s "(H.P.)" spelling, as 1mg prints it for Qraft', () => {
+    expect(countryOfOrigin("Plot 1, Baddi, Distt. Solan (H.P.) 174103")).toBe("India");
+    expect(countryOfOrigin("12 Punjabi Bagh, Mumbai (H.P.X)")).toBeNull();
   });
 
   it("does not trust a six-digit number or a street name", () => {
