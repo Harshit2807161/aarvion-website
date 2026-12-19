@@ -29,7 +29,6 @@ describe("Gallery", () => {
     );
     const thumbs = screen.getAllByRole("link", { name: /^Show photo/ });
     expect(thumbs.map((a) => a.getAttribute("aria-current"))).toEqual(["true", null, null]);
-    track().scrollTo = () => {};
     expect(fireEvent.click(thumbs[2]!)).toBe(false); // default prevented: no jump, no #photo-3
     expect(thumbs.map((a) => a.getAttribute("aria-current"))).toEqual([null, null, "true"]);
   });
