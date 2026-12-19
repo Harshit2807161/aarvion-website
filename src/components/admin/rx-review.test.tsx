@@ -318,6 +318,9 @@ describe("approving", () => {
       expect(fn.mock.calls.filter((c) => c[1]?.method !== "POST")).toHaveLength(2); // loaded, then reloaded
       expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
       expect(screen.getByText("Please send a clearer photo.")).toBeInTheDocument();
+      // The decided panel says what the note is: shown on the account page, not "sent" (V3 m8).
+      expect(screen.getByText("Note shown to the customer")).toBeInTheDocument();
+      expect(screen.queryByText("Note sent")).toBeNull();
     },
   );
 
@@ -343,7 +346,11 @@ describe("rejecting and revoking", () => {
     expect(within(form).getByLabelText("Illegible or blurry")).toBeInTheDocument();
     const note = screen.getByLabelText("Note to the customer (optional)");
     expect(note).toHaveAttribute("maxlength", "500");
-    expect(screen.getByText("Shown only on the customer's account page.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The customer sees this on their Prescriptions page in their account. It is not sent as a message.",
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
     expect(await screen.findByRole("group", { name: /problem/ })).toHaveTextContent(
       /why the prescription is rejected/,

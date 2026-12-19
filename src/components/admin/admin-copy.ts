@@ -148,7 +148,9 @@ export const ADMIN_COPY = {
       attest:
         "I checked that this prescription covers every medicine in the linked orders and names the patient.", // ruling (plan)
       noteLabel: "Note to the customer (optional)", // plan
-      noteHint: "Shown only on the customer's account page.", // plan
+      // The note appears on the customer's Prescriptions page (src/components/rx/rx-list.tsx); no message carries it (V3 m8).
+      noteHint:
+        "The customer sees this on their Prescriptions page in their account. It is not sent as a message.", // awaiting owner approval
       reasonLegend: "Reason", // prototype
       reasons: {
         unreadable: "Illegible or blurry", // prototype
@@ -201,7 +203,7 @@ export const ADMIN_COPY = {
         checkedValue: "Patient, medicines and strengths match the order items", // prototype
         decided: "Decided", // prototype
         reason: "Reason", // prototype
-        note: "Note sent", // prototype
+        note: "Note shown to the customer", // awaiting owner approval (was "Note sent": no message carries it)
         revoked: "Revoked", // awaiting owner approval
         noNote: "No note", // awaiting owner approval
         regNo: (name: string, reg: string) => `${name}, reg. ${reg}`, // prototype
@@ -613,8 +615,12 @@ export const ADMIN_COPY = {
       payment_not_completed: "Payment not completed",
       other: "Other",
     }, // awaiting owner approval
-    holdEnds: (when: string) =>
-      `If this is not resolved, the order is cancelled and refunded on ${when}.`, // awaiting owner approval
+    // By the order's real state: a paid order is refunded, a COD or unpaid one has nothing to refund.
+    holdEnds: (when: string, refunds: boolean) =>
+      refunds
+        ? `If this is not resolved, the order is cancelled and refunded on ${when}.`
+        : `If this is not resolved, the order is cancelled on ${when}. Nothing was paid, so there is nothing to refund.`, // awaiting owner approval
+    heldFor: (why: string) => `On hold: ${why}.`, // awaiting owner approval
     itemsTitle: "Items", // prototype
     cols2: { medicine: "Medicine", qty: "Qty", amount: "Amount" }, // prototype
     totals: {
@@ -664,7 +670,7 @@ export const ADMIN_COPY = {
     act: {
       confirm: "Confirm order",
       hold: "Put on hold",
-      holdReason: "Reason: Prescription query",
+      holdTitle: "The reason recorded is: Prescription query", // awaiting owner approval
       pack: "Mark packed",
       ship: "Ship order",
       deliver: "Mark delivered",

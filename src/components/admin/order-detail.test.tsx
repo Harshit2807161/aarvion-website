@@ -603,6 +603,52 @@ describe("the order detail", () => {
     expect(screen.getByText(/cancelled and refunded on/)).toBeInTheDocument();
   });
 
+  it("words the hold's end by the real state: an unpaid COD order has nothing to refund (V3 m6)", async () => {
+    const base = view();
+    mockApi([
+      view({
+        status: "on_hold",
+        method: "cod",
+        paymentStatus: "pending",
+        payment: { ...base.payment, method: "cod", status: "pending", paidAt: null },
+        actions: ["confirm", "cancel"],
+        holdAutoCancelAt: at(9),
+      }),
+    ]);
+    await mount();
+    expect(screen.getByText(/the order is cancelled on/)).toBeInTheDocument();
+    expect(screen.getByText(/there is nothing to refund/)).toBeInTheDocument();
+    expect(screen.queryByText(/cancelled and refunded/)).toBeNull();
+  });
+
+  it("names the reason an order is on hold, and only there (V3 m5)", async () => {
+    const base = view();
+    mockApi([
+      view({
+        status: "on_hold",
+        actions: ["confirm", "cancel"],
+        holdAutoCancelAt: at(9),
+        history: [
+          ...base.history,
+          { from: "packed", to: "on_hold", at: at(4), by: "staff", reason: "rx_query" },
+        ],
+      }),
+    ]);
+    await mount();
+    expect(screen.getByText(/On hold: Prescription query\./)).toBeInTheDocument();
+  });
+
+  it("does not print a hold reason under the Next steps buttons of an order that is not on hold (V3 m5)", async () => {
+    mockApi([view()]);
+    await mount();
+    expect(screen.queryByText(/Reason: Prescription query/)).toBeNull();
+    // The reason a hold records belongs to the hold button.
+    expect(screen.getByRole("button", { name: "Put on hold" })).toHaveAttribute(
+      "title",
+      "The reason recorded is: Prescription query",
+    );
+  });
+
   it("says so when the order does not exist", async () => {
     vi.stubGlobal(
       "fetch",
