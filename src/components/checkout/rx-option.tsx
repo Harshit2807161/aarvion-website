@@ -4,7 +4,7 @@
  * One prescription as a radio card in the checkout's prescription step (prototype
  * `label.opt.opt-rx`): the Rx mark, the patient (or the past order) as the title, a line of text,
  * the status tag and, when it says something, the reason. A prescription is usable only when the
- * server says so (`usable`: approved or pending and inside its 6 months, O1's `rxUsableAt`); an
+ * server says so (`usable`: approved and inside its 6 months, or pending and under 180 days old, O1's `rxUsableAt`); an
  * unusable one is a disabled radio whose reason is tied to it with `aria-describedby`. The saved
  * list never shows the file name (the R ruling): the kind and the upload day say which one it is.
  */
@@ -45,9 +45,8 @@ export function RxTag({ rx }: { rx: RxListItem }) {
 /** Why an option is disabled, or what a usable pending one means; null for a plain usable one. */
 function why(rx: CheckoutRxOption): { icon: IconName; text: string } | null {
   if (!rx.usable) {
-    return rx.status === "rejected"
-      ? { icon: "alert", text: C.rejectedWhy }
-      : { icon: "clock", text: C.expiredWhy };
+    if (rx.status === "rejected") return { icon: "alert", text: C.rejectedWhy };
+    return { icon: "clock", text: rx.status === "under_review" ? C.staleWhy : C.expiredWhy };
   }
   return rx.status === "under_review" ? { icon: "info", text: C.pendingWhy } : null;
 }

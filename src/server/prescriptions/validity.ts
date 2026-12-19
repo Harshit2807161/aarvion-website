@@ -2,6 +2,12 @@
 
 export const RX_VALIDITY_MONTHS = 6;
 
+/**
+ * A prescription nobody has reviewed cannot be put on a new order once it is this old. It also is
+ * the owner's 6-month limit for an unused one (`privacy/inventory.ts` deletes by it).
+ */
+export const RX_UNUSED_MS = 180 * 86_400_000;
+
 /** Asia/Kolkata is UTC+05:30 all year (no DST). */
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 

@@ -31,6 +31,19 @@ afterEach(async () => {
   await ensureIndexes(db);
 });
 
+describe("ensureIndexes with a superseded index", () => {
+  it("lets two runs at once replace it: the one that finds it already dropped goes on", async () => {
+    const col = (await getDb()).collection("privacy_requests");
+    await col.dropIndex("closedAt_ttl_180d");
+    const old = { name: "closedAt_ttl", expireAfterSeconds: 94_672_800 };
+    await col.createIndex({ closedAt: 1 }, old);
+    await Promise.all([ensureIndexes(await getDb()), ensureIndexes(await getDb())]);
+    const names = (await col.indexes()).map((x) => x.name);
+    expect(names).toContain("closedAt_ttl_180d");
+    expect(names).not.toContain("closedAt_ttl");
+  });
+});
+
 describe("findIndexDrift", () => {
   it("finds nothing right after ensureIndexes", async () => {
     expect(await findIndexDrift(await getDb())).toEqual([]);

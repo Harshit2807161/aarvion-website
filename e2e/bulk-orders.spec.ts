@@ -59,6 +59,10 @@ test("an enquiry from a product page reaches the inbox", async ({ page, request 
   );
   expect(sent.payload.subject).toBe("New bulk-order enquiry: sacuwin-100");
   expect(sent.payload.text).toContain("Forty packs a month for our clinic.");
+  const ack = await cronUntilDelivered(request, email, (m) => m.channel === "email");
+  expect(ack.payload.subject).toBe("We have received your bulk-order enquiry");
+  expect(ack.payload.text).toContain("Hello Asha,");
+  expect(ack.payload.text).not.toContain("Forty packs");
   expect(errors()).toEqual([]);
   expect(csp()).toEqual([]);
 });
@@ -106,4 +110,14 @@ test("text typed before the page is ready stays, and the account fills the rest"
   await expect(page.getByLabel("Mobile number")).toHaveValue("9876543210");
   await expect(page.getByLabel("Your name")).toHaveValue("Bob Early");
   await expect(page.getByLabel("What do you need?")).toHaveValue(/^Product: Sacuwin 100/);
+});
+
+// Send is disabled until the form hydrates. A colour fade there leaves its text unreadable half-way,
+// and axe on /bulk-orders caught it at random.
+test("Send does not fade its colours when it is enabled", async ({ page }) => {
+  await page.goto("/bulk-orders");
+  const send = page.getByRole("button", { name: "Send enquiry" });
+  await expect(send).toBeEnabled();
+  await expect(send).not.toHaveCSS("transition-property", /color|background|all/);
+  await expect(send).toHaveCSS("transition-property", /transform/);
 });
