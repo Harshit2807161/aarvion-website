@@ -86,6 +86,8 @@ or on Previews; `VERCEL_ENV=production pnpm vercel-build` shows its list. `DEBUG
 
 **Razorpay dashboard (owner action 6):** turn on **automatic capture** (only a `captured` payment of the exact amount counts as paid). Add a webhook to `<APP_URL>/api/payments/webhook` with the events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed` and `refund.failed`, and put its secret in `RAZORPAY_WEBHOOK_SECRET`. The route (`POST /api/payments/webhook`) verifies the signature over the raw body, handles each event id once (`webhook_events`) and answers 409 or 500 when Razorpay should retry.
 | `ONLINE_PAYMENTS_PREVIEW` | `1` turns online payments on before `SITE_CONFIG.onlinePayments` does (`onlinePaymentsEnabled()` in `src/server/orders/payments-config.ts`); only the literal `1` is accepted | dev, e2e and the Vercel Preview scope, to exercise prepaid checkout; ignored wherever mocks are forbidden, and with `PAYMENTS_PROVIDER=none` | empty |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | the OAuth client for "Continue with Google"; both or neither (the env schema refuses one alone); the id ends in `.apps.googleusercontent.com` | only to try the real Google locally, with a separate local client whose redirect URI is `http://localhost:3000/api/auth/google/callback`; Vercel and `.env.local` only, never commit the secret | empty |
+| `GOOGLE_SIGN_IN_FAKE` | `1` offers the fake Google provider: sign-in goes to `/dev/google`, where you pick the email, name, verified flag and Workspace domain Google would return; only the literal `1` | dev, e2e and Preview; refused wherever mocks are forbidden | empty |
 | `FAKE_PAYMENTS_SECRET` | HMAC key of the fake gateway, 32+ characters; unset gives a random key per process | set it only to share signatures between processes (a dev server and a test run); never in production | empty |
 | `FILE_STORE` | `memory`, `local` or `blob`; default `memory` | `memory` for tests and e2e; `local` for `pnpm dev` when uploads should survive a restart; `blob` on every Vercel scope (memory and local are refused whenever `VERCEL_ENV` is set, and in production) | `memory` |
 | `FILE_STORE_LOCAL_DIR` | Folder for `FILE_STORE=local`; default `.data/files` (gitignored) | `pnpm dev` with `FILE_STORE=local` | `.data/files` |
@@ -100,7 +102,7 @@ gitignored).
 
 ## Dev pages (`/dev/*`)
 
-`/dev/outbox`, `/dev/pay/<gatewayOrderId>?number=` (the fake gateway's test payment page: the
+`/dev/outbox`, `/dev/google` (the fake Google sign-in page, with `GOOGLE_SIGN_IN_FAKE=1`; it returns only to `APP_URL`'s own callback), `/dev/pay/<gatewayOrderId>?number=` (the fake gateway's test payment page: the
 checkout sends a prepaid order there when the gateway key id is `"fake"`, and Pay or Fail stands in
 for Razorpay) and `/dev/styleguide` (every base component on one screen; open it after changing
 a component or `src/styles/*.css`) exist only where mocks are allowed. The styleguide's foil
