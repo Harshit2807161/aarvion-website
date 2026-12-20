@@ -6,6 +6,7 @@ import { PersonName } from "../auth/login.ts";
 import { USERS_COLLECTION, getUserById, type UserDoc } from "../auth/users.ts";
 import { getDb } from "../db/client.ts";
 import { withTransaction } from "../db/transaction.ts";
+import { marketingChannelsOf, marketingConsent } from "./marketing.ts";
 
 // A name, phone and email are personal data (DPDP): returned only to their owner, and never
 // logged, audited or put in an error. Audit rows carry a field name or a flag only.
@@ -88,9 +89,10 @@ export async function updateName(userId: ObjectId, name: string, now: Date): Pro
 }
 
 /**
- * Sets `consents.marketing` to `{ optedIn, at: now }` in one conditional write: it matches only a
+ * Sets `consents.marketing` to `marketingConsent(optedIn, now)` (an opt-in names its channels:
+ * email alone while SMS is off) in one conditional write: it matches only a
  * user with a consent record whose choice differs, so `at` moves only on a change and parallel
- * repeats change it once. A change and its `account.marketing` `{ optedIn }` audit row share one
+ * repeats change it once. A change and its `account.marketing` `{ optedIn, channels }` audit row share one
  * transaction: consent history (DPDP) is never lost to a failed audit write, and a retry after
  * one finds the choice still unchanged. When nothing matched, a read in the same transaction tells
  * an unchanged choice (ok, `changed: false`, no audit row) from a missing record
@@ -104,6 +106,7 @@ export async function setMarketingConsent(
   { ok: true; profile: ProfileView; changed: boolean } | { ok: false; error: "no_consent_record" }
 > {
   const col = await users();
+  const consent = marketingConsent(optedIn, now);
   return withTransaction(async (session) => {
     const updated = await col.findOneAndUpdate(
       {
@@ -111,7 +114,7 @@ export async function setMarketingConsent(
         consents: { $type: "object" },
         "consents.marketing.optedIn": { $ne: optedIn },
       },
-      { $set: { "consents.marketing": { optedIn, at: now }, updatedAt: now } },
+      { $set: { "consents.marketing": consent, updatedAt: now } },
       { returnDocument: "after", session },
     );
     if (updated) {
@@ -121,7 +124,7 @@ export async function setMarketingConsent(
           action: "account.marketing",
           actor: { type: "user", userId, role: updated.role },
           target: { type: "user", id: userId.toHexString() },
-          meta: { optedIn },
+          meta: { optedIn, channels: marketingChannelsOf(consent).join(",") },
         },
         { session },
       );

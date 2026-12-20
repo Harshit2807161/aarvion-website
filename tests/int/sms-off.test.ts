@@ -8,7 +8,9 @@ import { grantStaff } from "@/server/admin/staff";
 import { SESSION_COOKIE } from "@/server/auth/cookie";
 import { OTP_COLLECTION } from "@/server/auth/otp";
 import { SESSIONS_COLLECTION, createSession } from "@/server/auth/sessions";
-import { USERS_COLLECTION, findOrCreateUserByIdentifier } from "@/server/auth/users";
+import { USERS_COLLECTION, findOrCreateUserByIdentifier, type UserDoc } from "@/server/auth/users";
+import { marketingChannelsOf } from "@/server/account/marketing";
+import { setMarketingConsent } from "@/server/account/profile";
 import { getDb } from "@/server/db/client";
 import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
@@ -27,6 +29,7 @@ import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../help
 import { seedNotification } from "../helpers/notify";
 import { addVerifiedEmail, placeInput, seedShopper } from "../helpers/orders";
 import { lastOtpCode } from "../helpers/otp";
+import { runPnpm } from "../helpers/run-script";
 import { seedStaff } from "../helpers/staff";
 
 /**
@@ -161,6 +164,71 @@ describe("email codes", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ isNewUser: false });
     expect(res.headers.get("set-cookie")).not.toContain("Max-Age"); // a staff session
+  });
+});
+
+describe("staff granted by phone", () => {
+  it("grantStaff refuses a staff role for a phone, writing nothing, and still lets one be demoted", async () => {
+    const before = await written();
+    const res = await grantStaff({ identifier: KNOWN, role: "admin", now: clock.now() });
+    expect(res).toEqual({ ok: false, error: "phone_sign_in_off" });
+    expect(await written()).toEqual(before);
+    expect(
+      await grantStaff({ identifier: KNOWN, role: "customer", now: clock.now() }),
+    ).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("`pnpm staff grant --id +91…` exits 1 with the code and a hint to grant by email", async () => {
+    const res = await runPnpm(
+      ["--silent", "staff", "grant", "--id", KNOWN, "--role", "admin", "--name", "Asha Rao"],
+      { ...process.env },
+    );
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("phone_sign_in_off");
+    expect(res.stderr).toContain("grant by email");
+    expect(res.stderr).not.toContain(KNOWN);
+    expect(await count(USERS_COLLECTION)).toBe(0);
+  }, 60_000);
+});
+
+describe("news consent", () => {
+  const signup = { name: "Asha Rao", adult: true, termsPrivacy: true, marketing: true };
+  const stored = async () =>
+    (await (await getDb()).collection<UserDoc>(USERS_COLLECTION).findOne({ email: EMAIL }))!;
+
+  it("an opt-in at sign-up or on the privacy page records email alone, so no SMS news ever follows", async () => {
+    const email = { channel: "email", identifier: EMAIL };
+    await loginSend(jsonPost("/api/auth/otp/send", email));
+    const code = await lastOtpCode(EMAIL);
+    expect(
+      (await loginVerify(jsonPost("/api/auth/otp/verify", { ...email, code, signup }))).status,
+    ).toBe(200);
+    const user = await stored();
+    expect(user.consents!.marketing).toEqual({
+      optedIn: true,
+      at: clock.now(),
+      channels: ["email"],
+    });
+
+    await setMarketingConsent(user._id, false, clock.now());
+    expect((await stored()).consents!.marketing).toEqual({ optedIn: false, at: clock.now() });
+    clock.advance(60_000);
+    await setMarketingConsent(user._id, true, clock.now());
+    const consent = (await stored()).consents!.marketing;
+    expect(consent.channels).toEqual(["email"]);
+    const [row] = await (
+      await getDb()
+    )
+      .collection("audit_logs")
+      .find({ action: "account.marketing" })
+      .sort({ at: -1 })
+      .toArray();
+    expect(row!.meta).toEqual({ optedIn: true, channels: "email" });
+
+    setSms("mock"); // SMS turned on later: the stored choice still names email alone
+    expect(marketingChannelsOf(consent)).toEqual(["email"]);
   });
 });
 

@@ -65,6 +65,8 @@ export const LOGIN_COPY = {
   verifyRateLimited: (t: string) => `Too many attempts from this network. Try again in ${t}.`,
   // SMS off (awaiting the owner's approval): the lines that otherwise name a number or SMS.
   deliveryFailedEmailOnly: "We couldn’t send the code. Please try again in a few minutes.",
+  // NEW (awaiting the owner's approval): a phone code refused because SMS is off.
+  phoneCodesOff: "We can’t send codes by SMS right now. Please sign in with your email.",
   shieldEmail: "We use your email to sign you in and to send updates about your orders.",
   marketingSubEmail: "Optional. By email. Change it any time in your account.",
   deliveryFailed: (channel: "phone" | "email") =>

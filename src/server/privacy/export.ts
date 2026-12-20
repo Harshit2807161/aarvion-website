@@ -1,5 +1,6 @@
 import type { ObjectId } from "mongodb";
 import { listAddresses, type AddressSnapshot, type AddressView } from "../account/addresses.ts";
+import { marketingChannelsOf, type MarketingChannel } from "../account/marketing.ts";
 import { findUserById } from "../auth/users.ts";
 import { readCart } from "../cart/carts.ts";
 import type { CartTotals } from "../catalogue/cart-totals.ts";
@@ -65,7 +66,7 @@ export type PersonalExport = {
       termsVersion: string;
       termsAt: string;
       adultAt: string;
-      marketing: { optedIn: boolean; at: string };
+      marketing: { optedIn: boolean; at: string; channels: MarketingChannel[] };
     } | null;
   };
   addresses: AddressView[];
@@ -238,7 +239,11 @@ export async function buildExport(userId: ObjectId, now: Date): Promise<Personal
             termsVersion: c.termsPrivacy.version,
             termsAt: c.termsPrivacy.at.toISOString(),
             adultAt: c.adult.at.toISOString(),
-            marketing: { optedIn: c.marketing.optedIn, at: c.marketing.at.toISOString() },
+            marketing: {
+              optedIn: c.marketing.optedIn,
+              at: c.marketing.at.toISOString(),
+              channels: marketingChannelsOf(c.marketing),
+            },
           }
         : null,
     },

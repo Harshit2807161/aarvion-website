@@ -68,6 +68,9 @@ export const ACCOUNT_COPY = {
     "You can sign in with either one. Each changes only after we verify it with a code.",
   // NEW, SMS off (awaiting owner approval): the panel shows the email row alone.
   channelsNoteEmail: "You sign in with your email. It changes only after we verify it with a code.",
+  // NEW, SMS off, an account with no email yet (awaiting owner approval).
+  channelsNoteAddEmail:
+    "Add your email to sign in next time. We save it after we verify it with a code.",
   // NEW: the server refused the name (400), the save button while it runs, and a 429 on a save.
   nameInvalid: "Enter your full name, at least 2 letters.",
   saving: "Saving…",

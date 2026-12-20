@@ -1339,6 +1339,8 @@ export const ADMIN_COPY = {
     resent: "Resent", // awaiting owner approval
     cannot: "Cannot resend", // awaiting owner approval
     cannotHint: "A message is not resent after 48 hours or after three resends.", // awaiting owner approval
+    cannotSmsOff: "Cannot resend (SMS is off)", // NEW, SMS off: awaiting owner approval
+    cannotSmsOffHint: "SMS is turned off, so an SMS is not resent.", // NEW, SMS off: awaiting owner approval
     confirm: "I checked that the customer did not get this message.", // ruling R7
     resendDone: "A copy was queued and will go out shortly.", // awaiting owner approval
     resendFailed: {
