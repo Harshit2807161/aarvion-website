@@ -1,7 +1,17 @@
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { publicCatalogue } from "../../../tests/helpers/catalogue";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
-import { BENTO_LAYOUT, bentoTiles, homeModel, railPlan, tileBrands, tileList } from "./home-model";
+import {
+  BENTO_LAYOUT,
+  bentoTiles,
+  homeModel,
+  railPlan,
+  TILE_ART,
+  tileBrands,
+  tileImage,
+  tileList,
+} from "./home-model";
 
 const products = publicCatalogue();
 const model = homeModel(products, CATEGORY_LIST);
@@ -94,6 +104,32 @@ describe("tileBrands (a small tile)", () => {
       names: ["Dexmore-60", "Qraft"],
       more: false,
     });
+  });
+});
+
+describe("tileImage", () => {
+  const eye = bentoTiles(model)[1]!.art;
+
+  it("draws every Eye care pack upright, from the cutout in use", () => {
+    // Fails when a photo is swapped: run scripts/composite_store_banners.py, then update TILE_ART.
+    expect(eye.map((p) => tileImage(p).src)).toEqual([
+      "/tiles/sysnet-ultra-upright.webp",
+      "/tiles/hyloage-pg-upright.webp",
+      "/tiles/hyloage-upright.webp",
+    ]);
+  });
+
+  it("has the size each file really has", async () => {
+    for (const art of Object.values(TILE_ART)) {
+      const { width, height } = await sharp(`public${art.src}`).metadata();
+      expect({ width, height }, art.src).toEqual({ width: art.width, height: art.height });
+    }
+  });
+
+  it("falls back to the product's own photo once staff have changed it", () => {
+    const cutout = { ...eye[0]!.cutout!, src: "/products/sysnet-ultra/cutout-new.webp" };
+    expect(tileImage({ ...eye[0]!, cutout })).toEqual(cutout);
+    expect(tileImage({ ...eye[0]!, cutout: null })).toEqual(eye[0]!.images[0]);
   });
 });
 
