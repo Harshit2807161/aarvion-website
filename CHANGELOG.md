@@ -72,9 +72,9 @@ bottom use commit SHAs.
 
 ### Fixed
 
-- Checkout no longer opens with fewer packs than the cart showed (signed in, quick taps, a slow connection): the link waits, busy, until the cart's requests are done, and stays with the reason if one failed or after 10 s (`cartBusy`, `cartSettled` in `user-mode.ts`). Cart writes are sent `keepalive` (#PR1)
-- Search suggestions show the whole pack ("Pack of 5 strips (35 tablets)") beside the price on phones; only the composition is cut (#PR1)
-- The home rails' "View all" no longer moves 108 px when the arrows appear, so a tap while the page wakes up is not lost: the arrows come before it (#PR1)
+- Checkout no longer opens with fewer packs than the cart showed (signed in, quick taps, a slow connection): the link waits, busy, until the cart's requests are done, and stays with the reason if one failed or after 10 s (`cartBusy`, `cartSettled` in `user-mode.ts`). Cart writes are sent `keepalive` (#553)
+- Search suggestions show the whole pack ("Pack of 5 strips (35 tablets)") beside the price on phones; only the composition is cut (#553)
+- The home rails' "View all" no longer moves 108 px when the arrows appear, so a tap while the page wakes up is not lost: the arrows come before it (#553)
 - A held order's page says what really settles it (contact customer care), when it is cancelled (`holdEndsAt`) and that the customer can order again; it no longer asks for an upload, which never reached the order, nor says a refund is under way. Any staff or system cancel of an unpaid order on a rejected prescription is `prescription_rejected`, so the customer is told. (#547)
 - A rejected prescription can no longer be paid for (build D4 review): a prepaid placement judges its prescription under the lock, `/pay` refuses one that is rejected, a rejection asks the gateway about every unpaid order with a gateway order, and an order it had to leave is ended as `prescription_rejected` so the customer is told. Staff see a mismatched payment as that, and the policy page, FAQ and ordering steps say the order page gives the reason. (#543)
 
