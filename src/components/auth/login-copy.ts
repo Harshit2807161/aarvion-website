@@ -103,7 +103,7 @@ export const LOGIN_COPY = {
   or: "or",
   googleProfileSub: "is confirmed by Google. One more step and you’re in.",
   googleNeedsCode:
-    "Google doesn’t manage this email address, so confirm it with a code first. Your Google account is connected when you sign in.",
+    "First confirm this email with a code. Then your Google account is connected, and you can use it next time.",
   googleStops: {
     cancelled: "You cancelled signing in with Google.",
     expired: "Signing in with Google took too long. Please try again.",

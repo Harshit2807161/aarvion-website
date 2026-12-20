@@ -25,8 +25,8 @@ async function guestCart(page: Page) {
 /** Google's stand-in: pick the account and come back as Google would. */
 async function atGoogle(page: Page, email: string) {
   await expect(page).toHaveURL(/\/dev\/google\?/);
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Name").fill("Asha Google");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Name", { exact: true }).fill("Asha Google");
   await page.getByRole("button", { name: "Continue" }).click();
 }
 
