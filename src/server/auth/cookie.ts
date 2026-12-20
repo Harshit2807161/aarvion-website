@@ -9,19 +9,25 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
  */
 const CUSTOMER_MAX_AGE_SEC = 2_592_000;
 
-/** The session token from the Cookie header, or null unless it is exactly 43 base64url chars. */
-export function readSessionToken(req: Request): string | null {
+/** The first cookie of this name in the Cookie header, or null. */
+export function readCookie(req: Request, name: string): string | null {
   const header = req.headers.get("cookie");
   if (!header) return null;
   for (const part of header.split(";")) {
     const eq = part.indexOf("=");
-    if (eq < 0) continue;
-    if (part.slice(0, eq).trim() !== SESSION_COOKIE) continue;
-    const value = part.slice(eq + 1).trim();
-    return TOKEN_RE.test(value) ? value : null;
+    if (eq >= 0 && part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim();
   }
   return null;
 }
+
+/** A random token in the named cookie, or null unless it is exactly 43 base64url chars. */
+export function readToken(req: Request, name: string): string | null {
+  const value = readCookie(req, name);
+  return value !== null && TOKEN_RE.test(value) ? value : null;
+}
+
+/** The session token from the Cookie header, or null. */
+export const readSessionToken = (req: Request): string | null => readToken(req, SESSION_COOKIE);
 
 /**
  * Customers get a 30 day persistent cookie; staff get a browser-session cookie
