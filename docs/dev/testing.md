@@ -214,7 +214,7 @@ Helpers in `tests/helpers/`:
   `/login` code field is `autocomplete="one-time-code"`, `inputmode="numeric"` and takes a pasted
   code. A failure prints the rule id, impact and CSS target only. Never exclude a rule: fix the
   page. A page added to `START_PAGES` is checked automatically.
-- `e2e/home.spec.ts` checks the hero banner: it rotates within 7 s with no console or page error
+- `e2e/home.spec.ts` checks that no category tile's text or arrow sits on its packs at nine widths, and the hero banner: it rotates within 7 s with no console or page error
   (`collectConsoleErrors`), holds on hover, answers the keyboard, stays put under reduced motion,
   and is a scroll-snap row at 390px.
 - `e2e/film.spec.ts` checks the scroll film: under motion at 1440 `#home` gets `film`, `#how` is
