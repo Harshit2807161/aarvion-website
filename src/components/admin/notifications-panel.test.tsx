@@ -146,6 +146,18 @@ describe("the messages", () => {
     expect(screen.getAllByText("Too old to send").length).toBeGreaterThan(0);
   });
 
+  it("offers no Resend on an SMS while SMS is off, and says why; an email keeps its button", async () => {
+    dead([msg(1), msg(2, { channel: "email", toMasked: "a•••@e•••.com" })]);
+    await mount(<NotificationsPanel kind="dead" smsOffered={false} />, OPERATIONS);
+    const buttons = screen.getAllByRole("button", { name: /^Resend/ });
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveAccessibleName(/Email/);
+    expect(screen.getByText("Cannot resend (SMS is off)")).toHaveAttribute(
+      "title",
+      "SMS is turned off, so an SMS is not resent.",
+    );
+  });
+
   it("is read only without notify.act, and an order's messages come by its number", async () => {
     const fn = dead([
       msg(1, { status: "sent", sentAt: "2026-12-15T03:01:00.000Z", canResend: false }),
