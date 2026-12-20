@@ -35,6 +35,7 @@ export const NOT_BACKED_UP: Record<string, string> = {
   otp_challenges: "live for 5 minutes",
   rate_limits: "counters that end within a day",
   rx_staging: "unfinished uploads, gone within 2 hours",
+  google_signins: "unfinished Google sign-ins, gone within 10 minutes",
   sweep_state: "the file sweep's bookmark; it starts again from the front",
   dev_outbox: "development and Preview only",
   dev_fake_gateway: "development and Preview only",
