@@ -688,3 +688,13 @@ Shown only while `SMS_PROVIDER=none`; the approved wording returns when SMS is t
 - [ ] Terms: "a one-time code that we send by email". Shipping: "the courier’s name and tracking number by email".
 - [ ] Privacy policy: "The email address you sign in with, and your name."; "To send you order updates by email."; "Resend, which delivers our email." (MSG91 is not named); "Our email messages never include …"; "… enquiry replies we send you by email are deleted after 90 days."
 - [ ] Staff: "Use the email on your staff account."; ship form "The customer gets the courier, AWB and this link by email."; "SMS is turned off, so this message cannot be resent."
+
+## Sign in with Google, privacy policy (2026-12-20), awaiting owner approval
+
+Shown only while Google sign-in is offered (both Google values set); without it the policy does not
+name Google sign-in.
+
+- [ ] What we collect: "If you sign in with Google: the name, email address and account id Google gives us, and whether Google has confirmed the email. We get no Google password, and we keep no Google photo or token."
+- [ ] Who we share it with: "Google, if you sign in with Google: it tells us who you are."
+- [ ] How long we keep it, added to the account line: "If you connect Google, the account also holds your Google account id until you disconnect it."
+- [ ] How long we keep it, new line: "If you start signing in with Google and have not finished, the name, email address and account id Google gave us are deleted shortly after 10 minutes."
