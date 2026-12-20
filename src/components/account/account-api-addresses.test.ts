@@ -14,11 +14,7 @@ const reply = (status: number, body: unknown) =>
     headers: { "Content-Type": "application/json" },
   });
 const A = addressView({ id: "aaaaaaaaaaaaaaaaaaaaaaaa" });
-const B = addressView({
-  id: "bbbbbbbbbbbbbbbbbbbbbbbb",
-  isDefault: false,
-  landmark: "Near the park",
-});
+const B = addressView({ id: "bbbbbbbbbbbbbbbbbbbbbbbb", isDefault: false, landmark: "Near the park" });
 const INPUT = {
   name: "Priya Sharma",
   mobile: "9876543210",
@@ -92,11 +88,7 @@ describe("account api: addAddress", () => {
     fetchMock.mockResolvedValueOnce(reply(403, { error: "forbidden" }));
     expect(await addAddress(INPUT)).toEqual({ ok: false, error: "network" });
     fetchMock.mockResolvedValueOnce(reply(429, { error: "rate_limited", retryAfterSec: 120 }));
-    expect(await addAddress(INPUT)).toEqual({
-      ok: false,
-      error: "rate_limited",
-      retryAfterSec: 120,
-    });
+    expect(await addAddress(INPUT)).toEqual({ ok: false, error: "rate_limited", retryAfterSec: 120 });
   });
 });
 
