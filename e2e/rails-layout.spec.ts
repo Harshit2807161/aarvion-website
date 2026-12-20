@@ -51,27 +51,27 @@ test("View all stays where it was first painted once the arrows show", async ({
   baseURL,
 }) => {
   const viewport = { width: 1280, height: 900 };
-  const place = async (p: typeof page) => {
-    const link = p.locator("#heart-care .rail-all");
-    await expect(link).toBeVisible();
-    return link.evaluate(async (a) => {
-      await document.fonts.ready;
+  const place = (p: typeof page) =>
+    p.locator("#heart-care .rail-all").evaluate((a) => {
       const head = a.closest(".rail-head")!.getBoundingClientRect();
       const box = a.getBoundingClientRect();
       return { x: Math.round(box.x), fromRight: Math.round(head.right - box.right) };
     });
-  };
 
   const still = await browser.newContext({ javaScriptEnabled: false, viewport, baseURL });
   const first = await still.newPage();
   await first.goto("/");
   await expect(first.locator("#heart-care .rail-arrows")).toBeHidden();
-  const before = await place(first);
-  await still.close();
 
   await page.setViewportSize(viewport);
   await page.goto("/");
   await expect(page.locator("#heart-care .rail-arrows")).toBeVisible();
-  expect(await place(page)).toEqual(before);
-  expect(before.fromRight).toBe(0);
+  // Polled: each page settles when its fonts have loaded.
+  await expect
+    .poll(async () => ({
+      ...(await place(page)),
+      moved: (await place(page)).x - (await place(first)).x,
+    }))
+    .toMatchObject({ fromRight: 0, moved: 0 });
+  await still.close();
 });

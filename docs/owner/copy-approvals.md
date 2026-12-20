@@ -647,4 +647,4 @@ Shown only where online payment is on.
 ## Checkout waits for the cart (2026-12-19), awaiting owner approval
 
 - [ ] On the Checkout link, also spoken, while the last cart changes are being saved: "Updating cart…"
-- If a change failed it shows a sentence already in use, such as "We couldn’t update your cart. Check your connection and try again."
+- If a change failed it shows a sentence already in use: "We couldn’t update your cart. Check your connection and try again."

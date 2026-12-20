@@ -313,7 +313,10 @@ test("Checkout waits for packs added with quick taps, and opens with all of them
     await new Promise((r) => setTimeout(r, 800)); // a slow connection, not a wait for the page
     await route.continue();
   });
+  // Taps made before the signed-in cart has loaded go up in one merge; these must queue.
+  const loaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/cart");
   await page.goto("/product/sacuwin-100");
+  await loaded;
   const ctl = page.locator(".cart-ctl").first();
   await ctl.getByRole("button", ADD).click();
   const more = ctl.getByRole("button", { name: "Add one more Sacuwin 100" });

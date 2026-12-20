@@ -8,11 +8,10 @@ import { fetchSessionState } from "@/components/auth/session-state";
 import { announce } from "@/components/feedback/live-region";
 import { toast } from "@/components/feedback/toast";
 import { ROUTES } from "@/config/routes";
-import { cartStore, type CartIssue } from "@/lib/cart/store";
+import { cartStore } from "@/lib/cart/store";
 import { cartBusy, cartSettled } from "@/lib/cart/user-mode";
 import { cx } from "@/lib/cx";
 import { CART_COPY } from "./cart-copy";
-import { issueSentence } from "./cart-issues";
 import { TrashIcon } from "./cart-line";
 
 /** The pieces of the /cart page (`CartPage` composes them). Lazy with the page: never first-load code. */
@@ -111,7 +110,7 @@ export function Group({
  * /checkout is a full page load: it would abort the cart request in flight and drop the ones queued
  * behind it. So while the server may not hold the cart shown (`cartBusy`) a plain click waits, busy,
  * and goes only once it does. If a change failed or the wait timed out it stays here, with the cart
- * as the server has it and a toast that says why.
+ * as the server has it and a toast that says so (`CartSync` speaks the reason).
  */
 export function CheckoutLink({
   signedIn,
@@ -150,13 +149,10 @@ export function CheckoutLink({
     if (cartBusy()) {
       setWaiting(true);
       announce(P.checkoutWaiting);
-      let issue: CartIssue = { kind: "sync_failed" };
-      const off = cartStore.onIssue((i) => (issue = i));
       const settled = await cartSettled();
-      off();
       if (!shown.current) return; // the drawer was closed, or the cart emptied: stay here
       setWaiting(false);
-      if (!settled) return toast(issueSentence(issue), { icon: "alert" });
+      if (!settled) return toast(P.updateFailed, { icon: "alert" });
     }
     onLeave?.();
     window.location.assign(ROUTES.checkout);
