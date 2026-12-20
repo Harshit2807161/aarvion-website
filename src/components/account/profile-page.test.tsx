@@ -492,18 +492,24 @@ describe("ProfilePage: focus after a 401 on Save (P6 m3)", () => {
 });
 
 describe("ProfilePage with SMS off", () => {
+  const email = { value: "a@b.in", verifiedAt: "" };
   it.each([
-    ["an email account", { ...PROFILE, phone: null, email: { value: "a@b.in", verifiedAt: "" } }],
-    ["an account with a verified mobile", PROFILE],
-  ])("shows the email row alone for %s: no phone to add, change or sign in with", async (_n, p) => {
-    signedIn(p);
-    render(<ProfilePage smsOffered={false} />);
-    await screen.findByRole("heading", { name: "Profile" });
-    const panel = screen.getByRole("region", { name: C.channelsTitle });
-    expect(within(panel).getByText(C.email)).toBeInTheDocument();
-    expect(within(panel).getByText(C.channelsNoteEmail)).toBeInTheDocument();
-    expect(panel.textContent).not.toMatch(/mobile|number|98765|either/i);
-  });
+    ["an email account", { ...PROFILE, phone: null, email }, C.channelsNoteEmail],
+    ["an account with a mobile and an email", { ...PROFILE, email }, C.channelsNoteEmail],
+    ["a mobile-only account, which must add an email", PROFILE, C.channelsNoteAddEmail],
+  ])(
+    "shows the email row alone for %s: no phone to add, change or sign in with",
+    async (_n, p, note) => {
+      signedIn(p);
+      render(<ProfilePage smsOffered={false} />);
+      await screen.findByRole("heading", { name: "Profile" });
+      const panel = screen.getByRole("region", { name: C.channelsTitle });
+      expect(within(panel).getByText(C.email)).toBeInTheDocument();
+      expect(within(panel).getByText(note)).toBeInTheDocument();
+      expect(panel.textContent).not.toMatch(/mobile|number|98765|either/i);
+      if (note === C.channelsNoteAddEmail) expect(panel.textContent).not.toContain("You sign in");
+    },
+  );
 
   it("a failed email code does not suggest the mobile number", async () => {
     signedIn({ ...PROFILE, phone: null });
