@@ -44,6 +44,19 @@ export const NOT_BACKED_UP: Record<string, string> = {
 // An hour less than the promise: the next hourly run deletes it before it is 7 days old.
 const RETENTION_MS = BACKUP_RETENTION_DAYS * 86_400_000 - 3_600_000;
 const INSERT_BATCH = 500;
+/**
+ * The archive is built in memory (compressed body, then encrypted chunk by chunk). Past these
+ * sizes a run warns `backup large`: switch to a streamed upload before the database gets there
+ * (handoff). A function has 2 GB; raw EJSON compresses about 10 to 20 times.
+ */
+export const RAW_WARN_BYTES = 50 * 1_048_576;
+export const ARCHIVE_WARN_BYTES = 10 * 1_048_576;
+/**
+ * A snapshot attempt that fails after this long is not retried without one: a second full export
+ * could pass the route's 120 s. The usual refusal (no snapshot support) comes from the first read,
+ * so the retry then costs one export; a late failure is left to the next hourly run.
+ */
+export const RETRY_BUDGET_MS = 30_000;
 // Keep BSON's own number types (int32, int64, double) so the archive restores them unchanged.
 const { EJSON } = BSON;
 const EXACT = { promoteValues: false, promoteLongs: false } as const;
@@ -53,12 +66,14 @@ async function exportBody(db: Db, session: ClientSession | undefined) {
   const counts: Record<string, number> = {};
   const hash = createHash("sha256");
   const body: Buffer[] = [];
+  let rawBytes = 0;
   async function* docLines() {
     for (const c of BACKUP_COLLECTIONS) {
       let n = 0;
       for await (const d of db.collection(c).find({}, { session, batchSize: 1000, ...EXACT })) {
         const line = `${EJSON.stringify({ c, d }, { relaxed: false })}\n`;
         hash.update(line);
+        rawBytes += Buffer.byteLength(line);
         n++;
         yield line;
       }
@@ -72,17 +87,23 @@ async function exportBody(db: Db, session: ClientSession | undefined) {
     },
   });
   await pipeline(Readable.from(docLines()), createGzip({ level: 6 }), sink);
-  return { counts, sha256: hash.digest("hex"), body };
+  return { counts, sha256: hash.digest("hex"), body, rawBytes };
 }
 
-/** One snapshot session (read concern `snapshot`); on a server refusal, per-collection reads. */
-export async function exportDatabase(client: MongoClient, db: Db) {
+/**
+ * One snapshot session (read concern `snapshot`); on a server refusal within `RETRY_BUDGET_MS`,
+ * per-collection reads.
+ */
+export async function exportDatabase(client: MongoClient, db: Db, budgetMs = RETRY_BUDGET_MS) {
+  const started = performance.now();
   const session = client.startSession({ snapshot: true });
   try {
     return { consistency: "snapshot" as const, ...(await exportBody(db, session)) };
   } catch (err) {
     if (!(err instanceof MongoServerError)) throw err;
-    log.warn("backup snapshot unavailable", { code: err.code ?? null });
+    const ms = Math.round(performance.now() - started);
+    log.warn("backup snapshot unavailable", { code: err.code ?? null, ms });
+    if (ms > budgetMs) throw err;
   } finally {
     await session.endSession();
   }
@@ -94,7 +115,10 @@ type RunOpts = { client: MongoClient; db: Db; key: Buffer; store: BackupStore; n
 /** The cron's run: export, encrypt, store, and only then prune. Logs counts, sizes and times. */
 export async function runBackup(opts: RunOpts) {
   const started = performance.now(); // a duration, not a wall-clock time
-  const { consistency, counts, sha256, body } = await exportDatabase(opts.client, opts.db);
+  const { consistency, counts, sha256, body, rawBytes } = await exportDatabase(
+    opts.client,
+    opts.db,
+  );
   const header: BackupHeader = {
     format: 1,
     createdAt: opts.now.toISOString(),
@@ -105,6 +129,9 @@ export async function runBackup(opts: RunOpts) {
   };
   const chunks = encryptArchive(opts.key, header, body);
   const bytes = chunks.reduce((n, c) => n + c.length, 0);
+  if (rawBytes > RAW_WARN_BYTES || bytes > ARCHIVE_WARN_BYTES) {
+    log.warn("backup large", { rawBytes, bytes });
+  }
   await opts.store.put(backupKeyFor(opts.now), chunks);
   const { pruned, pruneFailed } = await pruneBackups(opts.store, opts.now);
   const documents = Object.values(counts).reduce((a, b) => a + b, 0);

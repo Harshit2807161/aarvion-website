@@ -52,7 +52,9 @@ After a key change, older archives still need the old key for their 7 days.
 4. **Restore into a new database:**
    `pnpm -s backup restore --at 2026-12-19T05:00:00Z --to aarvion_restore_0105`. It refuses a
    database that already holds data (`target_not_empty`; `--replace` empties the backed-up
-   collections first) and `aarvion_prod` (`production_confirm_required`; see step 7).
+   collections first) and `aarvion_prod` (`production_confirm_required`; see step 7). `--replace`
+   is not atomic: it deletes, then inserts. If it fails partway, run the same command again.
+   Rather than replacing a database in use, restore into a new name and switch `MONGODB_DB` to it.
 5. **Look at what came back** with `mongosh` or Atlas's Data Explorer: the orders or documents you
    lost, and the counts.
 6. **Re-apply later erasures.** Accounts erased after the archive's time are back in the copy. For
@@ -74,3 +76,19 @@ After a key change, older archives still need the old key for their 7 days.
 3. Restore it into `aarvion_restore_drill`, time it, open a recent order in it, then drop the
    database.
 4. Record the date, how long it took and who did it in the launch issue.
+
+## If the job is not running
+
+- No archive for over an hour: look in the Vercel logs for `backup skipped` (`no_key` or
+  `no_store`: no `BACKUP_KEY` or `BACKUP_BLOB_READ_WRITE_TOKEN`) or
+  `route error` (`EnvError` for a malformed key), and check the project's Cron Jobs tab.
+- `backup snapshot unavailable` (a warning): the cluster refused a snapshot read, so each
+  collection was read on its own; the header says `per_collection`. Still a usable copy, but a
+  write during the run can show in one collection and not another. A refusal after 30 s is not
+  retried (a second export could pass the time limit): that hour has no archive.
+- `backup large` (a warning): the archive is built in memory; past 50 MB of raw data or a 10 MB
+  archive, ask a developer to stream it (handoff).
+- `backup prune failed`: an old archive could not be deleted; the next run tries again. If it
+  keeps failing, delete archives older than 7 days by hand in the Blob dashboard (only under
+  `backups/db/`).
+- Run it by hand: `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/backup`.
