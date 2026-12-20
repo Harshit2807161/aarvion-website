@@ -14,9 +14,19 @@ import { FaqHashOpen } from "./faq-hash-open";
  * - [C25] the first answer says every medicine is a prescription medicine only when the live
  *   catalogue is all Rx (`allRx`, from `homeModel`); otherwise "Medicines marked Rx need one."
  * - payment: online payment is named only when checkout offers it (`onlinePaymentsOffered()`, from the page), and the
- *   rejected-prescription answer promises a refund only then (before that nothing is paid up front).
+ *   rejected-prescription answer promises a refund only then (before that nothing is paid up front);
+ * - SMS is named only while it is on (`smsOffered()`, from the page).
  */
-export function Faq({ allRx, onlinePayments }: { allRx: boolean; onlinePayments: boolean }) {
+export function Faq({
+  allRx,
+  onlinePayments,
+  smsOffered = true,
+}: {
+  allRx: boolean;
+  onlinePayments: boolean;
+  smsOffered?: boolean;
+}) {
+  const by = smsOffered ? "SMS or email" : "email";
   const items: { id?: string; q: string; a: string }[] = [
     {
       q: "Do I need a prescription?",
@@ -35,8 +45,8 @@ export function Faq({ allRx, onlinePayments }: { allRx: boolean; onlinePayments:
     {
       q: "What happens if my prescription is rejected?",
       a: onlinePayments
-        ? "If the pharmacist can’t approve the prescription, we cancel the order and refund your payment if you paid online. We tell you by SMS or email; the order page says why."
-        : "If the pharmacist can’t approve the prescription, we cancel the order. We tell you by SMS or email; the order page says why.",
+        ? `If the pharmacist can’t approve the prescription, we cancel the order and refund your payment if you paid online. We tell you by ${by}; the order page says why.`
+        : `If the pharmacist can’t approve the prescription, we cancel the order. We tell you by ${by}; the order page says why.`,
     },
     {
       id: "faq-returns",

@@ -63,6 +63,10 @@ export const LOGIN_COPY = {
     `Too many wrong codes for this ${what} today. Try again in ${wait}.`,
   rateLimited: (t: string) => `Too many codes requested. Try again in ${t}.`,
   verifyRateLimited: (t: string) => `Too many attempts from this network. Try again in ${t}.`,
+  // SMS off (awaiting the owner's approval): the lines that otherwise name a number or SMS.
+  deliveryFailedEmailOnly: "We couldn’t send the code. Please try again in a few minutes.",
+  shieldEmail: "We use your email to sign you in and to send updates about your orders.",
+  marketingSubEmail: "Optional. By email. Change it any time in your account.",
   deliveryFailed: (channel: "phone" | "email") =>
     `We couldn’t send the code. Try again, or use ${channel === "phone" ? "your email" : "your mobile number"} instead.`,
   network: "Something went wrong. Check your connection and try again.",

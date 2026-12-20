@@ -157,6 +157,11 @@ describe("email provider wiring", () => {
     const deps = getDeps();
     expect([deps.sms.kind, deps.email.kind]).toEqual(["msg91", "resend"]);
   });
+  it("builds SMS_PROVIDER=none in production with no MSG91 key", () => {
+    setEnv({ ...REAL_PROD, SMS_PROVIDER: "none", MSG91_AUTH_KEY: "", MSG91_TEMPLATES: "" });
+    const deps = getDeps();
+    expect([deps.sms.kind, deps.email.kind]).toEqual(["none", "resend"]);
+  });
   it("refuses the resend.dev test sender in production", () => {
     setEnv({ ...REAL_PROD, EMAIL_FROM: "Aarvion <onboarding@resend.dev>" });
     expect(() => getDeps()).toThrow(

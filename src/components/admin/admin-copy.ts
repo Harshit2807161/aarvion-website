@@ -61,6 +61,7 @@ export const ADMIN_COPY = {
     retry: "Try again", // awaiting owner approval
     signInTitle: "Sign in to the staff admin", // plan
     signInHelp: "Use the phone number or email on your staff account.", // awaiting owner approval
+    signInHelpEmail: "Use the email on your staff account.", // SMS off; NEW: awaiting owner approval
     signIn: "Sign in", // awaiting owner approval
     noAccess: "This account has no staff access.", // plan (awaiting owner approval)
     noAccessHelp: "If you should have access, ask an administrator to add you, then sign in again.", // awaiting owner approval
@@ -750,6 +751,8 @@ export const ADMIN_COPY = {
       tracking: "Tracking link (https)",
       trackingHint:
         "The customer gets the courier and AWB by SMS and email, and this link by email only.", // prototype, reworded to match the messages
+      // SMS off; NEW: awaiting owner approval
+      trackingHintEmail: "The customer gets the courier, AWB and this link by email.",
       submit: "Mark shipped",
       back: "Not yet", // prototype
       couriers: ["Delhivery", "Blue Dart", "DTDC", "India Post", "Ekart"],
@@ -1340,6 +1343,7 @@ export const ADMIN_COPY = {
     resendDone: "A copy was queued and will go out shortly.", // awaiting owner approval
     resendFailed: {
       not_dead: "This message is no longer failed. Refresh the list.",
+      sms_off: "SMS is turned off, so this message cannot be resent.", // NEW: awaiting owner approval
       stale: "This message is too old to resend.",
       already_resent: "This message was already resent.",
       resend_limit: "This message was resent three times already.",

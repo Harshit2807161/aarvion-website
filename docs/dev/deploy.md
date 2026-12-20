@@ -42,11 +42,11 @@ refuses mocks whenever the database is `aarvion_prod`.
 | `OTP_PEPPER` | its own 64-hex secret | its own, different secret |
 | `CRON_SECRET` | its own 64-hex secret (`openssl rand -hex 32`) | its own, different secret (or unset: the cron then answers 500 and does nothing) |
 | `APP_URL` | the production URL (also the base for Open Graph and icon URLs and the order link in every SMS and email; unset falls back to `http://localhost:3000`; must be https in production, where `getDeps()` refuses anything else) | set it, or shared links point at localhost |
-| `SMS_PROVIDER`, `EMAIL_PROVIDER`, `PAYMENTS_PROVIDER` | `msg91`, `resend`, `razorpay` (or `none` until online payments go live) | `mock`, `mock`, `fake` (or real providers with test keys) |
+| `SMS_PROVIDER`, `EMAIL_PROVIDER`, `PAYMENTS_PROVIDER` | `msg91` (or `none` until DLT and MSG91 are ready: email sign-in only), `resend`, `razorpay` (or `none` until online payments go live) | `mock`, `mock`, `fake` (or real providers with test keys) |
 | `FILE_STORE` | `blob` | `blob` too: `memory` and `local` are refused whenever `VERCEL_ENV` is set, because files must persist across functions |
 | `BLOB_READ_WRITE_TOKEN` | the production private Blob store's token | the preview store's token (a separate store, never production's) |
 | `ALLOW_MOCKS_IN_PROD_BUILD` | unset | `1` |
-| MSG91 (`MSG91_AUTH_KEY`, `MSG91_SENDER_ID`, `MSG91_TEMPLATES`; see [setup.md](setup.md)) | the live key, the DLT header and the registered template ids | unset with `SMS_PROVIDER=mock` |
+| MSG91 (`MSG91_AUTH_KEY`, `MSG91_SENDER_ID`, `MSG91_TEMPLATES`; see [setup.md](setup.md)) | the live key, the DLT header and the registered template ids | unset with `SMS_PROVIDER=mock` (and in Production with `none`) |
 | Resend (`RESEND_API_KEY`, `EMAIL_FROM`, optional `EMAIL_REPLY_TO`) | the live key and a sender on the verified domain; `getDeps()` refuses an `@resend.dev` sender here | unset with `EMAIL_PROVIDER=mock`; with `resend`, a test key and the `onboarding@resend.dev` sender are allowed |
 | Razorpay (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) | live keys | test keys |
 | Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) | both from the production OAuth client, or neither (Google sign-in is off); one alone fails the gate | unset, with `GOOGLE_SIGN_IN_FAKE=1` for the test Google page (refused in production) |
@@ -63,13 +63,19 @@ the build instead of deploying an empty store. The `(store)` layout (`src/app/(s
 
 Production refuses a mock SMS or email provider and Resend's test sender, both when `getDeps()`
 builds and again at send time (`assertSendable` in `src/server/notifications/sendable.ts`), so it
-stays blocked until both of these are done. There is no "off" value for SMS or email.
+stays blocked until Resend is done. SMS can be off; email cannot.
+
+**SMS off (`SMS_PROVIDER=none`, the launch mode).** `smsOffered()`
+(`src/server/notifications/sms-config.ts`) is then false: customers and staff sign in by email only,
+a phone code is refused (403 `phone_codes_off`), no order SMS is queued, and pages name email only.
+Static pages read it at build time, so changing it always needs a redeploy. No `MSG91_*` key is
+needed. Turning it on: [register-sms-templates.md](runbooks/register-sms-templates.md), step 5.
 
 - **Resend:** add and verify the sending domain (the SPF and DKIM DNS records Resend lists), then
   set `EMAIL_FROM` to an address on it, for example `Aarvion <orders@aarvion.in>`. In the Resend
   domain settings turn **open tracking and click tracking off**: messages are transactional and
   carry no tracking pixel or rewritten links. Create a sending-only API key for `RESEND_API_KEY`.
-- **MSG91 / DLT:** register the entity and the 6-letter sender id (header) on a DLT portal, register
+- **MSG91 / DLT** (only for `SMS_PROVIDER=msg91`): register the entity and the 6-letter sender id (header) on a DLT portal, register
   the 11 templates word for word, whitelist the site's `https://<domain>/order/` URL, then put the
   header in `MSG91_SENDER_ID` and each MSG91 template id in `MSG91_TEMPLATES`
   ([runbook](runbooks/register-sms-templates.md)). A non-OTP template not yet registered only
@@ -270,7 +276,7 @@ when it fails, in this order:
 | `MONGODB_URI` | unset |
 | `MONGODB_DB` | not exactly `aarvion_prod`, or the URI path names another database |
 | `CRON_SECRET`, `OTP_PEPPER` | unset or shorter than 32 characters once trimmed |
-| `SMS_PROVIDER` | not `msg91` (unset means the `mock` default) |
+| `SMS_PROVIDER` | not `msg91` or `none` (unset means the `mock` default) |
 | `EMAIL_PROVIDER` | not `resend` |
 | `PAYMENTS_PROVIDER` | not `razorpay` or `none`, or `none` while `SITE_CONFIG.onlinePayments` is on (the footer and terms would promise online payment) |
 | `ALLOW_MOCKS_IN_PROD_BUILD`, `ONLINE_PAYMENTS_PREVIEW`, `GOOGLE_SIGN_IN_FAKE` | set |

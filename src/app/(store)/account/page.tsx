@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AccountShell } from "@/components/account/account-shell";
 import { ProfileLoader } from "@/components/account/profile-loader";
+import { smsOffered } from "@/server/notifications/sms-config";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
 
@@ -11,7 +12,7 @@ export const metadata: Metadata = { title: "Your account", robots: { index: fals
 export default function AccountPage() {
   return (
     <AccountShell current="profile">
-      <ProfileLoader />
+      <ProfileLoader smsOffered={smsOffered()} />
     </AccountShell>
   );
 }

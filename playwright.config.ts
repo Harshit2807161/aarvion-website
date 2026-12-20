@@ -12,6 +12,31 @@ const PORT = Number(process.env.E2E_PORT ?? 3100);
 process.env.CRON_SECRET ??= randomBytes(32).toString("hex");
 process.env.FAKE_PAYMENTS_SECRET ??= randomBytes(32).toString("hex");
 
+// The email-only launch (SMS_PROVIDER=none), for e2e/sms-off.spec.ts alone: one more process, no
+// second build.
+const SMS_OFF_PORT = PORT + 1;
+process.env.E2E_SMS_OFF_ORIGIN = `http://localhost:${SMS_OFF_PORT}`;
+const OTP_PEPPER = randomBytes(32).toString("hex");
+
+const serverEnv = (port: number) => ({
+  PORT: String(port),
+  MONGODB_URI:
+    process.env.MONGODB_URI ?? "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true",
+  MONGODB_DB: e2eDbName(),
+  APP_URL: `http://localhost:${port}`,
+  OTP_PEPPER,
+  ALLOW_MOCKS_IN_PROD_BUILD: "1",
+  // A disk store (gitignored), so admin-viewer.spec.ts can put files the upload check would
+  // refuse straight into the store the server reads.
+  FILE_STORE: "local",
+  FILE_STORE_LOCAL_DIR: ".data/e2e-files",
+  // The fake gateway (/dev/pay) and the prepaid option, which are off unless a preview asks.
+  ONLINE_PAYMENTS_PREVIEW: "1",
+  FAKE_PAYMENTS_SECRET: process.env.FAKE_PAYMENTS_SECRET!,
+  // GET /api/cron/notify needs `Authorization: Bearer <CRON_SECRET>`.
+  CRON_SECRET: process.env.CRON_SECRET!,
+});
+
 export default defineConfig({
   testDir: "./e2e",
   forbidOnly: !!process.env.CI,
@@ -37,29 +62,21 @@ export default defineConfig({
         }))
       : []),
   ],
-  webServer: {
-    command: "pnpm build && pnpm start",
-    url: `http://localhost:${PORT}/api/health`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 240_000,
-    env: {
-      PORT: String(PORT),
-      MONGODB_URI:
-        process.env.MONGODB_URI ??
-        "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true",
-      MONGODB_DB: e2eDbName(),
-      APP_URL: `http://localhost:${PORT}`,
-      OTP_PEPPER: randomBytes(32).toString("hex"),
-      ALLOW_MOCKS_IN_PROD_BUILD: "1",
-      // A disk store (gitignored), so admin-viewer.spec.ts can put files the upload check would
-      // refuse straight into the store the server reads.
-      FILE_STORE: "local",
-      FILE_STORE_LOCAL_DIR: ".data/e2e-files",
-      // The fake gateway (/dev/pay) and the prepaid option, which are off unless a preview asks.
-      ONLINE_PAYMENTS_PREVIEW: "1",
-      FAKE_PAYMENTS_SECRET: process.env.FAKE_PAYMENTS_SECRET,
-      // GET /api/cron/notify needs `Authorization: Bearer <CRON_SECRET>`.
-      CRON_SECRET: process.env.CRON_SECRET,
+  // Started in this order, each once the one before it answers: the second serves the first's build.
+  webServer: [
+    {
+      command: "pnpm build && pnpm start",
+      url: `http://localhost:${PORT}/api/health`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 240_000,
+      env: serverEnv(PORT),
     },
-  },
+    {
+      command: "pnpm start",
+      url: `http://localhost:${SMS_OFF_PORT}/api/health`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+      env: { ...serverEnv(SMS_OFF_PORT), SMS_PROVIDER: "none" },
+    },
+  ],
 });

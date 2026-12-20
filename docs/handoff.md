@@ -54,6 +54,10 @@ The owner answered the launch questions after talking to counsel in India.
   that unit with the discount, and the cart enforces the minimum.
 - **Returns and out of stock (row 41):** rules and copy confirmed. The owner registers
   the DLT templates (pending; all 11 texts are in [the runbook](dev/runbooks/register-sms-templates.md)).
+- **SMS put off (2026-12-19):** DLT and MSG91 registration wait. The store launches with
+  `SMS_PROVIDER=none`: customers and staff sign in by email only and pages name email alone (server
+  #563, pages #565). Turning SMS on is configuration and a redeploy
+  ([runbook](dev/runbooks/register-sms-templates.md), step 5). Staff are granted by email meanwhile.
 - **Rejected prescription on a held order (row 42):** cancel (and refund if paid) **immediately**
   (built, D4).
 - **Roles (row 40):** one simple **admin role with full access**, including prescription decisions;
@@ -64,7 +68,7 @@ The owner answered the launch questions after talking to counsel in India.
   Small calls delegated (rows 21, 35): Sacuwin stays first; the "Looking for another" card stays out.
 - **Banner provenance JSON:** moved out of `public/` (row 45, done).
 - **Pending on the owner:** HSN codes and GST rates (do not block launch), Schedule H vs OTC (row 33),
-  the Atlas tier and backups (row 43), DLT registration of the 11 templates (row 41), photos (row 15),
+  the Atlas tier and backups (row 43), DLT registration of the 11 templates (row 41; no longer blocks launch, SMS starts off), photos (row 15),
   manufacturer names (rows 13, 15), list-vs-photo checks (row 14), product information copy (row 20),
   Hindi claim terms (row 42).
 
@@ -196,8 +200,9 @@ Everything here must be true before the first production deploy (the step-by-ste
    refused in production. With `none`, prepaid checkout is off and only cash on delivery places
    orders; online payments also need `SITE_CONFIG.onlinePayments` (blocker 7). The MSG91 and
    Resend adapters and the outbox sender are built (N) but need DLT-registered templates and a
-   verified sender domain (owner actions 2 and 3); mocks are refused in production, so nobody can
-   sign in or be messaged until they exist.
+   verified sender domain (owner actions 2 and 3). The owner put off DLT and MSG91 (2026-12-19):
+   launch with `SMS_PROVIDER=none` (email sign-in only), so only Resend blocks sign-in; mocks are
+   refused in production.
 2. **Legal facts are in** (D1): the drug licence, GSTIN, customer care, storage, retention, liability
    and governing law. The H4 gate no longer refuses on `SITE_CONFIG`, so a production build passes
    once its env is right. Counsel still confirms the licence (row 7).
@@ -326,8 +331,8 @@ what each phase carried.
 ## Known issues
 
 - **Production cannot serve logins yet:** the real providers (`msg91`, `resend`, `razorpay`)
-  are built, but need the owner's DLT templates, verified domain and keys (owner actions 2, 3
-  and 6); mocks are refused in production. Prescription uploads need the private Blob stores and
+  are built, but need the owner's verified domain and keys (owner actions 2, 3 and 6; DLT only to
+  turn SMS on, since `SMS_PROVIDER=none` launches with email alone); mocks are refused in production. Prescription uploads need the private Blob stores and
   `pnpm vercel-build` (owner actions 25–27).
 - **The repository is public** (since 2026-11-19): keep secrets and personal data out of every file and commit.
 - **`MONGODB_DB=aarvion_prod` is asserted by the production gate** (H4) at build and at boot

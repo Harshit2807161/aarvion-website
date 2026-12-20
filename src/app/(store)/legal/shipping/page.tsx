@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LegalPage, LegalSection, legalMetadata } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
+import { smsOffered } from "@/server/notifications/sms-config";
 
 const SUB = "Delivery charges, when an order ships, and how you pay.";
 
@@ -21,8 +22,8 @@ export default function ShippingPage() {
       <LegalSection title="When your order ships">
         <p>
           An order ships only after a pharmacist approves its prescription. When it ships, we send
-          you the courier’s name and tracking number by SMS or email. See the{" "}
-          <Link href={ROUTES.legal.prescription}>Prescription policy</Link>.
+          you the courier’s name and tracking number by {smsOffered() ? "SMS or email" : "email"}.
+          See the <Link href={ROUTES.legal.prescription}>Prescription policy</Link>.
         </p>
       </LegalSection>
 

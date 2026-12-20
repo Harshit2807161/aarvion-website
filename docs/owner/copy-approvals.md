@@ -678,6 +678,27 @@ AWB, link), so the DLT portal is likely to refuse it as written. Every other tex
 
 - [ ] SMS `shipped`, replacing "Aarvion: order {#var#} has shipped with {#var#}, AWB {#var#}. Details: {#var#}": "Aarvion: order {#var#} has shipped. Courier and AWB are on your order page: {#var#}". The courier and AWB stay in the email and on the order page. (This also changes the shipping policy line "we send you the courier’s name and tracking number by SMS or email", which stays true through the email; a customer with a phone number only reads them on the order page.)
 
+## SMS turned off: email sign-in only (2026-12-19), awaiting owner approval
+
+Shown only while `SMS_PROVIDER=none`; the approved wording returns when SMS is turned on.
+
+- [ ] Sign-in: "We use your email to sign you in and to send updates about your orders."; "We couldn’t send the code. Please try again in a few minutes."; sign-up news box "Optional. By email. Change it any time in your account."; sign-in page list "Sign in with a one-time code by email. No password to remember."
+- [ ] Account: "You sign in with your email. It changes only after we verify it with a code."; "Tell me about new Aarvion medicines by email"
+- [ ] Home questions and ordering steps, prescription policy: "We tell you by email; the order page says why." (was "by SMS or email")
+- [ ] Terms: "a one-time code that we send by email". Shipping: "the courier’s name and tracking number by email".
+- [ ] Privacy policy: "The email address you sign in with, and your name."; "To send you order updates by email."; "Resend, which delivers our email." (MSG91 is not named); "Our email messages never include …"; "… enquiry replies we send you by email are deleted after 90 days."
+- [ ] Staff: "Use the email on your staff account."; ship form "The customer gets the courier, AWB and this link by email."; "SMS is turned off, so this message cannot be resent."
+
+## Sign in with Google, privacy policy (2026-12-20), awaiting owner approval
+
+Shown only while Google sign-in is offered (both Google values set); without it the policy does not
+name Google sign-in.
+
+- [ ] What we collect: "If you sign in with Google: the name, email address and account id Google gives us, and whether Google has confirmed the email. We get no Google password, and we keep no Google photo or token."
+- [ ] Who we share it with: "Google, if you sign in with Google: it tells us who you are."
+- [ ] How long we keep it, added to the account line: "If you connect Google, the account also holds your Google account id until you disconnect it."
+- [ ] How long we keep it, new line: "If you start signing in with Google and have not finished, the name, email address and account id Google gave us are deleted shortly after 10 minutes."
+
 ## Sign in with Google, staff audit labels (2026-12-20), awaiting owner approval
 
 The staff audit page names these two actions. They now cover Google as well as a phone or email.

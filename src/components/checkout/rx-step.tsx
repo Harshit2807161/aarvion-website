@@ -36,6 +36,7 @@ export function RxStep({
   chosenId = null,
   onChosen,
   onUploaded,
+  smsOffered,
 }: {
   rx: { saved: CheckoutRxOption[]; past: CheckoutPastRx[] };
   /** The cart lines that need a prescription (their names fill the lede). */
@@ -44,6 +45,8 @@ export function RxStep({
   chosenId?: string | null;
   onChosen(rxId: string): void;
   onUploaded(item: RxListItem): void;
+  /** Passed to the upload form's sign-in dialog. */
+  smsOffered?: boolean;
 }) {
   const { saved, past } = rx;
   const [mode, setMode] = useState<Mode>(saved.length > 0 ? "saved" : "upload");
@@ -153,6 +156,7 @@ export function RxStep({
         <UploadPanel
           key={cancels}
           focusOnLoad={cancels > 0}
+          smsOffered={smsOffered}
           onUploaded={uploaded}
           onCancel={cancelled}
         />
