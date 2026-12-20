@@ -56,7 +56,7 @@ The owner answered the launch questions after talking to counsel in India.
   the DLT templates (pending; all 11 texts are in [the runbook](dev/runbooks/register-sms-templates.md)).
 - **SMS put off (2026-12-19):** DLT and MSG91 registration wait. The store launches with
   `SMS_PROVIDER=none`: customers and staff sign in by email only and pages name email alone (server
-  #563, pages #PRNUM). Turning SMS on is configuration and a redeploy
+  #563, pages #565). Turning SMS on is configuration and a redeploy
   ([runbook](dev/runbooks/register-sms-templates.md), step 5). Staff are granted by email meanwhile.
 - **Rejected prescription on a held order (row 42):** cancel (and refund if paid) **immediately**
   (built, D4).
