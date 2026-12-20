@@ -250,7 +250,8 @@ Production refuses to build or boot until section B is right and until section E
 5. **MongoDB Atlas, Mumbai** (G4): a production cluster and a separate Preview database or project,
    each with a least-privilege database user; network access for Vercel builds and functions;
    **a tier with continuous backup and point-in-time restore, one restore drill, and named alert
-   recipients** ([back-up-and-restore.md](back-up-and-restore.md)).
+   recipients** ([back-up-and-restore.md](back-up-and-restore.md)). On Flex, the hourly backup
+   to Blob is the only copy newer than a day: do its drill too ([restore-from-backup.md](restore-from-backup.md)).
 6. **Vercel Blob** (G5): two **private** stores, Production (`bom1` if offered) and Preview, never
    shared. Decide data residency.
 7. **Razorpay** (G6; cash on delivery can launch without it): test keys first, for the Preview run
@@ -279,6 +280,7 @@ Preview gets its own, different values; the full rules are the gate table in
 | `ENQUIRY_INBOX` | `aarvionpharmaceuticals@gmail.com` (handoff row 36) |
 | `FILE_STORE` | `blob` (build and run time) |
 | `BLOB_READ_WRITE_TOKEN` | set by connecting the Production Blob store |
+| `BACKUP_KEY` | `openssl rand -base64 32`, different from Preview; save it in the owner's password manager too ([restore-from-backup.md](restore-from-backup.md)) |
 
 Must stay **unset** in Production: `ALLOW_MOCKS_IN_PROD_BUILD`, `ONLINE_PAYMENTS_PREVIEW`,
 `FAKE_PAYMENTS_SECRET`, `NEXT_PUBLIC_VERCEL_BLOB_API_URL`, `VERCEL_BLOB_API_URL`, and any `DEBUG`

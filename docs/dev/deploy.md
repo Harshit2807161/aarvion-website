@@ -45,6 +45,7 @@ refuses mocks whenever the database is `aarvion_prod`.
 | `SMS_PROVIDER`, `EMAIL_PROVIDER`, `PAYMENTS_PROVIDER` | `msg91`, `resend`, `razorpay` (or `none` until online payments go live) | `mock`, `mock`, `fake` (or real providers with test keys) |
 | `FILE_STORE` | `blob` | `blob` too: `memory` and `local` are refused whenever `VERCEL_ENV` is set, because files must persist across functions |
 | `BLOB_READ_WRITE_TOKEN` | the production private Blob store's token | the preview store's token (a separate store, never production's) |
+| `BACKUP_KEY` | its own key, `openssl rand -base64 32` (required by the production gate); keep a copy in the owner's password manager, since no archive can be read without it | its own, different key (or unset: the backup cron then logs `backup skipped` and does nothing) |
 | `ALLOW_MOCKS_IN_PROD_BUILD` | unset | `1` |
 | MSG91 (`MSG91_AUTH_KEY`, `MSG91_SENDER_ID`, `MSG91_TEMPLATES`; see [setup.md](setup.md)) | the live key, the DLT header and the registered template ids | unset with `SMS_PROVIDER=mock` |
 | Resend (`RESEND_API_KEY`, `EMAIL_FROM`, optional `EMAIL_REPLY_TO`) | the live key and a sender on the verified domain; `getDeps()` refuses an `@resend.dev` sender here | unset with `EMAIL_PROVIDER=mock`; with `resend`, a test key and the `onboarding@resend.dev` sender are allowed |
@@ -126,6 +127,10 @@ step per run; see `src/server/orders/reconcile.ts`).
   is left to the hourly sweep. A run that deleted anything writes one `retention.run` audit row (counts
   only); `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/retention` runs it by hand and
   answers the counts. Deletions cannot be undone: see `src/server/privacy/retention.ts` before changing what it keeps.
+- `GET /api/cron/backup` runs hourly at minute 7 (`7 * * * *`, same `CRON_SECRET`, `maxDuration = 120`):
+  one snapshot read, one AES-256-GCM archive in the scope's private Blob store under `backups/db/`, then
+  archives older than 7 days are deleted (best effort). Without `BACKUP_KEY` it does nothing
+  (`{ skipped: "no_key" }`). Restoring: [restore-from-backup.md](runbooks/restore-from-backup.md).
 - **TTL indexes of H10 and D1** (`audit_logs.at_ttl` 8 years, `audit_logs.at_ttl_account_180d` 180 days, `carts.updatedAt_ttl` 180 days, and `privacy_requests.closedAt_ttl_180d`
   from H9) are created by `pnpm db:indexes`, not by the deploy. Run it after the deploy, then `pnpm db:indexes --check`
   (it reports them `missing` until then). It first drops the 3-year `privacy_requests.closedAt_ttl` if present,
@@ -277,6 +282,7 @@ when it fails, in this order:
 | `ENQUIRY_INBOX` | unset or not an email address (bulk-order enquiries would be stored and never seen) |
 | `FILE_STORE` | not `blob` (the build gate refuses this on every Vercel scope) |
 | `BLOB_READ_WRITE_TOKEN` | unset (every Vercel scope too) |
+| `BACKUP_KEY` | unset, or not base64 for exactly 32 bytes |
 | `DEBUG`, `NEXT_PUBLIC_DEBUG` | contains `blob` (the Blob SDK then logs its requests) |
 | `SITE_CONFIG` | any `pendingLegalFields()` (drug licence numbers, GSTIN, customer care phone, email and hours); all are set since D1 |
 | `NODE_ENV` | `development` (`next.config.ts` would add `'unsafe-eval'` and `ws:` to the CSP) |
