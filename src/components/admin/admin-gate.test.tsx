@@ -131,6 +131,16 @@ describe("AdminGate: signed out", () => {
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
 
+  it.each([
+    [true, "Use the phone number or email on your staff account."],
+    [false, "Use the email on your staff account."],
+  ])("says what staff sign in with (SMS offered: %s)", async (smsOffered, words) => {
+    mockApi(json(401, { error: "unauthenticated" }));
+    render(<AdminGate smsOffered={smsOffered}>page body</AdminGate>);
+    await flush();
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
+
   it("sets next to the current admin path", async () => {
     mockPathname.value = "/admin/orders";
     mockApi(json(401, { error: "unauthenticated" }));

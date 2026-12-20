@@ -17,6 +17,7 @@ import {
   type NotifyVars,
   STALE_AFTER_MS,
 } from "./rules.ts";
+import { smsOffered } from "./sms-config.ts";
 
 /**
  * The notifications outbox (N5): one document per message and channel, written inside the order
@@ -378,7 +379,13 @@ export async function countDeadNotifications(): Promise<number> {
 export const MAX_RESENDS = 3;
 
 export type RequeueError =
-  "not_found" | "not_dead" | "stale" | "confirm_required" | "already_resent" | "resend_limit";
+  | "not_found"
+  | "not_dead"
+  | "sms_off"
+  | "stale"
+  | "confirm_required"
+  | "already_resent"
+  | "resend_limit";
 export type RequeueResult = { ok: true; newId: string } | { ok: false; error: RequeueError };
 
 /** The age basis of a message for resends: a copy counts from its original's creation. */
@@ -389,6 +396,7 @@ export const originOf = (n: Pick<NotificationDoc, "createdAt" | "originCreatedAt
 function refusal(n: NotificationDoc, confirm: boolean, now: Date): RequeueError | null {
   if (n.status !== "dead") return "not_dead";
   if (n.resentAs !== undefined) return "already_resent";
+  if (n.channel === "sms" && !smsOffered()) return "sms_off"; // the sender would only skip it
   if (n.lastError === "stale" || now.getTime() - originOf(n).getTime() >= STALE_AFTER_MS) {
     return "stale";
   }

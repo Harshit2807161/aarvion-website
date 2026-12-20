@@ -304,6 +304,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   fails the login). Every code-check failure (unknown, expired, consumed, exhausted or mismatched
   code, or a bad identifier) is 400 `invalid_code`. The per-IP limit is 429 `rate_limited` and the
   lockout is 429 `too_many_attempts`, both with `Retry-After`; clients treat 429 as its own state.
+- SMS can be off (`SMS_PROVIDER=none`, the launch mode): `smsOffered()`
+  ([sms-config.ts](src/server/notifications/sms-config.ts)) is the only place that decides it, and
+  pages pass it down as a prop. A phone code is then 403 `phone_codes_off` before any other step, no
+  SMS is queued, and no text may promise one: new copy that names SMS or a phone code needs both forms
+  (`src/app/sms-off-pages.test.tsx`).
 - Sign-up: the right code for an unknown identifier without `signup` is 409 `signup_required`,
   with no user, session or audit row. That check never consumes the code (a match refunds its
   attempt), so the same code logs in exactly once with `signup`. Junk verifies for an unknown
@@ -315,6 +320,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   (`CONSENT_VERSION` = `POLICY_VERSION`, times, OTP channel) are written on insert only and never
   overwritten by a later login.
 - Sign-in channels: a phone or email is added or replaced only with a code sent to it, in the link challenge scope (`link:<userIdHex>:<channel>:<value>`, never a login code); every `otp.ts` call passes its scope explicitly. A change ends the account's other sessions in the same transaction as the write, adding or replacing a channel needs a session under 10 minutes old (403 `reauth_required`), and staff sessions are refused (403 `staff_account`).
+  Google ([google.ts](src/server/auth/google.ts)) is tied by `sub` only through `linkGoogleSub`, for
+  an address Google proves (`googleProvesEmail`) or our email code proved, and only with
+  `email_verified`; a link ends no other session but always emails the account's verified address
+  (no personal data). Staff never use Google. A Google session is opened only while the account is
+  an active customer still tied to that `sub` (`openLoginSession` re-reads it).
 - Client IP comes only from `x-real-ip`; IPv6 is bucketed by /64. Never trust
   `x-forwarded-for`.
 - Sessions: a 32-byte random token; only its SHA-256 is stored. Cookie

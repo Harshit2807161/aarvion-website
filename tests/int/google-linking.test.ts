@@ -7,6 +7,7 @@ import {
   USERS_COLLECTION,
   type UserDoc,
 } from "@/server/auth/users";
+import { openLoginSession } from "@/server/auth/login";
 import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
 import { GOOGLE_PENDING_COLLECTION } from "@/server/auth/google-pending";
 import { getDb } from "@/server/db/client";
@@ -15,6 +16,7 @@ import "@/server/db/register-all.ts";
 import { withTransaction } from "@/server/db/transaction";
 import { resetDepsForTests } from "@/server/deps";
 import { resetEnvForTests } from "@/server/env";
+import { readOutbox } from "@/server/providers/outbox";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { installClock } from "../helpers/clock";
 import { googleBrowser } from "../helpers/google";
@@ -52,6 +54,7 @@ beforeEach(async () => {
     GOOGLE_PENDING_COLLECTION,
     RATE_LIMITS_COLLECTION,
     "audit_logs",
+    "dev_outbox",
   );
 });
 
@@ -79,12 +82,51 @@ describe("linking Google to an existing account by email", () => {
     const after = await byEmail(person.email);
     expect(after).toMatchObject({ _id: user._id, googleSub: "g-asha", googleLinkedAt: T });
     expect(await (await users()).countDocuments()).toBe(1);
+    // The account's own email is told, with no personal data in it (security review M1).
+    const told = await readOutbox(person.email);
+    expect(told).toHaveLength(1);
+    expect(told[0]?.payload).toMatchObject({
+      subject: "Google sign-in was connected to your Aarvion account",
+    });
+    expect(JSON.stringify(told[0]?.payload)).not.toMatch(/Asha|g-asha/);
+    // A later sign-in by sub ties nothing new, so it tells nobody.
+    await googleBrowser().signIn(person);
+    expect(await readOutbox(person.email)).toHaveLength(1);
+  });
+
+  it.each([
+    ["an unverified gmail address", { ...gmail, email_verified: false }],
+    ["email_verified as a string", { ...gmail, email_verified: "true" }],
+    ["an unverified address Google does not run", { ...outlook, email_verified: false }],
+  ])("keeps nothing to link or sign up with for %s", async (_n, person) => {
+    await account(person.email);
+    const b = googleBrowser();
+    expect(where(await b.signIn(person, "/cart"))).toBe("/login?google=unverified&next=%2Fcart");
+    expect(b.signedIn()).toBe(false);
+    expect(await waiting()).toEqual([]);
+    expect((await byEmail(person.email))?.googleSub).toBeUndefined();
+  });
+
+  it("opens no session when Google is untied between the read and the session", async () => {
+    const user = await account(gmail.email);
+    await googleBrowser().signIn(gmail);
+    const tied = (await byEmail(gmail.email))!;
+    await (await users()).updateOne({ _id: user._id }, { $unset: { googleSub: "" } });
+    const before = await sessions();
+    const opened = await openLoginSession({
+      user: tied,
+      isNewUser: false,
+      channel: "google",
+      googleSub: tied.googleSub,
+      existingToken: null,
+      now: T,
+    });
+    expect(opened).toEqual({ refused: "unlinked" });
+    expect(await sessions()).toBe(before);
   });
 
   it.each([
     ["an address Google does not run", outlook],
-    ["an unverified gmail address", { ...gmail, email_verified: false }],
-    ["email_verified as a string", { ...gmail, email_verified: "true" }],
     ["an hd of another domain", { ...gmail, email: "asha@clinic.example", hd: "evil.example" }],
     ["a parent domain in hd", { ...gmail, email: "asha@a.clinic.example", hd: "clinic.example" }],
     ["a gmail look-alike", { ...gmail, email: "asha@gmail.com.evil.example" }],

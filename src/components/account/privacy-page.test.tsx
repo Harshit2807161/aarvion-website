@@ -632,3 +632,10 @@ describe("PrivacyPage: fix-wave carries (P12 PR 4)", () => {
     expect(signal!.aborted).toBe(true);
   });
 });
+
+it("offers news by email only while SMS is off", async () => {
+  signedIn();
+  render(<PrivacyPage smsOffered={false} />);
+  expect(await screen.findByRole("switch", { name: C.newsLabelEmail })).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/SMS/);
+});

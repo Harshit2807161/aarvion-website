@@ -148,7 +148,7 @@ const posts = (fn: ReturnType<typeof mockApi>) =>
 const sent = (fn: ReturnType<typeof mockApi>, i = 0) =>
   JSON.parse((posts(fn)[i]![1] as RequestInit).body as string) as Record<string, unknown>;
 
-async function mount(me: StaffMe = OPERATIONS) {
+async function mount(me: StaffMe = OPERATIONS, smsOffered?: boolean) {
   render(
     <AdminShell
       me={me}
@@ -157,7 +157,7 @@ async function mount(me: StaffMe = OPERATIONS) {
       onStay={() => {}}
       livePages={ADMIN_LIVE_PAGES}
     >
-      <OrderDetail number={NUMBER} />
+      <OrderDetail number={NUMBER} smsOffered={smsOffered} />
     </AdminShell>,
   );
   // The loading placeholder also has the number as its h1: wait for the loaded order itself.
@@ -774,6 +774,18 @@ describe("shipping", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ship order" }));
     return fn;
   }
+
+  it.each([
+    [true, "The customer gets the courier and AWB by SMS and email, and this link by email only."],
+    [false, "The customer gets the courier, AWB and this link by email."],
+  ])("says how the customer hears of it (SMS offered: %s)", async (on, words) => {
+    mockApi([view()]);
+    await mount(OPERATIONS, on);
+    fireEvent.click(screen.getByRole("button", { name: "Ship order" }));
+    expect(screen.getByLabelText("Tracking link (https)")).toHaveAccessibleDescription(
+      expect.stringContaining(words),
+    );
+  });
 
   it("refuses a courier with an apostrophe before anything is sent", async () => {
     const fn = await openShip();

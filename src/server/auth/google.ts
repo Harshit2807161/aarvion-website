@@ -4,6 +4,7 @@ import { appendAudit } from "../audit.ts";
 import { getDeps } from "../deps.ts";
 import { requireEnv } from "../env.ts";
 import { log } from "../log.ts";
+import { assertSendable } from "../notifications/sendable.ts";
 import { GOOGLE_ISSUER } from "../providers/google-identity.ts";
 import type { GoogleIdentity, GoogleProvider } from "../providers/types.ts";
 import { hitRateLimit } from "../security/rate-limit.ts";
@@ -31,7 +32,14 @@ import {
 
 /** Why a Google sign-in stopped; the sign-in page turns each into one plain sentence. */
 export type GoogleRefusal =
-  "cancelled" | "expired" | "failed" | "wait" | "staff" | "suspended" | "other_account";
+  | "cancelled"
+  | "expired"
+  | "failed"
+  | "wait"
+  | "staff"
+  | "suspended"
+  | "other_account"
+  | "unverified";
 
 type SignedIn = { user: PublicUser; isNewUser: boolean; token: string; kind: SessionKind };
 
@@ -84,7 +92,35 @@ async function link(userId: ObjectId, p: GooglePending, now: Date): Promise<User
   } catch (err) {
     log.error("audit write failed", err);
   }
+  await tellLinked(user);
   return user;
+}
+
+const LINKED_SUBJECT = "Google sign-in was connected to your Aarvion account";
+const LINKED_TEXT = [
+  "Google sign-in was connected to your Aarvion account, so that Google account can now sign you in.",
+  "If this was not you: sign in with a code sent to this email, open Account, choose Disconnect next to Google, then contact our customer care.",
+];
+
+/**
+ * Tells the account's verified email that a Google account was tied, the only alarm a person gets
+ * if someone else tied theirs (a phished email code). No personal data. Best effort: it never
+ * fails the sign-in, and it goes only through a provider allowed here (`assertSendable`).
+ */
+async function tellLinked(user: UserDoc): Promise<void> {
+  if (!user.email || !user.emailVerifiedAt) return;
+  try {
+    const deps = getDeps();
+    assertSendable(deps, "email");
+    await deps.email.send({
+      to: user.email,
+      subject: LINKED_SUBJECT,
+      text: LINKED_TEXT.join("\n\n"),
+      html: LINKED_TEXT.map((p) => `<p>${p}</p>`).join(""),
+    });
+  } catch (err) {
+    log.error("google link notice failed", err);
+  }
 }
 
 /** Google never opens a suspended account or a staff one (staff use the email code). */
@@ -143,10 +179,13 @@ async function signIn(
     user,
     isNewUser,
     channel: "google",
+    googleSub: user.googleSub,
     existingToken,
     now,
   });
-  if ("refused" in opened) return opened;
+  if ("refused" in opened) {
+    return { refused: opened.refused === "unlinked" ? "failed" : opened.refused };
+  }
   return { user: toPublicUser(user), isNewUser, ...opened };
 }
 
@@ -207,6 +246,8 @@ export async function finishCallback(i: {
     if ("refused" in found) return refuse(found.refused);
     if ("none" in found) {
       if (email === null) return refuse("failed");
+      // Nothing to sign up or link with an address Google has not checked (security review M1).
+      if (!identity.emailVerified) return refuse("unverified");
       return { kind: "continue", pendingToken: await savePending(pending, now), next };
     }
     const session = await signIn(found.user, false, i.existingToken, now);

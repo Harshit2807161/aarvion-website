@@ -47,7 +47,8 @@ const fields = z.object({
   MONGODB_DB: z.preprocess(emptyToUndefined, z.string().min(1).default("aarvion")),
   APP_URL: appUrl,
   VERCEL_ENV: vercelEnv,
-  SMS_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["mock", "msg91"]).default("mock")),
+  /** `none` turns SMS off: email sign-in only (`smsOffered()`, notifications/sms-config.ts). */
+  SMS_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["mock", "msg91", "none"]).default("mock")),
   EMAIL_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["mock", "resend"]).default("mock")),
   PAYMENTS_PROVIDER: z.preprocess(
     emptyToUndefined,

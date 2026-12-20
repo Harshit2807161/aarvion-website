@@ -20,6 +20,7 @@ const STATUS = {
   suspended: 403,
   other_account: 409,
   email_code_required: 409,
+  unverified: 400,
 } as const;
 
 /** The sign-up details of a new customer whose address Google proved: creates the account. */

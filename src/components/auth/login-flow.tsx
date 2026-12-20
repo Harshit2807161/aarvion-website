@@ -53,6 +53,8 @@ export type LoginFlowProps = {
   onDone?(r: LoginDone): void;
   /** Where sign-in leads, when the opener knows (the header dialog); a page falls back to `?next=`. */
   next?: string;
+  /** False while SMS is off (`smsOffered()`, read by the page): an email, with no choice of phone. */
+  smsOffered?: boolean;
 };
 
 /** The machine's reducer, plus the one event only a demo state may send: replace the state. */
@@ -68,11 +70,18 @@ const CHANNELS = [
 /** How long "You’re signed in" shows before the page (or the dialog) moves on. */
 export const DONE_MS = 900;
 
-export function LoginFlow({ mode, allowDemo = false, onDone, next: nextProp }: LoginFlowProps) {
+export function LoginFlow({
+  mode,
+  allowDemo = false,
+  onDone,
+  next: nextProp,
+  smsOffered = true,
+}: LoginFlowProps) {
   const p = mode === "page" ? "pg" : "dlg";
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [state, dispatch] = useReducer(flowReducer, undefined, initialLoginState);
+  const firstChannel: Channel = smsOffered ? "phone" : "email";
+  const [state, dispatch] = useReducer(flowReducer, firstChannel, initialLoginState);
   const [now, setNow] = useState(() => Date.now());
   const sending = useRef(false);
   const name = useRef<string | null>(null);
@@ -99,7 +108,7 @@ export function LoginFlow({ mode, allowDemo = false, onDone, next: nextProp }: L
   const demoCode = demo ? demoLoginState(demo, 0).code : "";
   const openDemo = useEffectEvent((name: LoginDemoState) => {
     // Built at the flow's own clock, so the first countdown frame reads exactly.
-    dispatch({ type: "demo", state: demoLoginState(name, now).state });
+    dispatch({ type: "demo", state: demoLoginState(name, now, firstChannel).state });
   });
   useEffect(() => {
     if (demo) openDemo(demo);
@@ -188,7 +197,13 @@ export function LoginFlow({ mode, allowDemo = false, onDone, next: nextProp }: L
       dispatch({ type: "sendOk", now: started });
       return;
     }
-    dispatch({ type: "sendFail", error: r.error, retryAfterSec: r.retryAfterSec, now: Date.now() });
+    dispatch({
+      type: "sendFail",
+      error: r.error,
+      retryAfterSec: r.retryAfterSec,
+      now: Date.now(),
+      emailOnly: !smsOffered,
+    });
     focusNext.current = idInput(state.channel);
   }
 
@@ -202,13 +217,15 @@ export function LoginFlow({ mode, allowDemo = false, onDone, next: nextProp }: L
             </h2>
             <p>{LOGIN_COPY.idSub}</p>
           </div>
-          <Segmented
-            name={`${p}-via`}
-            legend={LOGIN_COPY.viaLegend}
-            options={CHANNELS}
-            value={state.channel}
-            onChange={(channel) => dispatch({ type: "channel", channel })}
-          />
+          {smsOffered ? (
+            <Segmented
+              name={`${p}-via`}
+              legend={LOGIN_COPY.viaLegend}
+              options={CHANNELS}
+              value={state.channel}
+              onChange={(channel) => dispatch({ type: "channel", channel })}
+            />
+          ) : null}
           <form className="form" noValidate onSubmit={submitId}>
             {state.channel === "phone" ? (
               <TextField
@@ -249,7 +266,7 @@ export function LoginFlow({ mode, allowDemo = false, onDone, next: nextProp }: L
           <div className="auth-foot">
             <p>
               <Icon name="shield" size={18} />
-              <span>{LOGIN_COPY.shield}</span>
+              <span>{smsOffered ? LOGIN_COPY.shield : LOGIN_COPY.shieldEmail}</span>
             </p>
           </div>
         </div>
@@ -266,6 +283,7 @@ export function LoginFlow({ mode, allowDemo = false, onDone, next: nextProp }: L
           onName={(n) => (name.current = n)}
           focus={(id) => (focusNext.current = id)}
           idInputId={idInput(state.channel)}
+          smsOffered={smsOffered}
         />
       ) : null}
 
@@ -278,6 +296,7 @@ export function LoginFlow({ mode, allowDemo = false, onDone, next: nextProp }: L
           setNow={setNow}
           onName={(n) => (name.current = n)}
           focus={(id) => (focusNext.current = id)}
+          smsOffered={smsOffered}
         />
       ) : null}
 

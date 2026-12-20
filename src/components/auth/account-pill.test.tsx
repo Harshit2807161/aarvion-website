@@ -12,8 +12,18 @@ vi.mock("./load-login-dialog", () => ({
 // The flow itself is tested in login-flow.test.tsx; here it only needs to finish.
 vi.mock("./login-flow", () => ({
   DONE_MS: 900,
-  LoginFlow: ({ onDone }: { onDone(r: { isNewUser: boolean; name: string | null }): void }) => (
-    <button type="button" onClick={() => onDone({ isNewUser: false, name: "Asha Rao" })}>
+  LoginFlow: ({
+    onDone,
+    smsOffered,
+  }: {
+    onDone(r: { isNewUser: boolean; name: string | null }): void;
+    smsOffered?: boolean;
+  }) => (
+    <button
+      type="button"
+      data-sms={String(smsOffered)}
+      onClick={() => onDone({ isNewUser: false, name: "Asha Rao" })}
+    >
       finish
     </button>
   ),
@@ -66,6 +76,14 @@ describe("AccountPill", () => {
     fireEvent.click(pill());
     await settle();
     expect(loadLoginDialog).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])("tells the dialog's flow whether SMS is offered (%s)", async (on) => {
+    render(<AccountPill smsOffered={on} />);
+    await settle();
+    fireEvent.click(pill());
+    await settle();
+    expect(screen.getByText("finish")).toHaveAttribute("data-sms", String(on));
   });
 
   it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }])(

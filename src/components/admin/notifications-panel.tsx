@@ -32,6 +32,7 @@ type Said = { tone: "status" | "alert"; text: string };
  */
 const RESEND_CODES = [
   "not_dead",
+  "sms_off",
   "stale",
   "already_resent",
   "resend_limit",

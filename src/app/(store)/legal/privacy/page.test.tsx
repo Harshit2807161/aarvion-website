@@ -1,11 +1,16 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetEnvForTests } from "@/server/env";
 import { findClaims } from "../../../../../tests/helpers/claims";
 
 import PrivacyPage from "./page";
 import { PERSONAL_DATA } from "@/server/privacy/inventory";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+  resetEnvForTests();
+});
 
 const keepSection = (container: HTMLElement) =>
   [...container.querySelectorAll("section")].find(
@@ -17,11 +22,29 @@ describe("Privacy policy: how long we keep each kind of data", () => {
     const { container } = render(<PrivacyPage />);
     const section = keepSection(container);
     const items = [...section.querySelectorAll("li")].map((li) => li.textContent);
-    const personal = PERSONAL_DATA.filter((e) => e.personal && !e.devOnly && !e.unlisted);
+    const personal = PERSONAL_DATA.filter((e) => e.personal && !e.devOnly && !e.googleOnly);
     expect(personal.length).toBeGreaterThan(5);
     for (const e of personal) expect(items).toContain(e.notice);
     expect(section.textContent).toContain("within 6 months (180 days)");
     expect(container.querySelector(".pending")).toBeNull();
+    expect(findClaims(container.textContent!)).toEqual([]);
+  });
+
+  it("names Google, what it gives us and how long we keep it only while Google sign-in is offered", () => {
+    const google = PERSONAL_DATA.filter((e) => e.googleOnly || e.withGoogle);
+    expect(google.map((e) => e.collection).sort()).toEqual(["google_signins", "users"]);
+    const off = render(<PrivacyPage />).container.textContent!;
+    expect(off).not.toContain("Google account id");
+    expect(off).not.toContain("sign in with Google");
+    cleanup();
+    vi.stubEnv("GOOGLE_SIGN_IN_FAKE", "1");
+    vi.stubEnv("APP_URL", "http://localhost:3000");
+    resetEnvForTests();
+    const { container } = render(<PrivacyPage />);
+    const items = [...keepSection(container).querySelectorAll("li")].map((li) => li.textContent);
+    for (const e of google) expect(items.join("\n")).toContain(e.withGoogle ?? e.notice);
+    expect(container.textContent).toContain("we keep no Google photo or token");
+    expect(container.textContent).toContain("Google, if you sign in with Google");
     expect(findClaims(container.textContent!)).toEqual([]);
   });
 
