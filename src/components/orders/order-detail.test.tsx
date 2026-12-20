@@ -78,6 +78,9 @@ describe("the order page", () => {
     document.body.innerHTML = "";
     await show({ ...o, lines: [{ ...o.lines[0]!, ...strip, stripsPerPack: undefined }] });
     expect(document.querySelector(".line-pack")?.textContent).toBe("Strip of 10\u00a0tablets");
+    document.body.innerHTML = "";
+    await show({ ...o, lines: [{ ...o.lines[0]!, packLabel: "5 ml", stripsPerPack: 1 }] });
+    expect(document.querySelector(".line-pack")?.textContent).toBe("5\u00a0ml bottle");
   });
 
   it("a line of several packs shows the price each, as the prototype does; one pack shows none", async () => {
@@ -711,6 +714,88 @@ describe("an online order", () => {
   it("findClaims is empty for the online states", async () => {
     await show(prepaid("pending_payment"));
     expect(findClaims(text())).toEqual([]);
+  });
+});
+
+describe("what the page says about the money and the prescription (final check)", () => {
+  const online = (status: OrderView["payment"]["status"]) =>
+    ({ method: "prepaid", status, codCollected: false }) as const;
+  const cash = (codCollected: boolean) =>
+    ({ method: "cod", status: "pending", codCollected }) as const;
+  const label = () => document.querySelector(".sum-total dt")!.textContent;
+
+  it("cancelling a held, paid order names the amount that goes back", async () => {
+    await show(orderViewOf("on_hold", { payment: online("refund_pending") }));
+    await click("Cancel order");
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(
+      "₹1,708 goes back to the account you paid from in 5–7 working days.",
+    );
+    expect(dialog).not.toHaveTextContent("If a payment has already been taken");
+  });
+
+  it.each([
+    ["pending_payment", online("pending"), "Total payable"],
+    ["placed", cash(false), "Total payable"],
+    ["shipped", cash(false), "Total payable"],
+    ["placed", online("paid"), "Amount paid"],
+    ["on_hold", online("refund_pending"), "Amount paid"],
+    ["delivered", online("paid"), "Amount paid"],
+    ["delivered", online("refunded"), "Amount paid"],
+    ["cancelled", online("refunded"), "Amount paid"],
+    ["cancelled", online("pending"), "Order total"],
+    ["cancelled", cash(false), "Order total"],
+    ["delivered", cash(false), "Order total"],
+    ["delivered", cash(true), "Amount paid"],
+  ] as const)("a %s order (%j) calls its total %s", async (status, payment, words) => {
+    await show(orderViewOf(status, { payment }));
+    expect(label()).toBe(words);
+  });
+
+  it("never says payable while a payment is confirming or the order can't be paid for", async () => {
+    markConfirming(ORDER_NUMBER);
+    const unpaid = orderViewOf("pending_payment", { payment: online("pending") });
+    await show(unpaid);
+    expect(label()).toBe("Order total");
+    document.body.innerHTML = "";
+    sessionStorage.clear();
+    await show({ ...unpaid, rx: { ...unpaid.rx!, status: "rejected" } });
+    expect(label()).toBe("Order total");
+  });
+
+  it.each([
+    [online("refund_pending"), false, "We are refunding ₹1,708 to the account you paid from."],
+    [online("refunded"), false, "We refunded ₹1,708 to the account you paid from."],
+    [cash(true), false, "We will hand back the ₹1,708 you paid in cash."],
+    [cash(false), false, "We will hand back any cash you paid on delivery."],
+    [cash(true), true, "Your cash has been handed back."],
+  ])(
+    "an approved return says so and where the money is (%j, settled %s)",
+    async (p, settled, s) => {
+      await show(orderViewOf("delivered", { payment: p, return: { settled } }));
+      expect(document.querySelector(".band-sub")!.textContent).toBe(
+        `Delivered on 10 Dec 2026. Your return is approved. ${s}`,
+      );
+      expect(findClaims(text())).toEqual([]);
+    },
+  );
+
+  it("an approval withdrawn after shipping does not call this order's prescription rejected", async () => {
+    const rejected = orderViewOf("on_hold").rx!;
+    const box = () => screen.getByRole("heading", { name: "Prescription" }).parentElement!;
+    for (const status of ["shipped", "delivered"] as const) {
+      document.body.innerHTML = "";
+      await show(orderViewOf(status, { rx: rejected }));
+      expect(box()).toHaveTextContent("Approved for this order");
+      expect(box()).toHaveTextContent("This order is not affected");
+      expect(text()).not.toMatch(/Rejected|more than 6 months old/);
+    }
+    document.body.innerHTML = "";
+    // Returned to sender: the same approval, but the order did end, so nothing says "not affected".
+    const timeline = orderViewOf("shipped").timeline;
+    await show(orderViewOf("cancelled", { rx: rejected, timeline }));
+    expect(box()).toHaveTextContent("Approved for this order");
+    expect(text()).not.toMatch(/Rejected|not affected/);
   });
 });
 

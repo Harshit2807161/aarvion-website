@@ -162,6 +162,11 @@ export type OrderView = {
   /** `by` says who cancelled (the stored actor), so a page never guesses it from the reason code. */
   /** Why and by whom; never the note, which is staff-only (returns-flow ruling, H16). */
   cancel: { reason: string; by: Actor } | null;
+  /**
+   * An approved return of a delivered order, else null (an open or refused one is settled by
+   * customer care, not shown). `settled`: staff recorded a COD return's cash as handed back.
+   */
+  return: { settled: boolean } | null;
 };
 
 /**
@@ -203,6 +208,8 @@ export function toOrderView(
       email: verifiedDestination(user, "email") !== null,
     },
     cancel: order.cancel ? { reason: order.cancel.reason, by: order.cancel.by } : null,
+    return:
+      order.return?.status === "approved" ? { settled: order.return.settledAt != null } : null,
   };
 }
 

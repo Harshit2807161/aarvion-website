@@ -47,9 +47,8 @@ import { announce, clearAnnouncement } from "@/components/feedback/live-region";
 import { RX_REJECT_REASONS } from "@/components/rx/rx-page-copy";
 import { ROUTES } from "@/config/routes";
 import { cartStore } from "@/lib/cart/store";
-import { keepUnits } from "@/lib/catalogue/pack";
+import { packDisplay } from "@/lib/catalogue/pack";
 import { formatRupees } from "@/lib/format/rupees";
-import { packText } from "@/server/catalogue/pricing";
 import { stripsOf } from "@/server/orders/rules";
 import type { OrderView } from "@/server/orders/view";
 import { CancelDialog } from "./cancel-dialog";
@@ -90,6 +89,25 @@ const payFailed = (o: OrderView, confirming: boolean) =>
   o.payment.status === "pending" &&
   wasTried(o.number);
 
+/** An approved return, and where the customer's money is, as far as the order records it. */
+function returned(o: OrderView, settled: boolean): string {
+  const R = C.head.returned;
+  const amount = formatRupees(o.totals.payablePaise);
+  let money: string;
+  if (prepaid(o)) money = (o.payment.status === "refunded" ? R.refunded : R.refunding)(amount);
+  else if (settled) money = R.cashBack;
+  else money = o.payment.codCollected ? R.cashDue(amount) : R.cashDueUnrecorded;
+  return `${R.lead} ${money}`;
+}
+
+/** The receipt's name for the total: payable only while it is, paid only when money was taken. */
+function totalLabel(o: OrderView, confirming: boolean): string | undefined {
+  const P = C.payment;
+  if (prepaid(o) ? o.payment.status !== "pending" : o.payment.codCollected) return P.amountPaid;
+  const over = o.status === "cancelled" || o.status === "delivered";
+  return over || confirming || unpaidRejected(o) ? P.orderTotal : undefined;
+}
+
 function headOf(o: OrderView, confirming: boolean): Head {
   const amount = formatRupees(o.totals.payablePaise);
   const at = (key: string) => o.timeline.find((s) => s.key === key)?.at ?? null;
@@ -123,9 +141,10 @@ function headOf(o: OrderView, confirming: boolean): Head {
     }
     case "delivered": {
       const when = at("delivered");
+      const sub = when ? C.head.delivered.sub(formatIstDate(when)) : "";
       return {
         title: C.head.delivered.title,
-        sub: when ? C.head.delivered.sub(formatIstDate(when)) : "",
+        sub: o.return ? `${sub} ${returned(o, o.return.settled)}`.trim() : sub,
       };
     }
     case "cancelled": {
@@ -208,7 +227,7 @@ function Lines({ order }: { order: OrderView }) {
               {l.name}
               {l.rxRequired && <RxBadge />}
             </h3>
-            <p className="line-pack">{keepUnits(packText(l.packLabel, stripsOf(l)))}</p>
+            <p className="line-pack">{packDisplay(l, stripsOf(l))}</p>
           </div>
           <p className="line-price">
             <s className="mrp">
@@ -236,6 +255,10 @@ function Lines({ order }: { order: OrderView }) {
 
 function RxBox({ order }: { order: OrderView }) {
   const rx = order.rx;
+  // Rejected now, but approved when it counted: the timeline says so, and this box must agree.
+  const withdrawn =
+    rx?.status === "rejected" && order.timeline.some((s) => s.key === "rx" && s.rx === "approved");
+  const sent = order.status === "shipped" || order.status === "delivered";
   return (
     <div className="box">
       <h3>
@@ -252,9 +275,16 @@ function RxBox({ order }: { order: OrderView }) {
             {C.rx.patient} <b>{rx.patientName}</b>
           </p>
           <span>
-            <RxTag rx={rx} />
+            {withdrawn ? <StatusTag tone="ok">{C.rx.approvedHere}</StatusTag> : <RxTag rx={rx} />}
           </span>
-          {rx.status === "rejected" ? (
+          {withdrawn ? (
+            <p className="opt-why">
+              <Icon name="info" size={18} />
+              <span>
+                {C.rx.withdrawn} {sent ? C.rx.notAffected : C.rx.noNewOrders}
+              </span>
+            </p>
+          ) : rx.status === "rejected" ? (
             <p className="opt-why">
               <Icon name="alert" size={18} />
               <span>{RX_REJECT_REASONS[rx.rejection?.reason ?? "other"]}</span>
@@ -630,7 +660,11 @@ export function OrderDetail() {
                   <h2 className="h-sub">{C.payment.heading}</h2>
                   <StatusTag tone={tag.tone}>{tag.label}</StatusTag>
                 </div>
-                <CartSummary totals={order.totals} kind="full" />
+                <CartSummary
+                  totals={order.totals}
+                  kind="full"
+                  totalLabel={totalLabel(order, view.confirming)}
+                />
                 {pnote ? <p className="receipt-note">{pnote}</p> : null}
               </div>
               <div className="box">

@@ -237,6 +237,22 @@ describe("toOrderView", () => {
     expect(s).not.toContain("asha@example.com");
   });
 
+  it("shows an approved return and whether its cash is back, never an open or refused one", () => {
+    const ret = (over: object) =>
+      view(
+        order({
+          status: "delivered",
+          return: { reason: "damaged", note: "staff only", settledAt: null, ...over } as never,
+        }),
+      ).return;
+    expect(view(order()).return).toBeNull();
+    expect(ret({ status: "open" })).toBeNull();
+    expect(ret({ status: "rejected" })).toBeNull();
+    expect(ret({ status: "approved" })).toEqual({ settled: false });
+    expect(ret({ status: "approved", settledAt: undefined })).toEqual({ settled: false });
+    expect(ret({ status: "approved", settledAt: at(5) })).toEqual({ settled: true });
+  });
+
   it("a cancel says who made it, whatever the reason code: staff and the system can use `other` too", () => {
     for (const by of ["customer", "staff", "system"] as const) {
       const v = view(order({ status: "cancelled", cancel: { reason: "other", note: null, by } }));

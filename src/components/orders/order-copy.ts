@@ -80,6 +80,16 @@ export const ORDER_COPY = {
     },
     // Prototype, without its invoice clause (no invoice exists yet).
     delivered: { title: "Delivered", sub: (when: string) => `Delivered on ${when}.` },
+    // NEW (final check): after the delivered line, once a return is approved. No amount of cash
+    // unless staff recorded it as collected.
+    returned: {
+      lead: "Your return is approved.",
+      refunding: (amount: string) => `We are refunding ${amount} to the account you paid from.`,
+      refunded: (amount: string) => `We refunded ${amount} to the account you paid from.`,
+      cashDue: (amount: string) => `We will hand back the ${amount} you paid in cash.`,
+      cashDueUnrecorded: "We will hand back any cash you paid on delivery.",
+      cashBack: "Your cash has been handed back.",
+    },
     // NEW (held-order wording): an upload never reaches a placed order, so none is asked for.
     hold: {
       title: "Your order is on hold",
@@ -189,6 +199,9 @@ export const ORDER_COPY = {
   details: "Order details",
   payment: {
     heading: "Payment",
+    // NEW (final check): the total's name once nothing is left to pay ("Total payable" until then).
+    amountPaid: "Amount paid",
+    orderTotal: "Order total",
     cod: "Cash on delivery",
     // The online tags are not in the prototype (the brief's words); "Confirming payment" and
     // "Payment not confirmed" are NEW as well.
@@ -218,6 +231,11 @@ export const ORDER_COPY = {
     patient: "Patient:",
     // Prototype.
     matching: "A pharmacist is matching it to this order.",
+    // NEW (final check): the approval was withdrawn after it counted for this order.
+    approvedHere: "Approved for this order",
+    withdrawn: "We approved this prescription for this order and later withdrew the approval.",
+    notAffected: "This order is not affected, but the prescription can’t be used for new orders.",
+    noNewOrders: "The prescription can’t be used for new orders.",
     // NEW: an order with no prescription to show.
     none: "No prescription needed",
   },
