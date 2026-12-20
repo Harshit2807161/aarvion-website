@@ -304,6 +304,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   fails the login). Every code-check failure (unknown, expired, consumed, exhausted or mismatched
   code, or a bad identifier) is 400 `invalid_code`. The per-IP limit is 429 `rate_limited` and the
   lockout is 429 `too_many_attempts`, both with `Retry-After`; clients treat 429 as its own state.
+- SMS can be off (`SMS_PROVIDER=none`, the launch mode): `smsOffered()`
+  ([sms-config.ts](src/server/notifications/sms-config.ts)) is the only place that decides it, and
+  pages pass it down as a prop. A phone code is then 403 `phone_codes_off` before any other step, no
+  SMS is queued, and no text may promise one: new copy that names SMS or a phone code needs both forms
+  (`src/app/sms-off-pages.test.tsx`).
 - Sign-up: the right code for an unknown identifier without `signup` is 409 `signup_required`,
   with no user, session or audit row. That check never consumes the code (a match refunds its
   attempt), so the same code logs in exactly once with `signup`. Junk verifies for an unknown
