@@ -98,8 +98,8 @@ type Resolved = { user: UserDoc } | { refused: GoogleRefusal } | { none: true };
  * accounts, so the answer cannot tell whether one exists.
  */
 async function resolveAccount(p: GooglePending, now: Date): Promise<Resolved> {
-  // Twice, because the write can lose a race to the same person's other tab.
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // More than once, because a read or the write can lose a race to the same person's other tab.
+  for (let attempt = 0; attempt < 3; attempt++) {
     const tied = await findUserByGoogleSub(p.sub);
     if (tied) {
       const refused = await refusalFor(tied);
@@ -113,6 +113,8 @@ async function resolveAccount(p: GooglePending, now: Date): Promise<Resolved> {
     if (!holder) return { none: true };
     const refused = await refusalFor(holder);
     if (refused) return { refused };
+    // Tied since the read by sub above, by this same Google account (its other tab): read again.
+    if (holder.googleSub === p.sub) continue;
     if (holder.googleSub !== undefined) return { refused: "other_account" };
     const user = await link(holder._id, p, now);
     if (user) return { user };
@@ -120,7 +122,8 @@ async function resolveAccount(p: GooglePending, now: Date): Promise<Resolved> {
   const holder = p.trusted
     ? await findUserByIdentifier({ channel: "email", value: p.email })
     : null;
-  return { refused: holder?.googleSub !== undefined ? "other_account" : "failed" };
+  const other = holder?.googleSub !== undefined && holder.googleSub !== p.sub;
+  return { refused: other ? "other_account" : "failed" };
 }
 
 async function signIn(
