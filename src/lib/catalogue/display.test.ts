@@ -62,6 +62,10 @@ describe("actives", () => {
 describe("packDisplay", () => {
   it("names the bottle for eye drops and keeps a number with its unit", () => {
     expect(packDisplay(product("hyloage"))).toBe(`10${NB}ml bottle`);
+    expect(packDisplay(product("qraft"))).toBe(`200${NB}ml bottle`);
+    expect(packDisplay({ packLabel: "30 g" })).toBe(`30${NB}g`);
+    // An order says the strips it was sold with, not today's.
+    expect(packDisplay({ packLabel: "Strip of 10 tablets" }, 1)).toBe(`Strip of 10${NB}tablets`);
     expect(packDisplay(product("sacuwin-50"))).toBe(`Pack of 3${NB}strips (42${NB}tablets)`);
   });
 
