@@ -26,6 +26,9 @@ describe("Privacy policy: how long we keep each kind of data", () => {
     expect(personal.length).toBeGreaterThan(5);
     for (const e of personal) expect(items).toContain(e.notice);
     expect(section.textContent).toContain("within 6 months (180 days)");
+    expect(section.textContent).toContain(
+      "Encrypted backup copies of the database are kept for 7 days",
+    );
     expect(container.querySelector(".pending")).toBeNull();
     expect(findClaims(container.textContent!)).toEqual([]);
   });
