@@ -165,6 +165,7 @@ function ChannelRows({
         {googleOffered || profile.google ? (
           <GoogleRow
             connected={profile.google}
+            email={profile.email?.value ?? null}
             onDisconnected={() => onChanged({ ...profile, google: false })}
             onSignedOut={onSignedOut}
           />

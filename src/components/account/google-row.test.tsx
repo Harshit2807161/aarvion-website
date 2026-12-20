@@ -21,9 +21,9 @@ const flush = () =>
   act(async () => {
     for (let i = 0; i < 10; i++) await Promise.resolve();
   });
-function row(connected: boolean) {
+function row(connected: boolean, email: string | null = "asha@gmail.com") {
   const spies = { onDisconnected: vi.fn(), onSignedOut: vi.fn() };
-  render(<GoogleRow connected={connected} {...spies} />);
+  render(<GoogleRow connected={connected} email={email} {...spies} />);
   return spies;
 }
 
@@ -32,6 +32,16 @@ describe("GoogleRow", () => {
     row(false);
     expect(screen.getByText(C.googleOff)).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it.each([
+    ["asha@gmail.com", C.googleRelinkGmail],
+    ["Asha@GoogleMail.com", C.googleRelinkGmail],
+    ["asha@clinic.example", C.googleRelinkOther],
+    [null, C.googleRelinkOther],
+  ])("tells %s before Disconnect how Google could come back", (email, said) => {
+    row(true, email);
+    expect(screen.getByText(said)).toBeInTheDocument();
   });
 
   it("disconnects with a DELETE and says so", async () => {
@@ -44,7 +54,7 @@ describe("GoogleRow", () => {
       expect.objectContaining({ method: "DELETE" }),
     );
     expect(spies.onDisconnected).toHaveBeenCalledOnce();
-    expect(toast).toHaveBeenCalledWith(C.googleGone);
+    expect(toast).toHaveBeenCalledWith(`${C.googleGone} ${C.googleRelinkGmail}`);
   });
 
   it("explains a refusal without a verified email, and hands a 401 to the page", async () => {
