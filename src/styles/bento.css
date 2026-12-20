@@ -1,6 +1,6 @@
 /*
   Shop by category, static composition: port of design/prototype/css/site.css (v2) lines 284-327
-  (the bento), their 880px rules (2 columns) and 719px rules (phone), for
+  (the bento), their 2-column rules (880px there, 1100px here: four columns leave no room for text beside a pack) and 719px rules (phone), for
   src/components/home/category-bento.tsx. The scroll film's `.film .tile` rise arrives with Task 28
   and must use descendant selectors under the engine's root, never `html.measuring`.
   --space-sec comes from the single `.home` rule in quick-trust.css; width from --container-page.
@@ -31,7 +31,7 @@ a.tile:active .tile-in { transform: scale(0.98); }
 .tile-cardio .tile-name { font-size: var(--text-display-l); letter-spacing: var(--text-display-l--letter-spacing); }
 .tile-count { font: 600 0.9375rem/1.3 var(--font-mono); }
 .tile-list { font-size: var(--text-sm); color: var(--color-text-muted); max-width: 30ch; }
-.tile-list-short { display: none; font-size: var(--text-sm); color: var(--color-text-muted); max-width: 30ch; }
+.tile-brand { white-space: nowrap; }
 .tile-cardio .tile-list { color: var(--color-text-on-dark-muted); }
 .tile-go { position: absolute; right: 20px; top: 20px; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; box-shadow: inset 0 0 0 1px currentColor; transition: transform var(--duration-base) var(--ease-out); }
 .tile-cardio .tile-go { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4); }
@@ -40,15 +40,20 @@ a.tile:active .tile-in { transform: scale(0.98); }
 .tile-cardio .ta-1 { height: 40%; right: 30%; bottom: 20%; transform: rotate(-8deg); }
 .tile-cardio .ta-2 { height: 48%; right: 4%; bottom: 26%; transform: rotate(5deg); }
 .tile-cardio .ta-3 { height: 54%; right: 15%; bottom: -3%; }
-.tile-eye .ta { height: 70%; bottom: -6%; }
-.tile-eye .ta-1 { right: 30%; } .tile-eye .ta-2 { right: 14%; height: 64%; } .tile-eye .ta-3 { right: -1%; height: 60%; }
+/* the vw caps shrink the three packs with the tile, so they keep to its right half */
+.tile-eye .ta { height: min(70%, 10.5vw); bottom: -6%; }
+.tile-eye .ta-1 { right: 30%; } .tile-eye .ta-2 { right: 14%; height: min(64%, 9.6vw); } .tile-eye .ta-3 { right: -1%; height: min(60%, 9vw); }
+/* A small tile is text on the left, one pack on the right, at most these shares of its width, so
+   neither reaches the other; the pack starts below the 64px the arrow takes (owner, 2026-12-19). */
+:is(.tile-diab, .tile-resp, .tile-more) .ta-1 { max-width: 40%; object-fit: contain; object-position: right bottom; }
 .tile-diab .ta-1 { height: 66%; right: -4%; bottom: -8%; }
-.tile-more .ta-1 { height: 84%; right: 3%; bottom: -12%; }
-.tile-resp .ta-1 { height: 54%; right: -10%; bottom: -8%; }
+.tile-more .ta-1 { height: calc(112% - 78px); max-width: 37%; right: 3%; bottom: -12%; }
+.tile-resp .ta-1 { height: 54%; max-width: 46%; right: -10%; bottom: -8%; }
 .tile-diab .tile-text, .tile-resp .tile-text { max-width: 100%; padding-right: 52px; }
-.tile-resp :is(.tile-list, .tile-list-short) { color: var(--color-neutral-800); }
+:is(.tile-diab, .tile-resp) .tile-list { max-width: 88%; }
+.tile-resp .tile-list { color: var(--color-neutral-800); }
 .tile-diab .tile-name, .tile-resp .tile-name, .tile-more .tile-name { font-size: clamp(1.375rem, 1rem + 0.8vw, 1.875rem); }
-.tile-more .tile-text { max-width: 62%; padding-right: 0; }
+.tile-more .tile-text { max-width: 60%; padding-right: 0; }
 .tile-eye .tile-text { max-width: 42%; }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   a.tile:hover .tile-go { transform: translateX(3px); }
@@ -57,13 +62,14 @@ a.tile:active .tile-in { transform: scale(0.98); }
 .tile-soon { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 28px; padding: 18px 26px; border: 2px dashed var(--color-foil-400); color: var(--color-text-muted); }
 .tile-soon ul { display: flex; flex-wrap: wrap; gap: 8px 28px; font: 600 var(--text-title)/1.2 var(--font-display); letter-spacing: -0.015em; color: var(--color-neutral-600); }
 .tile-soon .tile-count { color: var(--color-ink); font-family: var(--font-sans); font-weight: 600; }
-@media (max-width: 880px) {
+@media (max-width: 1100px) {
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(190px, auto); }
   .tile-cardio { grid-column: 1 / 3; grid-row: auto; min-height: 300px; }
   .tile-eye { grid-column: 1 / 3; grid-row: auto; }
   .tile-diab, .tile-resp, .tile-span-1 { grid-column: auto; grid-row: auto; }
   .tile-span-2, .tile-span-4 { grid-column: 1 / -1; }
   .tile-soon { grid-column: 1 / -1; grid-row: auto; }
+  .tile-eye .ta { height: 70%; } .tile-eye .ta-2 { height: 64%; } .tile-eye .ta-3 { height: 60%; }
 }
 @media (max-width: 719px) {
   .bento { gap: 10px; grid-auto-rows: auto; }
@@ -77,10 +83,6 @@ a.tile:active .tile-in { transform: scale(0.98); }
   .tile-diab .tile-go, .tile-resp .tile-go, .tile-span-1 .tile-go { display: none; }
   .tile-diab .tile-name, .tile-resp .tile-name, .tile-more .tile-name { font-size: 1.375rem; }
   .tile-more .ta-1 { height: 52%; }
-  /* A half-width cell shows the short list (two families and the count, or a short shelf whole)
-     in full, never clamped: the tile grows to fit it above the art band. */
-  :is(.tile-diab, .tile-resp, .tile-span-1) .tile-list:has(+ .tile-list-short) { display: none; }
-  :is(.tile-diab, .tile-resp, .tile-span-1) .tile-list-short { display: block; }
   .tile-soon { flex-direction: column; align-items: flex-start; gap: 8px; }
   .tile-soon ul { font-size: 1.0625rem; gap: 6px 18px; }
   .tile-eye, .tile-diab, .tile-resp, .tile-more { min-height: 190px; }
@@ -92,5 +94,6 @@ a.tile:active .tile-in { transform: scale(0.98); }
      all three stay inside the tile (and its corners) at every phone width from 360px. */
   .tile-eye .tile-art { inset: auto 12px 12px; display: flex; justify-content: center; align-items: flex-end; gap: 6px; }
   .tile-eye .ta { position: static; min-width: 0; max-width: calc((100% - 12px) / 3); height: auto; max-height: 88px; }
-  .tile-diab .ta-1, .tile-resp .ta-1, .tile-span-1 .ta-1 { height: 96px; bottom: -10px; }
+  .tile-diab .ta-1, .tile-resp .ta-1, .tile-span-1 .ta-1 { height: 96px; max-width: none; bottom: -10px; }
+  :is(.tile-diab, .tile-resp) .tile-list { max-width: 30ch; }
 }

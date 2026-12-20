@@ -69,12 +69,20 @@ describe("CategoryBento (static composition, C3)", () => {
     );
   });
 
-  it("gives a long list a short twin for half-width phone tiles, and a short list none", () => {
-    const tiles = [...setup().querySelectorAll("a.tile")];
-    expect(tiles[2]!.querySelector(".tile-list-short")?.textContent).toBe(
-      "Vildage-M 50/500 and 50/1000, Glyciwin-M1, Glyciwin-M2 and 23 more",
-    );
-    expect(tiles[3]!.querySelector(".tile-list-short")).toBeNull();
+  it("names two brands at most on the small tiles, each kept whole", () => {
+    const tiles = [...setup().querySelectorAll("a.tile")].slice(2);
+    expect(tiles.map((t) => t.querySelector(".tile-list")?.textContent)).toEqual([
+      "Vildage-M, Glyciwin-M1 and more",
+      "Mucohelp, Erdogem and more",
+      "Dexmore-60, Qraft",
+      "Imecal-XT, Qcerin-50 and more",
+      "Silonice 8, Silonice D8",
+    ]);
+    expect([...tiles[0]!.querySelectorAll(".tile-brand")].map((b) => b.textContent)).toEqual([
+      "Vildage-M",
+      "Glyciwin-M1",
+      "and more",
+    ]);
   });
 
   it("draws the art as decorative images, in layout order", () => {
@@ -110,7 +118,9 @@ describe("CategoryBento (static composition, C3)", () => {
   it("has no coming-soon tile while every area is live, and lists them in a non-link tile otherwise", () => {
     expect(setup().querySelector(".tile-soon")).toBeNull();
     const soon = setup(
-      CATEGORY_LIST.map((c) => (c.slug === "urology" ? { ...c, status: "coming_soon" as const } : c)),
+      CATEGORY_LIST.map((c) =>
+        c.slug === "urology" ? { ...c, status: "coming_soon" as const } : c,
+      ),
     ).querySelector(".tile-soon");
     expect(soon?.tagName).toBe("DIV");
     expect(soon?.getAttribute("data-in")).toBe(".16 .37 out");
