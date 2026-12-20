@@ -17,6 +17,8 @@ export type LoginDialogProps = {
   returnFocusTo?: RefObject<HTMLElement | null>;
   /** False while SMS is off: the flow asks for an email only. */
   smsOffered?: boolean;
+  /** Offers "Continue with Google" (`googleSignInOffered()`). */
+  googleOffered?: boolean;
 };
 
 /** The flow's identifier field: the dialog opens on it, as the prototype does (`#dlg-mobile`). */
@@ -42,6 +44,7 @@ export function LoginDialog({
   next,
   returnFocusTo,
   smsOffered,
+  googleOffered,
 }: LoginDialogProps) {
   const router = useRouter();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -90,7 +93,13 @@ export function LoginDialog({
       initialFocus={identifierField}
       returnFocusTo={returnFocusTo}
     >
-      <LoginFlow mode="dialog" next={next} onDone={done} smsOffered={smsOffered} />
+      <LoginFlow
+        mode="dialog"
+        next={next}
+        onDone={done}
+        smsOffered={smsOffered}
+        googleOffered={googleOffered}
+      />
     </Overlay>
   );
 }

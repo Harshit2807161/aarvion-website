@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { NotFoundBody } from "@/components/shell/not-found-body";
 import { withStoreChrome } from "@/components/shell/store-chrome";
+import { googleSignInOffered } from "@/server/auth/google-config";
 import { smsOffered } from "@/server/notifications/sms-config";
 import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
@@ -16,5 +17,6 @@ export default async function NotFound() {
   return withStoreChrome(<NotFoundBody />, {
     onlinePayments: onlinePaymentsOffered(),
     smsOffered: smsOffered(),
+    googleOffered: googleSignInOffered(),
   });
 }

@@ -111,7 +111,14 @@ export async function verifyCode(
 
 /** Why a Google sign-in stopped (the callback's `?google=` word, or the finish route's error). */
 export type GoogleStop =
-  "cancelled" | "expired" | "failed" | "wait" | "staff" | "suspended" | "other_account";
+  | "cancelled"
+  | "expired"
+  | "failed"
+  | "wait"
+  | "staff"
+  | "suspended"
+  | "other_account"
+  | "unverified";
 
 /** This browser's waiting Google sign-in, or null when there is none (or on any failure). */
 export async function googlePending(): Promise<{
@@ -127,7 +134,7 @@ export async function googlePending(): Promise<{
   return { email, name: typeof name === "string" ? name : null, needsCode };
 }
 
-const GOOGLE_STOPS = ["expired", "staff", "suspended", "other_account"] as const;
+const GOOGLE_STOPS = ["expired", "staff", "suspended", "other_account", "unverified"] as const;
 
 /** Creates the account of a new customer Google proved; `google` when the sign-in must restart. */
 export async function finishGoogle(
@@ -138,7 +145,8 @@ export async function finishGoogle(
   });
   const stop = GOOGLE_STOPS.find((e) => e === r?.body?.error);
   if (stop) return { ok: false, error: "google", stop };
-  if (r?.body?.error === "email_code_required") return { ok: false, error: "google", stop: "failed" };
+  if (r?.body?.error === "email_code_required")
+    return { ok: false, error: "google", stop: "failed" };
   return verifyResult(r, signup);
 }
 

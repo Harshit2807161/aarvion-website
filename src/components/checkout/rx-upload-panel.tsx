@@ -30,9 +30,11 @@ export function UploadPanel({
   onCancel,
   focusOnLoad = false,
   smsOffered,
+  googleOffered,
 }: RxUploadFormProps & {
   /** Passed to the sign-in dialog: false while SMS is off. */
   smsOffered?: boolean;
+  googleOffered?: boolean;
   /** Focus the form's first control when it loads (it replaces a form whose Cancel had focus). */
   focusOnLoad?: boolean;
 }) {
@@ -64,7 +66,7 @@ export function UploadPanel({
     return (
       <>
         <Form onUploaded={onUploaded} onCancel={onCancel} />
-        <RxSignIn smsOffered={smsOffered} />
+        <RxSignIn smsOffered={smsOffered} googleOffered={googleOffered} />
       </>
     );
   }

@@ -76,6 +76,7 @@ export function CodeStep({
   idInputId,
   initialCode = "",
   smsOffered,
+  google = false,
 }: {
   /** Id prefix: "pg" on the page, "dlg" in the dialog. */
   p: string;
@@ -93,6 +94,8 @@ export function CodeStep({
   /** The code already in the boxes when the step opens (demo states only). */
   initialCode?: string;
   smsOffered: boolean;
+  /** The code also ties this browser's waiting Google sign-in (`google: true` on verify). */
+  google?: boolean;
 }) {
   const [code, setCode] = useState(initialCode);
   const [incomplete, setIncomplete] = useState(false);
@@ -116,7 +119,7 @@ export function CodeStep({
     verifying.current = true;
     setOp("verify");
     dispatch({ type: "verifyStart" });
-    const r = await verifyCode(s.channel, s.identifier, value, s.signup ?? undefined);
+    const r = await verifyCode(s.channel, s.identifier, value, s.signup ?? undefined, google);
     verifying.current = false;
     setOp(null);
     const t = Date.now();

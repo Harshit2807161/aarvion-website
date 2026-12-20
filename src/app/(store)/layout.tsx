@@ -1,4 +1,5 @@
 import { withStoreChrome } from "@/components/shell/store-chrome";
+import { googleSignInOffered } from "@/server/auth/google-config";
 import { smsOffered } from "@/server/notifications/sms-config";
 import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
@@ -11,5 +12,6 @@ export default async function StoreLayout({ children }: { children: React.ReactN
   return withStoreChrome(children, {
     onlinePayments: onlinePaymentsOffered(),
     smsOffered: smsOffered(),
+    googleOffered: googleSignInOffered(),
   });
 }

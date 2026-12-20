@@ -113,6 +113,8 @@ export const LOGIN_COPY = {
     suspended: "This account can’t be signed in to. Please contact customer care.",
     other_account:
       "This account is connected to a different Google account. Sign in with an email code instead.",
+    unverified:
+      "Google hasn’t confirmed this email address yet. Sign in with an email code instead.",
   },
 } as const;
 
