@@ -12,7 +12,7 @@ PRs ([project plan](plan/project-plan.md), Context, point 3); every ruling made 
 
 ## Current state
 
-**As of 2026-12-19, `main` is at #558. Everything the owner asked for is built and merged; nothing is
+**As of 2026-12-19, `main` is at #559. Everything the owner asked for is built and merged; nothing is
 deployed.** What is left before launch is the owner's: accounts, keys and the questions in the table
 below. What happened on 2026-12-19 (details in
 [review/2026-12-19-final-pass.md](review/2026-12-19-final-pass.md)):
@@ -355,7 +355,7 @@ what each phase carried.
 1. Read [AGENTS.md](../AGENTS.md), this page, [dev/README.md](dev/README.md) and the
    [project plan](plan/project-plan.md).
 2. See what changed since "Current state" was written:
-   `git fetch origin && git log --oneline origin/main` down to #558 (the last PR this page covers), `gh pr list --state open`, and
+   `git fetch origin && git log --oneline origin/main` down to #559 (the last PR this page covers), `gh pr list --state open`, and
    the `[Unreleased]` section of the CHANGELOG. Update "Current state" first if it is stale.
 3. Find each task's status by matching merged and open PR branch names against the task table
    (the plan names every branch), and read new rulings in `docs/decisions/rulings.md`. If you

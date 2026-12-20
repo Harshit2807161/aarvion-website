@@ -7,7 +7,8 @@ Inputs  assets/banners/store/{sacuwin,eye,rx,delivery}-scene.png   (1792x768, no
         assets/products/cutout/<slug>.webp                        (transparent pack cutouts)
 Outputs design/prototype/assets/banners/<scene>-{1792,1280,m}.webp  + <file>.json provenance sidecars
         assets/banners/provenance/<scene>-{1792,m}.webp.json   (the sidecars of the two served crops)
-        public/tiles/<slug>-upright.webp                        (the eye packs alone, for the category tile)
+        public/banners/<scene>-{1792,m}-<hash>.webp             (the served crops; <hash> goes in HASHES, src/lib/catalogue/banners.ts)
+        public/tiles/<slug>-upright-<hash>.webp                 (the eye packs alone, for the category tile: TILE_ART, home-model.ts)
         --review <dir>: full-size PNG composites with no crop, for inspection at 1:1
 
 Placement reuses the shadowed place() idea from scripts/composite_banners.py, with the shadow split in
@@ -251,6 +252,17 @@ def fit(img, path, budget=120_000):
     return q
 
 
+def serve(path, folder):
+    """Copy a raster into public/ under its content hash, replacing the last one: a new picture has a new
+    address, so no cache can serve the old one."""
+    folder.mkdir(parents=True, exist_ok=True)
+    data = path.read_bytes(); digest = hashlib.sha256(data).hexdigest()[:8]
+    for old in folder.glob(f"{path.stem}-????????.webp"):
+        old.unlink()
+    (folder / f"{path.stem}-{digest}.webp").write_bytes(data)
+    print(f"served {folder.name}/{path.stem}-{digest}.webp")
+
+
 OUT.mkdir(parents=True, exist_ok=True)
 report = []
 for name, job in JOBS.items():
@@ -280,8 +292,13 @@ if not ONLY or ONLY == "eye":
     TILES.mkdir(parents=True, exist_ok=True)
     for slug in UPRIGHT:
         p = cut(slug); p = p.resize((round(p.width * TILE_H / p.height), TILE_H), Image.LANCZOS)
-        f = TILES / f"{slug}-upright.webp"; p.save(f, "WEBP", quality=86, method=6)
-        report.append((f.name, p.size, f.stat().st_size, 86))
+        f = OUT / f"{slug}-upright.webp"; p.save(f, "WEBP", quality=86, method=6)
+        report.append((f.name, p.size, f.stat().st_size, 86)); serve(f, TILES); f.unlink()
+
+for name in JOBS:
+    if not ONLY or name == ONLY:
+        for tag in ("1792", "m"):
+            serve(OUT / f"{name}-{tag}.webp", ROOT / "public/banners")
 
 for r in report:
     print(f"{r[0]:22} {r[1][0]}x{r[1][1]:<5} {r[2]/1024:6.1f} KB  q{r[3]}")

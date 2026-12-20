@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROUTES } from "@/config/routes";
@@ -46,7 +47,11 @@ describe("bannerSlides, the banner fallback", () => {
       for (const file of [s.desktop.src, s.phone.src]) {
         const meta = JSON.parse(
           readFileSync(
-            path.join(root, "assets/banners/provenance", `${path.basename(file)}.json`),
+            path.join(
+              root,
+              "assets/banners/provenance",
+              `${path.basename(file).replace(/-[0-9a-f]{8}(?=\.webp$)/, "")}.json`,
+            ),
             "utf8",
           ),
         ) as {
@@ -88,10 +93,22 @@ describe("BANNER_SLIDES", () => {
 
   it("points at the shipped 1792 × 588 master and 840 × 472 phone crop of each scene", () => {
     for (const s of BANNER_SLIDES) {
-      expect(s.desktop).toEqual({ src: `/banners/${s.id}-1792.webp`, width: 1792, height: 588 });
-      expect(s.phone).toEqual({ src: `/banners/${s.id}-m.webp`, width: 840, height: 472 });
-      for (const src of [s.desktop.src, s.phone.src])
-        expect(existsSync(path.join(root, "public", src))).toBe(true);
+      expect(s.desktop).toMatchObject({ width: 1792, height: 588 });
+      expect(s.phone).toMatchObject({ width: 840, height: 472 });
+    }
+  });
+
+  it("names every raster by its content, so no cache can serve a replaced one", () => {
+    // Fails when a file changes without its name: use the names the composite script prints.
+    for (const s of BANNER_SLIDES) {
+      for (const [src, crop] of [
+        [s.desktop.src, "1792"],
+        [s.phone.src, "m"],
+      ] as const) {
+        const bytes = readFileSync(path.join(root, "public", src));
+        const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 8);
+        expect(src).toBe(`/banners/${s.id}-${crop}-${hash}.webp`);
+      }
     }
   });
 

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { publicCatalogue } from "../../../tests/helpers/catalogue";
@@ -113,15 +115,17 @@ describe("tileImage", () => {
   it("draws every Eye care pack upright, from the cutout in use", () => {
     // Fails when a photo is swapped: run scripts/composite_store_banners.py, then update TILE_ART.
     expect(eye.map((p) => tileImage(p).src)).toEqual([
-      "/tiles/sysnet-ultra-upright.webp",
-      "/tiles/hyloage-pg-upright.webp",
-      "/tiles/hyloage-upright.webp",
+      expect.stringMatching(/^\/tiles\/sysnet-ultra-upright-[0-9a-f]{8}\.webp$/),
+      expect.stringMatching(/^\/tiles\/hyloage-pg-upright-[0-9a-f]{8}\.webp$/),
+      expect.stringMatching(/^\/tiles\/hyloage-upright-[0-9a-f]{8}\.webp$/),
     ]);
   });
 
-  it("has the size each file really has", async () => {
+  it("has the size and the content hash each file really has", async () => {
     for (const art of Object.values(TILE_ART)) {
-      const { width, height } = await sharp(`public${art.src}`).metadata();
+      const bytes = readFileSync(`public${art.src}`);
+      expect(art.src).toContain(createHash("sha256").update(bytes).digest("hex").slice(0, 8));
+      const { width, height } = await sharp(bytes).metadata();
       expect({ width, height }, art.src).toEqual({ width: art.width, height: art.height });
     }
   });

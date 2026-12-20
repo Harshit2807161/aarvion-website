@@ -75,7 +75,7 @@ and the inactive `bemptor-180` (Win2Age). This runbook replaces any of them with
    ```
 
    The Eye care tile draws `hyloage`, `hyloage-pg` and `sysnet-ultra` upright from `public/tiles/`, made
-   by the same script as the banners: run it, then update `TILE_ART` (size and `from`) in
+   by the same script as the banners: run it, then update `TILE_ART` (`src`, size and `from`) in
    `src/lib/catalogue/home-model.ts`. Until then the tile shows the new photo as it is.
 7. Banners: if the product is in a banner (the Eye slide shows `hyloage`, `hyloage-pg` and
    `sysnet-ultra`), re-composite with
@@ -83,9 +83,11 @@ and the inactive `bemptor-180` (Win2Age). This runbook replaces any of them with
    `assets/banners/store/` are gitignored, so copy them from a checkout that has them and check
    their hash against a sidecar's `sceneSha256`; writes `design/prototype/assets/banners/*` and
    their `.json` sidecars, the served crops' sidecars in `assets/banners/provenance/`, and full-size composites into `<dir>` to look at). Keep only the scenes
-   you meant to change: `git checkout` the others' files. Then copy
-   the served pair **unchanged** into `public/banners/`: `<scene>-1792.webp` and
-   `<scene>-m.webp` (not the 1280, and never a `.json` sidecar: `public/` is downloadable). `scripts/public-provenance.test.ts` (in
+   you meant to change: `git checkout` the others' files. The script also
+   writes the served pair into `public/banners/` under a content hash, `<scene>-1792-<hash>.webp` and
+   `<scene>-m-<hash>.webp`, and prints the names: put the hashes in `HASHES`
+   (`src/lib/catalogue/banners.ts`). Never reuse a name, or browsers and the image optimiser keep the
+   old picture (not the 1280, and never a `.json` sidecar: `public/` is downloadable). `scripts/public-provenance.test.ts` (in
    `pnpm test:unit`) must pass: exact file set, sidecars with `generator`
    `scripts/composite_store_banners.py`, 1792 × 588 and 840 × 472, at most 120 KB each.
 8. Update the product's Photos column in `docs/dev/data.md`.

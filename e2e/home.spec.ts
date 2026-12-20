@@ -83,7 +83,7 @@ test.describe("home banner on a phone", () => {
     await expect(lead).toHaveAttribute("loading", "eager");
     await expect
       .poll(() => lead.evaluate((img: HTMLImageElement) => img.currentSrc))
-      .toContain("sacuwin-m.webp");
+      .toMatch(/sacuwin-m-[0-9a-f]{8}\.webp/);
   });
 });
 

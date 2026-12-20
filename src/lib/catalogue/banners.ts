@@ -19,10 +19,26 @@ export type BannerSlide = {
   phone: { src: string; width: 840; height: 472 };
 };
 
+/**
+ * The first 8 hex digits of each raster's SHA-256, which end its file name: a changed picture gets a
+ * new address, so no browser, CDN or image optimiser can go on serving the old one. Printed by
+ * scripts/composite_store_banners.py; `banners.test.ts` checks them against the files.
+ */
+const HASHES: Record<BannerSlide["id"], { desktop: string; phone: string }> = {
+  sacuwin: { desktop: "8345d5bd", phone: "906da435" },
+  eye: { desktop: "e131adca", phone: "19e803d8" },
+  rx: { desktop: "fad8151a", phone: "9a5c4cbd" },
+  delivery: { desktop: "410c850f", phone: "471ef09d" },
+};
+
 /** The two rasters of a scene in public/banners/ (provenance: assets/banners/provenance/). */
 const art = (id: BannerSlide["id"]) => ({
-  desktop: { src: `/banners/${id}-1792.webp`, width: 1792, height: 588 } as const,
-  phone: { src: `/banners/${id}-m.webp`, width: 840, height: 472 } as const,
+  desktop: {
+    src: `/banners/${id}-1792-${HASHES[id].desktop}.webp`,
+    width: 1792,
+    height: 588,
+  } as const,
+  phone: { src: `/banners/${id}-m-${HASHES[id].phone}.webp`, width: 840, height: 472 } as const,
 });
 
 /**
