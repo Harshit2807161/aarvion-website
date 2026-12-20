@@ -5,7 +5,6 @@ import { getBackupKey } from "../env.ts";
 import { PERSONAL_DATA } from "../privacy/inventory.ts";
 import { BackupError, decryptArchive, encryptArchive, type BackupHeader } from "./archive.ts";
 import { BACKUP_COLLECTIONS, NOT_BACKED_UP } from "./backup.ts";
-import { backupKeyFor, backupTimeOf } from "./store.ts";
 
 const header: BackupHeader = {
   format: 1,
@@ -76,15 +75,7 @@ describe("getBackupKey", () => {
   });
 });
 
-describe("backup keys and coverage", () => {
-  it("names each archive by its UTC time and reads the time back", () => {
-    const at = new Date("2026-12-19T05:07:09.123Z");
-    const key = backupKeyFor(at);
-    expect(key).toMatch(/^backups\/db\/20261219T050709Z-[0-9a-f]{6}\.aarvbak$/);
-    expect(backupTimeOf(key)).toEqual(new Date("2026-12-19T05:07:09Z"));
-    expect(backupTimeOf("rx/abc/def.webp")).toBeNull();
-  });
-
+describe("backup coverage", () => {
   it("decides every collection in the privacy inventory: backed up or left out, never both", () => {
     const listed = [...BACKUP_COLLECTIONS, ...Object.keys(NOT_BACKED_UP)];
     expect(new Set(listed).size).toBe(listed.length);

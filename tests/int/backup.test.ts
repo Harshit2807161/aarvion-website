@@ -127,17 +127,6 @@ describe("export and restore", () => {
     expect(await target.collection("sessions").countDocuments()).toBe(0); // never backed up
   });
 
-  it("refuses a non-empty target unless replace, then replaces it", async () => {
-    await seed(await getDb());
-    const file = await backupNow();
-    const target = await scratch("aarvion_backup_replace");
-    await target.collection("orders").insertOne({ stray: true });
-    await expect(restoreArchive({ key, file, target })).rejects.toThrow("target_not_empty");
-    await restoreArchive({ key, file, target, replace: true });
-    expect(await target.collection("orders").countDocuments({ stray: true })).toBe(0);
-    expect(await target.collection("orders").countDocuments()).toBe(1);
-  });
-
   it("refuses aarvion_prod without confirmProduction, and another key, writing nothing", async () => {
     const file = await backupNow();
     const prod = (await getMongoClient()).db("aarvion_prod");

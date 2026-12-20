@@ -74,15 +74,3 @@ After a key change, older archives still need the old key for their 7 days.
 3. Restore it into `aarvion_restore_drill`, time it, open a recent order in it, then drop the
    database.
 4. Record the date, how long it took and who did it in the launch issue.
-
-## If the job is not running
-
-- No archive for over an hour: look in the Vercel logs for `backup skipped` (no `BACKUP_KEY`) or
-  `route error` (`EnvError` for a malformed key), and check the project's Cron Jobs tab.
-- `backup snapshot unavailable` (a warning): the cluster refused a snapshot read, so each
-  collection was read on its own; the header says `per_collection`. Still a usable copy, but a
-  write during the run can show in one collection and not another.
-- `backup prune failed`: an old archive could not be deleted; the next run tries again. If it
-  keeps failing, delete archives older than 7 days by hand in the Blob dashboard (only under
-  `backups/db/`).
-- Run it by hand: `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/backup`.
