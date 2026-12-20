@@ -3,6 +3,7 @@ import { POLICY_VERSION } from "../../config/site.ts";
 import { appendAudit } from "../audit.ts";
 import { hitRateLimit, peekRateLimit, resetRateLimit } from "../security/rate-limit.ts";
 import { assertCodesOffered } from "../notifications/sms-config.ts";
+import { marketingConsent } from "../account/marketing.ts";
 import { deliverOtp } from "./deliver.ts";
 import { normalizeIdentifier, identifierKey, type Channel } from "./identifier.ts";
 import {
@@ -231,7 +232,7 @@ export async function verifyOtpAndLogin(i: {
       channel: id.channel,
       termsPrivacy: { version: CONSENT_VERSION, at: i.now },
       adult: { at: i.now },
-      marketing: { optedIn: i.signup.marketing, at: i.now },
+      marketing: marketingConsent(i.signup.marketing, i.now),
     },
   };
   const { user, created } = await findOrCreateUserByIdentifier(id, i.now, signup);

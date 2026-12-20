@@ -18,7 +18,8 @@ const STATUS_CHIP = {
   dead: "danger",
 } as const;
 
-type Props = { kind: "dead" } | { kind: "order"; number: string };
+/** `smsOffered` (false while SMS is off; the page reads it): an SMS row then offers no Resend. */
+type Props = ({ kind: "dead" } | { kind: "order"; number: string }) & { smsOffered?: boolean };
 type Said = { tone: "status" | "alert"; text: string };
 
 /**
@@ -200,6 +201,7 @@ function Panel(props: Props & { canAct: boolean }) {
                   <td>
                     <ResendCell
                       row={r}
+                      smsOff={r.channel === "sms" && props.smsOffered === false}
                       busy={sending === r.id}
                       locked={sending !== null}
                       ticked={ticked.has(r.id)}
@@ -249,6 +251,7 @@ function Panel(props: Props & { canAct: boolean }) {
 
 function ResendCell({
   row,
+  smsOff,
   busy,
   locked,
   ticked,
@@ -256,6 +259,8 @@ function ResendCell({
   onResend,
 }: {
   row: StaffNotificationRow;
+  /** An SMS while SMS is off: never resent (the server answers 409 `sms_off`). */
+  smsOff: boolean;
   busy: boolean;
   /** Another row's resend is in flight: one at a time. */
   locked: boolean;
@@ -265,6 +270,12 @@ function ResendCell({
 }) {
   if (row.resentAs) return <span className="muted">{COPY.resent}</span>;
   if (row.status !== "dead") return <span className="muted">–</span>;
+  if (smsOff)
+    return (
+      <span className="muted" title={COPY.cannotSmsOffHint}>
+        {COPY.cannotSmsOff}
+      </span>
+    );
   if (!row.canResend)
     return (
       <span className="muted" title={COPY.cannotHint}>
