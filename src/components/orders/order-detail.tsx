@@ -257,9 +257,11 @@ function Lines({ order }: { order: OrderView }) {
 
 function RxBox({ order }: { order: OrderView }) {
   const rx = order.rx;
-  // Rejected now, but approved when the order shipped: the timeline says so, and this box must agree.
-  const did = (key: string) => order.timeline.some((s) => s.key === key && s.state === "done");
-  const withdrawn = rx?.status === "rejected" && did("rx") && did("shipped");
+  // Rejected now, but approved when it counted (the order shipped, or was cancelled, before the
+  // approval was withdrawn): the timeline says so, and this box must agree. A revoke that held the
+  // order makes that step "rejected" (`orderTimeline`).
+  const withdrawn =
+    rx?.status === "rejected" && order.timeline.some((s) => s.key === "rx" && s.state === "done");
   const sent = order.status === "shipped" || order.status === "delivered";
   return (
     <div className="box">
