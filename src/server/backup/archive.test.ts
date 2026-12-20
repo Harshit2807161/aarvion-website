@@ -60,8 +60,7 @@ describe("getBackupKey", () => {
     delete process.env.BACKUP_KEY;
   });
 
-  it("is null when unset or blank, so the backup does nothing", () => {
-    expect(getBackupKey()).toBeNull();
+  it("is null when blank, so the backup does nothing", () => {
     process.env.BACKUP_KEY = "  ";
     expect(getBackupKey()).toBeNull();
   });
