@@ -580,3 +580,29 @@ describe("carry c: a network failure may still have signed in", () => {
     expect(loginReducer(s, { type: "sessionChecked", session: { name: null } })).toBe(s);
   });
 });
+
+describe("phone codes refused because SMS is off (403 phone_codes_off)", () => {
+  const offState = {
+    step: "id",
+    channel: "email",
+    raw: "",
+    error: LOGIN_COPY.phoneCodesOff,
+    busy: false,
+  };
+  it("a send, a resend or a verify goes back to an empty email field that says why", () => {
+    const sending = run([{ type: "input", raw: "9876543210" }, { type: "submitId" }]);
+    expect(loginReducer(sending, { type: "sendFail", error: "phone_codes_off", now: T })).toEqual(
+      offState,
+    );
+    expect(
+      loginReducer(resending(), { type: "sendFail", error: "phone_codes_off", now: T }),
+    ).toEqual(offState);
+    const verifying = loginReducer(codeStep(), { type: "verifyStart" });
+    expect(loginReducer(verifying, fail("phone_codes_off", T))).toEqual(offState);
+  });
+
+  it("the message names email and no network trouble", () => {
+    expect(LOGIN_COPY.phoneCodesOff).toMatch(/email/);
+    expect(LOGIN_COPY.phoneCodesOff).not.toBe(LOGIN_COPY.network);
+  });
+});

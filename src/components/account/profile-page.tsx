@@ -160,7 +160,9 @@ function ChannelRows({
           onSignedOut={onSignedOut}
         />
       </div>
-      <p className="small muted">{smsOffered ? C.channelsNote : C.channelsNoteEmail}</p>
+      <p className="small muted">
+        {smsOffered ? C.channelsNote : profile.email ? C.channelsNoteEmail : C.channelsNoteAddEmail}
+      </p>
     </section>
   );
 }

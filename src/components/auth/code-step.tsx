@@ -137,6 +137,7 @@ export function CodeStep({
     // Busy ignored every event but results, so the state the result lands on is predictable.
     const after = loginReducer({ ...s, busy: true, error: null }, fail);
     dispatch(fail);
+    if (after.step === "id") focus(`${p}-email`); // phone_codes_off: the email field says why
     const message = liveCodeMessage(after, t);
     if (message) announce(message);
   }
@@ -166,6 +167,7 @@ export function CodeStep({
       emailOnly: !smsOffered,
     });
     if (r.error === "delivery_failed") focus(idInputId);
+    if (r.error === "phone_codes_off") focus(`${p}-email`);
   }
 
   function change() {
