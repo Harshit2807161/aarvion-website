@@ -29,6 +29,7 @@ import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../help
 import { seedNotification } from "../helpers/notify";
 import { addVerifiedEmail, placeInput, seedShopper } from "../helpers/orders";
 import { lastOtpCode } from "../helpers/otp";
+import { runPnpm } from "../helpers/run-script";
 import { seedStaff } from "../helpers/staff";
 
 /**
@@ -164,6 +165,32 @@ describe("email codes", () => {
     expect(await res.json()).toMatchObject({ isNewUser: false });
     expect(res.headers.get("set-cookie")).not.toContain("Max-Age"); // a staff session
   });
+});
+
+describe("staff granted by phone", () => {
+  it("grantStaff refuses a staff role for a phone, writing nothing, and still lets one be demoted", async () => {
+    const before = await written();
+    const res = await grantStaff({ identifier: KNOWN, role: "admin", now: clock.now() });
+    expect(res).toEqual({ ok: false, error: "phone_sign_in_off" });
+    expect(await written()).toEqual(before);
+    expect(
+      await grantStaff({ identifier: KNOWN, role: "customer", now: clock.now() }),
+    ).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("`pnpm staff grant --id +91…` exits 1 with the code and a hint to grant by email", async () => {
+    const res = await runPnpm(
+      ["--silent", "staff", "grant", "--id", KNOWN, "--role", "admin", "--name", "Asha Rao"],
+      { ...process.env },
+    );
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("phone_sign_in_off");
+    expect(res.stderr).toContain("grant by email");
+    expect(res.stderr).not.toContain(KNOWN);
+    expect(await count(USERS_COLLECTION)).toBe(0);
+  }, 60_000);
 });
 
 describe("news consent", () => {

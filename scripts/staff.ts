@@ -126,6 +126,9 @@ main(argv[0] === "--" ? argv.slice(1) : argv)
   .catch((err: unknown) => {
     if (err instanceof Fail) {
       console.error(err.message);
+      if (err.message === "phone_sign_in_off") {
+        console.error("SMS is off (SMS_PROVIDER=none), so a phone cannot sign in: grant by email.");
+      }
       if (err.message === "bad_usage") console.error(USAGE);
     } else {
       // An unknown or malformed flag (parseArgs' ERR_PARSE_ARGS_*) is bad usage. Anything else:
