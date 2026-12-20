@@ -668,3 +668,12 @@ Shown only where online payment is on.
 Asked for by the owner; the exact words are new.
 
 - [ ] Small category tiles name two brands: "Vildage-M, Glyciwin-M1 and more", "Mucohelp, Erdogem and more", "Dexmore-60, Qraft", "Imecal-XT, Qcerin-50 and more", "Silonice 8, Silonice D8"
+
+## SMS wording the DLT rules need (2026-12-19), proposed, awaiting owner approval
+
+Not in the code yet: the code changes only after you approve, in the same PR that updates
+[the runbook](../dev/runbooks/register-sms-templates.md). Telecom rules allow two variables in a
+text (a third only with reasons on record), and the `shipped` SMS has four (order number, courier,
+AWB, link), so the DLT portal is likely to refuse it as written. Every other text has two.
+
+- [ ] SMS `shipped`, replacing "Aarvion: order {#var#} has shipped with {#var#}, AWB {#var#}. Details: {#var#}": "Aarvion: order {#var#} has shipped. Courier and AWB are on your order page: {#var#}". The courier and AWB stay in the email and on the order page. (This also changes the shipping policy line "we send you the courier’s name and tracking number by SMS or email", which stays true through the email; a customer with a phone number only reads them on the order page.)
