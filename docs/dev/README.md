@@ -30,6 +30,7 @@ Each runbook gives exact steps, commands, files touched, tests to run and the CH
 - [Resolve a payment mismatch](runbooks/resolve-a-payment-mismatch.md)
 - [An order out of stock after packing, or returned by the courier](runbooks/cancel-after-packing.md)
 - [Handle a privacy request (account deletion): `pnpm privacy`](runbooks/handle-a-privacy-request.md)
+- [Set up "Continue with Google" (owner: Google Cloud console, then Vercel)](runbooks/set-up-google-sign-in.md)
 
 ## Keeping these pages true
 

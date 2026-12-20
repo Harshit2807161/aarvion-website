@@ -51,7 +51,7 @@ refuses mocks whenever the database is `aarvion_prod`.
 | MSG91 (`MSG91_AUTH_KEY`, `MSG91_SENDER_ID`, `MSG91_TEMPLATES`; see [setup.md](setup.md)) | the live key, the DLT header and the registered template ids | unset with `SMS_PROVIDER=mock` (and in Production with `none`) |
 | Resend (`RESEND_API_KEY`, `EMAIL_FROM`, optional `EMAIL_REPLY_TO`) | the live key and a sender on the verified domain; `getDeps()` refuses an `@resend.dev` sender here | unset with `EMAIL_PROVIDER=mock`; with `resend`, a test key and the `onboarding@resend.dev` sender are allowed |
 | Razorpay (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) | live keys | test keys |
-| Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) | both from the production OAuth client, or neither (Google sign-in is off); one alone fails the gate | unset, with `GOOGLE_SIGN_IN_FAKE=1` for the test Google page (refused in production) |
+| Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) | both from the production OAuth client ([runbook](runbooks/set-up-google-sign-in.md)), or neither (Google sign-in is off); one alone fails the gate | unset, with `GOOGLE_SIGN_IN_FAKE=1` for the test Google page (refused in production) |
 | `ENQUIRY_INBOX` | `aarvionpharmaceuticals@gmail.com` (owner, handoff row 36): the inbox that receives bulk-order enquiries; required by the production gate | a team inbox, or unset: with `EMAIL_PROVIDER=mock` an enquiry email goes to the dev outbox (`bulk-enquiries@aarvion.test`), with `resend` it is skipped (`no_channel`) |
 
 `VERCEL_ENV` and `NODE_ENV` are set by the platform.

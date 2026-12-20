@@ -1,4 +1,6 @@
 import { GET as CALLBACK } from "@/app/api/auth/google/callback/route";
+import { POST as FINISH } from "@/app/api/auth/google/finish/route";
+import { GET as PENDING } from "@/app/api/auth/google/pending/route";
 import { GET as START } from "@/app/api/auth/google/start/route";
 import { fakeGoogleCode, type FakeGooglePerson } from "@/server/providers/fake-google";
 import { TEST_ORIGIN } from "./http";
@@ -46,6 +48,28 @@ export function googleBrowser(ip = "203.0.113.20") {
     async signIn(person: FakeGooglePerson, next?: string) {
       await this.start(next);
       return this.back(person);
+    },
+    pendingResponse: () => PENDING(get("/api/auth/google/pending")),
+    async pending() {
+      return (await (await this.pendingResponse()).json()) as {
+        pending: { email: string; name: string | null; needsCode: boolean } | null;
+      };
+    },
+    async finish(body: unknown, over: Record<string, string> = {}) {
+      return take(
+        await FINISH(
+          new Request(new URL("/api/auth/google/finish", TEST_ORIGIN), {
+            method: "POST",
+            headers: {
+              ...headers(),
+              origin: TEST_ORIGIN,
+              "content-type": "application/json",
+              ...over,
+            },
+            body: JSON.stringify(body),
+          }),
+        ),
+      );
     },
     take,
     signedIn: () => jar.has("__Host-aarv_sid"),

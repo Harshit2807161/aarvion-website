@@ -47,6 +47,11 @@ handoff row numbers). Tick them off here, in the PR or issue tracking the launch
   [Production gates](../deploy.md#production-gates). The gate runs inside Vercel's build (step 5):
   read its `vercel-build gate:` lines in the build log. **Never** run a production build on a
   laptop or export production secrets (`CRON_SECRET`, `OTP_PEPPER`, Razorpay, Blob) into a local shell.
+- Google sign-in: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` together in Production only
+  ([set-up-google-sign-in.md](set-up-google-sign-in.md)), after `pnpm db:indexes` has created
+  `users.googleSub_unique`, and only once the pages show Google on the account page (rulings,
+  "Sign in with Google"), or leave both unset to launch without it. `GOOGLE_SIGN_IN_FAKE` stays
+  unset there (Preview may use it).
 - Keep `ALLOW_MOCKS_IN_PROD_BUILD` unset in Production. Never share a Blob store, a database or a
   secret between scopes.
 - `NEXT_PUBLIC_VERCEL_BLOB_API_URL` and `VERCEL_BLOB_API_URL` stay **unset** in every scope: either
