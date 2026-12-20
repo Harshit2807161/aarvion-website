@@ -1,6 +1,8 @@
 /* Cart lines, receipt, cart page grid and the phone dock: ported from design/prototype/css/flows.css (Cart lines, Summary, Cart page, Dock, and the responsive rules they carry). .line-stepper is .line-stepper here (cart-control.css owns .qty); .empty* is empty.css; .cm, .mono and .price are base.css. */
+/* the one row and column are the well's own size: an auto row grew with a tall photo, so the photo's
+   84% was of itself and it spilled out below */
 .well {
-  position: relative; flex: none; display: grid; place-items: center; width: 88px; height: 88px; border-radius: 14px;
+  position: relative; flex: none; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 88px; height: 88px; border-radius: 14px;
   background: radial-gradient(130% 100% at 28% 10%, #ffffff 0%, #f1f3f2 32%, #dbe0dd 68%, #c7cec9 100%);
   box-shadow: var(--shadow-blister), var(--inset-shadow-blister);
 }

@@ -17,14 +17,17 @@ export function CartSummary({
   totals,
   kind,
   updating = false,
+  totalLabel = S.payable,
 }: {
   totals: CartTotals;
   kind: "full" | "mini";
   updating?: boolean;
+  /** What the total is called: an order that is no longer to be paid is not "payable". */
+  totalLabel?: string;
 }) {
   const payable = (
     <div className="sum-total">
-      <dt>{S.payable}</dt>
+      <dt>{totalLabel}</dt>
       <dd>
         <span className="dm" data-stamp>
           <Rupees paise={totals.payablePaise} />

@@ -31,7 +31,8 @@ const C = ORDER_COPY.cancel;
 function money(order: OrderView): string {
   if (order.payment.method === "cod") return C.nothingCharged;
   const amount = formatRupees(order.totals.payablePaise);
-  return order.payment.status === "paid" ? C.refund(amount) : C.maybePaid;
+  // A paid order on hold is `refund_pending`: the money was taken and goes back when it is cancelled.
+  return order.payment.status === "pending" ? C.maybePaid : C.refund(amount);
 }
 
 export function CancelDialog({

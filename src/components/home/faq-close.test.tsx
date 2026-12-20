@@ -1,7 +1,6 @@
 import { act, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ROUTES } from "@/config/routes";
-import { SITE_CONFIG } from "@/config/site";
 import { findClaims } from "../../../tests/helpers/claims";
 import { Close } from "./close";
 import { Faq } from "./faq";
@@ -46,7 +45,9 @@ describe("Faq (static composition, C3)", () => {
   });
 
   it("[C25] says every medicine is Rx only when the catalogue is all Rx", () => {
-    expect(answers(faq(true))[0]).toMatch(/^Yes\. Every medicine here is a prescription medicine\. /);
+    expect(answers(faq(true))[0]).toMatch(
+      /^Yes\. Every medicine here is a prescription medicine\. /,
+    );
     const mixed = answers(faq(false))[0] ?? "";
     expect(mixed).toMatch(/^Medicines marked Rx need one\. Upload a photo or PDF/);
     expect(mixed).not.toMatch(/every medicine/i);
@@ -55,15 +56,11 @@ describe("Faq (static composition, C3)", () => {
   it("names online payment and the refund only when online payments are live", () => {
     const on = answers(faq(true, true));
     expect(on[2]).toBe("Online through Razorpay, or cash on delivery for orders up to ₹5,000.");
-    expect(on[3]).toContain("and refund your payment");
+    expect(on[3]).toContain("and refund your payment if you paid online");
+    expect(on[3]).not.toContain("You pay when you place the order"); // untrue for cash on delivery
     const off = faq(true, false).textContent ?? "";
     expect(off).not.toMatch(/razorpay|online|refund|upi|card/i);
     expect(answers(faq(true, false))[2]).toBe("Cash on delivery, for orders up to ₹5,000.");
-  });
-
-  it("follows SITE_CONFIG.onlinePayments by default (false today)", () => {
-    expect(SITE_CONFIG.onlinePayments).toBe(false);
-    expect(render(<Faq allRx />).container.textContent).not.toMatch(/razorpay/i);
   });
 
   it("fails the Rx-universal check when the line is not gated on allRx", () => {
@@ -72,7 +69,12 @@ describe("Faq (static composition, C3)", () => {
   });
 
   it("makes no invented claims in any state", () => {
-    for (const [rx, pay] of [[true, true], [true, false], [false, true], [false, false]] as const) {
+    for (const [rx, pay] of [
+      [true, true],
+      [true, false],
+      [false, true],
+      [false, false],
+    ] as const) {
       expect(findClaims(faq(rx, pay).textContent ?? "", { allRx: rx })).toEqual([]);
     }
   });
@@ -150,7 +152,9 @@ describe("Close (static composition, C3)", () => {
     expect(search?.textContent).toBe("Search medicines");
     expect(search?.getAttribute("href")).toBe("#q");
     expect(search?.hasAttribute("data-search")).toBe(true);
-    expect(search?.classList.contains("btn-ghost") && search.classList.contains("btn-lg")).toBe(true);
+    expect(search?.classList.contains("btn-ghost") && search.classList.contains("btn-lg")).toBe(
+      true,
+    );
   });
 
   it("makes no invented claims", () => {

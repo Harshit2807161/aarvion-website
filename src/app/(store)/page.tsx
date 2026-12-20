@@ -9,6 +9,7 @@ import { QuickActions } from "@/components/home/quick-actions";
 import { TrustStrip } from "@/components/home/trust-strip";
 import { getCachedCategories, getCachedProducts } from "@/lib/catalogue/cached";
 import { homeModel } from "@/lib/catalogue/home-model";
+import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
 /**
  * The store home (v2 prototype index.html), in the prototype's order: banner, quick actions,
@@ -19,16 +20,17 @@ import { homeModel } from "@/lib/catalogue/home-model";
 export default async function Home() {
   const [products, categories] = await Promise.all([getCachedProducts(), getCachedCategories()]);
   const model = homeModel(products, categories);
+  const onlinePayments = onlinePaymentsOffered(); // what checkout offers, as the footer and the cart say
   return (
     <FilmRoot>
       <h1 className="sr-only">Aarvion Pharmaceuticals: buy Aarvion medicines online</h1>
-      <HeroBanner />
+      <HeroBanner onlinePayments={onlinePayments} />
       <QuickActions />
-      <TrustStrip />
+      <TrustStrip onlinePayments={onlinePayments} />
       <CategoryBento model={model} />
       <Rails model={model} />
-      <OrderingSteps />
-      <Faq allRx={model.allRx} />
+      <OrderingSteps onlinePayments={onlinePayments} />
+      <Faq allRx={model.allRx} onlinePayments={onlinePayments} />
       <Close />
     </FilmRoot>
   );

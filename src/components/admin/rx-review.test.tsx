@@ -428,6 +428,9 @@ describe("rejecting and revoking", () => {
       "AAR-2026-00041 is cancelled and ₹774 is refunded to the customer.",
       "AAR-2026-00042 is cancelled. It is not paid yet; a payment that arrives later is refunded.",
     ]);
+    expect(ask).toHaveTextContent(
+      "The customer gets a message for each order that is cancelled, and another when a refund is done. A payment that arrives later is refunded, with a message too. This cannot be undone.",
+    );
     expect(posts(fn)).toHaveLength(0);
     // "Not now" sends nothing and gives the focus back.
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
@@ -471,6 +474,7 @@ describe("rejecting and revoking", () => {
       { ...row, number: "AAR-2026-00052", method: "cod", paymentStatus: "pending" },
       { ...row, number: "AAR-2026-00053", status: "shipped", onReject: null },
       { ...row, number: "AAR-2026-00054", status: "cancelled", onReject: null },
+      { ...row, number: "AAR-2026-00055", status: "packed", onReject: "hold", method: "cod" },
     ];
     const fn = mockApi({
       view: () => ({ ...APPROVED, orders }),
@@ -481,7 +485,7 @@ describe("rejecting and revoking", () => {
     expect(screen.getByText("MMC 12345")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Revoke this approval?" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Doctor's name")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Other (explain in the note)"));
+    fireEvent.click(screen.getByLabelText("Illegible or blurry"));
     fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
     const ask = screen.getByRole("group", { name: "Revoke this approval?" });
     expect(
@@ -492,11 +496,58 @@ describe("rejecting and revoking", () => {
       "AAR-2026-00051 is already confirmed, so it goes on hold. If nothing is resolved in 7 days it is cancelled and refunded.",
       "AAR-2026-00052 is cancelled. It is cash on delivery, so nothing has been paid.",
       "AAR-2026-00053 is not changed (Shipped).",
+      "AAR-2026-00055 is already packed, so it goes on hold. If nothing is resolved in 7 days it is cancelled.",
     ]);
+    expect(ask).toHaveTextContent(
+      "The customer gets a message for each order that is cancelled or put on hold. Nothing is sent for an order that is not changed. This cannot be undone.",
+    );
     expect(posts(fn)).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Yes, revoke" }));
     await waitFor(() => expect(posts(fn)).toHaveLength(1));
-    expect(body(fn)).toEqual({ decision: "reject", from: "approved", reason: "other" });
+    expect(body(fn)).toEqual({ decision: "reject", from: "approved", reason: "unreadable" });
+  });
+
+  it("promises no message when every order has shipped", async () => {
+    const row = { ...APPROVED.orders[0]!, status: "shipped", onReject: null } as const;
+    mockApi({ view: () => ({ ...APPROVED, orders: [row] }) });
+    await mount();
+    await screen.findByText("Dr Anil Mehta");
+    fireEvent.click(screen.getByLabelText("Illegible or blurry"));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    const ask = screen.getByRole("group", { name: "Revoke this approval?" });
+    expect(ask).toHaveTextContent("The customer gets no message. This cannot be undone.");
+  });
+
+  it("the reason Other needs a note before the question, and sends it", async () => {
+    const fn = mockApi({
+      view: () => PENDING,
+      decide: () => json(200, { status: "rejected", revoked: false, cascade: EMPTY }),
+    });
+    await mount();
+    await screen.findByTestId("viewer");
+    fireEvent.click(screen.getByRole("tab", { name: "Reject" }));
+    fireEvent.click(screen.getByLabelText("Other (explain in the note)"));
+    const note = screen.getByLabelText("Note to the customer");
+    expect(note).toBeRequired();
+    const write = (value: string) => fireEvent.change(note, { target: { value } });
+    write("   ");
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(await screen.findByRole("group", { name: /problem/ })).toHaveTextContent(
+      "Explain the reason in the note.",
+    );
+    expect(note).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByRole("group", { name: "Reject this prescription?" })).toBeNull();
+    write("The page is torn.");
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    write(""); // emptied while the question is open: back to the form, nothing sent
+    fireEvent.click(screen.getByRole("button", { name: "Yes, reject" }));
+    expect(posts(fn)).toHaveLength(0);
+    expect(screen.queryByRole("group", { name: "Reject this prescription?" })).toBeNull();
+    write("The page is torn.");
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, reject" }));
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(body(fn)).toMatchObject({ reason: "other", note: "The page is torn." });
   });
 
   it("an expired approval says so", async () => {

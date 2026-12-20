@@ -304,7 +304,7 @@ index drift detection, Lighthouse CI and the deploy runbook) is built. What rema
 the [H17 owner checklist](runbooks/deploy-to-production.md#h17-owner-checklist) and the
 [backup, restore and alerting setup](runbooks/back-up-and-restore.md).
 
-- **Go-live: online payments.** `SITE_CONFIG.onlinePayments` (`src/config/site.ts`) is `false`, so
+- **Go-live: online payments.** Every page that names a payment method reads `onlinePaymentsOffered()`, the switch checkout uses (the home sections, terms, footer and cart), so they cannot disagree. `SITE_CONFIG.onlinePayments` (`src/config/site.ts`) is `false`, so
   the footer's payment line says only "Cash on delivery", and the terms of use offer only cash on
   delivery and name no online method. Once live Razorpay keys exist and prepaid checkout works
   (plan Stage 6), flip it to `true` in the same PR: the footer line then adds UPI, cards and
