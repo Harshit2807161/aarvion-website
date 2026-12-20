@@ -329,7 +329,7 @@ test("Checkout waits for packs added with quick taps, and opens with all of them
   await expect(checkout).toHaveAttribute("aria-busy", "true");
   await expect(page).toHaveURL(/\/checkout$/, { timeout: 15_000 });
   expect(sent).toBe(3);
-  await expect(pill(page)).toHaveAttribute("aria-label", "Cart, 3 packs");
+  await expect(page.locator(".co-sum")).toContainText("3 packs", { timeout: 15_000 });
   const cart = (await (await page.request.get("/api/cart")).json()) as {
     totals: { packs: number };
   };

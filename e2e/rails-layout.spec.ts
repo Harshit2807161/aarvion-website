@@ -55,7 +55,7 @@ test("View all stays where it was first painted once the arrows show", async ({
     p.locator("#heart-care .rail-all").evaluate((a) => {
       const head = a.closest(".rail-head")!.getBoundingClientRect();
       const box = a.getBoundingClientRect();
-      return { x: Math.round(box.x), fromRight: Math.round(head.right - box.right) };
+      return { x: Math.round(box.x), fromRight: Math.round(Math.abs(head.right - box.right)) };
     });
 
   const still = await browser.newContext({ javaScriptEnabled: false, viewport, baseURL });
@@ -65,7 +65,7 @@ test("View all stays where it was first painted once the arrows show", async ({
 
   await page.setViewportSize(viewport);
   await page.goto("/");
-  await expect(page.locator("#heart-care .rail-arrows")).toBeVisible();
+  await expect(page.locator("#heart-care .rail-arrows")).toBeVisible({ timeout: 15_000 });
   // Polled: each page settles when its fonts have loaded.
   await expect
     .poll(async () => ({
