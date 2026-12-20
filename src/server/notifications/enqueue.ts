@@ -6,6 +6,7 @@ import type { OrderDoc } from "../orders/orders.ts";
 import { RX_REJECTED_CANCEL_REASON, type OrderStatus } from "../orders/status.ts";
 import { isMockForbidden } from "../providers/guard.ts";
 import { enqueueNotification } from "./outbox.ts";
+import { smsOffered } from "./sms-config.ts";
 import {
   NOTIFY_CHANNELS,
   notifyTypeFor,
@@ -57,11 +58,14 @@ function orderVars(order: OrderDoc): NotifyVars {
  * The channels a message to `userId` can go on: those where the account has a verified phone or
  * email now, read in the caller's transaction. A phone-only customer gets no email row (and an
  * email-only one no SMS row): the sender would only skip it, and the staff Messages card listed it
- * as a waiting message that never goes anywhere (V3 m12). An erased account has no channel.
+ * as a waiting message that never goes anywhere (V3 m12). An erased account has no channel, and
+ * nobody has an SMS one while SMS is off: a phone-only customer's order then changes with no message.
  */
 async function channelsFor(userId: ObjectId, session: ClientSession): Promise<NotifyChannel[]> {
   const user = await findUserById(userId, { session });
-  return user ? NOTIFY_CHANNELS.filter((c) => verifiedDestination(user, c) !== null) : [];
+  if (!user) return [];
+  const channels = smsOffered() ? NOTIFY_CHANNELS : (["email"] as const);
+  return channels.filter((c) => verifiedDestination(user, c) !== null);
 }
 
 /**

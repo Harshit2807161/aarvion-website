@@ -1340,6 +1340,7 @@ export const ADMIN_COPY = {
     resendDone: "A copy was queued and will go out shortly.", // awaiting owner approval
     resendFailed: {
       not_dead: "This message is no longer failed. Refresh the list.",
+      sms_off: "SMS is turned off, so this message cannot be resent.", // NEW: awaiting owner approval
       stale: "This message is too old to resend.",
       already_resent: "This message was already resent.",
       resend_limit: "This message was resent three times already.",
