@@ -117,7 +117,7 @@ that attaches an event handler must be a `"use client"` module; keep pure helper
 
 With the mock providers, an OTP is not sent anywhere: `mockSms` and `mockEmail` write it to the
 `dev_outbox` collection (kept 24 h by a TTL index). Read it with the JSON route
-`GET /dev/outbox?to=<identifier>`.
+`GET /dev/outbox?to=<identifier>`. Opened in a browser it is a page: the newest login code large, older messages below; with any other `Accept` it is JSON.
 
 ```sh
 # send a code (mutations need a matching Origin and a JSON body)
