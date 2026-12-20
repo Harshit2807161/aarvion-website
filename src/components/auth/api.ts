@@ -25,7 +25,12 @@ export type SendResult =
   | {
       ok: false;
       error:
-        "invalid_identifier" | "resend_cooldown" | "rate_limited" | "delivery_failed" | "network";
+        | "invalid_identifier"
+        | "resend_cooldown"
+        | "rate_limited"
+        | "delivery_failed"
+        | "phone_codes_off"
+        | "network";
       retryAfterSec?: number;
     };
 
@@ -33,7 +38,13 @@ export type VerifyResult =
   | { ok: true; isNewUser: boolean; user: { name: string | null } }
   | {
       ok: false;
-      error: "invalid_code" | "too_many_attempts" | "rate_limited" | "signup_required" | "network";
+      error:
+        | "invalid_code"
+        | "too_many_attempts"
+        | "rate_limited"
+        | "signup_required"
+        | "phone_codes_off"
+        | "network";
       retryAfterSec?: number;
     };
 
@@ -55,12 +66,15 @@ const SEND_ERRORS = [
   "resend_cooldown",
   "rate_limited",
   "delivery_failed",
+  // 403: SMS is off (SMS_PROVIDER=none), as on a page loaded before the switch.
+  "phone_codes_off",
 ] as const;
 const VERIFY_ERRORS = [
   "invalid_code",
   "too_many_attempts",
   "rate_limited",
   "signup_required",
+  "phone_codes_off",
 ] as const;
 
 export async function sendCode(channel: Channel, identifier: string): Promise<SendResult> {

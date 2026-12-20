@@ -59,6 +59,7 @@ describe("sendCode", () => {
     [400, "invalid_identifier"],
     [429, "rate_limited"],
     [503, "delivery_failed"],
+    [403, "phone_codes_off"],
   ] as const)("%i %s maps through", async (status, error) => {
     mockFetch(reply(status, { error }));
     expect(await sendCode("phone", "x")).toMatchObject({ ok: false, error });
@@ -174,6 +175,16 @@ describe("verifyCode", () => {
     expect(await verifyCode("phone", "x", "1")).toEqual({ ok: false, error: "invalid_code" });
     mockFetch(reply(409, { error: "signup_required" }));
     expect(await verifyCode("phone", "x", "1")).toEqual({ ok: false, error: "signup_required" });
+  });
+
+  it("403 phone_codes_off (SMS is off) maps through, never as a network error", async () => {
+    mockFetch(reply(403, { error: "phone_codes_off" }));
+    expect(await verifyCode("phone", "x", "1")).toEqual({ ok: false, error: "phone_codes_off" });
+    mockFetch(reply(403, { error: "phone_codes_off" }));
+    expect(await verifyCode("phone", "x", "1", signup)).toEqual({
+      ok: false,
+      error: "phone_codes_off",
+    });
   });
 
   it("[C3] 429 rate_limited keeps retryAfterSec", async () => {
