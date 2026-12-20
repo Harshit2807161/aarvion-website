@@ -677,3 +677,11 @@ text (a third only with reasons on record), and the `shipped` SMS has four (orde
 AWB, link), so the DLT portal is likely to refuse it as written. Every other text has two.
 
 - [ ] SMS `shipped`, replacing "Aarvion: order {#var#} has shipped with {#var#}, AWB {#var#}. Details: {#var#}": "Aarvion: order {#var#} has shipped. Courier and AWB are on your order page: {#var#}". The courier and AWB stay in the email and on the order page. (This also changes the shipping policy line "we send you the courier’s name and tracking number by SMS or email", which stays true through the email; a customer with a phone number only reads them on the order page.)
+
+## Sign in with Google, staff audit labels (2026-12-20), awaiting owner approval
+
+The staff audit page names these two actions. They now cover Google as well as a phone or email.
+The customer wording for Google sign-in comes with the pages PR.
+
+- [ ] `account.channel_add`: "Sign-in method added" (was "Phone or email added")
+- [ ] `account.channel_change`: "Sign-in method changed" (was "Phone or email changed")
