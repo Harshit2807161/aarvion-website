@@ -17,7 +17,8 @@ deployed.** What is left before launch is the owner's: accounts, keys and the qu
 below. What happened on 2026-12-19 (details in
 [review/2026-12-19-final-pass.md](review/2026-12-19-final-pass.md)):
 
-- **Security review** of the whole codebase: nothing reportable; the dependency audit is clean (#529).
+- **Security review** of the whole codebase, then a second pass over everything changed since: nothing
+  reportable in either; the dependency audit is clean (#529). Not covered: live providers and hosting.
 - **Four testers drove every flow**; what they found is fixed (#532, #533, #534, #541, #542, #546).
 - **The owner's decisions are built:** legal details, policies and 6-month retention (#536, #540, #544);
   one admin role, and a rejected prescription cancels and refunds at once (#537, #538, #539, #543,

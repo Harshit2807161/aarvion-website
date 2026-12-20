@@ -41,6 +41,13 @@ CSP headers on `/admin`); a Preview with `ALLOW_MOCKS_IN_PROD_BUILD=1` must neve
 production database under another name; one known lockout (10 failed codes a day locks an identifier
 for 24 h, F11) is accepted.
 
+**Second pass, the same day (everything merged after 0504ce99 up to #553, and #554):** one reviewer, the
+same rules. **Result: 0 high, 0 medium.** Traced: the sale-unit price and the online discount, payment
+and refund around a rejected prescription, the single admin role on all 27 admin route files, the decision
+cascade, the enquiry acknowledgement email, customer order views, and the retention jobs. Both passes
+read code; neither ran the `/security-review` command end to end, and neither could check the live
+Razorpay, Resend, MSG91, Vercel or Atlas set-up.
+
 ## Vision testing (production builds, WebKit first because the owner uses Safari)
 
 Four testers drove the site with Playwright in WebKit (desktop 1440 and iPhone 14), Chromium and
