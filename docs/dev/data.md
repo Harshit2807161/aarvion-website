@@ -52,7 +52,7 @@ Top level (zod `CatalogueJson`, strict): `_comment` (optional), `defaultMrpPaise
 Current products: the per-product list, with MRP, pack and photo, is [docs/catalogue.md](../catalogue.md);
 `src/server/catalogue/catalogue-data.test.ts` pins `products.json` to the owner's list (the 51
 slugs, every MRP and therapy area, the 21 on the placeholder, Bemptor-180 inactive, every string
-through the claims screens). Price = MRP − ₹20.
+through the claims screens). MRPs are per strip or bottle; see [Prices](#prices) for the pack sold and its price.
 
 `sortOrder` within each category: the products listed before 2026-12-17 keep theirs (Sacuwin 0–2
 then Bemptor-R40 3 in cardiology, Vildage-M 50/500 20, the eye drops 25–28, Mucohelp 29); those
@@ -171,24 +171,23 @@ categories with `status` and `sortOrder`:
 
 - `saleUnit({ mrpPaise, packLabel })` in `src/server/catalogue/pricing.ts` is the only price
   function: `{ stripsPerPack, mrpPaise, unitPaise }` for one pack as sold (the MRP of the whole
-  pack, and MRP − 2000 paise), throwing `RangeError` for an MRP below 2100 or a non-integer, or for a
+  pack, and 70% of it rounded down to a whole rupee), throwing `RangeError` for an MRP below 2100 or a non-integer, or for a
   label it cannot read. Constants: `MIN_MRP_PAISE = 2100`, `DEFAULT_MRP_PAISE = 40400`.
 - `readPack(packLabel)` reads "Strip of N tablets|capsules" as N and the strips that reach 30
   (ceil(30 / N)); any label without "strip" is a single. `null` is a strip label it cannot read: the
   seed schema rejects it, the admin routes answer 400 `pack_unreadable`, and the public queries leave
-  such a product out until staff fix it (the staff table says "Fix the pack"). The strips are not
-  sold together yet: `stripsPerPack` is 1 until the 30-tablet minimum is switched on.
+  such a product out until staff fix it (the staff table says "Fix the pack").
+- A stored cart keeps its quantities and reads them as packs, at today's price.
 - An order line freezes the sale unit: `stripsPerPack`, `mrpPaise` (the whole pack's) and
   `unitPaise`. A line from before has no `stripsPerPack`, which reads as 1. Re-order matches a past
   line by its tablets (`reorderQty`), not its pack count.
 - The price is never stored. `toPublicProduct()` adds `pricePaise` at read time and strips
   `internalNotes`, `mrpSource`, `createdAt` and `updatedAt`.
-- `percentOff(mrpPaise) = Math.floor(200000 / mrpPaise)` sits beside it (0 above
-  ₹2,000, where `StampPrice` omits the tag); UI code
+- `PERCENT_OFF` (30) is the tag; UI code
   renders prices only through `StampPrice`, `PriceInline` or `Rupees`, and
-  `src/lib/price-source.test.ts` forbids `pricePaise`, `MRP_DISCOUNT_PAISE` or `- 2000` under
+  `src/lib/price-source.test.ts` forbids `pricePaise`, the old rule or inline discount maths under
   `src/app/**` and `src/components/**`.
-- `cartTotals(items)` (`cart-totals.ts`) totals a cart from each line's current MRP: `packs`, `mrpPaise`, `discountPaise` (MRP minus the packs' prices), the rule it was sold under (`discountPerPackPaise` 2000; `discountPercent` for an order sold on a percent), `deliveryPaise` (always 0) and `payablePaise` (the amount charged: the sum of `unitPaise × qty`). A bad MRP or a qty that is not a non-negative integer throws `RangeError`. Cart rules (10 per product, 20 per order) are pure code in `src/server/cart/rules.ts`; a cart stores slugs and quantities only, never a price.
+- `cartTotals(items)` (`cart-totals.ts`) totals a cart from each line's current MRP: `packs`, `mrpPaise`, `discountPaise` (MRP minus the packs' prices), the rule it was sold under (`discountPercent` 30; an order from before 2026-12-20 has `discountPerPackPaise` 2000 instead, and its receipt still says so), `deliveryPaise` (always 0) and `payablePaise` (the amount charged: the sum of `unitPaise × qty`). A bad MRP or a qty that is not a non-negative integer throws `RangeError`. Cart rules (10 per product, 20 per order) are pure code in `src/server/cart/rules.ts`; a cart stores slugs and quantities only, never a price.
 - Orders (O phase) will snapshot prices computed on the server; the browser is never trusted.
 
 ## Search
