@@ -103,6 +103,8 @@ describe("RxRejectInput", () => {
 
   it.each([
     { reason: "bad" },
+    { reason: "other" },
+    { reason: "other", note: "   " },
     { reason: "other", note: "" },
     { reason: "other", note: "x".repeat(501) },
     { reason: "other", extra: true },

@@ -648,3 +648,17 @@ Shown only where online payment is on.
 
 - [ ] On the Checkout link, also spoken, while the last cart changes are being saved: "Updating cart…"
 - If a change failed it shows a sentence already in use: "We couldn’t update your cart. Check your connection and try again."
+
+## Final check fixes (2026-12-19), awaiting owner approval
+
+- [ ] Order page, the total once nothing is left to pay: "Amount paid" (money was taken) or "Order total" (was "Total payable")
+- [ ] Order page, an approved return, after "Delivered on <date>.": "Your return is approved." then "A refund of ₹X to the account you paid from is due.", "We refunded ₹X to the account you paid from.", "We will hand back the ₹X you paid in cash.", "We will hand back any cash you paid on delivery." (cash not recorded) or "Your cash has been handed back."
+- [ ] Order page, an approval withdrawn later: "Approved for this order" with "We approved this prescription for this order and later withdrew the approval. This order is not affected, but the prescription can’t be used for new orders." (returned to sender: "... The prescription can’t be used for new orders."). An order the withdrawal held and that was then cancelled reads "Rejected" with the reason
+- [ ] Staff, reject question: "<order> is already packed, so it goes on hold. …"; "The customer gets a message for each order that is cancelled or put on hold, and another when a refund is done. A payment that arrives later is refunded, with a message too. Nothing is sent for an order that is not changed. This cannot be undone." (only the parts that apply); "The customer gets no message. This cannot be undone." (was "The customer gets one message for each order. …")
+- [ ] Staff, reason "Other": label "Note to the customer"; "Explain the reason in the note."
+- [ ] Staff, approved cash return: "The cash is not recorded as handed back yet. When the customer has it, mark it under Queues, COD return cash to hand back."; when its cash was never recorded as collected, "This order’s cash is not recorded as collected. If the customer paid, hand it back, then mark it under Queues, COD return cash to hand back."; "The cash has been handed back to the customer."
+- [ ] Shipping policy: "When it ships, we send you the courier’s name and tracking number by SMS or email."; "We do not promise a delivery time. Once you have the courier’s name and tracking number, you can ask the courier where your parcel is. Your order page shows the order’s status."
+- [ ] Complaints: a section "Who you are buying from" with the licence number and GSTIN, as on Contact
+- [ ] Account deletion: "Some records, such as order records, may have to be kept …" (was "invoices")
+- [ ] Qraft’s pack reads "200 ml bottle" (was "200 ml"), like the eye drops
+- [ ] Home FAQ, a rejected prescription, with online payment on: "... we cancel the order and refund your payment if you paid online. ..." (was "You pay when you place the order. ... and refund your payment.", untrue for cash on delivery)

@@ -1,5 +1,4 @@
 import { Icon } from "@/components/base/icon";
-import { SITE_CONFIG } from "@/config/site";
 import { FaqHashOpen } from "./faq-hash-open";
 
 /**
@@ -14,16 +13,10 @@ import { FaqHashOpen } from "./faq-hash-open";
  * Copy that depends on what is true today is gated, never claimed:
  * - [C25] the first answer says every medicine is a prescription medicine only when the live
  *   catalogue is all Rx (`allRx`, from `homeModel`); otherwise "Medicines marked Rx need one."
- * - payment: online payment is named only when `SITE_CONFIG.onlinePayments` is true, and the
+ * - payment: online payment is named only when checkout offers it (`onlinePaymentsOffered()`, from the page), and the
  *   rejected-prescription answer promises a refund only then (before that nothing is paid up front).
  */
-export function Faq({
-  allRx,
-  onlinePayments = SITE_CONFIG.onlinePayments,
-}: {
-  allRx: boolean;
-  onlinePayments?: boolean;
-}) {
+export function Faq({ allRx, onlinePayments }: { allRx: boolean; onlinePayments: boolean }) {
   const items: { id?: string; q: string; a: string }[] = [
     {
       q: "Do I need a prescription?",
@@ -42,7 +35,7 @@ export function Faq({
     {
       q: "What happens if my prescription is rejected?",
       a: onlinePayments
-        ? "You pay when you place the order. If the pharmacist can’t approve the prescription, we cancel the order and refund your payment. We tell you by SMS or email; the order page says why."
+        ? "If the pharmacist can’t approve the prescription, we cancel the order and refund your payment if you paid online. We tell you by SMS or email; the order page says why."
         : "If the pharmacist can’t approve the prescription, we cancel the order. We tell you by SMS or email; the order page says why.",
     },
     {

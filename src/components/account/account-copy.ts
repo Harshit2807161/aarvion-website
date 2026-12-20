@@ -143,7 +143,7 @@ export const ACCOUNT_COPY = {
   exportReady: "Your file is ready",
   deleteTitle: "Delete your account",
   deleteBody:
-    "We delete your profile, addresses and saved prescriptions. Some records, such as invoices, may have to be kept for as long as the law requires; we’ll tell you which.",
+    "We delete your profile, addresses and saved prescriptions. Some records, such as order records, may have to be kept for as long as the law requires; we’ll tell you which.",
   deleteButton: "Request deletion",
   deleteDialogTitle: "Delete your account?",
   // NEW: the plan's 30-day wording (owner question).

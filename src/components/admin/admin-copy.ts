@@ -151,6 +151,7 @@ export const ADMIN_COPY = {
       attest:
         "I checked that this prescription covers every medicine in the linked orders and names the patient.", // ruling (plan)
       noteLabel: "Note to the customer (optional)", // plan
+      noteLabelNeeded: "Note to the customer", // with the reason "Other"; awaiting owner approval
       // The note appears on the customer's Prescriptions page (src/components/rx/rx-list.tsx); no message carries it (V3 m8).
       noteHint:
         "The customer sees this on their Prescriptions page in their account. It is not sent as a message.", // awaiting owner approval
@@ -176,10 +177,27 @@ export const ADMIN_COPY = {
           `${n} is cancelled. It is not paid yet; a payment that arrives later is refunded.`,
         cancelCod: (n: string) =>
           `${n} is cancelled. It is cash on delivery, so nothing has been paid.`,
-        hold: (n: string, paid: boolean) =>
-          `${n} is already confirmed, so it goes on hold. If nothing is resolved in 7 days it is cancelled${paid ? " and refunded" : ""}.`,
+        hold: (n: string, status: string, paid: boolean) =>
+          `${n} is already ${status.toLowerCase()}, so it goes on hold. If nothing is resolved in 7 days it is cancelled${paid ? " and refunded" : ""}.`,
         stays: (n: string, status: string) => `${n} is not changed (${status}).`,
-        message: "The customer gets one message for each order. This cannot be undone.",
+        // What is sent, from the orders listed: a cancel or a hold sends one message, a refund
+        // another once it is done, and an order left as it is sends none.
+        message: (o: {
+          cancel: boolean;
+          hold: boolean;
+          refund: boolean;
+          late: boolean;
+          stays: boolean;
+        }) => {
+          const moved = [o.cancel && "cancelled", o.hold && "put on hold"].filter(Boolean);
+          if (moved.length === 0) return "The customer gets no message. This cannot be undone.";
+          const refund = o.refund ? ", and another when a refund is done" : "";
+          const late = o.late
+            ? " A payment that arrives later is refunded, with a message too."
+            : "";
+          const stays = o.stays ? " Nothing is sent for an order that is not changed." : "";
+          return `The customer gets a message for each order that is ${moved.join(" or ")}${refund}.${late}${stays} This cannot be undone.`;
+        },
         yesReject: "Yes, reject",
         yesRevoke: "Yes, revoke",
         back: "Not now",
@@ -194,6 +212,7 @@ export const ADMIN_COPY = {
         untilAfter: "Valid until cannot be more than 6 months after the prescription date.", // awaiting owner approval
         attest: "Tick the box to confirm you checked the prescription against the orders.", // prototype (reworded)
         reason: "Choose why the prescription is rejected.", // prototype
+        note: "Explain the reason in the note.", // awaiting owner approval
       },
       approveBlocked:
         "The file could not be shown, so this cannot be approved. Ask the customer for a new upload.", // awaiting owner approval (ruling: D17 review)
@@ -703,6 +722,13 @@ export const ADMIN_COPY = {
     cancelledBy: (who: string, why: string) => `Cancelled by ${who.toLowerCase()}: ${why}`, // awaiting owner approval
     returnTitle: "Return", // awaiting owner approval
     returnStates: { open: "Return open", approved: "Return approved", rejected: "Return rejected" }, // awaiting owner approval
+    // Beside an approved cash on delivery return: awaiting owner approval (final check)
+    returnCash: {
+      unrecorded:
+        "This order’s cash is not recorded as collected. If the customer paid, hand it back, then mark it under Queues, COD return cash to hand back.",
+      due: "The cash is not recorded as handed back yet. When the customer has it, mark it under Queues, COD return cash to hand back.",
+      done: "The cash has been handed back to the customer.",
+    },
     otherTitle: "Other orders from this customer", // awaiting owner approval
     duplicate: "Possible duplicate: same cart", // awaiting owner approval
     // Actions

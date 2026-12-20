@@ -78,10 +78,13 @@ export const RxApproveInput = z.strictObject({
 });
 export type RxApproveInput = z.infer<typeof RxApproveInput>;
 
-export const RxRejectInput = z.strictObject({
-  reason: z.enum(RX_REJECT_REASONS),
-  note: z.string().trim().min(1).max(500).optional(),
-});
+/** `other` says nothing by itself, so it needs the note. */
+export const RxRejectInput = z
+  .strictObject({
+    reason: z.enum(RX_REJECT_REASONS),
+    note: z.string().trim().min(1).max(500).optional(),
+  })
+  .refine((v) => v.reason !== "other" || v.note !== undefined, { path: ["note"] });
 export type RxRejectInput = z.infer<typeof RxRejectInput>;
 
 /**

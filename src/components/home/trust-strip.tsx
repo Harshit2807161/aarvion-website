@@ -1,17 +1,12 @@
 import { Icon, type IconName } from "@/components/base/icon";
-import { SITE_CONFIG } from "@/config/site";
 
 /**
  * The shipping-label trust strip. Copy is verbatim from the prototype except the last
- * subline, which is gated on `onlinePayments` (SITE_CONFIG): online payment stays hidden until
+ * subline, which is gated on `onlinePayments` (`onlinePaymentsOffered()`, from the page): online payment stays hidden until
  * live Razorpay keys exist, so the strip must not offer it before then. Styles:
  * src/styles/quick-trust.css.
  */
-export function TrustStrip({
-  onlinePayments = SITE_CONFIG.onlinePayments,
-}: {
-  onlinePayments?: boolean;
-}) {
+export function TrustStrip({ onlinePayments }: { onlinePayments: boolean }) {
   const items: readonly { icon: IconName; title: string; line: string }[] = [
     { icon: "shield", title: "Genuine medicines", line: "Straight from Aarvion" },
     { icon: "pharm", title: "Pharmacist-checked", line: "Every prescription, before packing" },

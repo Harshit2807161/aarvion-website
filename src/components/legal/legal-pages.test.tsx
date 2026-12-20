@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import ContactPage, { metadata as contactMetadata } from "@/app/(store)/contact/page";
 import ComplaintsPage from "@/app/(store)/legal/grievance/page";
 import PrescriptionPolicyPage from "@/app/(store)/legal/prescription-policy/page";
@@ -18,6 +18,11 @@ import {
   legalMetadata,
   Pending,
 } from "./legal-page";
+
+const offered = vi.hoisted(() => ({ online: false }));
+vi.mock("@/server/orders/payments-config", () => ({
+  onlinePaymentsOffered: () => offered.online,
+}));
 
 describe("formatPolicyDate", () => {
   it("prints an ISO date as day, month name and year, without Intl", () => {
@@ -222,14 +227,17 @@ describe("refund, shipping, prescription, complaints and contact pages", () => {
     expect(text).toContain("A cash on delivery order owes nothing");
   });
 
-  it("shipping: free delivery, ships after approval, COD up to ₹5,000, times pending", () => {
+  it("shipping: free delivery, ships after approval, COD up to ₹5,000, no delivery time promised", () => {
     const { container } = render(<ShippingPage />);
     const text = container.textContent!;
     expect(text).toContain("free on every order, to any valid 6-digit pincode in India");
     expect(text).toContain("only after a pharmacist approves its prescription");
-    expect(text).toContain("by SMS and email");
+    // What the shipped SMS and email both always carry (templates.ts): never a tracking link.
+    expect(text).toContain("the courier’s name and tracking number by SMS or email");
+    expect(text).not.toMatch(/tracking link/i);
+    expect(text).toContain("We do not promise a delivery time.");
     expect(text).toContain("up to ₹5,000");
-    expect(container.querySelectorAll(".pending").length).toBeGreaterThanOrEqual(1);
+    expect(container.querySelector(".pending")).toBeNull();
   });
 
   it("[C25] prescription: states the rule, never a claim about the catalogue", () => {
@@ -253,6 +261,8 @@ describe("refund, shipping, prescription, complaints and contact pages", () => {
     const text = container.textContent!;
     expect(text).toContain("AAR-YYMM-NNNNN");
     expect(text).not.toMatch(/officer|grievance/i);
+    expect(text).toContain(`Drug licence no.: ${SITE_CONFIG.drugLicenceNumbers!.join(", ")}`);
+    expect(text).toContain(`GSTIN: ${SITE_CONFIG.gstin}`);
     expect(container.querySelector(".pending")).toBeNull();
   });
 
@@ -362,7 +372,6 @@ describe("Terms of use", () => {
   });
 
   it("states the online discount only where online payment is on, and what a refund is", () => {
-    const was = SITE_CONFIG.onlinePayments;
     const text = () => {
       const { container, unmount } = render(<TermsPage />);
       const t = container.textContent!;
@@ -370,28 +379,27 @@ describe("Terms of use", () => {
       return t;
     };
     try {
-      SITE_CONFIG.onlinePayments = false;
+      offered.online = false;
       expect(text()).not.toContain("further 10%");
       expect(text()).toContain("A refund of an order is the amount you paid for it.");
-      SITE_CONFIG.onlinePayments = true;
+      offered.online = true;
       expect(text()).toContain("If you pay online, you get a further 10% off");
       expect(text()).toContain("This does not apply to cash on delivery.");
     } finally {
-      SITE_CONFIG.onlinePayments = was;
+      offered.online = false;
     }
   });
 
-  it("names online payment only once onlinePayments is on, as the footer does", () => {
+  it("names online payment only while checkout offers it, whatever SITE_CONFIG says", () => {
     const online = /Razorpay|UPI|cards|netbanking|pay online/i;
-    const was = SITE_CONFIG.onlinePayments;
     try {
-      SITE_CONFIG.onlinePayments = false;
+      offered.online = false;
       const cod = render(<TermsPage />).container.textContent!;
       expect(cod).toContain("You pay by cash on delivery, for orders up to ₹5,000.");
       expect(cod).toContain("Online payment is not available yet.");
       expect(cod).not.toMatch(online);
       cleanup();
-      SITE_CONFIG.onlinePayments = true;
+      offered.online = true;
       const live = render(<TermsPage />).container.textContent!;
       expect(live).toContain(
         "You can pay online through Razorpay (UPI, cards or netbanking), or by cash on delivery for orders up to ₹5,000.",
@@ -399,7 +407,7 @@ describe("Terms of use", () => {
       expect(live).toContain("If you pay online, you pay when you place the order.");
       expect(live).not.toContain("Online payment is not available yet");
     } finally {
-      SITE_CONFIG.onlinePayments = was;
+      offered.online = false;
     }
   });
 

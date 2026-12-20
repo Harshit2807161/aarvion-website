@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LegalPage, LegalSection, legalMetadata, Pending } from "@/components/legal/legal-page";
+import { LegalPage, LegalSection, legalMetadata } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
 
 const SUB = "Delivery charges, when an order ships, and how you pay.";
@@ -8,7 +8,8 @@ export const metadata = legalMetadata("Shipping", SUB);
 
 /**
  * /legal/shipping. No COD cap constant exists in the code yet, so "₹5,000" is written here;
- * move it to config when checkout adds one. Delivery times are not supplied, so they are Pending.
+ * move it to config when checkout adds one. No delivery time is promised (owner). The shipped SMS and
+ * email both carry the courier and the AWB; only an email may add a tracking link, so none is promised.
  */
 export default function ShippingPage() {
   return (
@@ -20,14 +21,15 @@ export default function ShippingPage() {
       <LegalSection title="When your order ships">
         <p>
           An order ships only after a pharmacist approves its prescription. When it ships, we send
-          you the courier’s name and a tracking link by SMS and email. See the{" "}
+          you the courier’s name and tracking number by SMS or email. See the{" "}
           <Link href={ROUTES.legal.prescription}>Prescription policy</Link>.
         </p>
       </LegalSection>
 
       <LegalSection title="Delivery times">
         <p>
-          How long delivery takes: <Pending />
+          We do not promise a delivery time. Once you have the courier’s name and tracking number,
+          you can ask the courier where your parcel is. Your order page shows the order’s status.
         </p>
       </LegalSection>
 

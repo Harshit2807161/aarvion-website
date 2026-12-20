@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROUTES } from "@/config/routes";
-import { SITE_CONFIG } from "@/config/site";
 import { findClaims } from "../../../tests/helpers/claims";
 import { BANNER_SLIDES, bannerSlides } from "./banners";
 
@@ -12,7 +11,8 @@ const seed = JSON.parse(readFileSync(path.join(root, "data/products.json"), "utf
 };
 const ALL = seed.products.map(({ slug }) => ({ slug }));
 const without = (slug: string) => ALL.filter((p) => p.slug !== slug);
-const ids = (products: { slug: string }[]) => bannerSlides(products).map((s) => s.id);
+const ids = (products: { slug: string }[]) =>
+  bannerSlides(products, { onlinePayments: false }).map((s) => s.id);
 
 describe("bannerSlides, the banner fallback", () => {
   it("shows all four for the full catalogue", () => {
@@ -70,7 +70,7 @@ describe("bannerSlides, the banner fallback", () => {
   it("never leads with a pack that is not Aarvion-printed", () => {
     const printer = new Map(seed.products.map((p) => [p.slug, p.imageSource]));
     for (const products of [ALL, ...ALL.map((p) => without(p.slug))]) {
-      const lead = bannerSlides(products)[0]!;
+      const lead = bannerSlides(products, { onlinePayments: false })[0]!;
       expect(lead.needs.filter((slug) => printer.get(slug) !== "aarvion")).toEqual([]);
     }
   });
@@ -112,8 +112,5 @@ describe("BANNER_SLIDES", () => {
       bannerSlides(ALL, { onlinePayments }).find((s) => s.id === "delivery")!.line;
     expect(line(false)).toBe("Cash on delivery available.");
     expect(line(true)).toBe("Pay online or cash on delivery.");
-    expect(BANNER_SLIDES.find((s) => s.id === "delivery")!.line).toBe(
-      line(SITE_CONFIG.onlinePayments),
-    );
   });
 });

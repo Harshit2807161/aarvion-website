@@ -7,7 +7,7 @@
 */
 .foot .wrap { width: min(var(--container-chrome), 100% - 2 * var(--spacing-gutter)); }
 .foot { background: var(--color-forest-900); color: var(--color-text-on-dark-muted); padding: 56px 0 28px; font-size: var(--text-sm); line-height: 1.5; }
-.foot-top { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(4, minmax(0, 1fr)); gap: 32px 40px; }
+.foot-top { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) max-content; gap: 32px 40px; }
 .foot-logo { display: grid; justify-items: start; gap: 8px; color: var(--color-white); }
 .foot-logo img { display: block; height: 52px; width: auto; } /* reversed logo on forest */
 .foot-about { margin-top: 18px; max-width: 34ch; text-wrap: pretty; }
@@ -20,9 +20,9 @@
 .foot-col .foot-dl { margin-top: 14px; }
 .foot-dl div { display: grid; gap: 1px; }
 .foot-dl dt { color: var(--color-text-on-dark-muted); font-size: var(--text-xs); }
-.foot-dl dd { color: var(--color-white); overflow-wrap: anywhere; }
+.foot-dl dd { color: var(--color-white); } /* a number or an address never breaks inside: its column makes room */
 .foot-legal { margin-top: 40px; padding-top: 24px; border-top: 1px dashed rgb(255 255 255 / 0.22); }
-.foot-legal .foot-dl { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 32px; }
+.foot-legal .foot-dl { display: flex; flex-wrap: wrap; gap: 16px 48px; } /* each takes the line it needs */
 .foot-pay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 24px; }
 .foot-pay-label { color: var(--color-white); font-weight: 500; margin-right: 2px; }
 .pay { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -30,7 +30,7 @@
 .foot-base { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid rgb(255 255 255 / 0.12); font-size: var(--text-xs); }
 
 @media (max-width: 1100px) {
-  .foot-top { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .foot-top { grid-template-columns: repeat(3, minmax(0, 1fr)) max-content; }
   .foot-brand { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 32px; }
   .foot-about { margin-top: 0; }
 }
@@ -39,5 +39,5 @@
   .foot-top { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
   .foot-brand { display: block; }
   .foot-about { margin-top: 14px; }
-  .foot-legal .foot-dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .foot-top > :last-child { grid-column: 1 / -1; } /* Contact: the email needs the whole width at 320px */
 }
