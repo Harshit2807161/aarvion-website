@@ -11,8 +11,9 @@ Why it is exact: DLT rejects an SMS whose text differs from the registered templ
 in `DLT_TEXT` (`src/server/notifications/templates.ts`) and the registered text must match
 character for character. To change a text you register a new template (days) and then change
 `DLT_TEXT` and this page in one PR (`runbook.test.ts` fails if the table below and `DLT_TEXT`
-drift apart). Only `otp` is needed to launch: the other ten are order updates, and an SMS without a
-template id is skipped while the email still goes.
+drift apart). None of this is needed to launch: the owner put it off on 2026-12-19, and the store
+runs on email alone with `SMS_PROVIDER=none` until step 5. Only `otp` is needed to turn SMS on: the
+other ten are order updates, and an SMS without a template id is skipped while the email still goes.
 
 ## 1. Before you start
 
@@ -174,6 +175,20 @@ blocked address.
    never retried, because the SMS may have gone.
 3. Changing any wording: update `DLT_TEXT`, the table above and `docs/owner/copy-approvals.md`
    together, register the new template, then swap its id in `MSG91_TEMPLATES`.
+
+## 5. Turn SMS on (from `SMS_PROVIDER=none`)
+
+1. In the Vercel scope, Preview first, set `SMS_PROVIDER=msg91` with `MSG91_AUTH_KEY`,
+   `MSG91_SENDER_ID` and `MSG91_TEMPLATES` (step 3). No code changes.
+2. **Redeploy** with a fresh build: static pages read the switch when they are built.
+3. Check: `/login` shows the Mobile tab, and step 4 passes. Existing email accounts add a phone on
+   `/account`. Orders placed from now on queue an SMS for accounts with a verified phone.
+4. Decide on `POLICY_VERSION` (`src/config/site.ts`): the privacy policy now names MSG91, a new
+   recipient of personal data. Customers who chose "by email" news while SMS was off have not agreed
+   to news by SMS.
+
+To turn it off again, set `SMS_PROVIDER=none` and redeploy: messages already queued as SMS are
+skipped, and an account with only a phone cannot sign in until it is back on.
 
 ## Sources (read 2026-12-19)
 

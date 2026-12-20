@@ -40,7 +40,8 @@ Do this on each database (`aarvion_preview`, `aarvion_prod`) after `pnpm db:inde
    (drop `--confirm-production` on Preview)
    It prints `created <userId> (o***@e***.com) role:admin` for a new person, or `updated …` if
    they already shopped with that email or phone. A new user has no verified email or phone yet.
-2. The owner signs in on the site with that email (or phone) and the OTP. The login is a staff
+2. The owner signs in on the site with that email (or phone) and the OTP. While SMS is off
+   (`SMS_PROVIDER=none`) always grant by **email**: a phone-only staff account cannot sign in. The login is a staff
    session (30 minutes idle, 12 hours absolute), and `/admin` opens the dashboard. A
    granted user skips sign-up, so no name or consent is collected from staff at first login.
 3. Check: `pnpm -s staff list` shows the id with `admin  active`.
