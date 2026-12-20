@@ -12,7 +12,10 @@
 .sugg-opt img { width: 44px; height: 44px; object-fit: contain; }
 .sugg-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sugg-name { font: 600 0.9375rem/1.25 var(--font-display); }
-.sugg-meta { font-size: var(--text-xs); line-height: 1.35; color: var(--color-text-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sugg-meta { display: grid; gap: 1px; font-size: var(--text-xs); line-height: 1.35; color: var(--color-text-muted); }
+/* the composition is what gets cut; the price is for the pack, so the pack always shows whole */
+.sugg-salt { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sugg-pack { color: var(--color-ink); }
 .sugg mark { background: var(--color-sand-200); color: inherit; border-radius: 3px; padding: 0 1px; }
 .sugg-empty { padding: 12px; font-size: var(--text-sm); color: var(--color-text-muted); }
-@media (max-width: 720px) { .sugg { max-height: 52vh; } .sugg-opt { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; } }
+@media (max-width: 720px) { .sugg { max-height: 52vh; } .sugg-opt { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; } .sugg-salt { -webkit-line-clamp: 1; } }

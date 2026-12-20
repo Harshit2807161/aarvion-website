@@ -72,6 +72,9 @@ bottom use commit SHAs.
 
 ### Fixed
 
+- Checkout no longer opens with fewer packs than the cart showed (signed in, quick taps, a slow connection): the link waits, busy, until the cart's requests are done, and stays with a message if one failed or after 10 s (`cartBusy`, `cartSettled` in `user-mode.ts`). Cart writes are sent `keepalive` (#553)
+- Search suggestions show the whole pack ("Pack of 5 strips (35 tablets)") beside the price on phones; only the composition is cut (#553)
+- The home rails' "View all" no longer moves 108 px when the arrows appear, so a tap while the page wakes up is not lost: the arrows come before it (#553)
 - Every page names the payment methods checkout offers: the home sections and the terms read `onlinePaymentsOffered()` like the footer and the cart, as a required prop (#554)
 - Order page: the total is "Amount paid" or "Order total" once nothing is left to pay; a held, paid order's cancel names the refund; an approved return says where the money is (`OrderView.return`); an approval withdrawn after shipping no longer shows as "Rejected"; a liquid keeps its "bottle" (`packDisplay` reads it from the label) (#554)
 - Staff: the product questions are centred and the table shows its photos; the reject question says which messages are sent and calls a packed order packed; the reason "Other" needs a note (form and `RxRejectInput`); a returned COD order says whether the cash was handed back (#554)

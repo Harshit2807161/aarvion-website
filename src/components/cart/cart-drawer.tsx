@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type MouseEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { buttonClass } from "@/components/base/button-class";
 import { Overlay } from "@/components/overlay/overlay";
 import { ROUTES } from "@/config/routes";
@@ -72,11 +72,6 @@ export function CartDrawer({ open, onOpenChange, returnFocusTo, known: given }: 
   const emptyRef = useRef<HTMLAnchorElement>(null);
   const onRemoveClick = useRemoveFocus(order, bodyRef, emptyRef);
   const close = () => onOpenChange(false);
-  // A plain click on Checkout closes the drawer first: a guest's goes on to the sign-in dialog.
-  const onFootClick = (e: MouseEvent<HTMLElement>) => {
-    const plain = e.button === 0 && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
-    if (plain && (e.target as Element).closest("[data-checkout]")) close();
-  };
 
   const hasLines = !loading && count > 0;
   return (
@@ -90,7 +85,7 @@ export function CartDrawer({ open, onOpenChange, returnFocusTo, known: given }: 
       returnFocusTo={returnFocusTo}
       footer={
         hasLines ? (
-          <div className="cart-drawer-foot" onClickCapture={onFootClick}>
+          <div className="cart-drawer-foot">
             {priced.length === 0 ? (
               <p className="sum-updating">{S.updating}</p>
             ) : (
@@ -108,6 +103,8 @@ export function CartDrawer({ open, onOpenChange, returnFocusTo, known: given }: 
                 signedIn={signedIn}
                 checkSession={mode === "unknown"}
                 returnFocusId={CART_PILL_ID}
+                // Not on the click: the drawer stays while Checkout waits for the cart.
+                onLeave={close}
                 className={buttonClass({ variant: "forest" })}
               >
                 {CART_COPY.page.checkout}

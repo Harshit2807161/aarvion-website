@@ -52,6 +52,10 @@ export const CART_COPY = {
     orderFull: `You’ve reached ${CART_LIMITS.perOrder} packs, the most one order can hold. Place this order, then start another.`,
     summaryTitle: "Order summary",
     checkout: "Checkout",
+    // NEW (owner approval needed): on Checkout while the last cart changes are still being saved.
+    checkoutWaiting: "Updating cart…",
+    // CartSync's own sentence. Not imported from there: the cart page must work without its chunk.
+    updateFailed: "We couldn’t update your cart. Check your connection and try again.",
     // Ruling (plan K): the receipt note while online payments are off.
     codNote: "Pay cash on delivery for orders up to ₹5,000.",
     // The prototype's notes, shown only once online payments are live.
