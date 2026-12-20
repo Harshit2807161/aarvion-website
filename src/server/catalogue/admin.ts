@@ -157,7 +157,7 @@ export function hasBannedClaims(texts: readonly (string | null | undefined)[]): 
 
 /**
  * Strict: any other field (photos, slug, schedule, sortOrder) is a 400. `expectedUpdatedAt` is the
- * `updatedAt` the screen was showing; an MRP change of more than 25%, or a label that changes the strips in a pack, also needs
+ * `updatedAt` the screen was showing; an MRP change of more than 25%, or a label that changes the strips or tablets in a pack, also needs
  * `confirmLargeMrpChange`. The key order is the order `fields` lists changes in the audit row.
  */
 export const ProductEditBody = z.strictObject({

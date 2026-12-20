@@ -284,6 +284,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
       dosageForm: "Tablet",
       composition: [{ ingredient: "Example ingredient", strength: "40 mg" }],
       category: "diabetology",
+      confirmLargeMrpChange: true,
     });
     expect(res.status).toBe(200);
     const doc = (await productDoc("bemptor-r40"))!;
@@ -450,6 +451,11 @@ describe("PATCH /api/admin/products/[slug]", () => {
     expect(await asked.json()).toEqual({ error: "confirm_required" });
     expect((await productDoc("bemptor-r40"))!.packLabel).toBe("Strip of 10 tablets");
     expect(await auditOf("product.update")).toHaveLength(0);
+
+    // 14 tablets is still 3 strips at the same price, but not the pack customers are shown.
+    expect((await patch("bemptor-r40", { ...body, packLabel: "Strip of 14 tablets" })).status).toBe(
+      409,
+    );
 
     const res = await patch("bemptor-r40", { ...body, confirmLargeMrpChange: true });
     expect(res.status).toBe(200);

@@ -1054,7 +1054,7 @@ export const ADMIN_COPY = {
       pack_unreadable:
         "Use Strip of 10 tablets (or capsules), Bottle of 30 tablets (or capsules), 10 ml or 30 g.", // awaiting owner approval
       confirm_required:
-        "That changes the MRP by more than 25%, or the strips in a pack. Confirm it, then save again.", // awaiting owner approval
+        "That changes the MRP by more than 25%, or what a pack holds. Confirm it, then save again.", // awaiting owner approval
       no_change: "Nothing was changed.", // awaiting owner approval
       not_found: "This product no longer exists. Reload the list.", // awaiting owner approval
       rate_limited: "Too many changes in a short time. Wait a few minutes, then try again.", // awaiting owner approval

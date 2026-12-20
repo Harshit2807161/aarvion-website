@@ -58,11 +58,13 @@ describe("StoreFooter", () => {
     expect(container.querySelector('a[href*="faq-win2age"]')).toBeNull();
   });
 
-  it("keeps About Aarvion as a placeholder, not a link", () => {
-    render(<StoreFooter categories={categories} />);
-    expect(screen.queryByRole("link", { name: /About Aarvion/ })).toBeNull();
-    const item = screen.getByText("About Aarvion").closest("li")!;
-    expect(item).toHaveTextContent("To be added");
+  it("holds no placeholder line: every item in its lists is a link", () => {
+    const { container } = render(<StoreFooter categories={categories} />);
+    const items = container.querySelectorAll("nav li");
+    expect(items.length).toBeGreaterThan(8);
+    for (const li of items) {
+      expect(li.querySelector("a"), li.textContent!).not.toBeNull();
+    }
   });
 
   it("shows the reversed logo, the about line, and the store name and city", () => {

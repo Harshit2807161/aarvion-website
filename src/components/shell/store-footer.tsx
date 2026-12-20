@@ -1,20 +1,8 @@
 import Link from "next/link";
 import { ROUTES } from "@/config/routes";
-import { LEGAL_PLACEHOLDER, legalValue, SITE_CONFIG, type SiteConfig } from "@/config/site";
+import { legalValue, SITE_CONFIG, type SiteConfig } from "@/config/site";
 import type { Category } from "@/server/catalogue/schema";
 import { Brand } from "./brand";
-
-/** A footer item whose page does not exist yet: the label with a "To be added" pill. */
-function Pending({ label }: { label: string }) {
-  return (
-    <li>
-      <span className="foot-tba">
-        {label}
-        <span className="tba">{LEGAL_PLACEHOLDER}</span>
-      </span>
-    </li>
-  );
-}
 
 function FootLink({ href, children }: { href: string; children: string }) {
   return (
@@ -88,7 +76,6 @@ export function StoreFooter({
             Company
           </h2>
           <ul>
-            <Pending label="About Aarvion" />
             <FootLink href={ROUTES.account}>Your account</FootLink>
             <FootLink href={ROUTES.contact}>Contact</FootLink>
           </ul>

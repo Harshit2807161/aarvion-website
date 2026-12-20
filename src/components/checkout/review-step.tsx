@@ -224,10 +224,9 @@ export function ReviewStep({
       if (r.error === "price_changed" && r.cart && r.cartRev !== undefined) {
         const prepaidTotals = r.prepaidTotals ?? null;
         const now = (method === "prepaid" && prepaidTotals) || r.cart.totals;
-        setNote({
-          text: C.priceChanged(formatRupees(now.payablePaise)),
-          changed: changedLines(view.cart, r.cart),
-        });
+        const changed = changedLines(view.cart, r.cart);
+        if (now === prepaidTotals && changed.length > 0) changed.push(C.linesBeforeOnline);
+        setNote({ text: C.priceChanged(formatRupees(now.payablePaise)), changed });
         return onRefused({
           kind: "price_changed",
           cart: r.cart,

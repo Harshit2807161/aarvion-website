@@ -22,12 +22,18 @@ describe("readPack", () => {
     expect(readPack(label)).toEqual({ strips, count, noun });
   });
 
-  it.each(["10 ml", "200 ml", "30 g", "Bottle of 30 tablets", "bottle of 60 Capsules"])(
-    "%s is sold singly",
-    (label) => {
-      expect(readPack(label)).toEqual({ strips: 1, count: 0, noun: "" });
-    },
-  );
+  it.each([
+    "10 ml",
+    "200 ml",
+    "30 g",
+    "2.5 ml",
+    "0.5 g",
+    "0.05 ml",
+    "Bottle of 30 tablets",
+    "bottle of 60 Capsules",
+  ])("%s is sold singly", (label) => {
+    expect(readPack(label)).toEqual({ strips: 1, count: 0, noun: "" });
+  });
 
   it.each([
     "Strip of ten tablets",
@@ -39,6 +45,14 @@ describe("readPack", () => {
     " Strip of 10 tablets",
     "10 tablets strip",
     "10 tablets",
+    "0 ml",
+    "0.0 ml",
+    ".5 ml",
+    "2.5",
+    "2,5 ml",
+    "2.5.1 ml",
+    "10 ml strip",
+    "2.5 tablets",
     "Blister of 10 tablets",
     "10 x 10 tablets",
     "Pack of 10 capsules",

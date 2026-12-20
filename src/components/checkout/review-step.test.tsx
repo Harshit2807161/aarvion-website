@@ -215,6 +215,7 @@ describe("ReviewStep", () => {
     const note = (await screen.findByText(/nothing has been ordered yet/)).closest("p")!;
     expect(note).toHaveTextContent("Sacuwin 100: Pack of 3 strips (30 tablets), ₹854 a pack.");
     expect(note).not.toHaveTextContent("Hyloage");
+    expect(note).not.toHaveTextContent("paying online"); // cash on delivery
   });
 
   it.each([

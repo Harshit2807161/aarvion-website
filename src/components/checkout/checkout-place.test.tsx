@@ -214,6 +214,9 @@ describe("payment and review in the page", () => {
     expect(note.closest("p")).toHaveTextContent(
       "Sacuwin 100: Pack of 3 strips (42 tablets), ₹1,050",
     );
+    expect(note.closest("p")).toHaveTextContent(
+      "These pack prices are before the 10% off for paying online. The total includes it.",
+    );
     expect(document.querySelector(".co-aside .sum-total")!.textContent).toContain("₹1,890");
     await click("Place order");
     expect(place.mock.lastCall![0]).toMatchObject({ cartRev: 4, expectedPayablePaise: 189_000 });
