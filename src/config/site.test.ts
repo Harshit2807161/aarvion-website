@@ -11,7 +11,7 @@ import {
   type SiteConfig,
 } from "./site";
 
-const CARE = { phone: "+91 11 0000 0000", email: "care@example.test", hours: "9 AM to 5 PM" };
+const CARE = { phone: "+91 11 0000 0000", email: "care@example.test" };
 const filled: SiteConfig = {
   ...SITE_CONFIG,
   drugLicenceNumbers: ["DL-1"],
@@ -33,7 +33,6 @@ describe("SITE_CONFIG", () => {
       customerCare: {
         phone: "+91 99119 70955",
         email: "aarvionpharmaceuticals@gmail.com",
-        hours: "9 AM to 5 PM",
       },
       onlinePayments: false,
     });

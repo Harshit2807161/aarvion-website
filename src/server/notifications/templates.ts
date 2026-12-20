@@ -298,7 +298,7 @@ export function renderEnquiryAck(e: { name: string }): {
   const paragraphs = [
     named ? `Hello ${first},` : "Hello,",
     "Thank you for your bulk-order enquiry. We will contact you on the mobile number or email address you gave.",
-    ...(care ? [`Customer care: ${care.email}, ${care.phone}, ${care.hours}.`] : []),
+    ...(care ? [`Customer care: ${care.email}, ${care.phone}.`] : []),
     "If you did not send this enquiry, you can ignore this email.",
   ];
   const html = layout(subject, paragraphs, [], ACK_FOOTER);

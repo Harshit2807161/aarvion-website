@@ -273,7 +273,7 @@ describe("refund, shipping, prescription, complaints and contact pages", () => {
     ["Complaints", ComplaintsPage],
     ["Refunds and cancellation", ReturnsCancellationPage],
     ["Privacy policy", PrivacyPage],
-  ] as const)("%s gives customer care's phone, email and hours, with no days", (_name, Page) => {
+  ] as const)("%s gives customer care's phone and email, with no hours or days", (_name, Page) => {
     const { container } = render(<Page />);
     expect(screen.getByRole("link", { name: "+91 99119 70955" })).toHaveAttribute(
       "href",
@@ -283,7 +283,7 @@ describe("refund, shipping, prescription, complaints and contact pages", () => {
       "href",
       "mailto:aarvionpharmaceuticals@gmail.com",
     );
-    expect(container.textContent).toContain("9 AM to 5 PM");
+    expect(container.textContent).not.toMatch(/\bHours\b|9 AM|5 PM/);
     expect(container.textContent).not.toMatch(
       /\b(Mon|Tues|Satur|Sun)day|weekday|working days? only/i,
     );

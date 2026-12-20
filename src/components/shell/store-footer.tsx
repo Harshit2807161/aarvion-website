@@ -101,10 +101,6 @@ export function StoreFooter({
               <dt>Email</dt>
               <dd>{legalValue(care?.email)}</dd>
             </div>
-            <div>
-              <dt>Hours</dt>
-              <dd>{legalValue(care?.hours)}</dd>
-            </div>
           </dl>
         </div>
       </div>
