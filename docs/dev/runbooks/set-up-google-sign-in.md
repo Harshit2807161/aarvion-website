@@ -6,7 +6,7 @@ breaks while you do this. Checked against Google's help pages on 2026-12-19; Goo
 menus from time to time, so if a name below has moved, look for the same words nearby.
 
 What customers get: on the sign-in page, the dialog and the checkout, "Continue with Google" next
-to the email code (the button comes with the pages change; until then the server side waits, off). We ask Google only for the person's name, email address and Google account id
+to the email code. We ask Google only for the person's name, email address and Google account id
 (`openid email profile`): never their contacts, files or photo, and we store no Google password or
 token.
 
@@ -83,6 +83,10 @@ To show "Aarvion Pharmaceuticals" and a logo on Google's screen, upload the squa
 **Verification Center**. Not needed to launch.
 
 ## 7. Put the values in Vercel
+
+**Not before the store's pages show "Continue with Google" and the account page shows the Google
+connection with Disconnect** (the sign-in pages change; see the handoff). Until then leave both
+values unset.
 
 Vercel, the project, **Settings**, **Environment Variables**, scope **Production** only:
 

@@ -15,6 +15,7 @@ import { ensureIndexes } from "@/server/db/indexes";
 import "@/server/db/register-all.ts";
 import { resetDepsForTests } from "@/server/deps";
 import { resetEnvForTests } from "@/server/env";
+import { readOutbox } from "@/server/providers/outbox";
 import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { DEFAULT_SIGNUP } from "../helpers/auth";
 import { installClock } from "../helpers/clock";
@@ -97,6 +98,9 @@ describe("an address Google does not prove", () => {
     expect(b.jar.has("__Host-aarv_google_next")).toBe(false);
     expect((await byEmail(outlook.email))?.googleSub).toBe("g-asha");
     expect(await (await getDb()).collection(GOOGLE_PENDING_COLLECTION).countDocuments()).toBe(0);
+    // A phished code cannot tie it silently: the account's own email is told (review M1).
+    const told = (await readOutbox(outlook.email)).map((m) => m.payload.subject);
+    expect(told).toContain("Google sign-in was connected to your Aarvion account");
 
     // From now on Google alone opens it, found by sub.
     const next = googleBrowser();
