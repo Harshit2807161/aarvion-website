@@ -87,6 +87,41 @@ test.describe("home banner on a phone", () => {
   });
 });
 
+test("no category tile's text or arrow sits on its packs, at any width", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.locator("#areas").scrollIntoViewIfNeeded();
+  for (const width of [360, 390, 721, 900, 1100, 1101, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    // Heart care's packs are tilted, so their boxes are wider than the packs: not measured here.
+    const hits = await page.locator("#areas a.tile:not(.tile-cardio)").evaluateAll((tiles) =>
+      tiles.flatMap((tile) => {
+        const packs = [...tile.querySelectorAll(".ta")].map((i) => i.getBoundingClientRect());
+        const on = (a: DOMRect) =>
+          a.width > 0 &&
+          packs.some(
+            (b) =>
+              a.left < b.right - 1 &&
+              b.left < a.right - 1 &&
+              a.top < b.bottom - 1 &&
+              b.top < a.bottom - 1,
+          );
+        const name = tile.querySelector(".tile-name")!.textContent;
+        const lines = [...tile.querySelectorAll(".tile-name, .tile-count, .tile-list")].flatMap(
+          (el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return [...range.getClientRects()];
+          },
+        );
+        const arrow = tile.querySelector(".tile-go")!.getBoundingClientRect();
+        return [lines.some(on) && `${name}: text`, on(arrow) && `${name}: arrow`].filter(Boolean);
+      }),
+    );
+    expect(hits, `at ${width}px`).toEqual([]);
+  }
+});
+
 test("the Eye care tile's three packs sit inside the tile on phones", async ({ page }) => {
   for (const width of [360, 430]) {
     await page.setViewportSize({ width, height: 800 });

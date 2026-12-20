@@ -565,8 +565,8 @@ Staff-facing unless noted; all awaiting owner approval. Strings are in `src/comp
 ## Build D1: legal details, policies and the enquiry acknowledgement (2026-12-19)
 
 Facts are the owner's (handoff rows 7, 23, 24, 36); the wording is new and awaits approval. Contractual: counsel may review.
-- [ ] Footer (`store-footer.tsx`): "Hours 9 AM to 5 PM"; "Drug licence no. WLF21B2025DL000397"; "GSTIN 07AROPK1998E1ZD"; the address reads "Aarvion Pharmaceuticals, New Delhi"; the link "Complaints" (was "Grievances"). Registered pharmacist and grievance officer are gone
-- [ ] Contact: sections "Customer care" (phone, email, hours), "Who you are buying from" (name, city, licence, GSTIN) and "Complaints"; the street address is gone
+- [ ] Footer (`store-footer.tsx`): "Hours 9 AM to 5 PM"; "Drug licence no. WLF21B2025DL000397"; "GSTIN 07AROPK1998E1ZD"; the address read "Aarvion Pharmaceuticals, New Delhi" (the full address is back since #557); the link "Complaints" (was "Grievances"). Registered pharmacist and grievance officer are gone
+- [ ] Contact: sections "Customer care" (phone, email, hours), "Who you are buying from" (name, city, licence, GSTIN) and "Complaints" (the street address went, and is back since #557)
 - [ ] Complaints (`/legal/grievance`): "Call or email customer care."; what to include; "If a medicine arrived damaged, wrong or expired, tell us within 48 hours of delivery."; "Complaints about your personal data": "Raise these the same way."
 - [ ] Privacy policy: who we are (licence, GSTIN), bulk-enquiry data, the named providers (MSG91, Resend, Vercel, MongoDB Atlas, Google, Razorpay), where data is stored, "We delete most personal data within 6 months (180 days)…" and one line per kind of data (`src/server/privacy/inventory.ts`)
 - [ ] Terms, "Liability and governing law": what we are responsible for, what we are not, the limit of the order's amount where the law allows one, the rights nothing limits (death or injury, fraud, a defective medicine, the Consumer Protection Act, 2019), Indian law, the courts at Delhi, and the consumer commission
@@ -662,3 +662,9 @@ Shown only where online payment is on.
 - [ ] Account deletion: "Some records, such as order records, may have to be kept …" (was "invoices")
 - [ ] Qraft’s pack reads "200 ml bottle" (was "200 ml"), like the eye drops
 - [ ] Home FAQ, a rejected prescription, with online payment on: "... we cancel the order and refund your payment if you paid online. ..." (was "You pay when you place the order. ... and refund your payment.", untrue for cash on delivery)
+
+## Owner's notes on the home page (2026-12-19, #557)
+
+Asked for by the owner; the exact words are new.
+
+- [ ] Small category tiles name two brands: "Vildage-M, Glyciwin-M1 and more", "Mucohelp, Erdogem and more", "Dexmore-60, Qraft", "Imecal-XT, Qcerin-50 and more", "Silonice 8, Silonice D8"

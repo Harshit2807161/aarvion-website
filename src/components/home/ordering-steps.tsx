@@ -153,7 +153,7 @@ export function OrderingSteps({ onlinePayments }: { onlinePayments: boolean }) {
                 </div>
                 <div>
                   <dt>From</dt>
-                  <dd>{`${SITE_CONFIG.storeName}, ${SITE_CONFIG.city}`}</dd>
+                  <dd>{`${SITE_CONFIG.storeName}, ${SITE_CONFIG.address.at(-1)}`}</dd>
                 </div>
                 <div>
                   <dt>Contents</dt>

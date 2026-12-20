@@ -53,13 +53,22 @@ export type BentoTile = {
   art: PublicProduct[];
   /** Products in the category (the tile's "5 medicines"). */
   count: number;
+  /** The two large tiles' list. */
   list: string;
-  /** The list for a half-width tile on a phone (shortTileList). */
-  listShort: string;
+  /** The small tiles' list, beside a pack and so kept short; null on the two large ones. */
+  brands: TileBrands | null;
 };
 
+/** The tiles with room for a longer list. */
+const LARGE_TILES: readonly string[] = ["tile-cardio", "tile-eye"];
+
 /** How many of the 4 columns each `tile-more` cell spans, for a row of 1 to 4 of them. */
-const MORE_SPANS: Record<number, readonly number[]> = { 1: [4], 2: [2, 2], 3: [1, 1, 2], 4: [1, 1, 1, 1] };
+const MORE_SPANS: Record<number, readonly number[]> = {
+  1: [4],
+  2: [2, 2],
+  3: [1, 1, 2],
+  4: [1, 1, 1, 1],
+};
 
 /**
  * [C26] The tiles: BENTO_LAYOUT's categories in its key order, then any other live category by
@@ -86,7 +95,7 @@ export function bentoTiles(model: HomeModel): BentoTile[] {
         art,
         count: products.length,
         list: tileList(products),
-        listShort: shortTileList(products),
+        brands: spec && LARGE_TILES.includes(spec.tile) ? null : tileBrands(products),
       };
     })
     .map((t, _i, all) => {
@@ -103,17 +112,28 @@ export function bentoTiles(model: HomeModel): BentoTile[] {
 const andList = (xs: string[]) =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
 
-/** A family as one phrase: "Sacuwin 50, 100 and 200" when every name is `${base} ${variantLabel}`. */
-function familyPhrase(family: PublicProduct[]): string {
+/** "Sacuwin" when every name of a strength family is `${base} ${variantLabel}`, else "". */
+function familyBase(family: PublicProduct[]): string {
   const [first] = family;
   const label = first?.variantLabel;
   const base = first && label ? first.name.slice(0, -(label.length + 1)) : "";
-  const collapses =
-    family.length > 1 &&
-    !!base &&
-    family.every((p) => p.variantLabel !== null && p.name === `${base} ${p.variantLabel}`);
-  if (!collapses) return family.map((p) => shortName(p.name)).join(", ");
+  return family.length > 1 && family.every((p) => p.name === `${base} ${p.variantLabel}`)
+    ? base
+    : "";
+}
+
+/** A family as one phrase: "Sacuwin 50, 100 and 200" when its names share a base. */
+function familyPhrase(family: PublicProduct[]): string {
+  const base = familyBase(family);
+  if (!base) return family.map((p) => shortName(p.name)).join(", ");
   return `${base} ${andList(family.map((p) => p.variantLabel!))}`;
+}
+
+/** The products grouped by `familySlug`, in shelf order. */
+function familiesOf(products: PublicProduct[]): PublicProduct[][] {
+  const index = new Map<string, PublicProduct[]>();
+  for (const p of products) index.set(p.familySlug, [...(index.get(p.familySlug) ?? []), p]);
+  return [...index.values()];
 }
 
 /** How many families a bento tile names before it says how many products are left. */
@@ -125,27 +145,25 @@ export const TILE_LIST_FAMILIES = 4;
  * rest is counted ("… and 21 more"), so a long shelf does not run over the tile's art.
  */
 export function tileList(products: PublicProduct[], maxFamilies = TILE_LIST_FAMILIES): string {
-  const families: PublicProduct[][] = [];
-  const index = new Map<string, PublicProduct[]>();
-  for (const p of products) {
-    let family = index.get(p.familySlug);
-    if (!family) index.set(p.familySlug, (family = []));
-    if (family.length === 0) families.push(family);
-    family.push(p);
-  }
+  const families = familiesOf(products);
   const named = families.slice(0, maxFamilies);
   const rest = families.slice(maxFamilies).reduce((n, f) => n + f.length, 0);
   const list = named.map(familyPhrase).join(", ");
   return rest > 0 ? `${list} and ${rest} more` : list;
 }
 
+export type TileBrands = { names: string[]; more: boolean };
+
 /**
- * The list for a half-width tile on a phone, about 160px wide: a shelf of up to three families
- * whole, else two families and the count of the rest, so the whole list fits without a clamp.
+ * A small tile's list: its first two brands, without strengths or the dosage form, and whether there
+ * are more ("Vildage-M, Glyciwin-M1 and more"). The count of medicines stands above it, so the rest is
+ * not counted again (owner, 2026-12-19: the longer lists ran over the packs).
  */
-export function shortTileList(products: PublicProduct[]): string {
-  const families = new Set(products.map((p) => p.familySlug)).size;
-  return tileList(products, families <= 3 ? 3 : 2);
+export function tileBrands(products: PublicProduct[]): TileBrands {
+  const families = familiesOf(products);
+  const brand = (f: PublicProduct[]) =>
+    familyBase(f) || shortName(f[0]!.name).replace(/ Oral Suspension$/, "");
+  return { names: families.slice(0, 2).map(brand), more: families.length > 2 };
 }
 
 /** How far (px) each rail rises into place as it scrolls in; the rails take them in turn. */

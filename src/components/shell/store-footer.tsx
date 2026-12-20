@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { ROUTES } from "@/config/routes";
 import { legalValue, SITE_CONFIG, type SiteConfig } from "@/config/site";
 import type { Category } from "@/server/catalogue/schema";
@@ -28,7 +29,7 @@ export function StoreFooter({
   config?: SiteConfig;
   onlinePayments?: boolean;
 }) {
-  const { storeName, city, copyrightYear, customerCare: care } = config;
+  const { storeName, address, copyrightYear, customerCare: care } = config;
   // Licence numbers may be several; print them as one comma-separated line.
   const licences = config.drugLicenceNumbers?.join(", ");
   return (
@@ -84,8 +85,12 @@ export function StoreFooter({
           <h2 className="foot-h">Contact</h2>
           <address>
             {storeName}
-            <br />
-            {city}
+            {address.map((line) => (
+              <Fragment key={line}>
+                <br />
+                {line}
+              </Fragment>
+            ))}
           </address>
           <dl className="foot-dl">
             <div>

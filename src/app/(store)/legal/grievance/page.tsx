@@ -27,7 +27,7 @@ export default function ComplaintsPage() {
 
       <LegalSection title="Who you are buying from">
         <p>
-          {SITE_CONFIG.storeName}, {SITE_CONFIG.city}
+          {SITE_CONFIG.storeName}, {SITE_CONFIG.address.join(" ")}
         </p>
         <LegalDetails />
       </LegalSection>

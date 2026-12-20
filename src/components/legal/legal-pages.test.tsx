@@ -167,7 +167,9 @@ describe("Privacy policy", () => {
   it("states consent, sharing and protection as built, with nothing left pending", () => {
     const { container } = render(<PrivacyPage />);
     const text = container.textContent!;
-    expect(text).toContain("The Aarvion store is run by Aarvion Pharmaceuticals, New Delhi.");
+    expect(text).toContain(
+      "The Aarvion store is run by Aarvion Pharmaceuticals, Plot No. 70, Second Floor, Functional Industrial Estate, Patparganj, New Delhi 110092.",
+    );
     expect(text).toContain("Drug licence no.: WLF21B2025DL000397");
     expect(text).toContain("off by default");
     expect(text).toContain("not stored by Aarvion");
@@ -287,12 +289,15 @@ describe("refund, shipping, prescription, complaints and contact pages", () => {
     );
   });
 
-  it("contact: the licence, the GSTIN, no postal address, a Complaints link", () => {
+  it("contact: the address, the licence, the GSTIN, a Complaints link", () => {
     expect(contactMetadata.title).toBe("Contact");
     const { container } = render(<ContactPage />);
     expect(container.textContent).toContain("Drug licence no.: WLF21B2025DL000397");
     expect(container.textContent).toContain("GSTIN: 07AROPK1998E1ZD");
-    expect(container.textContent).not.toMatch(/Plot No|retail licence/i);
+    expect(container.textContent).toContain(
+      "Aarvion Pharmaceuticals, Plot No. 70, Second Floor, Functional Industrial Estate, Patparganj, New Delhi 110092",
+    );
+    expect(container.textContent).not.toMatch(/retail licence/i);
     expect(container.querySelector(".pending")).toBeNull();
     expect(container.textContent).toContain("For an order question, include your order number.");
     expect(screen.getByRole("link", { name: "Complaints" }).getAttribute("href")).toBe(

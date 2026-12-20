@@ -12,7 +12,7 @@ PRs ([project plan](plan/project-plan.md), Context, point 3); every ruling made 
 
 ## Current state
 
-**As of 2026-12-19, `main` is at #555. Everything the owner asked for is built and merged; nothing is
+**As of 2026-12-19, `main` is at #557. Everything the owner asked for is built and merged; nothing is
 deployed.** What is left before launch is the owner's: accounts, keys and the questions in the table
 below. What happened on 2026-12-19 (details in
 [review/2026-12-19-final-pass.md](review/2026-12-19-final-pass.md)):
@@ -38,8 +38,8 @@ The owner answered the launch questions after talking to counsel in India.
   the GST invoice** (row 8).
 - **Shown on the site (row 7):** drug licence number `WLF21B2025DL000397`, GSTIN `07AROPK1998E1ZD`,
   customer care `aarvionpharmaceuticals@gmail.com`, `+91 99119 70955`, 9 AM to 5 PM. **Not shown**
-  (counsel: not required): a pharmacist's name or registration, a grievance officer, the registered
-  business name and address. To check with counsel: the `WLF21B` prefix usually marks a wholesale
+  (counsel: not required): a pharmacist's name or registration, a grievance officer. The store's address
+  (Plot No. 70, Patparganj) **is shown** (owner, later the same day). To check with counsel: the `WLF21B` prefix usually marks a wholesale
   licence (Form 21B); online retail to patients normally runs on retail licences (Forms 20 and 21).
 - **Razorpay KYC is done** (row 6).
 - **Retention (row 23):** keep personal data up to 6 months (longer only where a law requires it);
@@ -249,7 +249,7 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 4 | Vercel Pro team, linked to GitHub | Hobby is non-commercial. Also (Lighthouse CI, `docs/dev/ci.md`): keep Git Fork Protection on and never authorize a fork deployment without reading its `.github/` diff; create a separate bypass secret for Lighthouse (not the one exposed to deployments) as `LHCI_BYPASS_SECRET` in a GitHub Environment named `lighthouse` whose deployment branches are the default branch only (not a repository secret); set the variable `LIGHTHOUSE_PREVIEW_HOST_SUFFIX` (`-<team-slug>.vercel.app`) | previews and deploy |
 | 5 | MongoDB Atlas, Mumbai; then seed each Vercel database with `pnpm db:indexes && pnpm seed` (**Preview first**, since the `(store)` layout reads the catalogue for the footer; `aarvion_prod` before the first deploy) | every build reads the catalogue (the footer's categories), so an unseeded scope fails closed | previews and deploy |
 | 6 | ~~Razorpay KYC~~ **KYC done (owner, 2026-12-19).** At deploy: live keys in Production, **automatic capture** on, and a webhook to `/api/payments/webhook` (events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`, `refund.failed`) with its secret in `RAZORPAY_WEBHOOK_SECRET` ([setup](dev/setup.md)) | online payments | prepaid checkout |
-| 7 | **Decided 2026-12-19:** show drug licence `WLF21B2025DL000397`, GSTIN `07AROPK1998E1ZD` and customer care (`aarvionpharmaceuticals@gmail.com`, `+91 99119 70955`, 9 AM to 5 PM); **do not show** a pharmacist, a grievance officer or the registered business name/address; **Built (D1).** The pack's marketer address stays on product pages only (a Legal Metrology declaration printed on the packs). **Confirmed 2026-12-19 (owner): Aarvion may sell these medicines at retail online.** If the retail licence (Forms 20 and 21) has its own number, send it: the number shown has a prefix usually used for wholesale (Form 21B). Background: **ask counsel whether Aarvion also holds Forms 20 and 21:** the Delhi drugs department's own pages describe Form 21B as a wholesale licence for Schedule C and C(1) drugs, and Forms 20 and 21 as the retail licences ([source](https://drugs.delhi.gov.in/drugs/procedures-obtaining-licences)) | legal display; the H4 gate | launch |
+| 7 | **Decided 2026-12-19:** show drug licence `WLF21B2025DL000397`, GSTIN `07AROPK1998E1ZD` and customer care (`aarvionpharmaceuticals@gmail.com`, `+91 99119 70955`, 9 AM to 5 PM); **do not show** a pharmacist or a grievance officer; **Built (D1).** **The store's address is shown** in the footer, contact, complaints, terms, privacy and product pages (owner, later on 2026-12-19: #557 put it back). **Confirmed 2026-12-19 (owner): Aarvion may sell these medicines at retail online.** If the retail licence (Forms 20 and 21) has its own number, send it: the number shown has a prefix usually used for wholesale (Form 21B). Background: **ask counsel whether Aarvion also holds Forms 20 and 21:** the Delhi drugs department's own pages describe Form 21B as a wholesale licence for Schedule C and C(1) drugs, and Forms 20 and 21 as the retail licences ([source](https://drugs.delhi.gov.in/drugs/procedures-obtaining-licences)) | legal display; the H4 gate | launch |
 | 8 | **Seller decided 2026-12-19: Aarvion.** **Pending (owner, not blocking launch):** HSN code and GST rate per product from the CA; the D23 invoice build waits for them | invoices | order invoices (D23) |
 | 9 | **Decided 2026-12-19: model (a)**, Aarvion holds the drug licence and sells directly (see row 7's licence note) | compliance | — |
 | 10 | Check scroll film and banner carousel smoothness on a mid-range Android phone and a Retina Mac | no device harness here | home finish |
@@ -355,7 +355,7 @@ what each phase carried.
 1. Read [AGENTS.md](../AGENTS.md), this page, [dev/README.md](dev/README.md) and the
    [project plan](plan/project-plan.md).
 2. See what changed since "Current state" was written:
-   `git fetch origin && git log --oneline origin/main` down to #555 (the last PR this page covers), `gh pr list --state open`, and
+   `git fetch origin && git log --oneline origin/main` down to #557 (the last PR this page covers), `gh pr list --state open`, and
    the `[Unreleased]` section of the CHANGELOG. Update "Current state" first if it is stale.
 3. Find each task's status by matching merged and open PR branch names against the task table
    (the plan names every branch), and read new rulings in `docs/decisions/rulings.md`. If you

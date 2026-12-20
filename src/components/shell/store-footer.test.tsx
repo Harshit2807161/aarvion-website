@@ -67,7 +67,7 @@ describe("StoreFooter", () => {
     }
   });
 
-  it("shows the reversed logo, the about line, and the store name and city", () => {
+  it("shows the reversed logo, the about line, and the store name and full address", () => {
     const { container } = render(<StoreFooter categories={categories} />);
     expect(container.querySelector(".foot-logo img")?.getAttribute("src")).toBe(
       "/brand/aarvion-logo-reversed.svg",
@@ -76,7 +76,7 @@ describe("StoreFooter", () => {
       "Aarvion’s own prescription medicines, sold by Aarvion. A pharmacist checks every prescription before an order is packed.",
     );
     expect(container.querySelector("address")?.textContent).toBe(
-      "Aarvion PharmaceuticalsNew Delhi",
+      "Aarvion PharmaceuticalsPlot No. 70, Second Floor, Functional Industrial Estate,Patparganj, New Delhi 110092",
     );
   });
 
@@ -93,9 +93,7 @@ describe("StoreFooter", () => {
       ["Drug licence no.", "WLF21B2025DL000397"],
       ["GSTIN", "07AROPK1998E1ZD"],
     ]);
-    expect(container.textContent).not.toMatch(
-      /grievance|registered pharmacist|retail licence|Plot No/i,
-    );
+    expect(container.textContent).not.toMatch(/grievance|registered pharmacist|retail licence/i);
   });
 
   it("offers cash on delivery only while online payments are off", () => {
