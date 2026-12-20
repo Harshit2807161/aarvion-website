@@ -7,6 +7,7 @@ import {
 } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
 import { SITE_CONFIG } from "@/config/site";
+import { googleSignInOffered } from "@/server/auth/google-config";
 import { smsOffered } from "@/server/notifications/sms-config";
 import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
@@ -49,6 +50,13 @@ export default function TermsPage() {
           . Each code expires after 5 minutes. Keep the code private: Aarvion staff will never ask
           you for it.
         </p>
+        {googleSignInOffered() ? (
+          <p>
+            You can also sign in with your Google account. Google tells us your name and email
+            address; your Google password stays with Google. You can disconnect Google from your
+            account page.
+          </p>
+        ) : null}
       </LegalSection>
 
       <LegalSection title="Prescriptions">
