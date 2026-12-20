@@ -109,6 +109,48 @@ export const OWNER_PHOTOS_2026_12_19: CatalogueMigration = {
 };
 
 /**
+ * Product facts read from 1mg's Aarvion listing on 2026-12-19 (docs/catalogue.md, "Flagged rows"):
+ * the manufacturer of four products, whose notes now say where it came from and to confirm it
+ * against a current pack. Each `when` is the old seed's value (no manufacturer, the old note).
+ */
+export const STORE_FACTS_2026_12_19: CatalogueMigration = {
+  id: "catalogue-store-facts-2026-12-19",
+  products: [
+    { slug: "qcerin-50", group: "manufacturer", when: { manufacturer: null } },
+    {
+      slug: "qcerin-50",
+      group: "notes",
+      when: {
+        internalNotes:
+          "Flagged row: the list says Tablet; the pack photo says Diacerein Capsules IP 50 mg, so Capsule. Confirm with the owner.",
+      },
+    },
+    { slug: "qraft", group: "manufacturer", when: { manufacturer: null } },
+    {
+      slug: "qraft",
+      group: "notes",
+      when: {
+        internalNotes:
+          "The list says Syrup; the pack photo says oral suspension. Sodium Bicarbonate has no unit in the list (133.5/5ml): read as mg. Confirm.",
+      },
+    },
+    { slug: "natesure-plus", group: "manufacturer", when: { manufacturer: null } },
+    {
+      slug: "natesure-plus",
+      group: "notes",
+      when: { internalNotes: "Manufacturer not read: only the front of the pack is photographed." },
+    },
+    { slug: "hyloage-pg", group: "manufacturer", when: { manufacturer: null } },
+    {
+      slug: "hyloage-pg",
+      group: "notes",
+      when: { internalNotes: "Manufacturer not read: only the front of the pack is photographed." },
+    },
+  ],
+  categories: [],
+};
+
+/**
  * Every catalogue migration, oldest first. `pnpm catalogue:migrate` runs them all after the seed's
  * inserts; each is a compare-and-set (see `migrate.ts`), so a migration that has already run is
  * reported as done. Add one when a change to `data/products.json` or `CATEGORY_LIST` must reach
@@ -117,4 +159,5 @@ export const OWNER_PHOTOS_2026_12_19: CatalogueMigration = {
 export const CATALOGUE_MIGRATIONS: readonly CatalogueMigration[] = [
   XLSX_2026_12_17,
   OWNER_PHOTOS_2026_12_19,
+  STORE_FACTS_2026_12_19,
 ];
