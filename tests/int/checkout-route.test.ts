@@ -73,7 +73,7 @@ describe("GET /api/checkout", () => {
     const view = await body(res);
     expect(view).toMatchObject({
       cartRev: 1,
-      cart: { totals: { payablePaise: 77400 } },
+      cart: { totals: { payablePaise: 170800 } },
       addresses: [{ id: s.addressId }],
       rx: { needed: true, saved: [{ id: s.rx._id.toHexString(), usable: true }] },
       payment: { onlineEnabled: false, cod: { allowed: true } },

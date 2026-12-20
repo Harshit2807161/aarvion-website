@@ -9,7 +9,7 @@
 export const LEGAL_PLACEHOLDER = "To be added";
 
 /** Version stamp of the policy copy; bump it when a policy page changes in substance. */
-export const POLICY_VERSION = "2026-12-19";
+export const POLICY_VERSION = "2026-12-20";
 
 export type SiteConfig = {
   /** The name the store trades under, as printed on the packs. Not the registered business name. */

@@ -64,7 +64,7 @@ async function fill(dlg: HTMLElement) {
   type(within(dlg).getByLabelText("Dosage form"), "Film-coated tablet");
   type(within(dlg).getByLabelText("Pack"), "Strip of 15 tablets");
   type(within(dlg).getByLabelText("Marketer"), "Aarvion Pharmaceuticals");
-  type(within(dlg).getByLabelText("MRP (₹ per pack)"), "404");
+  type(within(dlg).getByLabelText("MRP (₹ per strip or bottle)"), "404");
   await addPhoto(dlg);
 }
 const submit = async (dlg: HTMLElement) => {
@@ -127,7 +127,7 @@ describe("saving", () => {
     await mountProducts();
     const dlg = await open();
     await fill(dlg);
-    type(within(dlg).getByLabelText("MRP (₹ per pack)"), "404.50");
+    type(within(dlg).getByLabelText("MRP (₹ per strip or bottle)"), "404.50");
     await submit(dlg);
     expect(screen.queryByRole("dialog", { name: /Change MRP/ })).not.toBeInTheDocument();
     expect(posts(calls, "/api/admin/products")[0]!.body).toEqual({
@@ -160,14 +160,14 @@ describe("saving", () => {
     await mountProducts();
     const dlg = await open();
     await fill(dlg);
-    type(within(dlg).getByLabelText("MRP (₹ per pack)"), "");
+    type(within(dlg).getByLabelText("MRP (₹ per strip or bottle)"), "");
     await submit(dlg);
     expect(within(dlg).getByText("Enter the MRP.")).toBeInTheDocument();
     expect(posts(calls, "/api/admin/products")).toEqual([]);
     fireEvent.click(
       within(dlg).getByLabelText("Printed MRP not available — use the default (₹404)"),
     );
-    expect(within(dlg).getByLabelText("MRP (₹ per pack)")).toBeDisabled();
+    expect(within(dlg).getByLabelText("MRP (₹ per strip or bottle)")).toBeDisabled();
     await submit(dlg);
     expect(posts(calls, "/api/admin/products")[0]!.body).toMatchObject({ mrpPaise: null });
   });
@@ -218,7 +218,7 @@ describe("saving", () => {
     await mountProducts();
     const dlg = await open();
     await fill(dlg);
-    type(within(dlg).getByLabelText("MRP (₹ per pack)"), "15");
+    type(within(dlg).getByLabelText("MRP (₹ per strip or bottle)"), "15");
     await submit(dlg);
     expect(within(dlg).getByText(/MRP must be ₹21 or more/)).toBeInTheDocument();
     expect(posts(calls, "/api/admin/products")).toEqual([]);

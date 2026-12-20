@@ -65,10 +65,10 @@ describe("useCartView", () => {
 
   it("joins the current quantities with the last priced facts and totals them", async () => {
     await pricedA();
-    expect(read()).toEqual({ lines: [["a", 1]], payable: 38700, pending: [], updating: false });
+    expect(read()).toEqual({ lines: [["a", 1]], payable: 85400, pending: [], updating: false });
     // A change moves the quantity at once; the price follows when the next quote lands.
     act(() => void cartStore.dispatch({ type: "inc", slug: "a" }));
-    expect(read()).toMatchObject({ lines: [["a", 2]], payable: 77400, updating: true });
+    expect(read()).toMatchObject({ lines: [["a", 2]], payable: 170800, updating: true });
   });
 
   it("leaves a slug that is not priced yet out of the totals and lists it as pending", async () => {
@@ -76,7 +76,7 @@ describe("useCartView", () => {
     act(() => void cartStore.dispatch({ type: "inc", slug: "b" }));
     expect(read()).toEqual({
       lines: [["a", 1]],
-      payable: 38700,
+      payable: 85400,
       pending: ["b"],
       updating: true,
     });
@@ -110,11 +110,11 @@ describe("useCartView", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500); // the quote is now in flight
     });
-    expect(read()).toEqual({ lines: [["a", 2]], payable: 77400, pending: [], updating: true });
+    expect(read()).toEqual({ lines: [["a", 2]], payable: 170800, pending: [], updating: true });
     await act(async () => {
       land();
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(read()).toEqual({ lines: [["a", 2]], payable: 77400, pending: [], updating: false });
+    expect(read()).toEqual({ lines: [["a", 2]], payable: 170800, pending: [], updating: false });
   });
 });

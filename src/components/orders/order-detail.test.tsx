@@ -76,13 +76,13 @@ describe("the order page", () => {
       "Pack of 3\u00a0strips (30\u00a0tablets)",
     );
     document.body.innerHTML = "";
-    await show({ ...o, lines: [{ ...o.lines[0]!, ...strip }] });
+    await show({ ...o, lines: [{ ...o.lines[0]!, ...strip, stripsPerPack: undefined }] });
     expect(document.querySelector(".line-pack")?.textContent).toBe("Strip of 10\u00a0tablets");
   });
 
   it("a line of several packs shows the price each, as the prototype does; one pack shows none", async () => {
     await show();
-    expect(document.querySelector(".line-price .each")?.textContent).toBe("₹387 each");
+    expect(document.querySelector(".line-price .each")?.textContent).toBe("₹854 each");
     const { unmount } = render(<span />);
     unmount();
     document.body.innerHTML = "";
@@ -98,7 +98,7 @@ describe("the order page", () => {
     );
     expect(text()).toContain(ORDER_NUMBER);
     expect(text()).toContain("2 packs");
-    expect(text()).toContain("₹774");
+    expect(text()).toContain("₹1,708");
     expect(screen.getByRole("heading", { name: "Order status" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel order" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Re-order" })).toBeInTheDocument();
@@ -562,13 +562,13 @@ describe("an online order", () => {
       });
     await show(cancelled("refund_pending"));
     expect(text()).toContain("Refund in progress");
-    expect(text()).toContain("₹774 is on its way back to the account you paid from.");
+    expect(text()).toContain("₹1,708 is on its way back to the account you paid from.");
     expect(text()).toContain("Reason: I ordered by mistake.");
     document.body.innerHTML = "";
     await show(cancelled("refunded"));
     expect(text()).toContain("Refunded");
     expect(text()).toContain(
-      "We refunded ₹774 to the account you paid from. It can take 5–7 working days to show there.",
+      "We refunded ₹1,708 to the account you paid from. It can take 5–7 working days to show there.",
     );
   });
 

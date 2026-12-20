@@ -61,9 +61,15 @@ export default function TermsPage() {
 
       <LegalSection title="Prices">
         <p>
-          Each price is the product’s MRP, less ₹20. The MRP includes all taxes. The price is worked
-          out again on our server when you check out, so if a pack’s MRP changes, our price changes
-          with it.
+          Each price is 30% off the product’s MRP. It is rounded down to a whole rupee, so it is
+          never more than 70% of the MRP. The MRP includes all taxes. The price is worked out again
+          on our server when you check out, so if a pack’s MRP changes, our price changes with it.
+        </p>
+        <p>
+          Tablets and capsules that come in strips are sold in packs of at least 30: for example, a
+          strip of 10 is sold as a pack of 3 strips, and a strip of 15 as a pack of 2. The product
+          page shows what one pack holds, with the MRP and the price of the whole pack. Bottles are
+          sold singly.
         </p>
       </LegalSection>
 

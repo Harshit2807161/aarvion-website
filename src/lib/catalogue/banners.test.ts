@@ -95,10 +95,10 @@ describe("BANNER_SLIDES", () => {
     }
   });
 
-  it("never leads a heading or line with the ₹20", () => {
+  it("never leads a heading or line with the discount", () => {
     for (const s of BANNER_SLIDES) {
-      expect(s.title).not.toMatch(/^₹?20\b|₹20 below/);
-      expect(s.line).not.toMatch(/^₹?20\b|₹20 below/);
+      expect(s.title).not.toMatch(/^₹?\d|\d+% off/);
+      expect(s.line).not.toMatch(/^₹?\d|\d+% off/);
     }
   });
 

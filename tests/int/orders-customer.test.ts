@@ -133,7 +133,10 @@ describe("GET /api/orders", () => {
       recent.number,
       old.number,
     ]);
-    expect(out.orders[0]).toMatchObject({ status: "placed", itemsLabel: "Sacuwin 100 × 2" });
+    expect(out.orders[0]).toMatchObject({
+      status: "placed",
+      itemsLabel: "Sacuwin 100 × 2 (6 strips)",
+    });
   });
 
   it("caps the list at 50 and says there are older orders (`more`), only then", async () => {
@@ -458,9 +461,9 @@ describe("POST /api/orders/[number]/reorder", () => {
     expect(await cartLines()).toEqual({ "sacuwin-100": 2 });
   });
 
-  it("puts in as many tablets as the order held, whatever pack it was sold in", async () => {
+  it("turns single strips ordered before packs into packs, not packs per strip: 4 strips are 2 packs of 3", async () => {
     const o = await mine();
-    const lines = [{ ...o.lines[0]!, packLabel: "Strip of 14 tablets", stripsPerPack: 3, qty: 1 }];
+    const lines = [{ ...o.lines[0]!, stripsPerPack: undefined, qty: 4 }];
     await (
       await getDb()
     )
@@ -468,7 +471,7 @@ describe("POST /api/orders/[number]/reorder", () => {
       .updateOne({ _id: o._id }, { $set: { lines } });
     await fillCart(s.user._id, []);
     await reorderAs(o.number);
-    expect(await cartLines()).toEqual({ "sacuwin-100": 3 });
+    expect(await cartLines()).toEqual({ "sacuwin-100": 2 });
   });
 
   it("two parallel re-orders equal one, and the larger quantity per slug wins", async () => {

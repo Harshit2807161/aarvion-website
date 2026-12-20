@@ -145,7 +145,7 @@ describe("Rails", () => {
   it("states the prescription note when every medicine needs one", () => {
     const note = setup().querySelector("p.meds-note");
     expect(note?.textContent).toBe(
-      "All 51 medicines need a valid prescription. Each price is the product’s MRP, less ₹20.",
+      "All 51 medicines need a valid prescription. Each price is 30% off the product’s MRP.",
     );
   });
 

@@ -16,10 +16,10 @@ describe("toSearchResult", () => {
       slug: "sacuwin-100",
       name: "Sacuwin 100",
       salt: "Sacubitril (as sodium) 49 mg + Valsartan 51 mg",
-      pack: `Strip of 14${NB}tablets`,
+      pack: `Pack of 3${NB}strips (42${NB}tablets)`,
       packLabel: "Strip of 14 tablets",
       mrpPaise: 40700,
-      pricePaise: 38700,
+      pricePaise: 85400,
       image: p.cutout,
     });
   });

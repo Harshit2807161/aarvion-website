@@ -311,14 +311,19 @@ describe("toOrderSummary", () => {
   it("labels two lines the way the prototype does", () => {
     const { lines, totals } = snapshotLines([
       pricedLine(2),
-      pricedLine(1, { slug: "hyloage", name: "Hyloage Eye Drops", mrpPaise: 30000 }),
+      pricedLine(1, {
+        slug: "hyloage",
+        name: "Hyloage Eye Drops",
+        packLabel: "10 ml",
+        mrpPaise: 30000,
+      }),
     ]);
     const s = toOrderSummary(order({ lines, totals }));
     expect(s).toEqual({
       number: "AAR-2611-00042",
       status: "placed",
       placedAt: T0.toISOString(),
-      itemsLabel: "Sacuwin 100 × 2, Hyloage Eye Drops × 1",
+      itemsLabel: "Sacuwin 100 × 2 (6 strips), Hyloage Eye Drops × 1",
       packs: 3,
       payablePaise: totals.payablePaise,
     });

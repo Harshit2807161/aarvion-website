@@ -809,7 +809,7 @@ export const ADMIN_COPY = {
   // Products (D20)
   products: {
     title: "Products", // prototype
-    sub: "Selling price is always MRP minus ₹20 and is never stored. MRP edits are written to the audit trail.", // prototype
+    sub: "The MRP is for one strip or bottle. The selling price is for one pack as sold, at 30% off its MRP, and is never stored. MRP edits are written to the audit trail.", // awaiting owner approval
     noAccess: "Your role cannot edit products.", // awaiting owner approval
     searchLabel: "Search", // awaiting owner approval (V3 m10)
     searchPlaceholder: "Name or slug", // awaiting owner approval
@@ -825,8 +825,8 @@ export const ADMIN_COPY = {
       product: "Product",
       composition: "Composition",
       pack: "Pack",
-      mrp: "MRP",
-      price: "Selling price",
+      mrp: "MRP (one strip or bottle)", // awaiting owner approval
+      price: "Selling price (one pack)", // awaiting owner approval
       area: "Therapy area",
       photoState: "Photo",
       active: "Active",
@@ -866,7 +866,8 @@ export const ADMIN_COPY = {
     editSub: (area: string, form: string) => `${area} · ${form}`, // prototype
     name: "Name", // prototype
     pack: "Pack", // prototype
-    packHint: "e.g. Strip of 10 tablets", // prototype
+    packHint:
+      "One strip or bottle, e.g. Strip of 10 tablets. Strips are sold in packs of at least 30.", // awaiting owner approval
     form: "Dosage form", // awaiting owner approval
     area: "Therapy area", // prototype
     composition: "Composition", // prototype
@@ -881,7 +882,8 @@ export const ADMIN_COPY = {
       "MRP, price-affecting and status changes are written to the audit trail with your name and the time.", // prototype
     errName: "Enter the product name.", // prototype
     errPack: "Enter the pack, for example Strip of 10 tablets.", // awaiting owner approval
-    errPackStrip: "Write a strip as Strip of 10 tablets or Strip of 10 capsules.", // awaiting owner approval
+    errPackStrip:
+      "Use Strip of 10 tablets (or capsules), Bottle of 30 tablets (or capsules), 10 ml or 30 g.", // awaiting owner approval
     packFix: "Fix the pack", // awaiting owner approval (in place of a price: a strip with no readable count)
     errForm: "Enter the dosage form.", // awaiting owner approval
     errIngredient: "Ingredient needed.", // prototype
@@ -901,16 +903,16 @@ export const ADMIN_COPY = {
       `${field} makes a claim the store cannot make ("${word}"). Reword it and try again.`, // awaiting owner approval
     claimsUnknown: "The text makes a claim the store cannot make. Reword it and try again.", // awaiting owner approval
     areasButton: "Therapy areas", // awaiting owner approval
-    mrp: "MRP (₹ per pack)", // prototype
+    mrp: "MRP (₹ per strip or bottle)", // awaiting owner approval
     mrpHint: "Must be ₹21 or more. Use ₹404 when the printed MRP cannot be read.", // prototype
     selling: "Selling price", // prototype
-    sellingFormula: "(MRP − ₹20)", // plan
-    sellingNote: "Never stored. Always MRP − ₹20.", // prototype
+    sellingFormula: "(30% off MRP)", // awaiting owner approval
+    sellingNote: "Never stored. Always 30% off the MRP of the pack, rounded down to a whole rupee.", // awaiting owner approval
     enterMrp: "Enter an MRP", // prototype
     cannotCompute: "Cannot compute yet", // prototype
     errMrpEmpty: "Enter the MRP.", // prototype
     errMrpNumber: "MRP must be a number, like 380 or 404.50.", // prototype
-    errMrpLow: "MRP must be ₹21 or more, so the selling price (MRP − ₹20) stays above ₹0.", // prototype
+    errMrpLow: "MRP must be ₹21 or more.", // awaiting owner approval
     errMrpHigh: "MRP cannot be more than ₹1,00,000.", // awaiting owner approval
     confirmMrpTitle: (from: string, to: string) =>
       `Change MRP from ${from} to ${to}? That is more than 25%.`, // plan
@@ -918,7 +920,7 @@ export const ADMIN_COPY = {
     confirmMrpOk: "Change MRP", // prototype
     was: "Was", // prototype
     now: "Now", // prototype
-    wasNow: (mrp: string, price: string) => `${mrp}, price ${price}`, // prototype
+    wasNow: (mrp: string, price: string) => `${mrp}, one pack sells at ${price}`, // awaiting owner approval
     // The therapy-area panel
     areasTitle: "Therapy areas", // awaiting owner approval
     areasSub: "Rename an area, or change whether shoppers can see it.", // awaiting owner approval
@@ -1046,7 +1048,8 @@ export const ADMIN_COPY = {
       stale: "This product changed since you opened it. Reload to see the latest version.", // awaiting owner approval
       last_active_product:
         "This is the last active product of a live therapy area, so it cannot be hidden or moved. Switch on another product in that area first.", // awaiting owner approval
-      pack_unreadable: "Write a strip as Strip of 10 tablets or Strip of 10 capsules.", // awaiting owner approval
+      pack_unreadable:
+        "Use Strip of 10 tablets (or capsules), Bottle of 30 tablets (or capsules), 10 ml or 30 g.", // awaiting owner approval
       confirm_required: "That MRP change is more than 25%. Confirm it, then save again.", // awaiting owner approval
       no_change: "Nothing was changed.", // awaiting owner approval
       not_found: "This product no longer exists. Reload the list.", // awaiting owner approval

@@ -109,7 +109,7 @@ describe("GET /api/admin/products", () => {
       slug: "bemptor-r40",
       category: "cardiology",
       mrpPaise: 65000,
-      sellingPaise: 63000,
+      sellingPaise: 136500,
       imageSource: "aarvion",
       needsPhotoSwap: false,
       active: true,
@@ -192,11 +192,11 @@ describe("GET /api/admin/products/[slug]", () => {
 });
 
 describe("PATCH /api/admin/products/[slug]", () => {
-  it("changes an MRP: source admin, price MRP - 20, audit with from/to, one revalidation", async () => {
+  it("changes an MRP: source admin, price 30% off the pack, audit with from/to, one revalidation", async () => {
     const res = await patch("bemptor-r40", { expectedUpdatedAt: SEEDED_AT, mrpPaise: 67000 });
     expect(res.status).toBe(200);
     const { product } = await res.json();
-    expect(product).toMatchObject({ mrpPaise: 67000, mrpSource: "admin", sellingPaise: 65000 });
+    expect(product).toMatchObject({ mrpPaise: 67000, mrpSource: "admin", sellingPaise: 140700 });
     expect(product.updatedAt).toBe(clock.now().toISOString());
     expect((await productDoc("bemptor-r40"))!.mrpSource).toBe("admin");
     const rows = await auditOf("product.update");
@@ -379,7 +379,7 @@ describe("PATCH /api/admin/products/[slug]", () => {
     // A visible accent is stored as typed.
     const ok = await patch("bemptor-r40", {
       expectedUpdatedAt: SEEDED_AT,
-      packLabel: "Caf\u00e9 pack",
+      dosageForm: "Caf\u00e9 tablet",
     });
     expect(ok.status).toBe(200);
   });
@@ -454,8 +454,8 @@ describe("PATCH /api/admin/products/[slug]", () => {
     expect(res.status).toBe(200);
     const stored = await (await getDb()).collection(ORDERS_COLLECTION).findOne({ _id: order._id });
     expect(stored!.lines[0]).toEqual(before);
-    expect(stored!.lines[0].mrpPaise).toBe(40700);
-    expect(stored!.lines[0].unitPaise).toBe(38700);
+    expect(stored!.lines[0].mrpPaise).toBe(122100);
+    expect(stored!.lines[0].unitPaise).toBe(85400);
     expect(stored!.totals).toEqual(order.totals);
   });
 });

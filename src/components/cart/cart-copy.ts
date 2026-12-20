@@ -39,7 +39,7 @@ export const CART_COPY = {
   /** The /cart page: verbatim from the brief and the rulings, except the entries marked NEW. */
   page: {
     title: "Your cart",
-    sub: "Each pack is its printed MRP less ₹20. Delivery is free across India.",
+    sub: "Each price is 30% off the product’s MRP. Delivery is free across India.",
     back: "Continue shopping",
     rxHead: "Prescription medicines",
     rxNote:
@@ -58,7 +58,7 @@ export const CART_COPY = {
     refundNote: "If a pharmacist can’t approve your prescription, you get a full refund.",
     emptyTitle: "Your cart is empty",
     emptyBody:
-      "Find your medicine by brand or salt, then add it here. Every pack is its printed MRP less ₹20.",
+      "Find your medicine by brand or salt, then add it here. Each price is 30% off the product’s MRP.",
     browseAll: (countWord: string) => `Browse all ${countWord} medicines`,
     // Prototype (the empty state's second action); the order list is /account/orders.
     reorder: "Reorder a past order",

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { MongoClient } from "mongodb";
-import { percentOff, saleUnit } from "../src/server/catalogue/pricing";
+import { saleUnit } from "../src/server/catalogue/pricing";
 import { e2eDbName } from "./helpers/db";
 
 /**
@@ -83,7 +83,7 @@ test("the product page and the home rails show a changed MRP after the catalogue
     await page.goto(`/product/${SLUG}`);
     const buy = page.locator("[data-hierarchy=price]");
     await expect(buy.locator(".stamp-mrp")).toContainText(`MRP ${rupees(unit(mrpPaise).mrpPaise)}`);
-    await expect(buy.locator(".off")).toContainText(`${percentOff(unit(mrpPaise).mrpPaise)}% off`);
+    await expect(buy.locator(".off")).toContainText("30% off");
     await expect(buy.locator(".stamp-price")).toContainText(rupees(unit(mrpPaise).unitPaise));
 
     await page.goto("/");

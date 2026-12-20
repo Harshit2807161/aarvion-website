@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CATEGORY_LIST } from "@/server/catalogue/categories";
 import { CATEGORIES_COLLECTION, PRODUCTS_COLLECTION } from "@/server/catalogue/collections";
-import { DEFAULT_MRP_PAISE } from "@/server/catalogue/pricing";
+import { DEFAULT_MRP_PAISE, saleUnit } from "@/server/catalogue/pricing";
 import {
   getCategoryBySlug,
   getFamily,
@@ -53,7 +53,7 @@ describe("listProducts", () => {
     expect(ps[0]!.slug).toBe("sacuwin-50");
     expect(ps[50]!.slug).toBe("silonice-d8");
     for (const p of ps) {
-      expect(p.pricePaise).toBe(p.mrpPaise - 2000);
+      expect(p.pricePaise, p.slug).toBe(saleUnit(p).unitPaise);
       expect(typeof p.id).toBe("string");
       for (const k of ["internalNotes", "mrpSource", "createdAt", "updatedAt", "_id"]) {
         expect(p).not.toHaveProperty(k);
@@ -89,7 +89,7 @@ describe("getProductBySlug", () => {
   it("returns the public product", async () => {
     const p = await getProductBySlug("sacuwin-100");
     expect(p?.name).toBe("Sacuwin 100");
-    expect(p?.pricePaise).toBe(38700);
+    expect(p?.pricePaise).toBe(85400);
     expect(await getProductBySlug("SACUWIN-100")).toBeNull();
     expect(await getProductBySlug("nope")).toBeNull();
   });

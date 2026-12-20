@@ -21,7 +21,7 @@ async function openAlpha() {
   await flush();
   return screen.getByRole("dialog", { name: "Alpha 500" });
 }
-const mrpInput = (dlg: HTMLElement) => within(dlg).getByLabelText("MRP (₹ per pack)");
+const mrpInput = (dlg: HTMLElement) => within(dlg).getByLabelText("MRP (₹ per strip or bottle)");
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 async function save(dlg: HTMLElement) {
   fireEvent.click(within(dlg).getByRole("button", { name: "Save changes" }));
@@ -39,16 +39,20 @@ afterEach(() => {
 });
 
 describe("the MRP field", () => {
-  it("shows the selling price as MRP minus ₹20 while typing", async () => {
+  it("prices the whole pack while typing, from the MRP of one strip", async () => {
     mockProductsApi();
     await mountProducts();
     const dlg = await openAlpha();
-    expect(within(dlg).getByText("₹610")).toBeInTheDocument();
+    expect(within(dlg).getByText("₹1,323")).toBeInTheDocument();
     type(mrpInput(dlg), "650");
-    expect(within(dlg).getByText("₹630")).toBeInTheDocument();
-    expect(within(dlg).getByText("(MRP − ₹20)")).toBeInTheDocument();
+    expect(within(dlg).getByText("₹1,365")).toBeInTheDocument();
+    expect(within(dlg).getByText("Pack of 3 strips (30 tablets)")).toBeInTheDocument();
+    expect(within(dlg).getByText("(30% off MRP)")).toBeInTheDocument();
     type(mrpInput(dlg), "404.50");
-    expect(within(dlg).getByText("₹384.50")).toBeInTheDocument();
+    expect(within(dlg).getByText("₹849")).toBeInTheDocument();
+    // The label sets the strips, so editing it reprices the pack at once.
+    type(within(dlg).getByLabelText("Pack"), "Strip of 15 tablets");
+    expect(within(dlg).getByText("₹566")).toBeInTheDocument();
   });
 
   it("asks for a strip label it can count, and shows no price until it has one", async () => {
@@ -60,9 +64,7 @@ describe("the MRP field", () => {
     expect(within(dlg).getByText("Cannot compute yet")).toBeInTheDocument();
     await save(dlg);
     expect(pack).toBeInvalid();
-    expect(
-      within(dlg).getByText("Write a strip as Strip of 10 tablets or Strip of 10 capsules."),
-    ).toBeInTheDocument();
+    expect(within(dlg).getByText(/^Use Strip of 10 tablets/)).toBeInTheDocument();
     expect(patches(calls)).toHaveLength(0);
   });
 

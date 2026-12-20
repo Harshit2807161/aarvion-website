@@ -63,7 +63,7 @@ describe("cached catalogue reads", () => {
     expectCached();
     expect((await getCachedCategory("cardiology"))?.name).toBe("Heart care");
     expectCached(categoryTag("cardiology"));
-    expect((await getCachedProduct("sacuwin-100"))?.pricePaise).toBe(38700);
+    expect((await getCachedProduct("sacuwin-100"))?.pricePaise).toBe(85400);
     expectCached(productTag("sacuwin-100"));
     expect(slugs(await getCachedFamily("sacuwin"))).toEqual([
       "sacuwin-50",

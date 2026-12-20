@@ -90,7 +90,7 @@ describe("snapshotLines", () => {
   ] as unknown as PricedLine[];
   it("freezes the unit price and totals the order", () => {
     const r = snapshotLines(lines);
-    expect(r.lines.map((l) => l.unitPaise)).toEqual([38700, 40500]);
+    expect(r.lines.map((l) => l.unitPaise)).toEqual([28400, 29700]);
     expect(r.lines[0]).toEqual({
       slug: "sacuwin-100",
       name: "Sacuwin",
@@ -98,12 +98,12 @@ describe("snapshotLines", () => {
       rxRequired: false,
       stripsPerPack: 1,
       mrpPaise: 40700,
-      unitPaise: 38700,
+      unitPaise: 28400,
       qty: 2,
       image,
     });
-    expect(r.totals.payablePaise).toBe(117900);
-    expect(r.totals.discountPaise).toBe(6000);
+    expect(r.totals.payablePaise).toBe(86500);
+    expect(r.totals.discountPaise).toBe(37400);
   });
 });
 
@@ -122,13 +122,15 @@ describe("pickText", () => {
 });
 
 describe("reorderQty", () => {
+  const was = { packLabel: "Strip of 10 tablets", stripsPerPack: 3, qty: 2 };
   it("is the same number when the pack has not changed", () => {
-    expect(reorderQty({ packLabel: "Strip of 10 tablets", qty: 3 }, "Strip of 10 tablets")).toBe(3);
+    expect(reorderQty(was, "Strip of 10 tablets")).toBe(2);
     expect(reorderQty({ packLabel: "10 ml", qty: 2 }, "10 ml")).toBe(2);
   });
-  it("matches tablets when the pack sold then was larger, and never rounds down to none", () => {
-    const was = { packLabel: "Strip of 10 tablets", stripsPerPack: 3 };
-    expect(reorderQty({ ...was, qty: 1 }, "Strip of 10 tablets")).toBe(3);
+  it("matches tablets for single strips ordered before packs, rounding up", () => {
+    const single = { packLabel: "Strip of 10 tablets" };
+    expect(reorderQty({ ...single, qty: 3 }, "Strip of 10 tablets")).toBe(1);
+    expect(reorderQty({ ...single, qty: 4 }, "Strip of 10 tablets")).toBe(2);
     expect(reorderQty({ packLabel: "Strip of 7 tablets", qty: 1 }, "Strip of 10 tablets")).toBe(1);
   });
 });

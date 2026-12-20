@@ -111,7 +111,9 @@ describe("GET /api/admin/prescriptions", () => {
       kind: "image",
       pages: 1,
       status: "pending",
-      orders: [{ status: "pending_payment", itemsLabel: "Sacuwin 100 × 2", method: "cod" }],
+      orders: [
+        { status: "pending_payment", itemsLabel: "Sacuwin 100 × 2 (6 strips)", method: "cod" },
+      ],
     });
     expect(page1.rows[0].orders[0].number).toMatch(/^AAR-/);
     expect(page1.rows[1].orders).toEqual([]);

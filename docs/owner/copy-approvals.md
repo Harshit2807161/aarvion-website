@@ -622,3 +622,13 @@ All awaiting owner approval. Nothing attaches a new prescription to a placed ord
 - [ ] Staff: "The customer is asked to contact customer care." in the put-on-hold question, its answer and the lapsed-prescription hint (was "asked for a new prescription")
 - [ ] Order page, unpaid online order on a rejected prescription: status tag "Prescription not approved", payment tag "Payment not confirmed", and one timeline step, "Checking its payment" / "This order can’t be paid for." (was "Awaiting payment", "Waiting for payment", "<amount> to pay online")
 - Unchanged: the `on_hold` SMS and email. They say to see the order page or contact us, which is still right.
+
+- [ ] Staff report: "Cancelled <order>. Not paid yet; a late payment is refunded."; "the gateway could not say whether it was paid. The customer can no longer pay for it. It is cancelled automatically within about an hour; if it is listed under Queues, cancel it there."; "a payment was found that does not match the order, and it is not refunded automatically. Settle it under Queues, Payment mismatches."
+
+## D2: 30% off MRP and packs of at least 30 (2026-12-19), awaiting owner approval
+
+- [ ] Home note, category band, category search description, cart subtitle and empty cart: "Each price is 30% off the product’s MRP." (was "… less ₹20.")
+- [ ] Terms, Prices (contractual): that sentence, then "It is rounded down to a whole rupee, so it is never more than 70% of the MRP.", and the NEW paragraph "Tablets and capsules that come in strips are sold in packs of at least 30: for example, a strip of 10 is sold as a pack of 3 strips, and a strip of 15 as a pack of 2. The product page shows what one pack holds, with the MRP and the price of the whole pack. Bottles are sold singly." `POLICY_VERSION` is 2026-12-20.
+- [ ] What a pack holds, everywhere it is named: "Pack of 3 strips (30 tablets)"; the tag "30% off"; the receipt caption "30% off MRP" (was "₹20 × 3 packs")
+- [ ] Product details: "Net quantity: Pack of 3 strips (42 tablets). Strip of 14 tablets each"; "MRP: ₹1,221 for the pack, ₹407 a strip, inclusive of all taxes"
+- [ ] Staff products page: the sentence under the title, "MRP (one strip or bottle)", "Selling price (one pack)"; editor: "MRP (₹ per strip or bottle)", "(30% off MRP)", "Never stored. Always 30% off the MRP of the pack, rounded down to a whole rupee.", "One strip or bottle, e.g. Strip of 10 tablets. Strips are sold in packs of at least 30.", "MRP must be ₹21 or more."; the MRP question's "₹650, one pack sells at ₹1,365"

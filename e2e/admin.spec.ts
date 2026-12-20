@@ -12,6 +12,7 @@ import {
   seedCart,
 } from "./helpers/checkout";
 import { watchCspViolations } from "./helpers/csp";
+import { saleUnit } from "../src/server/catalogue/pricing";
 import { insertStaff, signInThroughLogin, staffSession } from "./helpers/staff";
 
 /**
@@ -205,7 +206,7 @@ test("an admin edits an MRP, the storefront follows, and the original is put bac
     const row = page.getByRole("row").filter({ hasText: name }).first();
     await row.click();
     const panel = page.getByRole("dialog").first();
-    const mrp = panel.getByLabel("MRP (₹ per pack)");
+    const mrp = panel.getByLabel("MRP (₹ per strip or bottle)");
     // About 2% more: far from the 25% that asks for a confirmation.
     const changed = Math.round((original * 1.02) / 100) * 100;
     expect(changed).not.toBe(original);
@@ -214,12 +215,14 @@ test("an admin edits an MRP, the storefront follows, and the original is put bac
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect((await read()).mrpPaise).toBe(changed);
 
-    // The product page's price is the new MRP less Rs 20, after a reload.
+    // The product page's price is the new MRP at 30% off (a bottle, sold singly), after a reload.
     await page.goto(`/product/${slug}`);
     await page.reload();
     const price = page.locator("[data-hierarchy=price]");
     await expect(price.locator(".stamp-mrp .dm")).toHaveText(`MRP ${rupees(changed)}`);
-    await expect(price.locator(".stamp-price .dm")).toHaveText(rupees(changed - 2000));
+    await expect(price.locator(".stamp-price .dm")).toHaveText(
+      rupees(saleUnit({ mrpPaise: changed, packLabel: "5 ml" }).unitPaise),
+    );
     expect(admin.violations()).toEqual([]);
     expect(admin.errors()).toEqual([]);
   } finally {

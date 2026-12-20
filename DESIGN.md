@@ -578,7 +578,7 @@ components:
 
 **Creative North Star: "The Stamped Foil Strip"**
 
-Aarvion sells its own prescription medicines, and the system is built from the objects a buyer in India already trusts to tell the truth about a price: the medicine pack, its silver blister strip, and the dot-matrix MRP inked on the carton. The home page is laid out as an Indian medicine store (the format of 1mg, PharmEasy and Apollo Pharmacy): an announcement line, a sticky white store header with search, a rotating banner, quick actions, a trust strip, the category bento, rails of products, then the ordering film, questions, the close and a store footer. What makes it Aarvion's is the shelf: every product sits in the same foil blister pocket on a print-field strip, and every price is the pack's own dot-matrix stamp, the printed MRP struck in green above the price, with the store's % off beside it as a plain fact. The ₹20 is never a headline. Everything else stays quiet so the pack and its price can be read.
+Aarvion sells its own prescription medicines, and the system is built from the objects a buyer in India already trusts to tell the truth about a price: the medicine pack, its silver blister strip, and the dot-matrix MRP inked on the carton. The home page is laid out as an Indian medicine store (the format of 1mg, PharmEasy and Apollo Pharmacy): an announcement line, a sticky white store header with search, a rotating banner, quick actions, a trust strip, the category bento, rails of products, then the ordering film, questions, the close and a store footer. What makes it Aarvion's is the shelf: every product sits in the same foil blister pocket on a print-field strip, and every price is the pack's own dot-matrix stamp, the MRP of the pack struck in green above the price, with the store's % off beside it as a plain fact. The discount is never a headline. Everything else stays quiet so the pack and its price can be read.
 
 The world has two registers. The **Persuade** register (the home page) is a store with craft in its motion: banners that cross-fade on their own clock, a bento that rises from depth, rails that rise with parallax, a pinned ordering film (steps, a filling perforation, documents scaling in from depth) and a closing logo pan-in on forest. The **Operate** register (sign-in, cart, checkout, order, account and the staff admin) shares the store header and footer but gives up the strip and the film. It keeps only what the work needs from the world: the forest band, the white work sheet rising out of it, shipping-label paper for receipts and slips, the stamp for totals and order numbers, the perforated rule, and small blister wells for product thumbnails. Admin is denser still: forest rail, neutral-50 ground, 46px rows, Geist Mono ids, and the perforation as its single signature.
 
@@ -588,7 +588,7 @@ The mood is calm, exact and physical. Colour lives on grounds and rules while te
 - Store chrome: a forest-900 announcement line, a sticky white header (logo, wide search, Upload prescription, Sign in, Cart with count) over a category bar, and a forest-900 store footer.
 - Banners: generated scenes with the real pack cutouts composited onto them (scripts/composite_store_banners.py), live HTML copy on the left, rotating every 6s.
 - One foil blister pocket for every product, on print-field strips built from procedural rasters: lit aluminium, diamond knurl, clear PVC domes and pressed perforations.
-- Every price is a stamp pair: the struck printed MRP with a % off tag above the price, in Geist Mono, dot-matrix at stamp sizes.
+- Every price is a stamp pair: the struck MRP of the pack with a % off tag above the price, in Geist Mono, dot-matrix at stamp sizes.
 - Host Grotesk display (600–700, tight tracking), Geist body, Geist Mono for every number, id and code. All three draw ₹.
 - Sand (#E8DCC4) is the one primary action on forest ground; forest-800 is the primary action on white.
 - Pill controls, soft forest-tinted shadows, dashed perforation wherever things belong to one strip, document or sequence.
@@ -676,7 +676,7 @@ The owner's official logo: a mint swoosh (a long arc and a crescent) over a heav
 **Character:** A wide, tight-set grotesk for headings next to a clean neutral sans, with a monospace that does the work of a pack printer: every figure, id and code is set in it. Weights loaded are Host Grotesk 600/700, Geist 400/500/600 and Geist Mono 500/600.
 
 ### Hierarchy
-- **Display XL** (Host Grotesk 700, clamp 2.5–5rem, line-height 1, -0.035em): the closing headline, white on forest. No headline is led by the ₹20.
+- **Display XL** (Host Grotesk 700, clamp 2.5–5rem, line-height 1, -0.035em): the closing headline, white on forest. No headline is led by the discount.
 - **Display L** (700, clamp 2.125–3.5rem, 1.04, -0.03em): "How ordering works", the sign-in title and the Heart care tile name. Balanced wrap.
 - **Banner title** (700, clamp 1.75–2.75rem, 1.06, -0.028em; 1.25rem on phone cards) over a Geist line (1–1.125rem, neutral-700). **Section title** (700, clamp 1.5–2rem, 1.1, -0.022em): Shop by category, the rail titles and Questions.
 - **Display M** (700, clamp 1.75–2.5rem, 1.08, -0.025em): the white title in the Operate band, bento tile names, the empty-cart heading and account tab headings.
@@ -819,7 +819,7 @@ The repeatable unit of the shelf. Every pocket is the same object and differs on
 - **Trust strip:** four promises on sand-50 paper, each a 28px stroke icon over or beside two lines (Genuine medicines · Pharmacist-checked · Free delivery · Cash on delivery), divided by 1.5px dashed sand-400 perforations. No numbers. 2 × 2 at 1100px.
 
 ### Stamp Price
-- **Pair:** the struck printed MRP (Geist Mono 600 1.0625rem, dot pitch 1.2px, forest-600 strike bar) with its **% off tag** beside it (a 22px forest-50 pill, forest-700 Geist Mono 600 0.75rem, solid, `floor(2000 / MRP in paise × 100)`: a discount tag never rounds up), above the price (Geist Mono 600 2.125rem, -0.02em, pitch 2.4px; 1.75rem at pitch 2.1px on phones), ink, 4px apart, left-aligned. The ₹20 is an ordinary store discount here, never a slogan.
+- **Pair:** the struck MRP of the pack (Geist Mono 600 1.0625rem, dot pitch 1.2px, forest-600 strike bar) with its **% off tag** beside it (a 22px forest-50 pill, forest-700 Geist Mono 600 0.75rem, solid, "30% off"), above the price (Geist Mono 600 2.125rem, -0.02em, pitch 2.4px; 1.75rem at pitch 2.1px on phones), ink, 4px apart, left-aligned. The discount is an ordinary store discount here, never a slogan.
 - **Re-stamp:** on Operate screens Total payable re-stamps once whenever it changes, by WAAPI: scale 1.12 → 1 with opacity 0.35 → 1, 220ms, `cubic-bezier(0.23, 1, 0.32, 1)`. It cancels any running animation first, never fires on first render or an empty cart, and is opacity-only (160ms) under reduced motion.
 
 ### Rx Badge
@@ -852,7 +852,7 @@ One real input drawn as six boxes.
 ### Receipt (Order Summary)
 Shipping-label paper with a perforated total.
 - sand-50, 16px radius, 24px padding (20px on phones), 18px gap. The head is a 1.25rem subhead with the pack count in mono.
-- **Rows:** term Geist 0.9375rem ink (a caption beneath for "₹20 × 3 packs"), value Geist Mono 500 1rem, right-aligned. The discount value is forest-700 with a hidden "minus"; "Free" is Geist 600 forest-700.
+- **Rows:** term Geist 0.9375rem ink (a caption beneath for "30% off MRP"), value Geist Mono 500 1rem, right-aligned. The discount value is forest-700 with a hidden "minus"; "Free" is Geist 600 forest-700.
 - **Total payable:** a 2px dashed sand-400 rule above, the term in Host Grotesk 600 1.125rem, the value as a dot-matrix stamp (Geist Mono 600 1.875rem, pitch 2.1px), and "Inclusive of all taxes" as a caption beneath.
 - The same paper and total form the checkout place-order block, the drawer's mini summary (1.625rem, pitch 1.9px) and the phone dock's total (solid mono 1.25rem).
 
@@ -912,7 +912,7 @@ The store home keeps the v1 film's craft where the owner asked for it, on the br
 ## Do's and Don'ts
 
 ### Do:
-- **Do** show every price as the pair: the struck printed MRP in forest-600 with its % off tag, above the price, which is always MRP − ₹20 (% off = floor(2000 / MRP in paise × 100), never rounded up) and never stored.
+- **Do** show every price as the pair: the struck MRP of the pack in forest-600 with its % off tag, above the price, which is 30% off the MRP of the same pack, rounded down to a whole rupee, and never stored.
 - **Do** keep colour on fields, fills and rules, with text in ink, neutral-900, neutral-600 or white.
 - **Do** use one sand-200 pill as the primary action on forest ground and one forest-800 pill as the primary action on white.
 - **Do** set every number, price, id, code and count in Geist Mono with tabular figures, and set names in Host Grotesk or Geist.
@@ -935,7 +935,7 @@ The store home keeps the v1 film's craft where the owner asked for it, on the br
 - **Don't** use hard offset shadows, gradient text or glyph icons; shadows are soft and forest-tinted, and icons are the SVG stroke set.
 - **Don't** show a check on a pending or interrupted step.
 - **Don't** set people's names in Geist Mono, even in admin tables and the audit trail.
-- **Don't** lead a headline, banner, section or meta title with the ₹20. It is a plain price fact in the stamp pair and the % off tag, nothing more.
+- **Don't** lead a headline, banner, section or meta title with the discount. It is a plain price fact in the stamp pair and the % off tag, nothing more.
 - **Don't** invent ratings, reviews, customer counts, "bestseller", "trending" or certifications, and don't use therapy-area words where a shopper reads: Heart care, Diabetes care, Eye care, Respiratory care.
 - **Don't** put a pack that is not the owner's own Aarvion photo in a banner or a category tile (no Win2Age, unbranded or placeholder packs); the lead banner shows Sacuwin.
 - **Don't** redraw, recolour, retype or stretch the logo, or use its mint or navy in the UI; use the files in `public/brand/`.

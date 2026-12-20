@@ -120,7 +120,7 @@ describe("POST /api/orders: cash on delivery", () => {
       number: expect.stringMatching(/^AAR-2611-\d{5}$/),
       status: "placed",
       payment: { method: "cod", status: "pending" },
-      totals: { payablePaise: 77400 },
+      totals: { payablePaise: 170800 },
       rx: { id: s.rx._id.toHexString() },
       canPay: false,
     });
@@ -163,7 +163,7 @@ describe("POST /api/orders: cash on delivery", () => {
     expect(res.status).toBe(409);
     expect(await body(res)).toMatchObject({
       error: "price_changed",
-      cart: { totals: { payablePaise: 77400 } },
+      cart: { totals: { payablePaise: 170800 } },
       cartRev: 1,
     });
   });

@@ -1,4 +1,4 @@
-import { saleUnit } from "./pricing.ts";
+import { PERCENT_OFF, saleUnit } from "./pricing.ts";
 
 // Its own module because first-load code imports pricing.ts, and a lazy cart surface that imported
 // cartTotals from there would add it to every page's first-load JS (Turbopack keeps one copy of a
@@ -43,7 +43,7 @@ export function cartTotals(
     packs,
     mrpPaise,
     discountPaise: mrpPaise - payablePaise,
-    discountPerPackPaise: 2000,
+    discountPercent: PERCENT_OFF,
     deliveryPaise: 0,
     payablePaise,
   };

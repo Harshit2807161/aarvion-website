@@ -48,7 +48,7 @@ describe("the table", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Products" })).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Selling price is always MRP minus ₹20 and is never stored. MRP edits are written to the audit trail.",
+        "The MRP is for one strip or bottle. The selling price is for one pack as sold, at 30% off its MRP, and is never stored. MRP edits are written to the audit trail.",
       ),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
@@ -56,8 +56,8 @@ describe("the table", () => {
       "Product",
       "Composition",
       "Pack",
-      "MRP",
-      "Selling price",
+      "MRP (one strip or bottle)",
+      "Selling price (one pack)",
       "Therapy area",
       "Photo",
       "Active",
@@ -73,7 +73,7 @@ describe("the table", () => {
     expect(first.getByText("Metformin 500 mg")).toBeInTheDocument();
     expect(first.getByText("Strip of 10 tablets")).toBeInTheDocument();
     expect(first.getByText("₹630")).toBeInTheDocument();
-    expect(first.getByText("₹610")).toBeInTheDocument();
+    expect(first.getByText("₹1,323")).toBeInTheDocument();
     expect(first.getByText("Diabetes care")).toBeInTheDocument();
     expect(first.getByText("Aarvion pack")).toBeInTheDocument();
     const swap = within(bodyRows()[1]!);

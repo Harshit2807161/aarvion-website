@@ -9,8 +9,8 @@ const files = [
 ].filter((f) => !/\.test\.tsx?$/.test(f));
 
 /**
- * Every displayed price and % off derives from sellingPricePaise and percentOff in
- * src/server/catalogue/pricing.ts. UI code takes mrpPaise and renders it through
+ * Every displayed price and % off derives from saleUnit and PERCENT_OFF in
+ * src/server/catalogue/pricing.ts. UI code takes a product's MRP and label and renders them through
  * StampPrice, PriceInline or Rupees; it never reads a stored price or re-derives one.
  */
 describe("price source", () => {
@@ -18,7 +18,7 @@ describe("price source", () => {
     expect(files.length).toBeGreaterThan(5);
   });
 
-  it.each([["pricePaise"], ["MRP_DISCOUNT_PAISE"], ["- 2000"]])(
+  it.each([["pricePaise"], ["PERCENT_OFF \\*"], ["- 2000"], ["less ₹20"], ["\\* 0\\.7"]])(
     "no UI file contains %s",
     (needle) => {
       const hits = files.filter((f) => readFileSync(path.join(root, f), "utf8").match(needle));
@@ -33,7 +33,7 @@ describe("price source", () => {
  * price rule reads the same everywhere (wording to be approved by the owner; terms by counsel).
  */
 describe("the price rule's wording", () => {
-  const PRICE_RULE = "Each price is the product’s MRP, less ₹20.";
+  const PRICE_RULE = "Each price is 30% off the product’s MRP.";
   const source = (f: string) => readFileSync(path.join(root, f), "utf8").replace(/\s+/g, " ");
 
   it("never says the MRP is printed on the pack", () => {

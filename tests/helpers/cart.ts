@@ -9,12 +9,12 @@ export function seedGuest(lines: Record<string, number>): void {
   );
 }
 
-/** A priced cart line (the shape of `PricedLine`): Sacuwin 100 at MRP Rs 407 unless overridden. */
+/** A priced cart line (the shape of `PricedLine`): Sacuwin 100, MRP Rs 407 a strip, so a pack of 3 at MRP Rs 1,221 and Rs 854, unless overridden. */
 export function pricedLine(qty: number, extra: Partial<PricedLine> = {}): PricedLine {
   return {
     slug: "sacuwin-100",
     name: "Sacuwin 100",
-    packLabel: "30 tablets",
+    packLabel: "Strip of 14 tablets",
     dosageForm: "Tablet",
     composition: [
       { ingredient: "Sacubitril (as sodium)", strength: "24 mg" },

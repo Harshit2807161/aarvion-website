@@ -57,7 +57,7 @@ describe("ensureGatewayOrder", () => {
       ok: true,
       handoff: {
         gatewayOrderId: expect.stringMatching(/^order_fake_/),
-        amountPaise: 77400,
+        amountPaise: 170800,
         keyId: "fake",
         number: order.number,
       },
@@ -74,7 +74,7 @@ describe("ensureGatewayOrder", () => {
       .collection(FAKE_GATEWAY_COLLECTION)
       .findOne({ _id: id as never });
     expect(gw).toMatchObject({
-      amountPaise: 77400,
+      amountPaise: 170800,
       receipt: order.number,
       notes: { orderId: order._id.toHexString() },
     });

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cartTotals } from "./cart-totals.ts";
-import { packText, percentOff, readPack, saleUnit } from "./pricing.ts";
+import { MIN_MRP_PAISE, PERCENT_OFF, packText, readPack, saleUnit } from "./pricing.ts";
 
 const { products } = JSON.parse(readFileSync("data/products.json", "utf8")) as {
   products: { slug: string; packLabel: string; mrpPaise: number; active: boolean }[];
@@ -22,7 +22,7 @@ describe("readPack", () => {
     expect(readPack(label)).toEqual({ strips, count, noun });
   });
 
-  it.each(["10 ml", "200 ml", "Bottle of 30 tablets", "Tube of 5 µg"])(
+  it.each(["10 ml", "200 ml", "30 g", "Bottle of 30 tablets", "bottle of 60 Capsules"])(
     "%s is sold singly",
     (label) => {
       expect(readPack(label)).toEqual({ strips: 1, count: 0, noun: "" });
@@ -38,6 +38,12 @@ describe("readPack", () => {
     "Strip of 10 tablets x 3",
     " Strip of 10 tablets",
     "10 tablets strip",
+    "10 tablets",
+    "Blister of 10 tablets",
+    "10 x 10 tablets",
+    "Pack of 10 capsules",
+    "Stirp of 10 tablets",
+    "\u0405trip of 10 tablets",
   ])("%j cannot be read, so it is never taken for a single", (label) => {
     expect(readPack(label)).toBeNull();
     expect(() => saleUnit({ mrpPaise: 40700, packLabel: label })).toThrow(RangeError);
@@ -70,52 +76,61 @@ describe("packText", () => {
 });
 
 describe("saleUnit", () => {
-  it("subtracts Rs 20 from the MRP", () => {
-    expect(one(28100)).toEqual({ stripsPerPack: 1, mrpPaise: 28100, unitPaise: 26100 });
-    expect(one(2100).unitPaise).toBe(100);
+  it("prices the whole pack, not the strip: MRP x strips, then 30% off", () => {
+    expect(saleUnit({ mrpPaise: 65000, packLabel: "Strip of 10 tablets" })).toEqual({
+      stripsPerPack: 3,
+      mrpPaise: 195000,
+      unitPaise: 136500,
+    });
+    expect(one(42500)).toEqual({ stripsPerPack: 1, mrpPaise: 42500, unitPaise: 29700 });
+  });
+
+  it("rounds down to a whole rupee, once, on the pack", () => {
+    // 3 x Rs 407 = Rs 1,221, 70% = Rs 854.70. Rounding each strip (Rs 284) would give Rs 852.
+    expect(saleUnit({ mrpPaise: 40700, packLabel: "Strip of 14 tablets" }).unitPaise).toBe(85400);
+    expect(one(40450).unitPaise).toBe(28300);
+    expect(one(2100).unitPaise).toBe(1400);
   });
 
   it.each([2099, 0, -2000, 28100.5, NaN, Infinity])("rejects %s", (bad) => {
     expect(() => one(bad)).toThrow(RangeError);
   });
 
-  it("prices every listed product at MRP - Rs 20", () => {
+  it("is never more than 70% of MRP and never a rupee less, for any MRP staff can set", () => {
+    for (let mrp = MIN_MRP_PAISE; mrp <= 10_000_000; mrp += 1237) {
+      for (const packLabel of ["10 ml", "Strip of 7 tablets", "Strip of 10 tablets"]) {
+        const u = saleUnit({ mrpPaise: mrp, packLabel });
+        expect(u.unitPaise % 100).toBe(0);
+        expect(u.unitPaise * 10).toBeLessThanOrEqual(u.mrpPaise * 7);
+        expect((u.unitPaise + 100) * 10).toBeGreaterThan(u.mrpPaise * 7);
+      }
+    }
+  });
+
+  it("prices every listed product, with the ones other tests and pages name pinned", () => {
+    expect(PERCENT_OFF).toBe(30);
+    const pins: Record<string, [strips: number, mrp: number, price: number]> = {
+      "sacuwin-100": [3, 122100, 85400],
+      "sacuwin-200": [5, 145000, 101500],
+      "bemptor-r40": [3, 195000, 136500],
+      "vildage-m-50-500": [2, 55800, 39000],
+      "sysnet-ultra": [1, 27900, 19500],
+      "glyciwin-m1": [3, 23400, 16300],
+      erdogem: [3, 134100, 93800],
+    };
     expect(products).toHaveLength(52);
-    for (const p of products) expect(saleUnit(p).unitPaise, p.slug).toBe(p.mrpPaise - 2000);
-  });
-});
-
-describe("percentOff", () => {
-  // The 11 catalogue MRPs from the v2 review; the tag never rounds up.
-  it.each([
-    [28100, 7],
-    [40700, 4],
-    [29000, 6],
-    [38000, 5],
-    [63000, 3],
-    [18500, 10],
-    [42500, 4],
-    [41600, 4],
-    [26300, 7],
-    [20900, 9],
-    [117900, 1],
-  ])("MRP %i paise is %i%% off", (mrp, pct) => {
-    expect(percentOff(mrp)).toBe(pct);
-  });
-
-  it("handles the range edges: 95% at the smallest valid MRP, 1% at Rs 2,000, 0 above", () => {
-    expect(percentOff(2100)).toBe(95);
-    expect(percentOff(200000)).toBe(1);
-    expect(percentOff(200001)).toBe(0);
-  });
-
-  it("floors: 4.9% off shows 4%", () => {
-    expect(percentOff(40800)).toBe(4);
+    for (const p of products) {
+      const u = saleUnit(p);
+      expect(u.mrpPaise, p.slug).toBe(p.mrpPaise * readPack(p.packLabel)!.strips);
+      const pin = pins[p.slug];
+      if (pin) expect([u.stripsPerPack, u.mrpPaise, u.unitPaise], p.slug).toEqual(pin);
+    }
+    expect(products.filter((p) => p.slug in pins)).toHaveLength(7);
   });
 });
 
 describe("cartTotals", () => {
-  it("sums packs, MRP, the Rs 20 per pack discount and the payable amount", () => {
+  it("sums packs, MRP, the discount and the payable amount", () => {
     expect(
       cartTotals([
         { mrpPaise: 40700, packLabel: "10 ml", qty: 2 },
@@ -124,10 +139,10 @@ describe("cartTotals", () => {
     ).toEqual({
       packs: 3,
       mrpPaise: 107700,
-      discountPaise: 6000,
-      discountPerPackPaise: 2000,
+      discountPaise: 32500,
+      discountPercent: 30,
       deliveryPaise: 0,
-      payablePaise: 101700,
+      payablePaise: 75200,
     });
   });
 
@@ -141,28 +156,29 @@ describe("cartTotals", () => {
     );
   });
 
-  it("the discount is always Rs 20 times the packs, and MRP minus discount is the payable", () => {
+  it("each line is its pack price times qty, and MRP minus discount is the payable", () => {
     const mrps = [2100, 2500, 28100, 40400, 99999, 200000, 250000];
     let seed = 12345; // fixed LCG, so a failure reproduces
     const next = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
     for (let round = 0; round < 200; round++) {
       const items = Array.from({ length: next(6) }, () => ({
         mrpPaise: mrps[next(mrps.length)]!,
-        packLabel: "10 ml",
+        packLabel: ["10 ml", "Strip of 7 tablets", "Strip of 15 tablets"][next(3)]!,
         qty: next(11),
       }));
       const t = cartTotals(items);
-      expect(t.discountPaise).toBe(2000 * t.packs);
+      expect(t.payablePaise).toBe(items.reduce((sum, i) => sum + saleUnit(i).unitPaise * i.qty, 0));
+      expect(t.discountPaise * 10).toBeGreaterThanOrEqual(t.mrpPaise * 3);
       expect(t.mrpPaise - t.discountPaise).toBe(t.payablePaise);
     }
   });
 
-  it("an empty cart is all zeros, with the per-pack discount still stated", () => {
+  it("an empty cart is all zeros, with the percent still stated", () => {
     expect(cartTotals([])).toEqual({
       packs: 0,
       mrpPaise: 0,
       discountPaise: 0,
-      discountPerPackPaise: 2000,
+      discountPercent: 30,
       deliveryPaise: 0,
       payablePaise: 0,
     });

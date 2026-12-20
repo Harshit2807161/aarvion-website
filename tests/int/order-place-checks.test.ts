@@ -62,8 +62,8 @@ describe("preparePlacement", () => {
     expect(res).toEqual({
       ok: true,
       draft: {
-        lines: [expect.objectContaining({ slug: "sacuwin-100", qty: 2, mrpPaise: 40700 })],
-        totals: expect.objectContaining({ payablePaise: 77400 }),
+        lines: [expect.objectContaining({ slug: "sacuwin-100", qty: 2, mrpPaise: 122100 })],
+        totals: expect.objectContaining({ payablePaise: 170800 }),
         address: {
           name: "Asha Rao",
           mobile: "9876543210",
@@ -77,7 +77,7 @@ describe("preparePlacement", () => {
         rxId: s.rx._id,
       },
     });
-    expect(res.ok && res.draft.lines[0]!.unitPaise).toBe(38700);
+    expect(res.ok && res.draft.lines[0]!.unitPaise).toBe(85400);
   });
 
   it("an empty cart (none, or cleared) is cart_empty", async () => {
@@ -87,10 +87,10 @@ describe("preparePlacement", () => {
     expect(await prepare(await input())).toEqual({ ok: false, error: "cart_empty" });
   });
 
-  it("refuses COD over the cap (10 x Bemptor R40, 610,000) and allows exactly 500,000", async () => {
+  it("refuses COD over the cap (10 x Bemptor R40, 1,365,000) and allows exactly 500,000", async () => {
     await fillCart(s.user._id, [["bemptor-r40", 10]]);
     expect(await prepare(await input())).toEqual({ ok: false, error: "cod_limit" });
-    await insertTestProduct("test-cap-pack", { mrpPaise: 52000 });
+    await insertTestProduct("test-cap-pack", { packLabel: "10 ml", mrpPaise: 71500 });
     await fillCart(s.user._id, [["test-cap-pack", 10]]);
     expect(await prepare(await input())).toMatchObject({
       ok: true,
@@ -126,7 +126,7 @@ describe("Review Focus 4: the cart or a price changed since Review", () => {
     expect(await prepare(i)).toMatchObject({
       ok: false,
       error: "price_changed",
-      cart: { totals: { payablePaise: 79400 } },
+      cart: { totals: { payablePaise: 175000 } },
     });
   });
 
@@ -168,7 +168,7 @@ describe("a 409 carries the fresh cart's rev, so a resubmit with it is accepted"
     await addToCart(s.user._id, "sacuwin-100", 1, clock.now());
     const { refused, retried } = await resubmit(i);
     expect(refused).toMatchObject({ error: "cart_changed", cartRev: 2 });
-    expect(retried).toMatchObject({ ok: true, draft: { totals: { payablePaise: 116100 } } });
+    expect(retried).toMatchObject({ ok: true, draft: { totals: { payablePaise: 256200 } } });
   });
 
   it("after an MRP change", async () => {
@@ -176,7 +176,7 @@ describe("a 409 carries the fresh cart's rev, so a resubmit with it is accepted"
     await setProduct("sacuwin-100", { mrpPaise: 41700 });
     const { refused, retried } = await resubmit(i);
     expect(refused).toMatchObject({ error: "price_changed", cartRev: 1 });
-    expect(retried).toMatchObject({ ok: true, draft: { totals: { payablePaise: 79400 } } });
+    expect(retried).toMatchObject({ ok: true, draft: { totals: { payablePaise: 175000 } } });
   });
 
   it("after a retired product was pruned from the cart by the 409 itself", async () => {
@@ -190,7 +190,7 @@ describe("a 409 carries the fresh cart's rev, so a resubmit with it is accepted"
       cartRev: 3,
       cart: { lines: [{ slug: "sacuwin-100" }], removed: ["caftop"] },
     });
-    expect(retried).toMatchObject({ ok: true, draft: { totals: { payablePaise: 77400 } } });
+    expect(retried).toMatchObject({ ok: true, draft: { totals: { payablePaise: 170800 } } });
   });
 });
 

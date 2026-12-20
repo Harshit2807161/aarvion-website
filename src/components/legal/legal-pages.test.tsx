@@ -39,8 +39,8 @@ describe("LegalPage", () => {
     expect(h1.closest(".band")).not.toBeNull();
     expect(container.querySelector(".band-sub")?.textContent).toBe("How we use your data.");
     const article = container.querySelector(".work article.prose")!;
-    expect(article.textContent).toContain("Last updated 19 December 2026");
-    expect(article.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-19");
+    expect(article.textContent).toContain("Last updated 20 December 2026");
+    expect(article.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-20");
     const section = article.querySelector("section")!;
     expect(section.querySelector("h2")?.textContent).toBe("Who we are");
     expect(section.textContent).toContain("body");
@@ -121,7 +121,7 @@ describe("findClaims", () => {
       "Schedule H and H1 medicines are dispensed only against a valid prescription.",
       "A pharmacist checks every prescription before an order is packed.",
       "Our pharmacist checks the prescription for every order.",
-      "Each price is the product’s MRP, less ₹20.",
+      "Each price is 30% off the product’s MRP.",
     ])
       expect(findClaims(text)).toEqual([]);
   });
@@ -137,9 +137,9 @@ describe("Privacy policy", () => {
     const { container } = render(<PrivacyPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Privacy policy" })).toBeInTheDocument();
     expect(container.querySelector(".band-sub")?.textContent).toBe(sub);
-    expect(container.textContent).toContain("Last updated 19 December 2026");
+    expect(container.textContent).toContain("Last updated 20 December 2026");
     // The date is stated once, at the top (13b review).
-    expect(container.textContent!.split("19 December 2026")).toHaveLength(2);
+    expect(container.textContent!.split("20 December 2026")).toHaveLength(2);
     expect(privacyMetadata).toEqual({ title: "Privacy policy", description: sub });
   });
 
@@ -298,7 +298,7 @@ describe("Terms of use", () => {
     const { container } = render(<TermsPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Terms of use" })).toBeInTheDocument();
     expect(container.querySelector(".band-sub")?.textContent).toBe(sub);
-    expect(container.textContent).toContain("Last updated 19 December 2026");
+    expect(container.textContent).toContain("Last updated 20 December 2026");
     expect(termsMetadata).toEqual({ title: "Terms of use", description: sub });
   });
 
@@ -322,7 +322,14 @@ describe("Terms of use", () => {
   it("states the accepted business rules and the prescription validity ruling", () => {
     const { container } = render(<TermsPage />);
     const text = container.textContent!;
-    for (const fact of ["₹20", "₹5,000", "10 packs", "20 packs", "6 months"])
+    for (const fact of [
+      "30% off",
+      "packs of at least 30",
+      "₹5,000",
+      "10 packs",
+      "20 packs",
+      "6 months",
+    ])
       expect(text).toContain(fact);
     expect(text).toContain("registered medical practitioner");
     expect(text).toContain("confirmed, packed and shipped");

@@ -2,7 +2,8 @@ import { Rupees } from "@/components/base/rupees";
 import { Fact } from "@/components/legal/legal-page";
 import { SITE_CONFIG } from "@/config/site";
 import { countryOfOrigin } from "@/lib/catalogue/origin";
-import { packDisplay } from "@/lib/catalogue/pack";
+import { keepUnits, packDisplay } from "@/lib/catalogue/pack";
+import { saleUnit } from "@/server/catalogue/pricing";
 import type { PublicProduct } from "@/server/catalogue/queries";
 
 export type FactsProduct = Pick<
@@ -29,6 +30,8 @@ const MARKETER =
  * origin) renders "To be added"; nothing is invented. Server-safe: no hooks, no live region.
  */
 export function ProductFacts({ product }: { product: FactsProduct }) {
+  const unit = saleUnit(product);
+  const several = unit.stripsPerPack > 1;
   return (
     <dl className="product-facts">
       <div>
@@ -58,14 +61,27 @@ export function ProductFacts({ product }: { product: FactsProduct }) {
       </div>
       <div>
         <dt>Net quantity</dt>
-        <dd>{packDisplay(product)}</dd>
+        <dd>
+          {packDisplay(product)}
+          {/* The declarations are the printed pack's: name the strip as well as what is sold. */}
+          {several && `. ${keepUnits(product.packLabel)} each`}
+        </dd>
       </div>
       <div>
         <dt>MRP</dt>
         <dd>
           <span className="mono">
-            <Rupees paise={product.mrpPaise} />
+            <Rupees paise={unit.mrpPaise} />
           </span>{" "}
+          {several && (
+            <>
+              for the pack,{" "}
+              <span className="mono">
+                <Rupees paise={product.mrpPaise} />
+              </span>{" "}
+              a strip,{" "}
+            </>
+          )}
           inclusive of all taxes
         </dd>
       </div>

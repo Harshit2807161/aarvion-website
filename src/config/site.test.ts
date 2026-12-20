@@ -34,7 +34,7 @@ describe("SITE_CONFIG", () => {
       },
       onlinePayments: false,
     });
-    expect(POLICY_VERSION).toBe("2026-12-19");
+    expect(POLICY_VERSION).toBe("2026-12-20");
   });
 
   it("holds no pharmacist, grievance officer, registered name or address (owner decision)", () => {

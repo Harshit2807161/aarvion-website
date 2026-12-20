@@ -10,7 +10,7 @@ import {
   shortName,
   strengthTokens,
 } from "./display";
-import { packDisplay } from "./pack";
+import { keepUnits, packDisplay } from "./pack";
 
 const NB = " ";
 const catalogue = publicCatalogue();
@@ -62,12 +62,12 @@ describe("actives", () => {
 describe("packDisplay", () => {
   it("names the bottle for eye drops and keeps a number with its unit", () => {
     expect(packDisplay(product("hyloage"))).toBe(`10${NB}ml bottle`);
-    expect(packDisplay(product("sacuwin-50"))).toBe(`Strip of 14${NB}tablets`);
+    expect(packDisplay(product("sacuwin-50"))).toBe(`Pack of 3${NB}strips (42${NB}tablets)`);
   });
 
   it("joins a number to a µ or % unit too", () => {
-    expect(packDisplay({ packLabel: "Tube of 5 µg", dosageForm: "Gel" })).toBe(`Tube of 5${NB}µg`);
-    expect(packDisplay({ packLabel: "1 % cream", dosageForm: "Cream" })).toBe(`1${NB}% cream`);
+    expect(keepUnits("Tube of 5 µg")).toBe(`Tube of 5${NB}µg`);
+    expect(keepUnits("1 % cream")).toBe(`1${NB}% cream`);
   });
 });
 

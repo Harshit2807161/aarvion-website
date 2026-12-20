@@ -107,7 +107,7 @@ describe("CartPage with lines", () => {
       "A pharmacist checks your prescription before we pack. At checkout you can upload one, or choose one you’ve uploaded before.",
     );
     expect(document.querySelector(".sum")).not.toBeNull();
-    expect(document.querySelector(".sum-total")!.textContent).toContain("₹1,054");
+    expect(document.querySelector(".sum-total")!.textContent).toContain("₹2,338");
     expect(document.querySelector(".receipt-head")!.textContent).toContain("3 packs");
     expect(screen.queryByRole("region", { name: /without a prescription/ })).toBeNull();
   });
@@ -182,7 +182,7 @@ describe("CartPage with lines", () => {
     quotes(SACU);
     renderPage();
     await settle();
-    expect(document.querySelector(".dock b")!.textContent).toBe("₹774");
+    expect(document.querySelector(".dock b")!.textContent).toBe("₹1,708");
     await act(async () => void cartStore.dispatch({ type: "inc", slug: "sacuwin-100" }));
     expect(document.querySelector(".dock b")!.textContent).toBe("Updating totals…");
     expect(document.querySelector(".sum")!.hasAttribute("data-updating")).toBe(true);
@@ -279,7 +279,7 @@ describe("CartPage without lines", () => {
     expect(empty()).not.toBeNull();
     expect(busy()).toBeUndefined();
     expect(text()).toContain(
-      "Find your medicine by brand or salt, then add it here. Every pack is its printed MRP less ₹20.",
+      "Find your medicine by brand or salt, then add it here. Each price is 30% off the product’s MRP.",
     );
     const browse = screen.getByRole("link", { name: "Browse all eleven medicines" });
     expect(browse.getAttribute("href")).toBe("/#medicines");
