@@ -70,6 +70,7 @@ export function ProfileStep({
   google = null,
   initialName = null,
   finishGoogle,
+  onGoogleLinked,
 }: {
   p: string;
   s: ProfileState;
@@ -86,6 +87,8 @@ export function ProfileStep({
   initialName?: string | null;
   /** Null when the Google sign-in had to start again (the flow already said why). */
   finishGoogle?(signup: SignupPayload): Promise<VerifyResult | null>;
+  /** After a code entered to connect Google: whether it was connected. */
+  onGoogleLinked?(linked: boolean): void;
 }) {
   // Refilled from the details already sent, so a refused name can be corrected in place.
   const [name, setName] = useState(s.signup?.name ?? initialName ?? "");
@@ -125,6 +128,7 @@ export function ProfileStep({
     setNow(t);
     if (r.ok) {
       onName(r.user.name);
+      if (google === "code") onGoogleLinked?.(r.googleLinked === true);
       dispatch({ type: "verifyOk", isNewUser: r.isNewUser });
       return;
     }

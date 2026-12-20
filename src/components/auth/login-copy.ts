@@ -101,6 +101,8 @@ export const LOGIN_COPY = {
   // Sign in with Google (2026-12-20, awaiting the owner's approval). The button text is Google's.
   google: "Continue with Google",
   or: "or",
+  googleNotLinked:
+    "You’re signed in with your email code. Google wasn’t connected to this account.",
   googleProfileSub: "is confirmed by Google. One more step and you’re in.",
   googleNeedsCode:
     "First confirm this email with a code. Then your Google account is connected, and you can use it next time.",

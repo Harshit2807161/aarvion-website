@@ -106,6 +106,7 @@ describe("back from Google", () => {
     await back("google=continue&next=/cart");
     expect(screen.getByText(LOGIN_COPY.googleProfileSub)).toBeInTheDocument();
     expect(screen.getByLabelText(LOGIN_COPY.nameLabel)).toHaveValue("Asha Rao");
+    expect(screen.getByLabelText(LOGIN_COPY.nameLabel)).toHaveFocus();
     fireEvent.click(screen.getByLabelText(LOGIN_COPY.adult));
     fireEvent.click(screen.getByRole("checkbox", { name: /Terms of use/ }));
     fireEvent.click(screen.getByRole("button", { name: LOGIN_COPY.create }));
@@ -147,6 +148,7 @@ describe("back from Google", () => {
     await back("google=continue");
     expect(screen.getByText(LOGIN_COPY.googleNeedsCode)).toBeInTheDocument();
     expect(screen.getByLabelText(LOGIN_COPY.emailLabel)).toHaveValue("asha@outlook.com");
+    expect(screen.getByLabelText(LOGIN_COPY.emailLabel)).toHaveFocus();
     expect(google()).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: LOGIN_COPY.send }));
     await flush();
@@ -158,7 +160,49 @@ describe("back from Google", () => {
       url: "/api/auth/otp/verify",
       body: { channel: "email", identifier: "asha@outlook.com", code: "123456", google: true },
     });
+    expect(screen.getByText(LOGIN_COPY.doneTitle)).toBeInTheDocument();
+    expect(screen.queryByText(LOGIN_COPY.googleNotLinked)).toBeNull();
   });
+
+  it("says when the code signed in but did not connect Google", async () => {
+    replies["/api/auth/google/pending"] = {
+      status: 200,
+      body: { pending: { email: "asha@outlook.com", name: "Asha", needsCode: true } },
+    };
+    replies["/api/auth/otp/verify"] = {
+      status: 200,
+      body: { user: { name: "Asha" }, isNewUser: false, googleLinked: false },
+    };
+    await back("google=continue");
+    fireEvent.click(screen.getByRole("button", { name: LOGIN_COPY.send }));
+    await flush();
+    fireEvent.paste(document.querySelector("#pg-otp")!, {
+      clipboardData: { getData: () => "123456" },
+    });
+    await flush();
+    expect(screen.getByText(LOGIN_COPY.doneTitle)).toBeInTheDocument();
+    expect(screen.getByText(LOGIN_COPY.googleNotLinked)).toBeInTheDocument();
+    expect(announce).toHaveBeenCalledWith(LOGIN_COPY.googleNotLinked);
+  });
+
+  it.each(["failed", "cancelled", "unverified"])(
+    "starts again with its own sentence when finishing answers %s",
+    async (stop) => {
+      replies["/api/auth/google/pending"] = {
+        status: 200,
+        body: { pending: { email: "asha@gmail.com", name: "Asha", needsCode: false } },
+      };
+      replies["/api/auth/google/finish"] = { status: 400, body: { error: stop } };
+      await back("google=continue");
+      fireEvent.click(screen.getByLabelText(LOGIN_COPY.adult));
+      fireEvent.click(screen.getByRole("checkbox", { name: /Terms of use/ }));
+      fireEvent.click(screen.getByRole("button", { name: LOGIN_COPY.create }));
+      await flush();
+      expect(
+        screen.getByText(LOGIN_COPY.googleStops[stop as keyof typeof LOGIN_COPY.googleStops]),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("says the attempt expired when nothing is waiting", async () => {
     replies["/api/auth/google/pending"] = { status: 200, body: { pending: null } };

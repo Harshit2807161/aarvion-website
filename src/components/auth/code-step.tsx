@@ -77,6 +77,7 @@ export function CodeStep({
   initialCode = "",
   smsOffered,
   google = false,
+  onGoogleLinked,
 }: {
   /** Id prefix: "pg" on the page, "dlg" in the dialog. */
   p: string;
@@ -96,6 +97,8 @@ export function CodeStep({
   smsOffered: boolean;
   /** The code also ties this browser's waiting Google sign-in (`google: true` on verify). */
   google?: boolean;
+  /** After a code entered to connect Google: whether it was connected. */
+  onGoogleLinked?(linked: boolean): void;
 }) {
   const [code, setCode] = useState(initialCode);
   const [incomplete, setIncomplete] = useState(false);
@@ -126,6 +129,7 @@ export function CodeStep({
     setNow(t);
     if (r.ok) {
       onName(r.user.name);
+      if (google) onGoogleLinked?.(r.googleLinked === true);
       dispatch({ type: "verifyOk", isNewUser: r.isNewUser });
       return;
     }

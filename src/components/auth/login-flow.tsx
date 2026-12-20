@@ -135,6 +135,12 @@ export function LoginFlow({
   useEffect(() => {
     if (stopped) announce(stopped);
   }, [stopped]);
+  // Signed in by the code, but the code did not tie Google: say so (the done step and its toast).
+  const unlinked = useRef(false);
+  const linkedOrSay = (linked: boolean) => {
+    unlinked.current = !linked;
+    say(linked ? null : LOGIN_COPY.googleNotLinked, google.mode);
+  };
   const say = (note: string | null, m: GoogleReturn["mode"]) => {
     setGoogle({ note, mode: m });
     if (note) announce(note); // the one polite live region, not a second one here
@@ -143,26 +149,28 @@ export function LoginFlow({
     say(note, null);
     dispatch({ type: "replace", state: initialLoginState(firstChannel) });
   };
-  const resume = useEffectEvent((p: Awaited<ReturnType<typeof googlePending>>) => {
-    if (!p) return say(LOGIN_COPY.googleStops.expired, null);
-    if (p.needsCode) {
+  const resume = useEffectEvent((w: Awaited<ReturnType<typeof googlePending>>) => {
+    if (!w) return say(LOGIN_COPY.googleStops.expired, null);
+    if (w.needsCode) {
       say(LOGIN_COPY.googleNeedsCode, "code");
+      focusNext.current = `${p}-email`; // the address is filled in: Send code is next
       dispatch({
         type: "replace",
-        state: { step: "id", channel: "email", raw: p.email, error: null, busy: false },
+        state: { step: "id", channel: "email", raw: w.email, error: null, busy: false },
       });
       return;
     }
-    name.current = p.name;
-    setGoogle({ note: null, mode: "signup", name: p.name });
+    name.current = w.name;
+    setGoogle({ note: null, mode: "signup", name: w.name });
+    focusNext.current = `${p}-name`;
     const t = Date.now();
     dispatch({
       type: "replace",
       state: {
         step: "profile",
         channel: "email",
-        identifier: p.email,
-        sentTo: p.email,
+        identifier: w.email,
+        sentTo: w.email,
         sentAt: t,
         resendAt: t,
         code: "",
@@ -214,7 +222,11 @@ export function LoginFlow({
     const t = setTimeout(() => {
       goNext();
       // The page is going away, so confirm in the layout's toast, as the header dialog does.
-      toast(LOGIN_COPY.signedInToast(name.current?.trim().split(/\s+/)[0] || null));
+      toast(
+        unlinked.current
+          ? LOGIN_COPY.googleNotLinked
+          : LOGIN_COPY.signedInToast(name.current?.trim().split(/\s+/)[0] || null),
+      );
     }, DONE_MS);
     return () => clearTimeout(t);
   }, [doneNew, p, mode]);
@@ -364,6 +376,7 @@ export function LoginFlow({
           idInputId={idInput(state.channel)}
           smsOffered={smsOffered}
           google={google.mode === "code"}
+          onGoogleLinked={linkedOrSay}
         />
       ) : null}
 
@@ -379,6 +392,7 @@ export function LoginFlow({
           smsOffered={smsOffered}
           google={google.mode}
           initialName={google.name}
+          onGoogleLinked={linkedOrSay}
           finishGoogle={async (signup) => {
             const r = await finishGoogle(signup);
             if (r.ok || r.error !== "google") return r;
@@ -400,6 +414,7 @@ export function LoginFlow({
             <p className="muted">
               {next.startsWith("/checkout") ? LOGIN_COPY.doneCheckout : LOGIN_COPY.doneDefault}
             </p>
+            {google.note ? <p className="auth-note">{google.note}</p> : null}
           </div>
         </div>
       ) : null}

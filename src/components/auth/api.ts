@@ -35,7 +35,13 @@ export type SendResult =
     };
 
 export type VerifyResult =
-  | { ok: true; isNewUser: boolean; user: { name: string | null } }
+  | {
+      ok: true;
+      isNewUser: boolean;
+      user: { name: string | null };
+      /** With `google: true`: whether the code also tied this browser's waiting Google account. */
+      googleLinked?: boolean;
+    }
   | {
       ok: false;
       error:
@@ -134,7 +140,15 @@ export async function googlePending(): Promise<{
   return { email, name: typeof name === "string" ? name : null, needsCode };
 }
 
-const GOOGLE_STOPS = ["expired", "staff", "suspended", "other_account", "unverified"] as const;
+const GOOGLE_STOPS = [
+  "cancelled",
+  "expired",
+  "failed",
+  "staff",
+  "suspended",
+  "other_account",
+  "unverified",
+] as const;
 
 /** Creates the account of a new customer Google proved; `google` when the sign-in must restart. */
 export async function finishGoogle(
@@ -162,6 +176,7 @@ function verifyResult(r: Reply, signup: SignupPayload | undefined): VerifyResult
       ok: true,
       isNewUser: r.body.isNewUser,
       user: { name: typeof name === "string" ? name : null },
+      ...(typeof r.body.googleLinked === "boolean" && { googleLinked: r.body.googleLinked }),
     };
   }
   const known = VERIFY_ERRORS.find((e) => e === r.body?.error);
