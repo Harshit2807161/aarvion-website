@@ -297,7 +297,7 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 50 | ~~10 packs of one medicine per order~~ **Decided 2026-12-19 (owner): keep 10 packs of a medicine and 20 an order** | — | — |
 | 51 | ~~Who checks the prescriptions?~~ **Confirmed 2026-12-19 (owner): a registered pharmacist approves the prescriptions**, so "a registered pharmacist checks every prescription" stays. The site does not enforce it for the admin account: give that login only to someone for whom it is true, or use a pharmacist account, which asks for the registration number | a promise to customers on a medicine | — |
 | 52 | **Require the Firefox and Safari-engine check on GitHub? (owner)** `e2e-browsers` runs on every PR but branch protection does not list it, so a PR could be merged with it failing | it is the only automatic check in Safari's engine | — |
-| 53 | **Sign in with Google (owner request, 2026-12-20): set up the Google client.** Follow [set-up-google-sign-in.md](dev/runbooks/set-up-google-sign-in.md): Google Cloud project, branding with `aarvionpharmaceuticals.com`, a Web client with redirect URI `https://aarvionpharmaceuticals.com/api/auth/google/callback`, then `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Vercel Production (both or neither), after `pnpm db:indexes`. Server built in four stacked PRs (#564, #566, #567 and part 4); the button and pages follow the email-only sign-in. Copy for the staff audit labels awaits approval | customers can sign in without an email code | Google sign-in only, not launch |
+| 53 | **Sign in with Google (owner request, 2026-12-20): set up the Google client.** Follow [set-up-google-sign-in.md](dev/runbooks/set-up-google-sign-in.md): Google Cloud project, branding with `aarvionpharmaceuticals.com`, a Web client with redirect URI `https://aarvionpharmaceuticals.com/api/auth/google/callback`, then `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Vercel Production (both or neither), after `pnpm db:indexes`. Server built in four stacked PRs (#564, #566, #567, #568); the button and pages follow the email-only sign-in. Copy for the staff audit labels awaits approval | customers can sign in without an email code | Google sign-in only, not launch |
 
 ## What is next
 
@@ -308,7 +308,7 @@ questions about the licence, the pharmacist, the prices and the limits were answ
 production deploy. New wording added after the owner's approval on 2026-12-19 is listed unticked in
 [owner/copy-approvals.md](owner/copy-approvals.md).
 
-**In flight (2026-12-20): Sign in with Google**, owner's request. Server in four stacked PRs (#564 settings and client, #566 data, #567 start and callback, then sign-up, email-code linking and disconnect); merge them in order. The pages (button, sign-up step, account page, policy wording, e2e) follow once the email-only sign-in pages have merged. Owner's step: row 53.
+**In flight (2026-12-20): Sign in with Google**, owner's request. Server in four stacked PRs (#564 settings and client, #566 data, #567 start and callback, #568 sign-up, email-code linking and disconnect); merge them in order. The pages (button, sign-up step, account page, policy wording, e2e) follow once the email-only sign-in pages have merged. Owner's step: row 53.
 
 Every planned phase is built (see "Phases and ledgers"). Next is H17, the first production deploy,
 which is the owner's: the [H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist)
