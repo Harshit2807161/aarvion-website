@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { cartTotals } from "@/server/catalogue/cart-totals";
+import { cartTotals, prepaidTotals } from "@/server/catalogue/cart-totals";
 import { findClaims } from "../../../tests/helpers/claims";
 import { CartSummary } from "./cart-summary";
 
@@ -43,6 +43,16 @@ describe("CartSummary", () => {
       />,
     );
     expect(seen(container.querySelector(".sum-off dt")!)).toBe("Aarvion discount ₹20 × 3 packs");
+  });
+
+  it("shows the online discount of a prepaid order, and no such line on any other", () => {
+    const { container, rerender } = render(
+      <CartSummary totals={prepaidTotals(totals)} kind="full" />,
+    );
+    expect(seen(container.querySelector("[data-prepaid]")!)).toBe("Online payment discount−₹76");
+    expect(seen(container.querySelector(".sum-total dd")!)).toBe("₹676");
+    rerender(<CartSummary totals={totals} kind="full" />);
+    expect(container.querySelector("[data-prepaid]")).toBeNull();
   });
 
   it("renders the mini summary", () => {

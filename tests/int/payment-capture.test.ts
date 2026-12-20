@@ -134,7 +134,7 @@ describe("capturePayment", () => {
     });
     expect(after.statusHistory).toHaveLength(1);
     expect(await audits("payment.paid")).toMatchObject([
-      { actor: { type: "system" }, meta: { source: "checkout", amountPaise: 170800 } },
+      { actor: { type: "system" }, meta: { source: "checkout", amountPaise: 153700 } },
     ]);
     expect(await readCart(s.user._id)).toMatchObject({ lines: [] });
   });
@@ -190,7 +190,7 @@ describe("capturePayment", () => {
     expect(refunds).toBe(1);
     expect(await audits("refund.processed")).toHaveLength(1);
     expect(await audits("payment.paid")).toMatchObject([
-      { meta: { source: "webhook", amountPaise: 170800, late: true } },
+      { meta: { source: "webhook", amountPaise: 153700, late: true } },
     ]);
     expect(await capture(after, paymentId, "reconcile")).toBe("already");
     expect(await capture(order, paymentId, "checkout")).toBe("already");
@@ -227,7 +227,7 @@ describe("capturePayment", () => {
 
   it("never refunds a mismatched late payment: mismatch, left for staff", async () => {
     const order = await cancelledOrder();
-    const { paymentId } = await pay(order, "captured", 170700);
+    const { paymentId } = await pay(order, "captured", 153600);
     expect(await capture(order, paymentId)).toBe("mismatch");
     expect((await reread(order)).payment).toMatchObject({ paymentId: null, status: "pending" });
     expect(refunds).toBe(0);
@@ -283,14 +283,14 @@ describe("capturePayment", () => {
 
   it("does not apply an amount 100 paise short: mismatch, one payment.mismatch row, the order unchanged", async () => {
     const order = await prepaidOrder();
-    const { paymentId } = await pay(order, "captured", 170700);
+    const { paymentId } = await pay(order, "captured", 153600);
     expect(await capture(order, paymentId, "webhook")).toBe("mismatch");
     expect(await reread(order)).toMatchObject({ status: "pending_payment", rev: order.rev });
     expect(await audits("payment.mismatch")).toMatchObject([
       {
         actor: { type: "system" },
         target: { type: "order", id: order._id.toHexString() },
-        meta: { source: "webhook", amountPaise: 170700, expectedPaise: 170800 },
+        meta: { source: "webhook", amountPaise: 153600, expectedPaise: 153700 },
       },
     ]);
     expect(await readCart(s.user._id)).toMatchObject({ lines: [{ slug: "sacuwin-100", qty: 2 }] });
@@ -298,7 +298,7 @@ describe("capturePayment", () => {
 
   it("records one payment.mismatch row per payment, naming it, however often it is reported", async () => {
     const order = await prepaidOrder();
-    const { paymentId } = await pay(order, "captured", 170700);
+    const { paymentId } = await pay(order, "captured", 153600);
     const sources = ["checkout", "webhook", "reconcile", "checkout"] as const;
     const outcomes = await Promise.all(sources.map((src) => capture(order, paymentId, src)));
     expect(outcomes).toEqual(["mismatch", "mismatch", "mismatch", "mismatch"]);
@@ -406,7 +406,7 @@ describe("POST /api/payments/verify", () => {
 
   it("answers 409 payment_mismatch for a valid signature on a short amount, and payment_not_captured for authorized", async () => {
     const order = await prepaidOrder();
-    const short = await verifyReq(await paidBody(order, "captured", 170700));
+    const short = await verifyReq(await paidBody(order, "captured", 153600));
     expect(short.status).toBe(409);
     expect(await json(short)).toEqual({ error: "payment_mismatch" });
     const authorized = await verifyReq(await paidBody(order, "authorized"));
@@ -453,7 +453,7 @@ describe("POST /api/payments/verify", () => {
       { ...b, signature: b.signature.toUpperCase() },
       { ...b, number: "AAR-1" },
       { ...b, paymentId: "pay/../x" },
-      { ...b, amountPaise: 170800 },
+      { ...b, amountPaise: 153700 },
     ]) {
       expect((await verifyReq(bad)).status, JSON.stringify(Object.keys(bad))).toBe(400);
     }
@@ -481,7 +481,7 @@ describe("POST /api/orders/[number]/pay", () => {
     expect(res.headers.get("set-cookie")).toMatch(/^__Host-aarv_sid=/);
     expect(await json(res)).toEqual({
       gatewayOrderId: order.payment.gatewayOrderId,
-      amountPaise: 170800,
+      amountPaise: 153700,
       keyId: "fake",
       number: order.number,
     });

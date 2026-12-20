@@ -75,8 +75,7 @@ function refusal(error: string, retryAfterSec?: number): string {
 export type Added = { address: AddressView; addresses: AddressView[] };
 /** What a save call answers: the stored address and the whole book, or a refusal. */
 export type AddressResult =
-  | ({ ok: true } & Added)
-  | { ok: false; error: string; retryAfterSec?: number };
+  ({ ok: true } & Added) | { ok: false; error: string; retryAfterSec?: number };
 
 /** The form's fields for an address that is being edited. */
 function valuesOf(a: AddressView): Values {
@@ -145,10 +144,8 @@ export function AddressForm({
     setValues((v) => ({ ...v, [f]: value }));
     if (errors[f]) setErrors((e) => ({ ...e, [f]: checkAddressField(f, value) }));
   };
-  const on =
-    (f: Field) =>
-    (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-      set(f, f === "pincode" ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value);
+  const on = (f: Field) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    set(f, f === "pincode" ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value);
   const common = (f: Field) => ({
     id: ID[f],
     name: f,
@@ -227,11 +224,7 @@ export function AddressForm({
           autoComplete="postal-code"
         />
         <TextField {...common("city")} label={C.label.city} autoComplete="address-level2" />
-        <SelectField
-          {...common("state")}
-          label={C.label.state}
-          autoComplete="address-level1"
-        >
+        <SelectField {...common("state")} label={C.label.state} autoComplete="address-level1">
           <option value="">{C.choose}</option>
           <optgroup label={C.states}>
             {STATES.map((s) => (

@@ -188,6 +188,25 @@ describe("the order detail", () => {
     expect(await screen.findByText("No messages were sent for this order.")).toBeInTheDocument();
   });
 
+  it("shows the online discount as its own line, so the figures add up to what was charged", async () => {
+    const totals = {
+      ...view().totals,
+      discountPaise: 10_100,
+      prepaidDiscountPaise: 13_000,
+      payablePaise: 116_900,
+    };
+    mockApi([view({ totals, payablePaise: totals.payablePaise })]);
+    await mount();
+    const row = (await screen.findByText("Online payment discount")).closest("tr");
+    expect(row).toHaveTextContent("−₹130");
+    expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent("₹1,169");
+    cleanup();
+    mockApi([view()]);
+    await mount();
+    await screen.findByText("MRP total");
+    expect(screen.queryByText("Online payment discount")).toBeNull();
+  });
+
   it("reads the messages again once an action has moved the order (D24 Minor 3)", async () => {
     const held = view({ status: "on_hold", actions: ["confirm", "cancel"], rev: 5 });
     const fn = mockApi([view(), held], () => json(200, { order: brief(held), refund: null }));

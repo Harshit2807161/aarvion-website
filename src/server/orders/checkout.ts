@@ -1,6 +1,7 @@
 import type { UserDoc } from "../auth/users.ts";
 import { listAddresses, type AddressView } from "../account/addresses.ts";
 import { getCartWithRev, type CartView } from "../cart/service.ts";
+import { prepaidTotals, type CartTotals } from "../catalogue/cart-totals.ts";
 import { getDeps } from "../deps.ts";
 import { getRxForUser, listRxForUser, type RxDoc } from "../prescriptions/prescriptions.ts";
 import { rxView, type RxListItem } from "../prescriptions/review.ts";
@@ -28,7 +29,10 @@ export type CheckoutView = {
   payment: {
     onlineEnabled: boolean;
     codLimitPaise: number;
+    /** `cart.totals` are the cash-on-delivery ones, and the limit is judged on them. */
     cod: { allowed: boolean; reason: "over_limit" | null };
+    /** The same cart paid online; null while online payment is off, so nothing advertises it. */
+    prepaidTotals: CartTotals | null;
   };
   keyId: string | null;
 };
@@ -98,7 +102,12 @@ export async function getCheckout(
       saved: rxDocs.map((d) => option(d, now)),
       past,
     },
-    payment: { onlineEnabled: opts.onlineEnabled, codLimitPaise: COD_LIMIT_PAISE, cod },
+    payment: {
+      onlineEnabled: opts.onlineEnabled,
+      codLimitPaise: COD_LIMIT_PAISE,
+      cod,
+      prepaidTotals: opts.onlineEnabled ? prepaidTotals(cart.totals) : null,
+    },
     keyId: opts.onlineEnabled ? getDeps().payments.publicKeyId : null,
   };
 }

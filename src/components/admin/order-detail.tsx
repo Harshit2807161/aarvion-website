@@ -368,6 +368,14 @@ export function OrderDetail({ number }: { number: string }) {
                       −<Rupees paise={order.totals.discountPaise} />
                     </td>
                   </tr>
+                  {order.totals.prepaidDiscountPaise ? (
+                    <tr>
+                      <td colSpan={2}>{COPY.totals.prepaid}</td>
+                      <td className="r">
+                        −<Rupees paise={order.totals.prepaidDiscountPaise} />
+                      </td>
+                    </tr>
+                  ) : null}
                   <tr>
                     <td colSpan={2}>{COPY.totals.delivery}</td>
                     <td className="r">{COPY.totals.free}</td>

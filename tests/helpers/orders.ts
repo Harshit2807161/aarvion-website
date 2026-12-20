@@ -4,6 +4,7 @@ import { addAddress } from "../../src/server/account/addresses";
 import type { UserDoc } from "../../src/server/auth/users";
 import { CARTS_COLLECTION, readCart } from "../../src/server/cart/carts";
 import { addToCart, getCart } from "../../src/server/cart/service";
+import { prepaidTotals } from "../../src/server/catalogue/cart-totals";
 import { CATEGORY_LIST } from "../../src/server/catalogue/categories";
 import { PRODUCTS_COLLECTION } from "../../src/server/catalogue/collections";
 import { seedCatalogue } from "../../src/server/catalogue/seed";
@@ -199,7 +200,8 @@ export async function placeInput(
   return {
     idempotencyKey: randomUUID(),
     cartRev: (await readCart(s.user._id))?.rev ?? 1,
-    expectedPayablePaise: cart.totals.payablePaise,
+    expectedPayablePaise: (o.method === "prepaid" ? prepaidTotals(cart.totals) : cart.totals)
+      .payablePaise,
     expectedPacks: cart.lines.map((l) => l.packLabel),
     addressId: s.addressId,
     rxId: s.rx._id.toHexString(),

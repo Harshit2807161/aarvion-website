@@ -45,7 +45,7 @@ The marketer of the medicines sells them directly: genuine packs, a flat 30% bel
 ## Capabilities and Constraints
 
 - 51 products listed in 7 therapy areas (Cardiology, Diabetology, Eye care/Ophthalmology, Respiratory, Gastroenterology, Orthopaedics, Urology), from the owner's product list of 2026-12-17 ([docs/catalogue.md](docs/catalogue.md)). 21 of them show a neutral Aarvion placeholder pack until their photo arrives.
-- Price is always derived as 30% off the MRP of the pack sold, rounded down to a whole rupee, and never stored. A strip of 10 sells as a pack of 3, a strip of 15 as a pack of 2 (at least 30 tablets); bottles sell singly. MRP defaults to ₹404 when it can't be read from the pack.
+- Price is always derived as 30% off the MRP of the pack sold, rounded down to a whole rupee, and never stored. A strip of 10 sells as a pack of 3, a strip of 15 as a pack of 2 (at least 30 tablets); bottles sell singly. Paying online takes a further 10% off; cash on delivery does not. MRP defaults to ₹404 when it can't be read from the pack.
 - Product photos: 30 products show the owner's Aarvion-branded pack photos (2026-12-17); the rest show the placeholder pack. Only the owner's own photos are on the site (owner, 2026-12-19): Oloage-KT's Win2Age-printed pack and Caftop's unbranded pack were taken off, so they are on the placeholder too.
 - **Business rules (proposed defaults, accepted by the owner):**
   - Rx valid 6 months;

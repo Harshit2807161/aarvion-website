@@ -852,7 +852,7 @@ One real input drawn as six boxes.
 ### Receipt (Order Summary)
 Shipping-label paper with a perforated total.
 - sand-50, 16px radius, 24px padding (20px on phones), 18px gap. The head is a 1.25rem subhead with the pack count in mono.
-- **Rows:** term Geist 0.9375rem ink (a caption beneath for "30% off MRP"), value Geist Mono 500 1rem, right-aligned. The discount value is forest-700 with a hidden "minus"; "Free" is Geist 600 forest-700.
+- **Rows:** term Geist 0.9375rem ink (a caption beneath for "30% off MRP"), then "Online payment discount" on an order paid online, value Geist Mono 500 1rem, right-aligned. The discount value is forest-700 with a hidden "minus"; "Free" is Geist 600 forest-700.
 - **Total payable:** a 2px dashed sand-400 rule above, the term in Host Grotesk 600 1.125rem, the value as a dot-matrix stamp (Geist Mono 600 1.875rem, pitch 2.1px), and "Inclusive of all taxes" as a caption beneath.
 - The same paper and total form the checkout place-order block, the drawer's mini summary (1.625rem, pitch 1.9px) and the phone dock's total (solid mono 1.25rem).
 

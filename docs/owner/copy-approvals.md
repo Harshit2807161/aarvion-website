@@ -634,3 +634,10 @@ All awaiting owner approval. Nothing attaches a new prescription to a placed ord
 - [ ] Staff products page: the sentence under the title, "MRP (one strip or bottle)", "Selling price (one pack)"; editor: "MRP (₹ per strip or bottle)", "(30% off MRP)", "Never stored. Always 30% off the MRP of the pack, rounded down to a whole rupee.", "One strip or bottle, e.g. Strip of 10 tablets. Strips are sold in packs of at least 30.", "MRP must be ₹21 or more."; the MRP question's rows "MRP ₹650. Pack of 3 strips (30 tablets) at ₹1,365"
 - [ ] Editor, a label that changes the strips: "Change the pack from Strip of 10 tablets to Strip of 15 tablets?" with "Change the pack"; the server's refusal "That changes the MRP by more than 25%, or the strips in a pack. Confirm it, then save again."; audit trail "Pack <old> to <new>"
 - [ ] Checkout, a price or pack that changed while ordering: "A price or a pack was updated, so nothing has been ordered yet. The total is ₹X. Check it and place the order again." (was "The total changed to ₹X because a price was updated. …"), then each changed line, "Bemptor-R40: Pack of 2 strips (30 tablets), ₹910 a pack."
+
+## D3: 10% off orders paid online (2026-12-20), awaiting owner approval
+
+Shown only where online payment is on.
+- [ ] Checkout, payment step: "10% off, you pay ₹1,537" under "Pay online", "You pay ₹1,708" under "Cash on delivery"
+- [ ] Checkout summary, order page and staff order page: the line "Online payment discount"
+- [ ] Terms, Prices (contractual), only once online payments are live: "If you pay online, you get a further 10% off the total of the order, and what you pay is rounded down to a whole rupee. This does not apply to cash on delivery."; always: "A refund of an order is the amount you paid for it."

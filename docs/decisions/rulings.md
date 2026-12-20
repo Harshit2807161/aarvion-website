@@ -963,3 +963,10 @@ Copied from the Phase H execution ledger ([phase-h-ledger.md](phase-h-ledger.md)
 - **An order is refused as `price_changed` when a pack label differs from the one shown, even at the same price (2026-12-20, D2 review).** Cost if wrong: one more confirmation.
 - **A label edit that changes the strips in a pack is confirmed like a large MRP change, and the audit row names both labels (2026-12-20, D2 review).** They are product facts, not personal data. Cost if wrong: one condition.
 - **The minimum MRP stays ₹21 (2026-12-19).** Its old reason (a price above ₹0) is gone, but it still catches a typo. Cost if wrong: a product with an MRP under ₹21 cannot be listed.
+
+## Build D3: 10% off orders paid online (2026-12-20)
+
+- **Paying online takes 10% off the payable, rounded down to a whole rupee, stored on the order as its own line (owner, 2026-12-19).** The server sends both amounts to the checkout and the customer confirms the one for their method. Cost if wrong: one constant.
+- **The cash-on-delivery limit is judged on the cash amount (2026-12-20).** An order over ₹5,000 in cash is refused for cash even where its online amount is under the limit. Cost if wrong: one argument.
+- **Messages do not show the discount (2026-12-20).** Emails and SMS carry no amount at all (the notification rule), so there is no figure to add up; they link to the order page, which shows it. Cost if wrong: an amount in an email, which needs that rule changed first.
+- **`POLICY_VERSION` stays 2026-12-20 (2026-12-20).** The terms it names are not published yet. Cost if wrong: one date.

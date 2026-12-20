@@ -187,7 +187,7 @@ categories with `status` and `sortOrder`:
   renders prices only through `StampPrice`, `PriceInline` or `Rupees`, and
   `src/lib/price-source.test.ts` forbids `pricePaise`, the old rule or inline discount maths under
   `src/app/**` and `src/components/**`.
-- `cartTotals(items)` (`cart-totals.ts`) totals a cart from each line's current MRP: `packs`, `mrpPaise`, `discountPaise` (MRP minus the packs' prices), the rule it was sold under (`discountPercent` 30; an order from before 2026-12-20 has `discountPerPackPaise` 2000 instead, and its receipt still says so), `deliveryPaise` (always 0) and `payablePaise` (the amount charged: the sum of `unitPaise × qty`). A bad MRP or a qty that is not a non-negative integer throws `RangeError`. Cart rules (10 per product, 20 per order) are pure code in `src/server/cart/rules.ts`; a cart stores slugs and quantities only, never a price.
+- `cartTotals(items)` (`cart-totals.ts`) totals a cart from each line's current MRP: `packs`, `mrpPaise`, `discountPaise` (MRP minus the packs' prices), the rule it was sold under (`discountPercent` 30; an order from before 2026-12-20 has `discountPerPackPaise` 2000 instead, and its receipt still says so), `prepaidDiscountPaise` (only on an order paid online: `prepaidTotals` takes 10% off the cash payable, rounded down to a whole rupee; absent reads as 0), `deliveryPaise` (always 0) and `payablePaise` (the amount charged: the sum of `unitPaise × qty`). A bad MRP or a qty that is not a non-negative integer throws `RangeError`. Cart rules (10 per product, 20 per order) are pure code in `src/server/cart/rules.ts`; a cart stores slugs and quantities only, never a price.
 - Orders (O phase) will snapshot prices computed on the server; the browser is never trusted.
 
 ## Search

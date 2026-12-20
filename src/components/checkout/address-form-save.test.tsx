@@ -87,7 +87,9 @@ describe("saving an address", () => {
       makeDefault: true,
     });
     expect(onSaved).toHaveBeenCalledWith({ address: created, addresses: [...SAVED, created] });
-    await waitFor(() => expect(document.getElementById("live")?.textContent).toBe("Address saved."));
+    await waitFor(() =>
+      expect(document.getElementById("live")?.textContent).toBe("Address saved."),
+    );
   });
 
   it("sends the landmark when there is one", async () => {
@@ -143,19 +145,22 @@ describe("saving an address", () => {
       { ok: false as const, error: "forbidden" },
       "We couldn’t save that from this page. Reload the page and try again.",
     ],
-  ])("a refusal %j is said in words, kept in the form and spoken once", async (failure, message) => {
-    add.mockResolvedValue(failure);
-    const { onSaved } = setup();
-    await fillAll();
-    await save();
-    // The live region speaks the same sentence, so look in the form for the written one.
-    const form = document.querySelector<HTMLElement>("form#co-form")!;
-    expect(await within(form).findByText(message)).toBeInTheDocument();
-    expect(screen.getByLabelText("Full name")).toHaveValue("Asha Verma");
-    expect(onSaved).not.toHaveBeenCalled();
-    expect(document.querySelectorAll("[role=alert], [aria-live]")).toHaveLength(1);
-    await waitFor(() => expect(document.getElementById("live")?.textContent).toBe(message));
-  });
+  ])(
+    "a refusal %j is said in words, kept in the form and spoken once",
+    async (failure, message) => {
+      add.mockResolvedValue(failure);
+      const { onSaved } = setup();
+      await fillAll();
+      await save();
+      // The live region speaks the same sentence, so look in the form for the written one.
+      const form = document.querySelector<HTMLElement>("form#co-form")!;
+      expect(await within(form).findByText(message)).toBeInTheDocument();
+      expect(screen.getByLabelText("Full name")).toHaveValue("Asha Verma");
+      expect(onSaved).not.toHaveBeenCalled();
+      expect(document.querySelectorAll("[role=alert], [aria-live]")).toHaveLength(1);
+      await waitFor(() => expect(document.getElementById("live")?.textContent).toBe(message));
+    },
+  );
 
   it("moves focus to the written refusal, so a keyboard user is told where to look", async () => {
     add.mockResolvedValue({ ok: false, error: "network" });

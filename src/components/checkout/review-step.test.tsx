@@ -28,7 +28,12 @@ const viewOf = (over: Partial<CheckoutView> = {}): CheckoutView => ({
   cartRev: 3,
   addresses: [ADDR],
   rx: { needed: true, saved: [APPROVED], past: [] },
-  payment: { onlineEnabled: false, codLimitPaise: 500_000, cod: { allowed: true, reason: null } },
+  payment: {
+    onlineEnabled: false,
+    codLimitPaise: 500_000,
+    cod: { allowed: true, reason: null },
+    prepaidTotals: null,
+  },
   keyId: null,
   ...over,
 });
@@ -185,7 +190,12 @@ describe("ReviewStep", () => {
     const note = await screen.findByText(
       /^A price or a pack was updated, so nothing has been ordered yet\. The total is ₹2,100\./,
     );
-    expect(onRefused).toHaveBeenCalledWith({ kind: "price_changed", cart, cartRev: 5 });
+    expect(onRefused).toHaveBeenCalledWith({
+      kind: "price_changed",
+      cart,
+      cartRev: 5,
+      prepaidTotals: null,
+    });
     await waitFor(() => expect(document.activeElement).toBe(note.closest("p")));
     expect(placeBtn().getAttribute("aria-busy")).toBeNull();
     expect(note.closest("p")).toHaveTextContent(

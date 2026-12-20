@@ -80,6 +80,16 @@ export function CartSummary({
             <Rupees paise={totals.discountPaise} />
           </dd>
         </div>
+        {totals.prepaidDiscountPaise ? (
+          <div className="sum-off" data-prepaid>
+            <dt>{S.prepaid}</dt>
+            <dd>
+              <span aria-hidden="true">−</span>
+              <span className="sr-only">minus </span>
+              <Rupees paise={totals.prepaidDiscountPaise} />
+            </dd>
+          </div>
+        ) : null}
         <div className="sum-free">
           <dt>{S.delivery}</dt>
           <dd>{S.free}</dd>

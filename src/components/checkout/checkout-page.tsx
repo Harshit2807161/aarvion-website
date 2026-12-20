@@ -40,7 +40,7 @@ import { CHECKOUT_COPY as C } from "./checkout-copy";
 import { type CheckoutRead, useCheckoutFlow } from "./checkout-flow";
 import { LOGIN_HREF } from "./login-href";
 import { OrderSummary } from "./order-summary";
-import { MethodSummary, PaymentStep } from "./payment-step";
+import { MethodSummary, PaymentStep, type Method } from "./payment-step";
 import { type Placed, type Refused, ReviewStep } from "./review-step";
 import { RxTag } from "./rx-option";
 import { RxStep } from "./rx-step";
@@ -90,6 +90,7 @@ function Steps({
   onPlaced,
   onRefused,
   onRxChosen,
+  onPicked,
 }: {
   state: CheckoutState;
   rxNeeded: boolean | null;
@@ -102,6 +103,8 @@ function Steps({
   onRefused(refused: Refused): void;
   /** A prescription was chosen, or an address change cleared it (clears a refused one's reason). */
   onRxChosen(): void;
+  /** The payment option selected on step 3, before Continue. */
+  onPicked(method: Method | null): void;
 }) {
   const { send, placement } = useCheckoutFlow();
   const { addresses, rx } = view;
@@ -194,6 +197,7 @@ function Steps({
                 payment={view.payment}
                 payablePaise={view.cart.totals.payablePaise}
                 chosen={state.method}
+                onPicked={onPicked}
                 onChosen={(method) => {
                   send({ type: "choose_method", method });
                   send({ type: "next" });
@@ -224,6 +228,7 @@ export function CheckoutPage() {
   const shownStep = useRef(state.step);
   const router = useRouter();
   const [rxProblem, setRxProblem] = useState(false);
+  const [picked, setPicked] = useState<Method | null>(null);
 
   /**
    * Reads the checkout. `silent` is a re-read behind a form the customer is filling in: it never
@@ -286,7 +291,15 @@ export function CheckoutPage() {
       if (r.kind === "price_changed") {
         setLoad((l) =>
           l.kind === "ready"
-            ? { kind: "ready", view: { ...l.view, cart: r.cart, cartRev: r.cartRev } }
+            ? {
+                kind: "ready",
+                view: {
+                  ...l.view,
+                  cart: r.cart,
+                  cartRev: r.cartRev,
+                  payment: { ...l.view.payment, prepaidTotals: r.prepaidTotals },
+                },
+              }
             : l,
         );
       } else if (r.kind === "rx") {
@@ -371,6 +384,7 @@ export function CheckoutPage() {
         onPlaced={placed}
         onRefused={refused}
         onRxChosen={() => setRxProblem(false)}
+        onPicked={setPicked}
         onUploaded={(item) =>
           setLoad((l) =>
             l.kind === "ready"
@@ -398,7 +412,7 @@ export function CheckoutPage() {
           )
         }
       />
-      <OrderSummary view={view} />
+      <OrderSummary view={view} method={state.step === 3 ? picked : state.method} />
     </div>
   );
 }

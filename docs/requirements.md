@@ -152,6 +152,7 @@ Aarvion staff use an admin dashboard to verify prescriptions and fulfil orders. 
 | Rule | Value |
 |---|---|
 | Selling price | 30% off the pack's MRP, rounded down to a whole rupee (MRP must be ≥ ₹21) |
+| Paying online | A further 10% off the order, rounded down to a whole rupee; not for cash on delivery |
 | Minimum sale | 30 tablets or capsules: a strip of 15 sells as 2 strips, 10 as 3, 7 as 5; bottles singly |
 | MRP when not printed or unreadable | ₹404 a strip or bottle |
 | Delivery | Free, all India, any valid 6-digit pincode |

@@ -12,7 +12,12 @@ const VIEW: CheckoutView = {
   cartRev: 3,
   addresses: [],
   rx: { needed: true, saved: [], past: [] },
-  payment: { onlineEnabled: false, codLimitPaise: 500_000, cod: { allowed: true, reason: null } },
+  payment: {
+    onlineEnabled: false,
+    codLimitPaise: 500_000,
+    cod: { allowed: true, reason: null },
+    prepaidTotals: null,
+  },
   keyId: null,
 };
 
@@ -34,7 +39,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("OrderSummary", () => {
   it("shows the toggle with the total, the packs, read-only lines, the receipt and Edit cart", () => {
-    render(<OrderSummary view={VIEW} />);
+    render(<OrderSummary view={VIEW} method={null} />);
     const sum = document.querySelector("details.co-sum")!;
     expect(sum.hasAttribute("open")).toBe(true);
     expect(sum.querySelector(".co-sum-toggle")?.textContent).toContain("Order summary");
@@ -49,20 +54,20 @@ describe("OrderSummary", () => {
   });
 
   it("is a group, not an aside: no nested landmark inside main", () => {
-    const { container } = render(<OrderSummary view={VIEW} />);
+    const { container } = render(<OrderSummary view={VIEW} method={null} />);
     expect(container.querySelector("aside")).toBeNull();
     expect(container.querySelector(".co-aside")?.getAttribute("role")).toBe("group");
   });
 
   it("starts closed at 960px and narrower, where it sits above the steps as a toggle", () => {
     stubViewport(true);
-    render(<OrderSummary view={VIEW} />);
+    render(<OrderSummary view={VIEW} method={null} />);
     expect(document.querySelector("details.co-sum")?.hasAttribute("open")).toBe(false);
   });
 
   it("opens again when the viewport widens past 960px, so the total can always be reached", () => {
     const setNarrow = stubViewport(true);
-    render(<OrderSummary view={VIEW} />);
+    render(<OrderSummary view={VIEW} method={null} />);
     const sum = document.querySelector<HTMLDetailsElement>("details.co-sum")!;
     expect(sum.open).toBe(false);
     act(() => setNarrow(false));

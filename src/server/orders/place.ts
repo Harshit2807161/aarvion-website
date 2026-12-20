@@ -6,6 +6,7 @@ import type { UserDoc } from "../auth/users.ts";
 import { clearCart, markCartPlacing, readCart } from "../cart/carts.ts";
 import { CART_LIMITS, cartPacks } from "../cart/rules.ts";
 import { getCartWithRev, type CartView, type PricedLine } from "../cart/service.ts";
+import { prepaidTotals, type CartTotals } from "../catalogue/cart-totals.ts";
 import { getPurchasableBySlugs } from "../catalogue/queries.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { getDeps } from "../deps.ts";
@@ -68,6 +69,8 @@ export type PlaceRefusal = {
   error: PlaceError;
   cart?: CartView;
   cartRev?: number;
+  /** With `cart`, while online payment is on: that cart's totals if paid online. */
+  prepaidTotals?: CartTotals;
   /** `earlier_order_paid`: the order a gateway check just found paid (it took the cart). */
   orderNumber?: string;
 };
@@ -79,7 +82,13 @@ export async function cartRefusal(
   now: Date,
 ): Promise<PlaceRefusal> {
   const { view, rev } = await getCartWithRev(userId, now);
-  return { ok: false, error, cart: view, cartRev: rev };
+  return {
+    ok: false,
+    error,
+    cart: view,
+    cartRev: rev,
+    ...(onlinePaymentsEnabled() ? { prepaidTotals: prepaidTotals(view.totals) } : {}),
+  };
 }
 
 /** What a checked placement puts on the order. */
@@ -104,9 +113,9 @@ function addressSnapshot(a: AddressDoc): AddressSnapshot {
  *
  * 1. Cart: none or no lines is `cart_empty`; a `rev` other than `cartRev`, a line no longer
  *    purchasable, or a cap broken is `cart_changed`.
- * 2. Price: the payable of the cart repriced from Mongo (`getPurchasableBySlugs`, never the body
- *    or a cache) against `expectedPayablePaise` (`price_changed`), and
- *    each line's pack label against `expectedPacks`. Both 409s carry the fresh cart
+ * 2. Price: the payable, for the chosen method (`prepaidTotals`), of the cart repriced from Mongo
+ *    (`getPurchasableBySlugs`, never the body or a cache) against `expectedPayablePaise`, and each
+ *    line's pack label against `expectedPacks` (`price_changed`). Both 409s carry the fresh cart
  *    and its `rev` (`cartRefusal`).
  * 3. Address: one of the user's own (`address_not_found`, the same answer for another user's).
  * 4. Rx, only when a line needs one: `rx_required`, `rx_not_found` (another user's too), then
@@ -138,7 +147,10 @@ export async function preparePlacement(i: {
   ) {
     return cartRefusal(userId, "cart_changed", i.now);
   }
-  const { lines, totals } = snapshotLines(priced);
+  const { lines, totals: codTotals } = snapshotLines(priced);
+  // The order stores the totals of its method, so every later amount (gateway, webhook, refund,
+  // cash) is the one payable. Nothing changes an order's method after this.
+  const totals = input.method === "prepaid" ? prepaidTotals(codTotals) : codTotals;
   // A corrected label can change the tablets in a pack and leave its price: still not what was shown.
   if (
     totals.payablePaise !== input.expectedPayablePaise ||
@@ -162,7 +174,7 @@ export async function preparePlacement(i: {
   }
 
   const options = paymentOptions({
-    payablePaise: totals.payablePaise,
+    payablePaise: codTotals.payablePaise,
     onlineEnabled: onlinePaymentsEnabled(),
   });
   if (input.method === "prepaid" && !options.online) {
