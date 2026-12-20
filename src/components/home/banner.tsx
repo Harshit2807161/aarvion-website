@@ -102,8 +102,8 @@ function Slide({ slide, n, count }: { slide: BannerSlide; n: number; count: numb
  * to the client `BannerCarousel` as children. Its 1280px width comes from the page root's
  * `.home` (src/styles/quick-trust.css).
  */
-export async function HeroBanner() {
-  const slides = bannerSlides(await getCachedProducts());
+export async function HeroBanner({ onlinePayments }: { onlinePayments: boolean }) {
+  const slides = bannerSlides(await getCachedProducts(), { onlinePayments });
   return (
     <BannerCarousel slides={slides.map(({ id, dot }) => ({ id, dot }))}>
       {slides.map((slide, i) => (

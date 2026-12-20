@@ -30,7 +30,7 @@ handoff row numbers). Tick them off here, in the PR or issue tracking the launch
 | G3 Vercel Pro team, Previews protected, Lighthouse setup (step 7 below) | previews, crons, Lighthouse |
 | G4 Atlas (Mumbai), Preview and Production databases seeded and indexed | any build |
 | G5 two private Blob stores, `FILE_STORE=blob` per scope, the residency call | uploads |
-| G6 Razorpay live keys, webhook, `onlinePayments` flip | online payments only; COD launches without it |
+| G6 Razorpay live keys, webhook, then set `SITE_CONFIG.onlinePayments` to `true` in `src/config/site.ts` (with a new `POLICY_VERSION`). Until that is deployed checkout refuses online payment and the 10% off it, and every page says cash on delivery only | online payments only; COD launches without it |
 | G7 licence, GSTIN and customer care: in `SITE_CONFIG` since D1. Still open: counsel on whether the `WLF21B` licence covers retail sale, and on Schedule H online | launch |
 | G8 privacy and terms: decided by the owner and published (D1); counsel may review | — |
 | G9 lawyer's view of what an erase keeps | the first real erase |

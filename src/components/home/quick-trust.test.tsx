@@ -1,14 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { findClaims } from "../../../tests/helpers/claims";
 import { ROUTES } from "@/config/routes";
-const site = vi.hoisted(() => ({ onlinePayments: false }));
-vi.mock("@/config/site", async (orig) => ({
-  ...(await orig<typeof import("@/config/site")>()),
-  SITE_CONFIG: site,
-}));
-
 import { QuickActions } from "./quick-actions";
 import { TrustStrip } from "./trust-strip";
 
@@ -72,7 +66,7 @@ describe("QuickActions", () => {
 
 describe("TrustStrip", () => {
   it("is the Why order landmark with four items and no digits", () => {
-    const { container } = render(<TrustStrip />);
+    const { container } = render(<TrustStrip onlinePayments={false} />);
     const section = container.querySelector("section.trust.wrap");
     expect(section?.getAttribute("aria-label")).toBe("Why order from Aarvion");
     const items = [...container.querySelectorAll(".trust-row li")];
@@ -87,17 +81,14 @@ describe("TrustStrip", () => {
     expect(container.textContent).not.toMatch(/\d/);
   });
 
-  it("follows SITE_CONFIG.onlinePayments by default: pay on arrival while off, Razorpay once live", () => {
-    site.onlinePayments = false;
-    const off = render(<TrustStrip />);
+  it("offers online payment only while checkout does", () => {
+    const off = render(<TrustStrip onlinePayments={false} />);
     expect(off.container.textContent).toContain("Pay when your order arrives");
     expect(off.container.textContent).not.toMatch(/Razorpay|online/i);
     off.unmount();
-    site.onlinePayments = true;
-    const on = render(<TrustStrip />);
+    const on = render(<TrustStrip onlinePayments />);
     expect(on.container.textContent).toContain("Or pay online with Razorpay");
     expect(on.container.textContent).not.toContain("Pay when your order arrives");
-    site.onlinePayments = false;
   });
 
   it("makes no invented claims in either state", () => {

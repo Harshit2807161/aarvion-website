@@ -1,6 +1,5 @@
 import type { IconName } from "@/components/base/icon";
 import { ROUTES } from "@/config/routes";
-import { SITE_CONFIG, type SiteConfig } from "@/config/site";
 import type { PublicProduct } from "@/server/catalogue/queries";
 
 /** One home banner slide: a scene raster with live copy over it (v2 brief, home section 3). */
@@ -70,7 +69,7 @@ export const BANNER_SLIDES: readonly BannerSlide[] = [
     id: "delivery",
     needs: [],
     title: "Free delivery anywhere in India",
-    line: deliveryLine(SITE_CONFIG.onlinePayments),
+    line: deliveryLine(false), // `bannerSlides` sets it
     cta: { label: "Browse all medicines", href: "#medicines", icon: "arrow" },
     alt: "A parcel tied with a green band waiting at a front door",
     dot: "Free delivery",
@@ -87,11 +86,11 @@ export const BANNER_SLIDES: readonly BannerSlide[] = [
  */
 export function bannerSlides(
   products: readonly Pick<PublicProduct, "slug">[],
-  config: Pick<SiteConfig, "onlinePayments"> = SITE_CONFIG,
+  { onlinePayments }: { onlinePayments: boolean },
 ): BannerSlide[] {
   const live = new Set(products.map((p) => p.slug));
   const shown = BANNER_SLIDES.filter((s) => s.needs.every((slug) => live.has(slug))).map((s) =>
-    s.id === "delivery" ? { ...s, line: deliveryLine(config.onlinePayments) } : s,
+    s.id === "delivery" ? { ...s, line: deliveryLine(onlinePayments) } : s,
   );
   const order: BannerSlide["id"][] = shown.some((s) => s.id === "sacuwin")
     ? ["sacuwin", "eye", "rx", "delivery"]

@@ -9,19 +9,12 @@ vi.mock("@/lib/catalogue/cached", () => ({
 
 import { HeroBanner } from "./banner";
 
-const FULL = [
-  "sacuwin-50",
-  "sacuwin-100",
-  "sacuwin-200",
-  "hyloage",
-  "hyloage-pg",
-  "sysnet-ultra",
-];
+const FULL = ["sacuwin-50", "sacuwin-100", "sacuwin-200", "hyloage", "hyloage-pg", "sysnet-ultra"];
 
 /** The server markup, parsed: what the browser paints before hydration. */
 async function ssr() {
   const el = document.createElement("div");
-  el.innerHTML = renderToString(await HeroBanner());
+  el.innerHTML = renderToString(await HeroBanner({ onlinePayments: false }));
   return el;
 }
 

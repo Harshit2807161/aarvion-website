@@ -7,6 +7,7 @@ import {
 } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
 import { SITE_CONFIG } from "@/config/site";
+import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
 const SUB = "The terms for using the Aarvion store and ordering medicines.";
 
@@ -20,7 +21,8 @@ export const metadata = legalMetadata("Terms of use", SUB);
  * claim about the catalogue [C25]. Bump POLICY_VERSION when the copy changes in substance.
  */
 export default function TermsPage() {
-  const { storeName, city, onlinePayments } = SITE_CONFIG;
+  const { storeName, city } = SITE_CONFIG;
+  const onlinePayments = onlinePaymentsOffered();
   return (
     <LegalPage title="Terms of use" sub={SUB}>
       <LegalSection title="About these terms">
@@ -81,7 +83,7 @@ export default function TermsPage() {
       </LegalSection>
 
       <LegalSection title="Orders and payment">
-        {/* Like the footer, name online methods only once they work (docs/dev/deploy.md). */}
+        {/* Like the footer, name online methods only while checkout offers them (docs/dev/deploy.md). */}
         {onlinePayments ? (
           <p>
             You can pay online through Razorpay (UPI, cards or netbanking), or by cash on delivery
