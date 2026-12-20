@@ -40,6 +40,7 @@ export const FIELD_GROUPS = {
   active: ["active"],
   mrp: ["mrpPaise", "mrpSource"],
   composition: ["composition"],
+  manufacturer: ["manufacturer"],
   photos: ["images", "cutout", "imageSource"],
   notes: ["internalNotes"],
 } as const satisfies Record<string, readonly (keyof Product)[]>;

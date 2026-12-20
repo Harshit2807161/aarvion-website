@@ -928,7 +928,7 @@
       "mrpSource": "price-list",
       "schedule": "H",
       "rxRequired": true,
-      "manufacturer": null,
+      "manufacturer": "Stafford Laboratories Pvt. Ltd., Unit-II Plot No.-56, Dhamola, Kaladhungi, Distt-Nainital, Uttarakhand",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
         "assets/products/original/natesure-plus--1--portal-11.webp"
@@ -937,7 +937,7 @@
       "imageSource": "aarvion",
       "active": true,
       "sortOrder": 38,
-      "notes": "Manufacturer not read: only the front of the pack is photographed."
+      "notes": "Manufacturer from 1mg's Aarvion listing (2026-12-19): confirm against a current pack. 1mg calls this Tablet SR; the owner's pack photos say Tablets, so the pack wording stays."
     },
     {
       "slug": "natesure-forte",
@@ -1341,7 +1341,7 @@
       "mrpSource": "price-list",
       "schedule": "H",
       "rxRequired": true,
-      "manufacturer": null,
+      "manufacturer": "Sarv Pharmaceuticals, Plot No. 28, Sector-3A, I.I.E., SIDCUL, Haridwar 249403, Uttarakhand",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
         "assets/products/original/qcerin-50--1--portal-29.webp"
@@ -1350,7 +1350,7 @@
       "imageSource": "aarvion",
       "active": true,
       "sortOrder": 41,
-      "notes": "Flagged row: the list says Tablet; the pack photo says Diacerein Capsules IP 50 mg, so Capsule. Confirm with the owner."
+      "notes": "Form: the list says Tablet; the pack photo says Diacerein Capsules IP 50 mg and 1mg's Aarvion listing (2026-12-19) says Capsule, so Capsule. Manufacturer from the same 1mg listing: confirm against a current pack."
     },
     {
       "slug": "dexmore-60",
@@ -1407,7 +1407,7 @@
       "mrpSource": "price-list",
       "schedule": "H",
       "rxRequired": true,
-      "manufacturer": null,
+      "manufacturer": "Marvellon Pharmaceuticals Pvt. Ltd., Kh No. 114, Vill. Damowala, P.O. Barotiwala, Baddi, Distt. Solan (H.P.) 174103",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
         "assets/products/original/qraft--1--portal-5.webp"
@@ -1416,7 +1416,7 @@
       "imageSource": "aarvion",
       "active": true,
       "sortOrder": 51,
-      "notes": "The list says Syrup; the pack photo says oral suspension. Sodium Bicarbonate has no unit in the list (133.5/5ml): read as mg. Confirm."
+      "notes": "Form: the list says Syrup; the pack photo and 1mg's Aarvion listing (2026-12-19) say oral suspension, with sodium bicarbonate 133.5 mg per 5 ml. Manufacturer from the same 1mg listing: confirm against a current pack."
     },
     {
       "slug": "irbepex-am",
@@ -1601,7 +1601,7 @@
       "mrpSource": "price-list",
       "schedule": "H",
       "rxRequired": true,
-      "manufacturer": null,
+      "manufacturer": "Appasamy Occular Device (P) Ltd., Plot no-74D, Katha, Baddi, Dist. Solan (HP) 173205",
       "marketer": "Aarvion Pharmaceuticals",
       "images": [
         "assets/products/original/hyloage-pg--1--portal-2.webp"
@@ -1610,7 +1610,7 @@
       "imageSource": "aarvion",
       "active": true,
       "sortOrder": 25,
-      "notes": "Manufacturer not read: only the front of the pack is photographed."
+      "notes": "Manufacturer from 1mg's Aarvion listing (2026-12-19): confirm against a current pack."
     },
     {
       "slug": "silonice-8",

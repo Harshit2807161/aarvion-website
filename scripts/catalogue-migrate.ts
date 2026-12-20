@@ -6,7 +6,7 @@
 //   pnpm catalogue:migrate --check   write nothing; list what a run would insert or change and any
 //                                    conflict, and exit 1 if there is anything to do
 //   --accept <slug>.<group>          (repeatable) record a reviewed conflict as accepted (group:
-//                                    active, mrp, composition, photos, notes, or status for a
+//                                    active, mrp, composition, manufacturer, photos, notes, or status for a
 //                                    category); later runs report it as accepted and exit 0
 //   --confirm-production             required for any write to the production database
 // It prints the database name first (never the URI). A conflict (a field staff changed since) is
