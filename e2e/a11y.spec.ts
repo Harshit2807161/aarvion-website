@@ -49,6 +49,19 @@ test.describe("360 px", () => {
   }
 });
 
+test("the category bar fits between its phone and desktop layouts", async ({ page }) => {
+  await page.goto("/legal/terms");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  for (const width of [768, 880, 881, 900, 960, 1024, 1060, 1061, 1100, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const over = await page.evaluate(() => {
+      const s = document.scrollingElement!;
+      return s.scrollWidth - s.clientWidth;
+    });
+    expect(over, `at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});
+
 for (const viewport of VIEWPORTS) {
   test.describe(`overlays at ${viewport.width}`, () => {
     test.use({ viewport });

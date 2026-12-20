@@ -28,6 +28,13 @@
 .catbar a[aria-current="page"] { background: var(--color-forest-50); color: var(--color-forest-900); font-weight: 600; }
 @media (hover: hover) and (pointer: fine) { .catbar a:hover { background: var(--color-forest-50); color: var(--color-forest-900); } }
 
+/* Tablets: at full spacing the links are up to 141px wider than the page, which made every store
+   page scroll sideways. Here they tighten to fit. */
+@media (min-width: 881px) and (max-width: 1060px) {
+  .catbar-in { gap: 0; }
+  .catbar a { padding: 0 7px; font-size: 0.875rem; }
+  .catbar li:first-child a { margin-left: -7px; }
+}
 @media (max-width: 880px) {
   /* the chips scroll away with the page; only the logo row and search stay. The row clips
      overflow, so its block padding (6px / 10px) must clear the 2px focus ring + 3px offset; the
