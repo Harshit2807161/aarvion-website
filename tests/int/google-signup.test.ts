@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { DELETE as DISCONNECT } from "@/app/api/account/google/route";
 import { POLICY_VERSION } from "@/config/site";
 import { GOOGLE_PENDING_COLLECTION } from "@/server/auth/google-pending";
 import { SESSIONS_COLLECTION } from "@/server/auth/sessions";
@@ -13,10 +14,11 @@ import { RATE_LIMITS_COLLECTION } from "@/server/security/rate-limit";
 import { DEFAULT_SIGNUP } from "../helpers/auth";
 import { installClock } from "../helpers/clock";
 import { googleBrowser } from "../helpers/google";
-import { TEST_ORIGIN } from "../helpers/http";
+import { jsonReq, TEST_ORIGIN } from "../helpers/http";
 import { clearCollections, startMemoryReplSet, stopMemoryReplSet } from "../helpers/mongo";
+import { signedIn } from "../helpers/session";
 
-/** A new customer's sign-up step after Google, and the waiting record. */
+/** A new customer's sign-up step after Google, the waiting record, and disconnecting Google. */
 const T = new Date("2026-12-19T04:30:00Z");
 const asha = { sub: "g-asha", email: "Asha@Gmail.com", email_verified: true, name: "Asha Rao" };
 const NEXT = "__Host-aarv_google_next";
@@ -188,5 +190,50 @@ describe("races at sign-up", () => {
     expect(res.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(await (await col(USERS_COLLECTION)).countDocuments()).toBe(1);
     expect((await (await col(USERS_COLLECTION)).findOne())?.googleSub).toMatch(/^g-/);
+  });
+});
+
+describe("disconnect", () => {
+  const disconnect = (cookie: string, origin?: string) =>
+    DISCONNECT(
+      jsonReq("DELETE", "/api/account/google", undefined, { cookie, ...(origin && { origin }) }),
+    );
+
+  it("unties Google, keeps this session, ends the others and audits it", async () => {
+    const { b } = await signUp();
+    await googleBrowser().signIn(asha);
+    expect(await (await col(SESSIONS_COLLECTION)).countDocuments()).toBe(2);
+    const res = await disconnect(b.headers().cookie!);
+    expect([res.status, await res.json()]).toEqual([200, { google: null }]);
+    const user = await (await col(USERS_COLLECTION)).findOne();
+    expect(user).not.toHaveProperty("googleSub");
+    expect(user).not.toHaveProperty("googleLinkedAt");
+    expect(await (await col(SESSIONS_COLLECTION)).countDocuments()).toBe(1);
+    const audit = await (await col("audit_logs")).findOne({ action: "account.channel_change" });
+    expect(audit?.meta).toEqual({ channel: "google", connected: false });
+    expect((await disconnect(b.headers().cookie!)).status).toBe(200); // already done
+  });
+
+  it("leaves the email code as the way in; Google ties again only by its own rules", async () => {
+    const { b } = await signUp();
+    await disconnect(b.headers().cookie!);
+    const again = googleBrowser();
+    await again.signIn(asha);
+    expect(again.signedIn()).toBe(true);
+    expect((await (await col(USERS_COLLECTION)).findOne())?.googleSub).toBe("g-asha");
+  });
+
+  it("refuses without a verified email, for staff, signed out and from another origin", async () => {
+    const { user, cookie } = await signedIn();
+    await (
+      await col(USERS_COLLECTION)
+    ).updateOne({ _id: user._id }, { $set: { googleSub: "g-1" } });
+    const locked = await disconnect(cookie);
+    expect([locked.status, await locked.json()]).toEqual([409, { error: "email_required" }]);
+    const staff = await signedIn({ role: "admin" });
+    expect((await disconnect(staff.cookie)).status).toBe(403);
+    expect((await disconnect("")).status).toBe(401);
+    expect((await disconnect(cookie, "https://evil.example")).status).toBe(403);
+    expect((await (await col(USERS_COLLECTION)).findOne({ _id: user._id }))?.googleSub).toBe("g-1");
   });
 });
