@@ -36,8 +36,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/base/button.client";
 import { Icon } from "@/components/base/icon";
+import { packDisplay } from "@/lib/catalogue/pack";
 import { formatRupees } from "@/lib/format/rupees";
 import type { CartView } from "@/server/cart/service";
+import { saleUnit } from "@/server/catalogue/pricing";
 import type { CheckoutView } from "@/server/orders/checkout";
 import type { OrderView } from "@/server/orders/view";
 import { addressSummary } from "./address-step";
@@ -111,6 +113,17 @@ function Row({
   );
 }
 
+/**
+ * The lines of `now` that are not what `was` showed, in words: "Bemptor-R40: Pack of 2 strips (30
+ * tablets), ₹910 each". Said beside Place order, because on a phone the summary is a closed toggle.
+ */
+function changedLines(was: CartView, now: CartView): string[] {
+  const text = (l: CartView["lines"][number]) =>
+    C.lineNow(l.name, packDisplay(l), formatRupees(saleUnit(l).unitPaise));
+  const shown = new Set(was.lines.map(text));
+  return now.lines.map(text).filter((t) => !shown.has(t));
+}
+
 export function ReviewStep({
   view,
   state,
@@ -134,6 +147,8 @@ export function ReviewStep({
     signIn?: boolean;
     /** The earlier order that was just found paid. */
     order?: string;
+    /** The lines whose pack or price changed, as they are now. */
+    changed?: readonly string[];
   } | null>(null);
   const noteEl = useRef<HTMLParagraphElement>(null);
   const address = view.addresses.find((a) => a.id === state.addressId);
@@ -161,6 +176,7 @@ export function ReviewStep({
         idempotencyKey: checkoutKey(view.cartRev, choice),
         cartRev: view.cartRev,
         expectedPayablePaise: payable,
+        expectedPacks: view.cart.lines.map((l) => l.packLabel),
         addressId: address.id,
         rxId,
         method,
@@ -198,7 +214,10 @@ export function ReviewStep({
       }
       placement.release();
       if (r.error === "price_changed" && r.cart && r.cartRev !== undefined) {
-        setNote({ text: C.priceChanged(formatRupees(r.cart.totals.payablePaise)) });
+        setNote({
+          text: C.priceChanged(formatRupees(r.cart.totals.payablePaise)),
+          changed: changedLines(view.cart, r.cart),
+        });
         return onRefused({ kind: "price_changed", cart: r.cart, cartRev: r.cartRev });
       }
       // An earlier unpaid order of this cart was just found paid: say so and link it, so the
@@ -268,6 +287,11 @@ export function ReviewStep({
             <Icon name="alert" size={22} />
             <span>
               {note.text}
+              {note.changed?.map((line) => (
+                <span key={line} className="note-line">
+                  {line}
+                </span>
+              ))}
               {note.signIn ? (
                 <>
                   {" "}

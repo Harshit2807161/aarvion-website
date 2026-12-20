@@ -180,6 +180,7 @@ describe("the staff modules a client may import stay pure", () => {
 
   it("admin/rules imports only zod and pure server modules", () => {
     expect(runtimeImports("src/server/admin/rules.ts").sort()).toEqual([
+      "@/server/catalogue/pricing",
       "@/server/notifications/rules",
       "@/server/orders/status",
       "@/server/prescriptions/validity",

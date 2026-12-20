@@ -6,7 +6,7 @@ Aarvion Pharmaceuticals (New Delhi) needs a commercial B2C pharma website. Custo
 - manage their profile and addresses;
 - upload a prescription;
 - add Aarvion products to a cart;
-- check out at **MRP − ₹20**.
+- check out at **30% off MRP** (owner, 2026-12-19; was MRP − ₹20).
 
 Product photos come from a shared Drive folder. Only Sacuwin 50/100/200 carry Aarvion branding. 8 more are Win2Age-era packs of Aarvion products (Aarvion used to sell under Win2Age), plus 1 probable (Mucohelp). That gives **11 of 31 active catalogue products with photos**. The other 20 stay off the site for now but must be documented.
 
@@ -30,7 +30,7 @@ The look takes cues from the user's `qtways-website` (fonts/style) and from Ster
 | Framework (decided early, 2026-11-16) | **Next.js 16 App Router + TypeScript**. The rest of the Stage 4 sub-choices are still to be confirmed. |
 | Images | Composio's `GEMINI_GENERATE_IMAGE` turned out to be disabled on Composio's side, so round 1 ran inside Figma: **Gemini 3.1 Flash Image vs GPT Image 2.5** (Figma file `dlvnZAbqR9Vbnk3Sg7Eixi`). The user picks one. |
 | "font green" | Show 3 treatments: green headings / dark-green text overall / green accents only |
-| Pricing | Price = MRP − ₹20. MRP comes from the back of the pack; **₹404 if not found** |
+| Pricing | Price = 30% off MRP, strips in packs of at least 30 tablets (owner, 2026-12-19; was MRP − ₹20). MRP comes from the back of the pack; **₹404 if not found** |
 | Missing products | Leave them off the site; document them |
 | qtways | **Reference only.** It has bugs, so nothing is ported; all code is written fresh |
 | Design | `ui-ux-pro-max` skill drives the design-system decisions |
@@ -71,7 +71,7 @@ I write `docs/requirements.md` and publish it as a page for the user to review.
 - "Requires a valid prescription" badge.
 - Cart split into Rx and non-Rx items.
 - At checkout: upload a new Rx or choose an earlier one.
-- Checkout summary: MRP total, then discount (₹20 × qty), then free delivery, then total payable.
+- Checkout summary: MRP total, then discount (30% off MRP), then free delivery, then total payable.
 - COD or online payment, with a review step before placing.
 - Order statuses, invoice download, cancel with a reason before dispatch, re-order.
 - PDP fields: composition, manufacturer, pack, MRP struck through, price, "inclusive of taxes", info sections.
@@ -179,7 +179,7 @@ I present a comparison table and the user decides. My current recommendation is 
 - no Co-Authored-By trailer.
 - I merge once all required checks are green.
 
-**Data model** (integer paise; price derived as MRP − 2000):
+**Data model** (integer paise; price derived as 30% off the pack's MRP):
 - users (phone/email, verified flags, addresses, role, consents);
 - otp_challenges (HMAC-hashed code, attempts, TTL);
 - sessions (hashed token);

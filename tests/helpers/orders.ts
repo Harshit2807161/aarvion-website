@@ -195,10 +195,12 @@ export async function placeInput(
   s: Shopper,
   o: Partial<PlaceOrderInput> = {},
 ): Promise<PlaceOrderInput> {
+  const cart = await getCart(s.user._id, getDeps().now());
   return {
     idempotencyKey: randomUUID(),
     cartRev: (await readCart(s.user._id))?.rev ?? 1,
-    expectedPayablePaise: (await getCart(s.user._id, getDeps().now())).totals.payablePaise,
+    expectedPayablePaise: cart.totals.payablePaise,
+    expectedPacks: cart.lines.map((l) => l.packLabel),
     addressId: s.addressId,
     rxId: s.rx._id.toHexString(),
     method: "cod",

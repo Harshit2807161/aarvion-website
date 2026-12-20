@@ -37,6 +37,8 @@ export const PlaceOrderInput = z.strictObject({
   idempotencyKey: z.uuid(),
   cartRev: z.int().min(1),
   expectedPayablePaise: z.int().min(0),
+  /** The pack label shown for each cart line, in cart order; only compared, like the amount. */
+  expectedPacks: z.array(z.string().max(80)).max(CART_LIMITS.perOrder),
   addressId: HexId,
   rxId: HexId.nullable(),
   method: z.enum(["cod", "prepaid"]),
@@ -103,7 +105,8 @@ function addressSnapshot(a: AddressDoc): AddressSnapshot {
  * 1. Cart: none or no lines is `cart_empty`; a `rev` other than `cartRev`, a line no longer
  *    purchasable, or a cap broken is `cart_changed`.
  * 2. Price: the payable of the cart repriced from Mongo (`getPurchasableBySlugs`, never the body
- *    or a cache) against `expectedPayablePaise` (`price_changed`). Both 409s carry the fresh cart
+ *    or a cache) against `expectedPayablePaise` (`price_changed`), and
+ *    each line's pack label against `expectedPacks`. Both 409s carry the fresh cart
  *    and its `rev` (`cartRefusal`).
  * 3. Address: one of the user's own (`address_not_found`, the same answer for another user's).
  * 4. Rx, only when a line needs one: `rx_required`, `rx_not_found` (another user's too), then
@@ -136,7 +139,11 @@ export async function preparePlacement(i: {
     return cartRefusal(userId, "cart_changed", i.now);
   }
   const { lines, totals } = snapshotLines(priced);
-  if (totals.payablePaise !== input.expectedPayablePaise) {
+  // A corrected label can change the tablets in a pack and leave its price: still not what was shown.
+  if (
+    totals.payablePaise !== input.expectedPayablePaise ||
+    lines.some((l, i) => l.packLabel !== input.expectedPacks[i])
+  ) {
     return cartRefusal(userId, "price_changed", i.now);
   }
 

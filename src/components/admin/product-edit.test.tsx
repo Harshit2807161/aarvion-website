@@ -133,6 +133,51 @@ describe("the MRP field", () => {
   });
 });
 
+describe("a pack label that changes the strips", () => {
+  it("asks with both packs and prices, and sends the confirm flag only after Change the pack", async () => {
+    const { calls } = mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? json(200, { product: product("alpha", { name: "Alpha 500" }) })
+          : undefined,
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Pack"), "Strip of 15 tablets");
+    await save(dlg);
+    const ask = screen.getByRole("dialog", {
+      name: "Change the pack from Strip of 10 tablets to Strip of 15 tablets?",
+    });
+    expect(ask).toHaveTextContent("MRP ₹630. Pack of 3 strips (30 tablets) at ₹1,323");
+    expect(ask).toHaveTextContent("MRP ₹630. Pack of 2 strips (30 tablets) at ₹882");
+    expect(patches(calls)).toEqual([]);
+    fireEvent.click(within(ask).getByRole("button", { name: "Change the pack" }));
+    await flush();
+    expect(patches(calls).map((c) => c.body)).toEqual([
+      {
+        expectedUpdatedAt: UPDATED_AT,
+        packLabel: "Strip of 15 tablets",
+        confirmLargeMrpChange: true,
+      },
+    ]);
+  });
+
+  it("does not ask when the strips stay the same", async () => {
+    const { calls } = mockProductsApi({
+      by: (c) =>
+        c.method === "PATCH"
+          ? json(200, { product: product("alpha", { name: "Alpha 500" }) })
+          : undefined,
+    });
+    await mountProducts();
+    const dlg = await openAlpha();
+    type(within(dlg).getByLabelText("Pack"), "Strip of 14 tablets");
+    await save(dlg);
+    expect(screen.queryByText(/^Change the pack from/)).toBeNull();
+    expect(patches(calls)).toHaveLength(1);
+  });
+});
+
 describe("MRP spellings", () => {
   it("'630.00' and '630.0' are the same MRP: no edit, Save stays off, no discard question", async () => {
     mockProductsApi();

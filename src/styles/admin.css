@@ -136,6 +136,8 @@
 .admin-root .tbl .id-btn:hover { text-decoration: underline; text-underline-offset: 0.2em }
 .admin-root .tbl .sub { display: block; font-size: 0.75rem; color: var(--color-text-muted); font-weight: 400 }
 .admin-root .tbl .clip { max-width: 10.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* What an order holds: it wraps and is never cut, since staff may pack from the strips it states. */
+.admin-root .tbl .items-cell { min-width: 10.5rem; max-width: 18rem; white-space: normal; overflow-wrap: anywhere }
 .admin-root .tbl .age { color: var(--color-text-muted) }
 .admin-root .tbl-foot { display: flex; justify-content: space-between; gap: 1rem; padding: 0.625rem 1rem; font-size: 0.75rem; color: var(--color-text-muted); border-top: 1px solid var(--adm-line); background: var(--color-neutral-50); flex-wrap: wrap }
 .admin-root .empty { display: block; max-width: none; margin: 0; padding: 2.5rem 1rem; text-align: center; color: var(--color-text-muted) }

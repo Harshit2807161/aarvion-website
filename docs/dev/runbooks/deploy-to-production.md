@@ -110,6 +110,9 @@ If not, grant one: [manage-staff.md](manage-staff.md#create-the-first-admin-once
 
 ## 5. Deploy and watch the build gate
 
+**First production deploy:** #545 and #548 must be in it together. A browser tab left open on the old
+price rule cannot price the new packs.
+
 Deploy `main` (merging to `main` deploys it; or Redeploy without cache in Vercel). Watch the build
 log: `vercel-build gate:` lines name keys (never values) that fail the production gate;
 [handle-a-failed-deploy.md](handle-a-failed-deploy.md) maps each failure to a fix. After the

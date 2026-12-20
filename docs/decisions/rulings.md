@@ -954,10 +954,12 @@ Copied from the Phase H execution ledger ([phase-h-ledger.md](phase-h-ledger.md)
 
 ## Build D2: 30% off and the sale unit (2026-12-19)
 
-- **A label that contains "strip" anywhere but does not read "Strip of N tablets" or "Strip of N capsules" is refused, and a product already stored with one is off the store until staff fix it (2026-12-19).** The 30-tablet minimum comes from the label alone, so a typo must not turn a strip product into a single. Cost if wrong: staff reword a label, or a product is hidden until they do.
+- **Only known pack labels are accepted: "Strip of N tablets" or "capsules", "Bottle of N tablets" or "capsules", "N ml" and "N g" (2026-12-20, D2 review).** Any other is refused, and a product already stored with one is off the store until staff fix it. The 30-tablet minimum comes from the label alone, so "10 tablets" or a typo must not pass for a single. Cost if wrong: one more form in `readPack`.
 - **Re-ordering matches tablets, not packs (2026-12-19).** 3 single strips of 10 ordered before the sale unit come back as 1 pack of 3, not 9 strips. Cost if wrong: the customer changes the quantity in the cart.
 - **Staff and customer order lists say the strips beside the packs where a pack holds several (2026-12-19).** A packer may work from the list. Cost if wrong: a longer label.
 - **Flat 30% off MRP replaces MRP less ₹20 (owner, 2026-12-19; supersedes the ₹20 rule wherever an older entry states it).** The price is 70% of the pack's MRP, rounded down to a whole rupee once, on the whole pack, so "30% off" never overstates the saving. Cost if wrong: under a rupee a pack.
 - **A stored cart keeps its quantities, now read as packs (controller R5, 2026-12-19).** 3 single strips of 10 in a cart become 3 packs of 3; the cart page, checkout and total say so before anyone pays. Cost if wrong: the customer lowers the quantity.
 - **Product details state both figures: the pack's MRP and the strip's (2026-12-19).** The strip's is the Legal Metrology declaration printed on it; the pack's is what is struck above the price. The hidden word "Printed" before the struck MRP is gone, as no pack prints it. Cost if wrong: a wording change.
+- **An order is refused as `price_changed` when a pack label differs from the one shown, even at the same price (2026-12-20, D2 review).** Cost if wrong: one more confirmation.
+- **A label edit that changes the strips in a pack is confirmed like a large MRP change, and the audit row names both labels (2026-12-20, D2 review).** They are product facts, not personal data. Cost if wrong: one condition.
 - **The minimum MRP stays ₹21 (2026-12-19).** Its old reason (a price above ₹0) is gone, but it still catches a typo. Cost if wrong: a product with an MRP under ₹21 cannot be listed.
