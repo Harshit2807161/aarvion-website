@@ -98,6 +98,22 @@ export const LOGIN_COPY = {
   shield: "We use your number or email to sign you in and to send updates about your orders.",
   newCodeToast: (to: string) => `New code sent to ${to}`,
   signedInToast: (first: string | null) => (first ? `Signed in as ${first}` : "Signed in"),
+  // Sign in with Google (2026-12-20, awaiting the owner's approval). The button text is Google's.
+  google: "Continue with Google",
+  or: "or",
+  googleProfileSub: "is confirmed by Google. One more step and you’re in.",
+  googleNeedsCode:
+    "Google doesn’t manage this email address, so confirm it with a code first. Your Google account is connected when you sign in.",
+  googleStops: {
+    cancelled: "You cancelled signing in with Google.",
+    expired: "Signing in with Google took too long. Please try again.",
+    failed: "Signing in with Google didn’t work. Please try again, or use an email code.",
+    wait: "Too many sign-in attempts from this network. Please try again later.",
+    staff: "Staff accounts sign in with an email code, not Google.",
+    suspended: "This account can’t be signed in to. Please contact customer care.",
+    other_account:
+      "This account is connected to a different Google account. Sign in with an email code instead.",
+  },
 } as const;
 
 /** A finite, non-negative whole number of seconds (rounded up), or null for anything else. */

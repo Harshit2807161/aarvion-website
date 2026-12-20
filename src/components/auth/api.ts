@@ -95,11 +95,54 @@ export async function verifyCode(
   identifier: string,
   code: string,
   signup?: SignupPayload,
+  /** The code also proves the address of this browser's waiting Google sign-in: tie it. */
+  google = false,
 ): Promise<VerifyResult> {
-  const payload = signup
-    ? { channel, identifier, code, signup: { ...signup, name: signup.name.trim() } }
-    : { channel, identifier, code };
+  const payload = {
+    channel,
+    identifier,
+    code,
+    ...(signup && { signup: { ...signup, name: signup.name.trim() } }),
+    ...(google && channel === "email" && { google: true }),
+  };
   const r = await post("/api/auth/otp/verify", payload);
+  return verifyResult(r, signup);
+}
+
+/** Why a Google sign-in stopped (the callback's `?google=` word, or the finish route's error). */
+export type GoogleStop =
+  "cancelled" | "expired" | "failed" | "wait" | "staff" | "suspended" | "other_account";
+
+/** This browser's waiting Google sign-in, or null when there is none (or on any failure). */
+export async function googlePending(): Promise<{
+  email: string;
+  name: string | null;
+  needsCode: boolean;
+} | null> {
+  const r = await call("/api/auth/google/pending", { method: "GET", cache: "no-store" });
+  const p = r?.ok ? r.body?.pending : null;
+  if (!p || typeof p !== "object") return null;
+  const { email, name, needsCode } = p as Json;
+  if (typeof email !== "string" || typeof needsCode !== "boolean") return null;
+  return { email, name: typeof name === "string" ? name : null, needsCode };
+}
+
+const GOOGLE_STOPS = ["expired", "staff", "suspended", "other_account"] as const;
+
+/** Creates the account of a new customer Google proved; `google` when the sign-in must restart. */
+export async function finishGoogle(
+  signup: SignupPayload,
+): Promise<VerifyResult | { ok: false; error: "google"; stop: GoogleStop }> {
+  const r = await post("/api/auth/google/finish", {
+    signup: { ...signup, name: signup.name.trim() },
+  });
+  const stop = GOOGLE_STOPS.find((e) => e === r?.body?.error);
+  if (stop) return { ok: false, error: "google", stop };
+  if (r?.body?.error === "email_code_required") return { ok: false, error: "google", stop: "failed" };
+  return verifyResult(r, signup);
+}
+
+function verifyResult(r: Reply, signup: SignupPayload | undefined): VerifyResult {
   if (!r) return { ok: false, error: "network" };
   if (r.ok) {
     const user = r.body?.user;
