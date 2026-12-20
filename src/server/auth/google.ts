@@ -8,11 +8,18 @@ import { GOOGLE_ISSUER } from "../providers/google-identity.ts";
 import type { GoogleIdentity, GoogleProvider } from "../providers/types.ts";
 import { hitRateLimit } from "../security/rate-limit.ts";
 import { GOOGLE_FLOW_MS, newGoogleFlow, openGoogleFlow, sameState } from "./google-flow.ts";
-import { savePending, type GooglePending } from "./google-pending.ts";
+import { savePending, takePending, peekPending, type GooglePending } from "./google-pending.ts";
 import { normalizeEmail } from "./identifier.ts";
-import { OTP_VERIFY_IP_LIMIT, PersonName, openLoginSession } from "./login.ts";
+import {
+  OTP_VERIFY_IP_LIMIT,
+  PersonName,
+  openLoginSession,
+  signupConsents,
+  type SignupInput,
+} from "./login.ts";
 import { revokeUserSessions, type SessionKind } from "./sessions.ts";
 import {
+  findOrCreateUserByIdentifier,
   findUserByGoogleSub,
   findUserByIdentifier,
   linkGoogleSub,
@@ -211,3 +218,68 @@ export async function finishCallback(i: {
 /** One per-IP budget with the email code's verify. */
 const spendIpBudget = (ipBucket: string, now: Date) =>
   hitRateLimit({ key: `otp-verify:ip:${ipBucket}`, ...OTP_VERIFY_IP_LIMIT, now });
+
+/**
+ * Creates the account of a new customer whose address Google proved, with the sign-up details and
+ * consents of every sign-up. The record is taken once; an account made meanwhile is resolved by the
+ * same rules as the callback, never overwritten.
+ */
+export async function finishSignup(i: {
+  pendingToken: string | null;
+  signup: SignupInput;
+  ipBucket: string;
+  existingToken: string | null;
+  now: Date;
+}): Promise<SignedIn | { refused: GoogleRefusal | "email_code_required"; retryAfterSec?: number }> {
+  const { now } = i;
+  const ip = await spendIpBudget(i.ipBucket, now);
+  if (!ip.allowed) return { refused: "wait", retryAfterSec: ip.retryAfterSec };
+  const waiting = i.pendingToken && (await peekPending(i.pendingToken, now));
+  if (!waiting) return { refused: "expired" };
+  if (!waiting.trusted) return { refused: "email_code_required" };
+  const p = await takePending(i.pendingToken!, now);
+  if (!p) return { refused: "expired" };
+
+  let found = await resolveAccount(p, now);
+  let isNewUser = false;
+  if ("none" in found) {
+    try {
+      const made = await findOrCreateUserByIdentifier({ channel: "email", value: p.email }, now, {
+        name: i.signup.name,
+        consents: signupConsents(i.signup, "google", now),
+        googleSub: p.sub,
+      });
+      isNewUser = made.created;
+      found = made.created ? { user: made.user } : await resolveAccount(p, now);
+    } catch (err) {
+      if ((err as { code?: number }).code !== 11000) throw err;
+      found = await resolveAccount(p, now);
+    }
+  }
+  if ("refused" in found) return found;
+  if ("none" in found) return { refused: "failed" };
+  return signIn(found.user, isNewUser, i.existingToken, now);
+}
+
+/**
+ * Ties Google to the account an email code just opened, if the waiting record is for that same
+ * address. Never fails the sign-in: false means nothing was tied.
+ */
+export async function linkAfterCode(i: {
+  user: PublicUser;
+  pendingToken: string | null;
+  now: Date;
+}): Promise<boolean> {
+  if (!i.pendingToken || i.user.email === null) return false;
+  try {
+    const p = await takePending(i.pendingToken, i.now, i.user.email);
+    if (!p) return false;
+    const holder = await findUserByIdentifier({ channel: "email", value: p.email });
+    if (!holder || holder._id.toHexString() !== i.user.id) return false;
+    if (holder.googleSub === p.sub && holder.role === "customer") return true;
+    return (await link(holder._id, p, i.now)) !== null;
+  } catch (err) {
+    log.error("google link failed", err);
+    return false;
+  }
+}
