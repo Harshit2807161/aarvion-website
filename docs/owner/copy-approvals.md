@@ -710,3 +710,15 @@ The customer wording for Google sign-in comes with the pages PR.
 
 - [ ] `account.channel_add`: "Sign-in method added" (was "Phone or email added")
 - [ ] `account.channel_change`: "Sign-in method changed" (was "Phone or email changed")
+
+## Sign in with Google, the pages (2026-12-20), awaiting owner approval
+
+Shown only while Google sign-in is offered. "Continue with Google" is Google's own wording.
+
+- [ ] Sign-in: "Continue with Google", then "or" above the email form.
+- [ ] Sign-up after Google: "<email> is confirmed by Google. One more step and you’re in."
+- [ ] An address Google does not run: "First confirm this email with a code. Then your Google account is connected, and you can use it next time."
+- [ ] How Google ended, one sentence each: "You cancelled signing in with Google."; "Signing in with Google took too long. Please try again."; "Signing in with Google didn’t work. Please try again, or use an email code."; "Too many sign-in attempts from this network. Please try again later."; "Staff accounts sign in with an email code, not Google."; "This account can’t be signed in to. Please contact customer care."; "This account is connected to a different Google account. Sign in with an email code instead."; "Google hasn’t confirmed this email address yet. Sign in with an email code instead."
+- [ ] Account: "Google"; "Connected"; "Not connected. Choose “Continue with Google” when you sign in to connect it."; "Disconnect"; "Google disconnected. Signing in with Google again connects it again."; "Add an email first, so you can still sign in without Google."
+- [ ] Terms: "You can also sign in with your Google account. Google tells us your name and email address; your Google password stays with Google. You can disconnect Google from your account page."
+- [ ] Email sent on every new Google link (server, #567): subject "Google sign-in was connected to your Aarvion account"; "Google sign-in was connected to your Aarvion account, so that Google account can now sign you in." and "If this was not you: sign in with a code sent to this email, open Account, choose Disconnect next to Google, then contact our customer care."
