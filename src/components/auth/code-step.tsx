@@ -75,6 +75,7 @@ export function CodeStep({
   focus,
   idInputId,
   initialCode = "",
+  smsOffered,
 }: {
   /** Id prefix: "pg" on the page, "dlg" in the dialog. */
   p: string;
@@ -91,6 +92,7 @@ export function CodeStep({
   idInputId: string;
   /** The code already in the boxes when the step opens (demo states only). */
   initialCode?: string;
+  smsOffered: boolean;
 }) {
   const [code, setCode] = useState(initialCode);
   const [incomplete, setIncomplete] = useState(false);
@@ -156,7 +158,13 @@ export function CodeStep({
       focus(`${p}-otp`);
       return;
     }
-    dispatch({ type: "sendFail", error: r.error, retryAfterSec: r.retryAfterSec, now: Date.now() });
+    dispatch({
+      type: "sendFail",
+      error: r.error,
+      retryAfterSec: r.retryAfterSec,
+      now: Date.now(),
+      emailOnly: !smsOffered,
+    });
     if (r.error === "delivery_failed") focus(idInputId);
   }
 

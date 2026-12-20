@@ -90,10 +90,13 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 export function AdminGate({
   children,
   livePages,
+  smsOffered = true,
 }: {
   children: ReactNode;
   /** Pages that exist (default `ADMIN_LIVE_PAGES`); for tests of the nav. */
   livePages?: readonly string[];
+  /** False while SMS is off (the layout reads it): staff too sign in by email only. */
+  smsOffered?: boolean;
 }) {
   const pathname = usePathname();
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
@@ -264,7 +267,13 @@ export function AdminGate({
   if (phase.kind === "signedOut")
     return (
       <Panel title={ADMIN_COPY.gate.signInTitle}>
-        <p>{phase.idle ? ADMIN_COPY.idle.expired : ADMIN_COPY.gate.signInHelp}</p>
+        <p>
+          {phase.idle
+            ? ADMIN_COPY.idle.expired
+            : smsOffered
+              ? ADMIN_COPY.gate.signInHelp
+              : ADMIN_COPY.gate.signInHelpEmail}
+        </p>
         <Link className="btn primary" href={signInHref(pathname)}>
           {ADMIN_COPY.gate.signIn}
         </Link>

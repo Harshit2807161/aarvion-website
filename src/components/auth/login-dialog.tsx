@@ -15,6 +15,8 @@ export type LoginDialogProps = {
   /** Where to go once signed in (checkout, an account page); unset keeps the shopper here. */
   next?: string;
   returnFocusTo?: RefObject<HTMLElement | null>;
+  /** False while SMS is off: the flow asks for an email only. */
+  smsOffered?: boolean;
 };
 
 /** The flow's identifier field: the dialog opens on it, as the prototype does (`#dlg-mobile`). */
@@ -34,7 +36,13 @@ function identifierField(): HTMLElement | null {
  * <first name>". Closing the dialog during the done step skips the redirect and the toast, but the
  * shopper is signed in, so the header is still told, exactly once.
  */
-export function LoginDialog({ open, onOpenChange, next, returnFocusTo }: LoginDialogProps) {
+export function LoginDialog({
+  open,
+  onOpenChange,
+  next,
+  returnFocusTo,
+  smsOffered,
+}: LoginDialogProps) {
   const router = useRouter();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Set once signed in; cleared after the header has been told.
@@ -82,7 +90,7 @@ export function LoginDialog({ open, onOpenChange, next, returnFocusTo }: LoginDi
       initialFocus={identifierField}
       returnFocusTo={returnFocusTo}
     >
-      <LoginFlow mode="dialog" next={next} onDone={done} />
+      <LoginFlow mode="dialog" next={next} onDone={done} smsOffered={smsOffered} />
     </Overlay>
   );
 }

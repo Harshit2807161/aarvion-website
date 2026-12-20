@@ -67,6 +67,7 @@ export function ChannelRow({
   onSignedOut,
   onOpenChange,
   yieldTo = false,
+  smsOffered = true,
 }: {
   kind: ChannelKind;
   /** The stored value (`+91XXXXXXXXXX` or the email), or null when the account has none. */
@@ -80,6 +81,8 @@ export function ChannelRow({
   onOpenChange?: (open: boolean) => void;
   /** The other row opened: close this form without taking focus. */
   yieldTo?: boolean;
+  /** False while SMS is off: a failed email code must not suggest the mobile number. */
+  smsOffered?: boolean;
 }) {
   const mobile = kind === "mobile";
   const P = `ch-${kind}`;
@@ -228,7 +231,9 @@ export function ChannelRow({
       case "resend_cooldown":
         return LOGIN_COPY.rateLimited(waitText(r.retryAfterSec));
       case "delivery_failed":
-        return LOGIN_COPY.deliveryFailed(mobile ? "phone" : "email");
+        return smsOffered
+          ? LOGIN_COPY.deliveryFailed(mobile ? "phone" : "email")
+          : LOGIN_COPY.deliveryFailedEmailOnly;
       case "staff_account":
         return C.staffAccount;
       default:

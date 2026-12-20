@@ -66,6 +66,8 @@ export const ACCOUNT_COPY = {
   notAdded: "Not added yet",
   channelsNote:
     "You can sign in with either one. Each changes only after we verify it with a code.",
+  // NEW, SMS off (awaiting owner approval): the panel shows the email row alone.
+  channelsNoteEmail: "You sign in with your email. It changes only after we verify it with a code.",
   // NEW: the server refused the name (400), the save button while it runs, and a 429 on a save.
   nameInvalid: "Enter your full name, at least 2 letters.",
   saving: "Saving…",
@@ -110,6 +112,7 @@ export const ACCOUNT_COPY = {
   privacySub: "Your data and the messages you get from us.",
   messagesTitle: "Messages from Aarvion",
   newsLabel: "Tell me about new Aarvion medicines by SMS and email",
+  newsLabelEmail: "Tell me about new Aarvion medicines by email", // NEW, SMS off: awaiting owner approval
   newsNote:
     "Sign-in codes and updates about your orders are always sent. This covers everything else, and it’s off unless you turn it on.",
   newsOn: "You’ll hear about new Aarvion medicines",

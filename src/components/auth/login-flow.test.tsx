@@ -693,3 +693,56 @@ describe("LoginFlow: an existing session", () => {
     expect(routerSpies.replace).not.toHaveBeenCalled();
   });
 });
+
+describe("LoginFlow: SMS off (SMS_PROVIDER=none)", () => {
+  const email = () => screen.getByLabelText(LOGIN_COPY.emailLabel);
+  async function open(mode: "page" | "dialog" = "page") {
+    const view = render(<LoginFlow mode={mode} smsOffered={false} allowDemo />);
+    await flush();
+    return view;
+  }
+
+  it.each(["page", "dialog"] as const)(
+    "the %s asks for an email only: no switch, no mobile field, nothing about a number",
+    async (mode) => {
+      const { container } = await open(mode);
+      expect(email()).toBeInTheDocument();
+      expect(screen.queryByRole("radio")).toBeNull();
+      expect(screen.queryByLabelText(LOGIN_COPY.mobileLabel)).toBeNull();
+      expect(screen.getByText(LOGIN_COPY.shieldEmail)).toBeInTheDocument();
+      expect(container.textContent).not.toMatch(/SMS|mobile|number|phone/i);
+    },
+  );
+
+  it("posts the email, and a failed delivery does not suggest the mobile number", async () => {
+    reply(SEND, { status: 503, body: { error: "delivery_failed" } });
+    await open();
+    fireEvent.change(email(), { target: { value: "Asha@Example.com" } });
+    fireEvent.click(button(LOGIN_COPY.send)!);
+    await flush();
+    expect(calls(SEND)[0]!.body).toEqual({ channel: "email", identifier: "asha@example.com" });
+    expect(screen.getByRole("alert")).toHaveTextContent(LOGIN_COPY.deliveryFailedEmailOnly);
+    expect(email()).toHaveFocus();
+  });
+
+  it("a resend that cannot be delivered goes back to the email with the same words", async () => {
+    await open();
+    fireEvent.change(email(), { target: { value: "asha@example.com" } });
+    fireEvent.click(button(LOGIN_COPY.send)!);
+    await flush();
+    await advance(31_000);
+    reply(SEND, { status: 503, body: { error: "delivery_failed" } });
+    fireEvent.click(button(LOGIN_COPY.resend)!);
+    await flush();
+    expect(screen.getByRole("alert")).toHaveTextContent(LOGIN_COPY.deliveryFailedEmailOnly);
+    expect(email()).toHaveValue("asha@example.com");
+  });
+
+  it("sign-up offers news by email only, and the demo states use an email", async () => {
+    mockSearchParams.value = new URLSearchParams("state=new-account");
+    const { container } = await open();
+    expect(screen.getByText(LOGIN_COPY.marketingSubEmail)).toBeInTheDocument();
+    expect(container.textContent).toContain("name@example.com");
+    expect(container.textContent).not.toMatch(/SMS|98765/);
+  });
+});

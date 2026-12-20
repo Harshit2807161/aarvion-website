@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { LoginFlow } from "@/components/auth/login-flow";
 import { Icon } from "@/components/base/icon";
+import { smsOffered } from "@/server/notifications/sms-config";
 import { isMockForbidden } from "@/server/providers/guard";
 
 export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
@@ -17,6 +18,16 @@ const WHY = [
   { icon: "cart", text: "Your cart stays as it is when you sign in." },
 ] as const;
 
+/** The same list while SMS is off: the code comes by email. */
+const WHY_EMAIL = WHY.map((w) =>
+  w.icon === "phone"
+    ? ({
+        icon: "mail",
+        text: "Sign in with a one-time code by email. No password to remember.",
+      } as const)
+    : w,
+);
+
 /**
  * The flow reads `?next=` and the demo switch is a request-time decision (C8: after
  * `connection()`), so the card renders per request inside its own Suspense boundary while the
@@ -25,7 +36,7 @@ const WHY = [
  */
 async function LoginCard() {
   await connection();
-  return <LoginFlow mode="page" allowDemo={!isMockForbidden()} />;
+  return <LoginFlow mode="page" allowDemo={!isMockForbidden()} smsOffered={smsOffered()} />;
 }
 
 /** /login: sign in or create an account with a one-time code (spec A5). */
@@ -47,7 +58,7 @@ export default function LoginPage() {
           </Suspense>
         </div>
         <ul className="auth-why" aria-label="With an account you can">
-          {WHY.map((w) => (
+          {(smsOffered() ? WHY : WHY_EMAIL).map((w) => (
             <li key={w.icon}>
               <Icon name={w.icon} />
               <span>{w.text}</span>

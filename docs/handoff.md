@@ -54,6 +54,10 @@ The owner answered the launch questions after talking to counsel in India.
   that unit with the discount, and the cart enforces the minimum.
 - **Returns and out of stock (row 41):** rules and copy confirmed. The owner registers
   the DLT templates (pending; all 11 texts are in [the runbook](dev/runbooks/register-sms-templates.md)).
+- **SMS put off (2026-12-19):** DLT and MSG91 registration wait. The store launches with
+  `SMS_PROVIDER=none`: customers and staff sign in by email only and pages name email alone (server
+  #563, pages #565). Turning SMS on is configuration and a redeploy
+  ([runbook](dev/runbooks/register-sms-templates.md), step 5). Staff are granted by email meanwhile.
 - **Rejected prescription on a held order (row 42):** cancel (and refund if paid) **immediately**
   (built, D4).
 - **Roles (row 40):** one simple **admin role with full access**, including prescription decisions;
@@ -64,7 +68,7 @@ The owner answered the launch questions after talking to counsel in India.
   Small calls delegated (rows 21, 35): Sacuwin stays first; the "Looking for another" card stays out.
 - **Banner provenance JSON:** moved out of `public/` (row 45, done).
 - **Pending on the owner:** HSN codes and GST rates (do not block launch), Schedule H vs OTC (row 33),
-  the Atlas tier and backups (row 43), DLT registration of the 11 templates (row 41), photos (row 15),
+  the Atlas tier and backups (row 43), DLT registration of the 11 templates (row 41; no longer blocks launch, SMS starts off), photos (row 15),
   manufacturer names (rows 13, 15), list-vs-photo checks (row 14), product information copy (row 20),
   Hindi claim terms (row 42).
 

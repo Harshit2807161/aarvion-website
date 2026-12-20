@@ -9,6 +9,7 @@ import { QuickActions } from "@/components/home/quick-actions";
 import { TrustStrip } from "@/components/home/trust-strip";
 import { getCachedCategories, getCachedProducts } from "@/lib/catalogue/cached";
 import { homeModel } from "@/lib/catalogue/home-model";
+import { smsOffered } from "@/server/notifications/sms-config";
 import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
 /**
@@ -21,6 +22,7 @@ export default async function Home() {
   const [products, categories] = await Promise.all([getCachedProducts(), getCachedCategories()]);
   const model = homeModel(products, categories);
   const onlinePayments = onlinePaymentsOffered(); // what checkout offers, as the footer and the cart say
+  const sms = smsOffered();
   return (
     <FilmRoot>
       <h1 className="sr-only">Aarvion Pharmaceuticals: buy Aarvion medicines online</h1>
@@ -29,8 +31,8 @@ export default async function Home() {
       <TrustStrip onlinePayments={onlinePayments} />
       <CategoryBento model={model} />
       <Rails model={model} />
-      <OrderingSteps onlinePayments={onlinePayments} />
-      <Faq allRx={model.allRx} onlinePayments={onlinePayments} />
+      <OrderingSteps onlinePayments={onlinePayments} smsOffered={sms} />
+      <Faq allRx={model.allRx} onlinePayments={onlinePayments} smsOffered={sms} />
       <Close />
     </FilmRoot>
   );
