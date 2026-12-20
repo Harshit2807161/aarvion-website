@@ -41,9 +41,13 @@ async function signInAdmin(page: Page, baseURL: string) {
   await signInByApi(page.request, origin, ip, email);
 }
 
-/** The dialog's middle is the viewport's middle (the reset's `margin: 0` put it in the corner). */
+/** The dialog's middle is the page area's middle (the reset's `margin: 0` put it in the corner). */
 async function expectCentred(page: Page, dialog: Locator) {
-  const { width, height } = page.viewportSize()!;
+  // Without a classic scrollbar (Linux), which the dialog is centred beside.
+  const { width, height } = await page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    height: document.documentElement.clientHeight,
+  }));
   await expect
     .poll(async () => {
       const b = (await dialog.boundingBox())!;
