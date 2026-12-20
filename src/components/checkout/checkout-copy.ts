@@ -171,6 +171,8 @@ export const CHECKOUT_COPY = {
       `A price or a pack was updated, so nothing has been ordered yet. The total is ${total}. Check it and place the order again.`,
     /** Under it, each line that changed, as it is now. */
     lineNow: (name: string, pack: string, price: string) => `${name}: ${pack}, ${price} a pack.`,
+    /** Under them when paying online: the lines are pack prices, the total has the discount. */
+    linesBeforeOnline: `These pack prices are before the ${PREPAID_PERCENT_OFF}% off for paying online. The total includes it.`,
     rxProblem:
       "The prescription you chose can’t be used for this order. Choose another or upload a new one.",
     gateway: "We couldn’t start the payment just now. Try again in a minute.",

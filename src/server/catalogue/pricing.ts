@@ -15,13 +15,14 @@ const MIN_COUNT = 30;
 export type Pack = { strips: number; count: number; noun: string };
 
 /**
- * "Strip of N tablets" (or capsules) needs ceil(30 / N) strips; a known single ("10 ml", "30 g",
+ * "Strip of N tablets" (or capsules) needs ceil(30 / N) strips; a known single ("10 ml", "2.5 ml",
  * "Bottle of 30 tablets") has `count` 0. `null`: any other label, so the minimum is unknown and
  * nothing may save or sell it. "10 tablets" must never pass for a single.
  */
 export function readPack(packLabel: string): Pack | null {
   const m = /^strip of ([1-9]\d{0,2}) (tablets|capsules)$/i.exec(packLabel);
-  const single = /^([1-9]\d{0,3} (ml|g)|bottle of [1-9]\d{0,2} (tablets|capsules))$/i;
+  const single =
+    /^(([1-9]\d{0,3}(\.\d{1,2})?|0\.\d?[1-9]) (ml|g)|bottle of [1-9]\d{0,2} (tablets|capsules))$/i;
   if (!m) return single.test(packLabel) ? { strips: 1, count: 0, noun: "" } : null;
   const count = Number(m[1]);
   return { strips: Math.ceil(MIN_COUNT / count), count, noun: m[2]!.toLowerCase() };

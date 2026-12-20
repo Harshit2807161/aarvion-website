@@ -13,10 +13,7 @@
 .foot-about { margin-top: 18px; max-width: 34ch; text-wrap: pretty; }
 .foot-h { margin-bottom: 8px; font: 600 1rem/1.3 var(--font-display); letter-spacing: -0.01em; color: var(--color-white); }
 .foot-col ul { display: grid; }
-.foot-col a, .foot-tba { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 44px; color: var(--color-white); text-decoration: none; }
-/* a pending item is muted text, not a link: this beats the shared rule above on specificity */
-.foot-col .foot-tba { color: var(--color-text-on-dark-muted); }
-.tba { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22); font-size: 0.6875rem; font-weight: 500; }
+.foot-col a { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 44px; color: var(--color-white); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .foot-col a:hover { text-decoration: underline; } }
 .foot address { font-style: normal; color: var(--color-white); }
 .foot-dl { display: grid; gap: 10px; }

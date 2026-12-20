@@ -162,19 +162,16 @@ describe("a pack label that changes the strips", () => {
     ]);
   });
 
-  it("does not ask when the strips stay the same", async () => {
-    const { calls } = mockProductsApi({
-      by: (c) =>
-        c.method === "PATCH"
-          ? json(200, { product: product("alpha", { name: "Alpha 500" }) })
-          : undefined,
-    });
+  it("asks when only the tablets in a strip change, since customers are shown them", async () => {
+    const { calls } = mockProductsApi();
     await mountProducts();
     const dlg = await openAlpha();
     type(within(dlg).getByLabelText("Pack"), "Strip of 14 tablets");
     await save(dlg);
-    expect(screen.queryByText(/^Change the pack from/)).toBeNull();
-    expect(patches(calls)).toHaveLength(1);
+    const ask = screen.getByRole("dialog", { name: /^Change the pack from/ });
+    expect(ask).toHaveTextContent("Pack of 3 strips (30 tablets) at ₹1,323");
+    expect(ask).toHaveTextContent("Pack of 3 strips (42 tablets) at ₹1,323");
+    expect(patches(calls)).toEqual([]);
   });
 });
 
