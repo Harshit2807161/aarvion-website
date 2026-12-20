@@ -105,7 +105,38 @@ export interface FileStore {
 export type FileListPrefix = "rx/" | "rx-staging/";
 export type FileListPage = { items: { key: string; uploadedAt: Date }[]; cursor: string | null };
 
+/** What an ID token says, once every check has passed. */
+export type GoogleIdentity = {
+  /** Google's permanent id of the account: the identity. The email can change. */
+  sub: string;
+  email: string | null;
+  emailVerified: boolean;
+  /** The Workspace domain (`hd`), for an account an organisation manages. */
+  hostedDomain: string | null;
+  name: string | null;
+};
+
+export type GoogleProvider = {
+  readonly kind: "google" | "fake";
+  authorizationUrl(i: {
+    state: string;
+    nonce: string;
+    codeChallenge: string;
+    redirectUri: string;
+  }): string;
+  /** Exchanges the code and checks the ID token. Throws on any failure; keeps no Google token. */
+  exchange(i: {
+    code: string;
+    codeVerifier: string;
+    nonce: string;
+    redirectUri: string;
+    now: Date;
+  }): Promise<GoogleIdentity>;
+};
+
 export type Deps = {
+  /** Null while Google sign-in is off (`googleSignInOffered`). */
+  google: GoogleProvider | null;
   sms: SmsProvider;
   email: EmailProvider;
   payments: PaymentGateway;
