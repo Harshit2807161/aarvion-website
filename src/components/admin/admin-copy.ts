@@ -182,12 +182,21 @@ export const ADMIN_COPY = {
         stays: (n: string, status: string) => `${n} is not changed (${status}).`,
         // What is sent, from the orders listed: a cancel or a hold sends one message, a refund
         // another once it is done, and an order left as it is sends none.
-        message: (o: { cancel: boolean; hold: boolean; refund: boolean; stays: boolean }) => {
+        message: (o: {
+          cancel: boolean;
+          hold: boolean;
+          refund: boolean;
+          late: boolean;
+          stays: boolean;
+        }) => {
           const moved = [o.cancel && "cancelled", o.hold && "put on hold"].filter(Boolean);
           if (moved.length === 0) return "The customer gets no message. This cannot be undone.";
           const refund = o.refund ? ", and another when a refund is done" : "";
+          const late = o.late
+            ? " A payment that arrives later is refunded, with a message too."
+            : "";
           const stays = o.stays ? " Nothing is sent for an order that is not changed." : "";
-          return `The customer gets a message for each order that is ${moved.join(" or ")}${refund}.${stays} This cannot be undone.`;
+          return `The customer gets a message for each order that is ${moved.join(" or ")}${refund}.${late}${stays} This cannot be undone.`;
         },
         yesReject: "Yes, reject",
         yesRevoke: "Yes, revoke",
@@ -715,6 +724,8 @@ export const ADMIN_COPY = {
     returnStates: { open: "Return open", approved: "Return approved", rejected: "Return rejected" }, // awaiting owner approval
     // Beside an approved cash on delivery return: awaiting owner approval (final check)
     returnCash: {
+      unrecorded:
+        "This order’s cash is not recorded as collected. If the customer paid, hand it back, then mark it under Queues, COD return cash to hand back.",
       due: "The cash is not recorded as handed back yet. When the customer has it, mark it under Queues, COD return cash to hand back.",
       done: "The cash has been handed back to the customer.",
     },

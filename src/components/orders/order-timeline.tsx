@@ -2,7 +2,13 @@ import { Icon, type IconName } from "@/components/base/icon";
 import { formatIstDay, RX_REJECT_REASONS } from "@/components/rx/rx-page-copy";
 import { formatRupees } from "@/lib/format/rupees";
 import type { OrderView, TimelineStep } from "@/server/orders/view";
-import { CANCEL_REASON_LABELS, ORDER_COPY, unpaidRejected } from "./order-copy";
+import {
+  CANCEL_REASON_LABELS,
+  endedRevoked,
+  ORDER_COPY,
+  rxRejectedCancel,
+  unpaidRejected,
+} from "./order-copy";
 import { formatIstStamp } from "./order-time";
 
 const S = ORDER_COPY.status;
@@ -112,7 +118,7 @@ function Step({
               ? S.paidOnline(amount)
               : S.cod(amount);
   } else if (key === "rx") {
-    if (step.rx === "rejected" && order.cancel?.reason === "prescription_rejected") {
+    if (step.rx === "rejected" && (rxRejectedCancel(order) || endedRevoked(order))) {
       title = S.rxRejected;
       icon = "close";
       body = RX_REJECT_REASONS[order.rx?.rejection?.reason ?? "other"];
@@ -152,7 +158,7 @@ function Step({
             ? S.outOfStock
             : reason === "rto"
               ? S.returnedToSender
-              : reason === "prescription_rejected"
+              : rxRejectedCancel(order)
                 ? S.rxRejectedWhy
                 : null;
   } else if (key === "confirmed" && state === "bad") {

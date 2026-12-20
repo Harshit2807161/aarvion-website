@@ -56,7 +56,8 @@ describe("Faq (static composition, C3)", () => {
   it("names online payment and the refund only when online payments are live", () => {
     const on = answers(faq(true, true));
     expect(on[2]).toBe("Online through Razorpay, or cash on delivery for orders up to ₹5,000.");
-    expect(on[3]).toContain("and refund your payment");
+    expect(on[3]).toContain("and refund your payment if you paid online");
+    expect(on[3]).not.toContain("You pay when you place the order"); // untrue for cash on delivery
     const off = faq(true, false).textContent ?? "";
     expect(off).not.toMatch(/razorpay|online|refund|upi|card/i);
     expect(answers(faq(true, false))[2]).toBe("Cash on delivery, for orders up to ₹5,000.");

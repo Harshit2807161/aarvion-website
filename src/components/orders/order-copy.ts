@@ -84,7 +84,8 @@ export const ORDER_COPY = {
     // unless staff recorded it as collected.
     returned: {
       lead: "Your return is approved.",
-      refunding: (amount: string) => `We are refunding ${amount} to the account you paid from.`,
+      // "due": the gateway may have refused the refund until staff act, so never "under way".
+      refunding: (amount: string) => `A refund of ${amount} to the account you paid from is due.`,
       refunded: (amount: string) => `We refunded ${amount} to the account you paid from.`,
       cashDue: (amount: string) => `We will hand back the ${amount} you paid in cash.`,
       cashDueUnrecorded: "We will hand back any cash you paid on delivery.",
@@ -324,6 +325,24 @@ export const ORDER_COPY = {
  */
 export const unpaidRejected = (o: Pick<OrderView, "status" | "rx">): boolean =>
   o.status === "pending_payment" && o.rx?.status === "rejected";
+
+/**
+ * Cancelled after a revoked approval had held it: the timeline has it confirmed, then its
+ * prescription rejected. It never shipped, so the approval never counted for anything sent.
+ */
+export const endedRevoked = (o: Pick<OrderView, "status" | "timeline">): boolean =>
+  o.status === "cancelled" &&
+  o.timeline.some((s) => s.key === "confirmed") &&
+  o.timeline.some((s) => s.key === "rx" && s.rx === "rejected");
+
+/**
+ * A rejected prescription is why the order was cancelled: at once (`prescription_rejected`, owner
+ * 2026-12-19), or when the hold of a revoked approval ended. Never for a cancel someone else chose.
+ */
+export const rxRejectedCancel = (o: Pick<OrderView, "status" | "timeline" | "cancel">): boolean =>
+  o.status === "cancelled" &&
+  (o.cancel?.reason === "prescription_rejected" ||
+    (o.cancel?.reason === "prescription_not_approved" && endedRevoked(o)));
 
 /** The tag's colour for each status, on the order page's status panel and in the order list. */
 export const STATUS_TONE: Record<OrderStatus, StatusTone> = {

@@ -1,5 +1,6 @@
 import type { AddressSnapshot } from "../account/addresses.ts";
 import type { CartTotals } from "../catalogue/cart-totals.ts";
+import { RX_HOLD_REASON } from "../admin/rules.ts";
 import { verifiedDestination } from "../notifications/rules.ts";
 import type { RxListItem } from "../prescriptions/review.ts";
 import type { OrderDoc } from "./orders.ts";
@@ -41,6 +42,10 @@ function enteredAt(order: OrderDoc, status: OrderStatus): string | null {
 
 const reached = (order: OrderDoc, status: OrderStatus) => enteredAt(order, status) !== null;
 
+/** The last hold was a revoked approval's. A shipped order is never held, so it never shipped. */
+const heldByRevoke = (order: OrderDoc) =>
+  order.statusHistory.findLast((e) => e.to === "on_hold")?.reason === RX_HOLD_REASON.revoked;
+
 /** The flow steps an active order has completed, as the index of the first one still ahead. */
 const FRONT: Partial<Record<OrderStatus, number>> = {
   pending_payment: 0, // placed is current
@@ -65,6 +70,9 @@ export function orderTimeline(order: OrderDoc, rx: RxListItem | null): TimelineS
     if (order.rxRequired) {
       if (order.cancel?.reason === RX_REJECTED_CANCEL_REASON) {
         steps.push({ key: "rx", state: "bad", at: enteredAt(order, "cancelled"), rx: "rejected" });
+      } else if (heldByRevoke(order)) {
+        // Approved once, but the approval was withdrawn before the order shipped and held it.
+        steps.push({ key: "rx", state: "bad", at: enteredAt(order, "on_hold"), rx: "rejected" });
       } else if (reached(order, "confirmed")) {
         steps.push({ key: "rx", state: "done", at: enteredAt(order, "confirmed"), rx: "approved" });
       } else if (reached(order, "on_hold")) {

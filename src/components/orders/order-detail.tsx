@@ -52,7 +52,13 @@ import { formatRupees } from "@/lib/format/rupees";
 import { stripsOf } from "@/server/orders/rules";
 import type { OrderView } from "@/server/orders/view";
 import { CancelDialog } from "./cancel-dialog";
-import { notifyClause, ORDER_COPY as C, STATUS_TONE, unpaidRejected } from "./order-copy";
+import {
+  notifyClause,
+  ORDER_COPY as C,
+  rxRejectedCancel,
+  STATUS_TONE,
+  unpaidRejected,
+} from "./order-copy";
 import { formatIstDate, formatIstStamp } from "./order-time";
 import { OrderTimeline } from "./order-timeline";
 import { getOrder, payOrder, reorder } from "./orders-api";
@@ -73,10 +79,6 @@ type Head = { title: string; sub: string };
 
 const rxNeeded = (o: OrderView) => o.timeline.some((s) => s.key === "rx");
 const prepaid = (o: OrderView) => o.payment.method === "prepaid";
-/** A rejected prescription cancelled it (`RX_REJECTED_CANCEL_REASON`, owner 2026-12-19). */
-const rxRejected = (o: OrderView) =>
-  o.status === "cancelled" && o.cancel?.reason === "prescription_rejected";
-
 /**
  * This tab opened the gateway for the order and the server still has no payment recorded for it:
  * the payment did not go through, as far as anyone knows yet (V2 m2). A late UPI capture may still
@@ -158,7 +160,7 @@ function headOf(o: OrderView, confirming: boolean): Head {
         else if (o.payment.status === "pending") sub = h.maybePaid;
         else sub = h.refunding(amount);
       }
-      return { title: h.title, sub: rxRejected(o) ? `${h.rxRejected} ${sub}` : sub };
+      return { title: h.title, sub: rxRejectedCancel(o) ? `${h.rxRejected} ${sub}` : sub };
     }
   }
 }
@@ -255,9 +257,9 @@ function Lines({ order }: { order: OrderView }) {
 
 function RxBox({ order }: { order: OrderView }) {
   const rx = order.rx;
-  // Rejected now, but approved when it counted: the timeline says so, and this box must agree.
-  const withdrawn =
-    rx?.status === "rejected" && order.timeline.some((s) => s.key === "rx" && s.rx === "approved");
+  // Rejected now, but approved when the order shipped: the timeline says so, and this box must agree.
+  const did = (key: string) => order.timeline.some((s) => s.key === key && s.state === "done");
+  const withdrawn = rx?.status === "rejected" && did("rx") && did("shipped");
   const sent = order.status === "shipped" || order.status === "delivered";
   return (
     <div className="box">
@@ -609,7 +611,7 @@ export function OrderDetail() {
                   </div>
                 </div>
               ) : null}
-              {rxRejected(order) ? (
+              {rxRejectedCancel(order) ? (
                 <div className="note note--hold">
                   <Icon name="alert" size={22} />
                   <div>

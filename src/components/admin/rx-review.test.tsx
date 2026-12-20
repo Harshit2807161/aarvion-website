@@ -429,7 +429,7 @@ describe("rejecting and revoking", () => {
       "AAR-2026-00042 is cancelled. It is not paid yet; a payment that arrives later is refunded.",
     ]);
     expect(ask).toHaveTextContent(
-      "The customer gets a message for each order that is cancelled, and another when a refund is done. This cannot be undone.",
+      "The customer gets a message for each order that is cancelled, and another when a refund is done. A payment that arrives later is refunded, with a message too. This cannot be undone.",
     );
     expect(posts(fn)).toHaveLength(0);
     // "Not now" sends nothing and gives the focus back.

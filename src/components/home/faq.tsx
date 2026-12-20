@@ -35,7 +35,7 @@ export function Faq({ allRx, onlinePayments }: { allRx: boolean; onlinePayments:
     {
       q: "What happens if my prescription is rejected?",
       a: onlinePayments
-        ? "You pay when you place the order. If the pharmacist can’t approve the prescription, we cancel the order and refund your payment. We tell you by SMS or email; the order page says why."
+        ? "If the pharmacist can’t approve the prescription, we cancel the order and refund your payment if you paid online. We tell you by SMS or email; the order page says why."
         : "If the pharmacist can’t approve the prescription, we cancel the order. We tell you by SMS or email; the order page says why.",
     },
     {

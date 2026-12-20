@@ -764,7 +764,7 @@ describe("what the page says about the money and the prescription (final check)"
   });
 
   it.each([
-    [online("refund_pending"), false, "We are refunding ₹1,708 to the account you paid from."],
+    [online("refund_pending"), false, "A refund of ₹1,708 to the account you paid from is due."],
     [online("refunded"), false, "We refunded ₹1,708 to the account you paid from."],
     [cash(true), false, "We will hand back the ₹1,708 you paid in cash."],
     [cash(false), false, "We will hand back any cash you paid on delivery."],
@@ -777,6 +777,39 @@ describe("what the page says about the money and the prescription (final check)"
         `Delivered on 10 Dec 2026. Your return is approved. ${s}`,
       );
       expect(findClaims(text())).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["system", "prescription_not_approved"],
+    ["customer", "ordered_by_mistake"],
+    ["staff", "other"],
+  ] as const)(
+    "a revoke that held the order, then a cancel by %s: the prescription reads rejected, with why",
+    async (by, reason) => {
+      const step = (key: "placed" | "confirmed" | "cancelled", bad = false) =>
+        ({ key, state: bad ? "bad" : "done", at: "2026-12-10T06:45:00.000Z" }) as const;
+      const rx = { key: "rx", state: "bad", rx: "rejected", at: step("placed").at } as const;
+      await show(
+        orderViewOf("cancelled", {
+          rx: orderViewOf("on_hold").rx,
+          cancel: { reason, by },
+          timeline: [step("placed"), step("confirmed"), rx, step("cancelled", true)],
+        }),
+      );
+      const box = screen.getByRole("heading", { name: "Prescription" }).parentElement!;
+      expect(box).toHaveTextContent("Rejected");
+      expect(box).toHaveTextContent("The prescription is more than 6 months old.");
+      expect(document.querySelector(".tl")).toHaveTextContent("Prescription not approved");
+      expect(text()).not.toMatch(/Approved for this order|withdrew|not affected|On hold/);
+      // Said to be why it ended only when it is: not for a cancel the customer or staff chose.
+      const why = "We couldn’t approve the prescription, so the order was cancelled.";
+      if (by === "system") {
+        expect(text()).toContain(why);
+        expect(document.querySelector(".band-sub")).toHaveTextContent(
+          "We couldn’t approve the prescription for this order.",
+        );
+      } else expect(text()).not.toContain(why);
     },
   );
 

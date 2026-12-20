@@ -61,6 +61,39 @@ const states = (o: OrderDoc, rx = rxListItem()) =>
   orderTimeline(o, rx).map((s) => `${s.key}:${s.state}`);
 
 describe("orderTimeline", () => {
+  it.each([["confirmed"], ["confirmed", "packed"]] as const)(
+    "cancelled after a revoke held it (from %s %s): the prescription is rejected, not approved",
+    (...path) => {
+      const moves = path.map((to, i) => h(i ? path[i - 1]! : "placed", to, i + 1));
+      const from = path.at(-1)!;
+      const o = order({
+        status: "cancelled",
+        cancel: { reason: "prescription_not_approved", note: null, by: "system" },
+        statusHistory: [
+          ...moves,
+          { ...h(from, "on_hold", 10), reason: "rx_revoked" },
+          h("on_hold", "cancelled", 20),
+        ],
+      });
+      const steps = orderTimeline(o, null);
+      expect(steps.map((s) => s.key)).toEqual(["placed", ...path, "rx", "cancelled"]);
+      expect(steps.find((s) => s.key === "rx")).toMatchObject({
+        state: "bad",
+        rx: "rejected",
+        at: at(10).toISOString(),
+      });
+    },
+  );
+
+  it("cancelled before shipping with no revoke keeps the approval it had", () => {
+    const o = order({
+      status: "cancelled",
+      cancel: { reason: "ordered_by_mistake", note: null, by: "customer" },
+      statusHistory: [h("placed", "confirmed", 1), h("confirmed", "cancelled", 2)],
+    });
+    expect(orderTimeline(o, null).find((s) => s.key === "rx")).toMatchObject({ rx: "approved" });
+  });
+
   it("a placed COD order with a pending Rx waits at the Rx step", () => {
     const steps = orderTimeline(order(), rxListItem());
     expect(steps.map((s) => `${s.key}:${s.state}`)).toEqual([

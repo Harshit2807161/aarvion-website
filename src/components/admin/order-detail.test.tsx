@@ -505,8 +505,24 @@ describe("the order detail", () => {
     await mount();
     const panel = screen.getByRole("region", { name: "Return" });
     expect(panel).toHaveTextContent("Return approved");
-    if (words) expect(panel).toHaveTextContent(words);
+    // Its cash was never recorded as collected, so nothing may assume the customer paid.
+    if (over.settlement === "offline" && !over.settled)
+      expect(panel).toHaveTextContent("This order’s cash is not recorded as collected.");
+    else if (words) expect(panel).toHaveTextContent(words);
     else expect(panel).not.toHaveTextContent(/cash/i);
+  });
+
+  it("a collected COD order's return says its cash is still to hand back", async () => {
+    const v = view({
+      status: "delivered",
+      actions: [],
+      return: { ...RETURN, settlement: "offline" },
+    });
+    mockApi([{ ...v, payment: { ...v.payment, method: "cod", codCollectedAt: at(5) } }]);
+    await mount();
+    expect(screen.getByRole("region", { name: "Return" })).toHaveTextContent(
+      /The cash is not recorded as handed back yet/,
+    );
   });
 
   it("offers the return form on a delivered order with no return, to roles that act on returns", async () => {

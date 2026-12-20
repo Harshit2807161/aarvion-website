@@ -376,6 +376,9 @@ function RejectForm({ rx, send: sender }: Wiring) {
                 cancel: orders.some((o) => o.onReject === "cancel"),
                 hold: orders.some((o) => o.onReject === "hold"),
                 refund: orders.some((o) => o.onReject === "cancel" && takenOnline(o)),
+                late: orders.some(
+                  (o) => o.onReject === "cancel" && o.method === "prepaid" && !takenOnline(o),
+                ),
                 stays: orders.some((o) => o.onReject === null),
               })}
             </p>
