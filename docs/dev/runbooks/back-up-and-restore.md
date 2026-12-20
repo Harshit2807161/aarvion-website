@@ -6,7 +6,8 @@ retention job keep exactly those ([handle-a-privacy-request.md](handle-a-privacy
 losing them is not recoverable from anywhere else. This page is the owner's setup before launch
 (H16 I3), the restore drill, and who hears about errors.
 
-Nothing here runs in code: Atlas and Vercel are configured by hand by whoever holds those
+Besides Atlas, the store backs itself up every hour into private Blob storage (encrypted, kept 7
+days): [restore-from-backup.md](restore-from-backup.md). Everything else here is not code: Atlas and Vercel are configured by hand by whoever holds those
 accounts. Atlas and Vercel change their plans and menus; check their current docs for the exact
 clicks, and correct this page when they differ.
 
@@ -17,7 +18,7 @@ Pick the production cluster's tier in Atlas (Mumbai, owner gate G4) with backups
 | Tier | What Atlas keeps | Enough? |
 | --- | --- | --- |
 | Free (M0) | no backup | **No.** Never run production on it. |
-| Flex | one snapshot a day, at most two kept; restore only from those snapshots | Only as a stop-gap: up to a day of orders can be lost, and nothing older than two days survives. |
+| Flex | one snapshot a day, at most two kept; restore only from those snapshots | Only together with the store's own hourly backup to Blob ([restore-from-backup.md](restore-from-backup.md)), which cuts the loss to about an hour and keeps 7 days outside Atlas. |
 | Dedicated (M10 or above) with **Continuous Cloud Backup** | scheduled snapshots plus the oplog, so a restore can go to any second in the restore window (point-in-time restore) | **Recommended.** A mistaken script can be undone to the second before it ran. |
 
 Then, in the cluster's Backup settings:
@@ -25,8 +26,9 @@ Then, in the cluster's Backup settings:
 1. Turn on Cloud Backup and **Continuous Cloud Backup** (point-in-time restore). Set the restore
    window (at least 2 days; 7 is a good default).
 2. Set the snapshot retention. How long snapshots are kept is a legal call: a snapshot holds
-   personal data after an erase deleted it from the live database. Ask the lawyer at G9 how long
-   that is acceptable, and write the answer here and in the privacy policy (G8).
+   personal data after an erase deleted it from the live database. The privacy policy says
+   backups keep deleted data at most 7 days (`BACKUP_RETENTION_DAYS`, for the lawyer to confirm,
+   handoff row 53): keep Atlas snapshots no longer than that.
 3. Keep snapshots in the Mumbai region (the same residency call as the cluster and the Blob store,
    G5).
 4. The Preview database needs no backup: it holds test data only.
@@ -43,7 +45,8 @@ index drops in [deploy-to-production.md](deploy-to-production.md#3-database)),
 
 1. Note the time in UTC (`date -u`). With point-in-time restore, that is your restore point.
 2. On Flex, or if in doubt, take an on-demand snapshot first (Backup, Take Snapshot Now; Flex
-   cannot, so wait until the day's snapshot has run).
+   cannot: run the backup cron by hand instead, `curl -H "Authorization: Bearer $CRON_SECRET"
+   https://<host>/api/cron/backup`, and check `pnpm -s backup list` shows the new archive).
 3. Run the read-only `--check` form first where one exists.
 
 ## 3. Restore (when data was lost)

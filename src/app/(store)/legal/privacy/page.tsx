@@ -9,7 +9,7 @@ import {
 import { ROUTES } from "@/config/routes";
 import { SITE_CONFIG } from "@/config/site";
 import { smsOffered } from "@/server/notifications/sms-config";
-import { PERSONAL_DATA } from "@/server/privacy/inventory";
+import { BACKUP_NOTICE, PERSONAL_DATA } from "@/server/privacy/inventory";
 
 const SUB = "How Aarvion Pharmaceuticals collects, uses and protects your personal data.";
 
@@ -125,7 +125,7 @@ export default function PrivacyPage() {
             <li key={e.collection}>{sms ? e.notice : (e.noticeEmailOnly ?? e.notice)}</li>
           ))}
         </ul>
-        <p>Backups of the database can hold deleted data until the backups themselves expire.</p>
+        <p>{BACKUP_NOTICE}</p>
       </LegalSection>
 
       <LegalSection title="How we protect it">
