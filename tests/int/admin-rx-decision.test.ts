@@ -171,6 +171,10 @@ describe("RxDecisionBody", () => {
     expect(RxDecisionBody.safeParse(reject()).success).toBe(true);
     expect(RxDecisionBody.safeParse({ ...reject(), attested: true }).success).toBe(false);
     expect(RxDecisionBody.safeParse({ decision: "revoke", reason: "other" }).success).toBe(false);
+    // The rule of `RxRejectInput` survives the extension: "other" needs its note.
+    const other = { decision: "reject", from: "pending", reason: "other" };
+    expect(RxDecisionBody.safeParse(other).success).toBe(false);
+    expect(RxDecisionBody.safeParse({ ...other, note: "Torn page" }).success).toBe(true);
   });
 });
 

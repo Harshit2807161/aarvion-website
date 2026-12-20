@@ -247,15 +247,17 @@ function ApproveForm({ send: sender, viewerStatus }: Wiring) {
 
 const REASONS = Object.keys(COPY.reasons) as RxRejectReason[];
 
+const takenOnline = (o: RxStaffView["orders"][number]) =>
+  o.method === "prepaid" && (o.paymentStatus === "paid" || o.paymentStatus === "refund_pending");
+
 /** What rejecting does to a linked order and its money, as the server said when the page loaded. */
 function outcome(o: RxStaffView["orders"][number]): string {
   const A = COPY.ask;
-  const prepaid = o.method === "prepaid";
-  const paid = prepaid && (o.paymentStatus === "paid" || o.paymentStatus === "refund_pending");
-  if (o.onReject === "hold") return A.hold(o.number, paid);
+  const paid = takenOnline(o);
+  if (o.onReject === "hold") return A.hold(o.number, COPY.orderStatus[o.status], paid);
   if (o.onReject === null) return A.stays(o.number, COPY.orderStatus[o.status]);
   if (paid) return A.cancelRefund(o.number, formatRupees(o.payablePaise));
-  return prepaid ? A.cancelUnpaid(o.number) : A.cancelCod(o.number);
+  return o.method === "prepaid" ? A.cancelUnpaid(o.number) : A.cancelCod(o.number);
 }
 
 /**
@@ -282,6 +284,8 @@ function RejectForm({ rx, send: sender }: Wiring) {
   const orders = rx.orders.filter((o) => o.status !== "cancelled");
   const group = useId();
   const reasonError = errors.find((e) => e.id === `rx-reason-${REASONS[0]}`)?.message;
+  const noteError = errors.find((e) => e.id === "rx-note")?.message;
+  const needsNote = reason === "other"; // `RxRejectInput` refuses it without one
   return (
     <form
       noValidate
@@ -291,6 +295,11 @@ function RejectForm({ rx, send: sender }: Wiring) {
         setTries((n) => n + 1);
         if (!reason) {
           setErrors([{ id: `rx-reason-${REASONS[0]}`, message: COPY.errors.reason }]);
+          setAsking(false);
+          return;
+        }
+        if (needsNote && !note.trim()) {
+          setErrors([{ id: "rx-note", message: COPY.errors.note }]);
           setAsking(false);
           return;
         }
@@ -323,17 +332,24 @@ function RejectForm({ rx, send: sender }: Wiring) {
       </fieldset>
       <div className="field">
         <label className="label" htmlFor="rx-note">
-          {COPY.noteLabel}
+          {needsNote ? COPY.noteLabelNeeded : COPY.noteLabel}
         </label>
         <textarea
           id="rx-note"
           className="field-box input"
           rows={4}
           maxLength={NOTE_MAX}
-          aria-describedby="rx-note-hint"
+          required={needsNote}
+          aria-invalid={noteError ? true : undefined}
+          aria-describedby={noteError ? "rx-note-err rx-note-hint" : "rx-note-hint"}
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
+        {noteError && (
+          <p className="field-err" id="rx-note-err">
+            {noteError}
+          </p>
+        )}
         <p className="hint" id="rx-note-hint">
           {COPY.noteHint}
         </p>
@@ -354,7 +370,16 @@ function RejectForm({ rx, send: sender }: Wiring) {
             ))}
             {orders.length === 0 && <li>{COPY.ask.none}</li>}
           </ul>
-          {orders.some((o) => o.onReject !== null) && <p>{COPY.ask.message}</p>}
+          {orders.length > 0 && (
+            <p>
+              {COPY.ask.message({
+                cancel: orders.some((o) => o.onReject === "cancel"),
+                hold: orders.some((o) => o.onReject === "hold"),
+                refund: orders.some((o) => o.onReject === "cancel" && takenOnline(o)),
+                stays: orders.some((o) => o.onReject === null),
+              })}
+            </p>
+          )}
           <div className="action-row">
             <Button variant="quiet" className="danger" type="submit" busy={busy && COPY.busy}>
               {revoke ? COPY.ask.yesRevoke : COPY.ask.yesReject}

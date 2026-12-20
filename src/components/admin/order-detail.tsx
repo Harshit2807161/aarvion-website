@@ -527,6 +527,11 @@ export function OrderDetail({ number }: { number: string }) {
               </div>
               <div className="panel-body">
                 <p>{COPY.returnStates[order.return.status]}</p>
+                {order.return.status === "approved" && order.return.settlement === "offline" && (
+                  <p className="muted">
+                    {order.return.settled ? COPY.returnCash.done : COPY.returnCash.due}
+                  </p>
+                )}
               </div>
             </section>
           )}

@@ -496,6 +496,19 @@ describe("the order detail", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(NUMBER);
   });
 
+  it.each([
+    [{ settlement: "offline", settled: false }, /The cash is not recorded as handed back yet/],
+    [{ settlement: "offline", settled: true }, /The cash has been handed back to the customer/],
+    [{ settlement: "gateway", settled: false }, null],
+  ] as const)("an approved return says where COD cash stands (%j)", async (over, words) => {
+    mockApi([view({ status: "delivered", actions: [], return: { ...RETURN, ...over } })]);
+    await mount();
+    const panel = screen.getByRole("region", { name: "Return" });
+    expect(panel).toHaveTextContent("Return approved");
+    if (words) expect(panel).toHaveTextContent(words);
+    else expect(panel).not.toHaveTextContent(/cash/i);
+  });
+
   it("offers the return form on a delivered order with no return, to roles that act on returns", async () => {
     const delivered = view({
       status: "delivered",
