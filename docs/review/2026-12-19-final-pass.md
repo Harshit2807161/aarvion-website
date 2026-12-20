@@ -19,7 +19,7 @@ The record of the 2026-12-19 final pass. **All of it is built and merged**; the 
 | #545, #548, #549, #552 | D2: 30% off MRP, packs of at least 30 tablets, and the review's fixes |
 | #550 | D3: a further 10% off for paying online |
 | #551 | Four manufacturers and four settled list-or-photo questions, from 1mg's Aarvion listing |
-| #553, #554 | Fixes from the final check (below) |
+| #553, #554, #555 | Fixes from the final check (below) |
 
 ## Security review (whole codebase, main at 0504ce99)
 
@@ -81,6 +81,8 @@ Three testers on a production build with online payment on (fake gateway). **0 b
   and privacy pages backed by the code except the 5 to 7 working days for refunds, which is the
   gateway's. Found: pages reading two different switches for online payment, and small copy and layout
   faults (#554).
+- Found while fixing: the category bar made store pages scroll sideways between 881 and 1060 px, widths
+  the sweep had not measured (#555).
 - While merging, CI caught a tap on the home rails' "View all" being lost as the arrows appeared (#553).
 
 After #553 the lost-pack case was repeated 16 times in both engines with saves delayed up to 1.5 s: all 3

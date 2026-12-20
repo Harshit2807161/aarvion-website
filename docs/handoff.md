@@ -12,7 +12,7 @@ PRs ([project plan](plan/project-plan.md), Context, point 3); every ruling made 
 
 ## Current state
 
-**As of 2026-12-19, `main` is at #554. Everything the owner asked for is built and merged; nothing is
+**As of 2026-12-19, `main` is at #555. Everything the owner asked for is built and merged; nothing is
 deployed.** What is left before launch is the owner's: accounts, keys and the questions in the table
 below. What happened on 2026-12-19 (details in
 [review/2026-12-19-final-pass.md](review/2026-12-19-final-pass.md)):
@@ -26,7 +26,7 @@ below. What happened on 2026-12-19 (details in
   for paying online (#550); banner provenance out of `public/` (#535).
 - **Product facts** checked against 1mg's Aarvion listing (#551; questions in row 48).
 - **Final check** of the finished build by three testers in WebKit and Chromium: no blockers; every
-  price, pack and total right for all 51 products. What they found is fixed (#553, #554). Left as they
+  price, pack and total right for all 51 products. What they found is fixed (#553, #554, #555). Left as they
   are: search forgives typos in brand names, not in salt names; on a reload or a typed address, cart
   changes still queued behind the one being saved can be lost (Checkout itself waits for them).
 
@@ -303,8 +303,9 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 **Start here:** nothing is left to build for launch. The owner's items are the open rows above. The
 questions about the licence, the pharmacist, the prices and the limits were answered on 2026-12-19 (rows
 7, 48 to 51). Left before launch: the accounts and keys, the Atlas tier (row 43), the DLT templates (row
-41), the first admin (row 37) and a phone and email for the launch test. Then the first production deploy. New wording added after the owner's approval on
-2026-12-19 is listed unticked in [owner/copy-approvals.md](owner/copy-approvals.md).
+41), the first admin (row 37) and a phone and email for the launch test. Then the first
+production deploy. New wording added after the owner's approval on 2026-12-19 is listed unticked in
+[owner/copy-approvals.md](owner/copy-approvals.md).
 
 Every planned phase is built (see "Phases and ledgers"). Next is H17, the first production deploy,
 which is the owner's: the [H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist)
@@ -354,7 +355,7 @@ what each phase carried.
 1. Read [AGENTS.md](../AGENTS.md), this page, [dev/README.md](dev/README.md) and the
    [project plan](plan/project-plan.md).
 2. See what changed since "Current state" was written:
-   `git fetch origin && git log --oneline origin/main` down to #554 (the last PR this page covers), `gh pr list --state open`, and
+   `git fetch origin && git log --oneline origin/main` down to #555 (the last PR this page covers), `gh pr list --state open`, and
    the `[Unreleased]` section of the CHANGELOG. Update "Current state" first if it is stale.
 3. Find each task's status by matching merged and open PR branch names against the task table
    (the plan names every branch), and read new rulings in `docs/decisions/rulings.md`. If you
