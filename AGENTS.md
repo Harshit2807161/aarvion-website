@@ -292,10 +292,12 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
 - OTP: 6 digits from `randomInt`; only an HMAC-SHA256 with `OTP_PEPPER` is stored; 5-minute
   expiry, 5 attempts, single use, 30 s resend cooldown, all enforced in code (the TTL monitor
   is not a security boundary).
-- Send order is fixed: validate → resend cooldown (spends no budget) → 20/h per IP → 3/10 min
+- Send order is fixed: a phone while SMS is off is 403 `phone_codes_off` (before anything else) →
+  validate → resend cooldown (spends no budget) → 20/h per IP → 3/10 min
   per identifier → issue → deliver; a failed delivery deletes the challenge. The answer never
   depends on whether an account exists.
-- Verify order is fixed: normalise → 60/h per IP (before any challenge or user read) → peek the
+- Verify order is fixed: a phone while SMS is off is 403 `phone_codes_off` (before anything else)
+  → normalise → 60/h per IP (before any challenge or user read) → peek the
   10-per-24 h failure cap → check the code → only a mismatch on a live challenge counts → only then,
   without `signup`, look up the user (unknown: 409; known: consume the code, where a failure is an
   uncounted 400 `invalid_code`) → a suspended user is 403 `account_suspended` (code used up, no
@@ -308,7 +310,8 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   ([sms-config.ts](src/server/notifications/sms-config.ts)) is the only place that decides it, and
   pages pass it down as a prop. A phone code is then 403 `phone_codes_off` before any other step, no
   SMS is queued, and no text may promise one: new copy that names SMS or a phone code needs both forms
-  (`src/app/sms-off-pages.test.tsx`).
+  (`src/app/sms-off-pages.test.tsx`). A marketing opt-in stores the channels it offered
+  (`marketingConsent`); anything that sends news reads `marketingChannelsOf`, never `optedIn` alone.
 - Sign-up: the right code for an unknown identifier without `signup` is 409 `signup_required`,
   with no user, session or audit row. That check never consumes the code (a match refunds its
   attempt), so the same code logs in exactly once with `signup`. Junk verifies for an unknown

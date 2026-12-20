@@ -3,6 +3,7 @@ import { POLICY_VERSION } from "../../config/site.ts";
 import { appendAudit } from "../audit.ts";
 import { hitRateLimit, peekRateLimit, resetRateLimit } from "../security/rate-limit.ts";
 import { assertCodesOffered } from "../notifications/sms-config.ts";
+import { marketingConsent } from "../account/marketing.ts";
 import { deliverOtp } from "./deliver.ts";
 import { normalizeIdentifier, identifierKey, type Channel } from "./identifier.ts";
 import {
@@ -139,7 +140,7 @@ export function signupConsents(
     channel,
     termsPrivacy: { version: CONSENT_VERSION, at: now },
     adult: { at: now },
-    marketing: { optedIn: signup.marketing, at: now },
+    marketing: marketingConsent(signup.marketing, now),
   };
 }
 

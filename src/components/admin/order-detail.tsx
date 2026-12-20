@@ -471,7 +471,12 @@ export function OrderDetail({
             </div>
           </section>
           {/* Keyed by rev: an action that moved the order may have queued a message (D24 Minor 3). */}
-          <NotificationsPanel key={order.rev} kind="order" number={order.number} />
+          <NotificationsPanel
+            key={order.rev}
+            kind="order"
+            number={order.number}
+            smsOffered={smsOffered}
+          />
           <section className="panel" aria-labelledby="h-addr">
             <div className="panel-head">
               <h2 id="h-addr">{COPY.customerTitle}</h2>

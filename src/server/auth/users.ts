@@ -4,6 +4,7 @@ import { registerIndexes } from "../db/indexes.ts";
 import type { Channel, Identifier } from "./identifier.ts";
 import { STAFF_ROLES, type Role } from "./roles.ts";
 import type { AddressDoc } from "../account/addresses.ts";
+import type { MarketingConsent } from "../account/marketing.ts";
 import { revokeUserSessions } from "./sessions.ts";
 
 export const USERS_COLLECTION = "users";
@@ -40,7 +41,8 @@ export type UserConsents = {
   channel: Channel | "google";
   termsPrivacy: { version: string; at: Date };
   adult: { at: Date };
-  marketing: { optedIn: boolean; at: Date };
+  /** Read with `marketingChannelsOf` (account/marketing.ts), never `optedIn` alone. */
+  marketing: MarketingConsent;
 };
 
 export type UserStatus = "active" | "suspended";

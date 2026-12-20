@@ -688,6 +688,10 @@ Shown only while `SMS_PROVIDER=none`; the approved wording returns when SMS is t
 - [ ] Terms: "a one-time code that we send by email". Shipping: "the courier’s name and tracking number by email".
 - [ ] Privacy policy: "The email address you sign in with, and your name."; "To send you order updates by email."; "Resend, which delivers our email." (MSG91 is not named); "Our email messages never include …"; "… enquiry replies we send you by email are deleted after 90 days."
 - [ ] Staff: "Use the email on your staff account."; ship form "The customer gets the courier, AWB and this link by email."; "SMS is turned off, so this message cannot be resent."
+- [ ] Account, an account with no email yet: "Add your email to sign in next time. We save it after we verify it with a code."
+- [ ] Sign-in, a page opened before SMS was turned off: "We can’t send codes by SMS right now. Please sign in with your email."
+- [ ] Staff messages, an SMS row: "Cannot resend (SMS is off)", with the hint "SMS is turned off, so an SMS is not resent."
+
 
 ## Sign in with Google, privacy policy (2026-12-20), awaiting owner approval
 
