@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { AdminGate } from "@/components/admin/admin-gate";
+import { smsOffered } from "@/server/notifications/sms-config";
 import "@/styles/admin.css";
 
 /**
@@ -26,7 +27,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   await connection();
   return (
     <div className="admin-root">
-      <AdminGate>{children}</AdminGate>
+      <AdminGate smsOffered={smsOffered()}>{children}</AdminGate>
     </div>
   );
 }

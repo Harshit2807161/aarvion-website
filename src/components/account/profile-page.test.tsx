@@ -490,3 +490,28 @@ describe("ProfilePage: focus after a 401 on Save (P6 m3)", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: C.signIn })).toHaveFocus());
   });
 });
+
+describe("ProfilePage with SMS off", () => {
+  it.each([
+    ["an email account", { ...PROFILE, phone: null, email: { value: "a@b.in", verifiedAt: "" } }],
+    ["an account with a verified mobile", PROFILE],
+  ])("shows the email row alone for %s: no phone to add, change or sign in with", async (_n, p) => {
+    signedIn(p);
+    render(<ProfilePage smsOffered={false} />);
+    await screen.findByRole("heading", { name: "Profile" });
+    const panel = screen.getByRole("region", { name: C.channelsTitle });
+    expect(within(panel).getByText(C.email)).toBeInTheDocument();
+    expect(within(panel).getByText(C.channelsNoteEmail)).toBeInTheDocument();
+    expect(panel.textContent).not.toMatch(/mobile|number|98765|either/i);
+  });
+
+  it("a failed email code does not suggest the mobile number", async () => {
+    signedIn({ ...PROFILE, phone: null });
+    send.mockResolvedValue({ ok: false, error: "delivery_failed" });
+    render(<ProfilePage smsOffered={false} />);
+    await userEvent.click(await screen.findByRole("button", { name: C.addEmail }));
+    await userEvent.type(screen.getByLabelText(LOGIN_COPY.emailLabel), "a@b.in");
+    await userEvent.click(screen.getByRole("button", { name: LOGIN_COPY.send }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(LOGIN_COPY.deliveryFailedEmailOnly);
+  });
+});

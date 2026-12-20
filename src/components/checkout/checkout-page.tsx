@@ -91,6 +91,7 @@ function Steps({
   onRefused,
   onRxChosen,
   onPicked,
+  smsOffered,
 }: {
   state: CheckoutState;
   rxNeeded: boolean | null;
@@ -105,6 +106,7 @@ function Steps({
   onRxChosen(): void;
   /** The payment option selected on step 3, before Continue. */
   onPicked(method: Method | null): void;
+  smsOffered?: boolean;
 }) {
   const { send, placement } = useCheckoutFlow();
   const { addresses, rx } = view;
@@ -184,6 +186,7 @@ function Steps({
                   send({ type: "next" });
                 }}
                 onUploaded={onUploaded}
+                smsOffered={smsOffered}
               />
             )}
             {n === 2 && rxNeeded === false && done && <p className="cstep-summary">{C.noRx}</p>}
@@ -221,7 +224,7 @@ function Steps({
   );
 }
 
-export function CheckoutPage() {
+export function CheckoutPage({ smsOffered }: { smsOffered?: boolean }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const reading = useRef<AbortController | null>(null);
   const { state, rxNeeded, report, send } = useCheckoutFlow();
@@ -377,6 +380,7 @@ export function CheckoutPage() {
   return (
     <div className="co-grid">
       <Steps
+        smsOffered={smsOffered}
         state={state}
         rxNeeded={rxNeeded}
         view={view}

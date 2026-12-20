@@ -85,7 +85,9 @@ function MessagesBox({
   profile,
   onProfile,
   onSignedOut,
+  smsOffered,
 }: {
+  smsOffered: boolean;
   profile: ProfileView;
   onProfile: (profile: ProfileView) => void;
   onSignedOut: () => void;
@@ -134,7 +136,7 @@ function MessagesBox({
       </h3>
       {consents ? (
         <div className="switch-row">
-          <p id="news-label">{C.newsLabel}</p>
+          <p id="news-label">{smsOffered ? C.newsLabel : C.newsLabelEmail}</p>
           <button
             className="switch"
             type="button"
@@ -366,7 +368,7 @@ function DeleteBox({
   );
 }
 
-export function PrivacyPage() {
+export function PrivacyPage({ smsOffered = true }: { smsOffered?: boolean }) {
   const { view, update, retry, signedOut } = useAccountView(readPrivacy, IDS);
 
   const userId = view.kind === "in" ? view.userId : null;
@@ -397,7 +399,12 @@ export function PrivacyPage() {
         <p>{C.privacySub}</p>
       </div>
       <div className="privacy">
-        <MessagesBox profile={view.data.profile} onProfile={onProfile} onSignedOut={signedOut} />
+        <MessagesBox
+          profile={view.data.profile}
+          onProfile={onProfile}
+          onSignedOut={signedOut}
+          smsOffered={smsOffered}
+        />
         <ConsentsBox profile={view.data.profile} />
         <ExportBox onSignedOut={signedOut} />
         <DeleteBox request={view.data.request} onRequest={onRequest} onSignedOut={signedOut} />

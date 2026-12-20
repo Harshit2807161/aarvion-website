@@ -74,7 +74,14 @@ function refundState(o: StaffOrderView): string | null {
  * (`queues.act`, D19); a delivered order with no return offers "Open a return" (`returns.act`,
  * D19), which waits for a reload like the action forms.
  */
-export function OrderDetail({ number }: { number: string }) {
+export function OrderDetail({
+  number,
+  smsOffered = true,
+}: {
+  number: string;
+  /** False while SMS is off (the page reads it): the ship form then promises email only. */
+  smsOffered?: boolean;
+}) {
   const me = useStaff();
   const canAct = hasCap(me, "orders.act");
   const [order, setOrder] = useState<StaffOrderView | null>(null);
@@ -285,7 +292,12 @@ export function OrderDetail({ number }: { number: string }) {
               ) : plainActions.actions.length === 0 ? (
                 <p className="why">{COPY.noActions}</p>
               ) : (
-                <OrderActionForm key={order.rev} order={plainActions} onResult={done} />
+                <OrderActionForm
+                  key={order.rev}
+                  order={plainActions}
+                  onResult={done}
+                  smsOffered={smsOffered}
+                />
               )}
             </section>
           ) : (

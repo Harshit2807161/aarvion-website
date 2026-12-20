@@ -101,6 +101,8 @@ export type LoginEvent =
         "invalid_identifier" | "resend_cooldown" | "rate_limited" | "delivery_failed" | "network";
       retryAfterSec?: number;
       now: number;
+      /** SMS is off: a failed delivery must not suggest the mobile number instead. */
+      emailOnly?: boolean;
     }
   | { type: "verifyStart" }
   | { type: "verifyOk"; isNewUser: boolean }
@@ -117,8 +119,9 @@ export type LoginEvent =
   | { type: "change" }
   | { type: "resendStart" };
 
-export function initialLoginState(): LoginState {
-  return { step: "id", channel: "phone", raw: "", error: null, busy: false };
+/** `channel`: what the flow opens on; `email` while SMS is off, when there is no phone to choose. */
+export function initialLoginState(channel: Channel = "phone"): LoginState {
+  return { step: "id", channel, raw: "", error: null, busy: false };
 }
 
 /** The identifier as the server expects it: ten digits, or a trimmed lower-case email. Post exactly this. */
@@ -156,7 +159,7 @@ function sendFailMessage(channel: Channel, e: Extract<LoginEvent, { type: "sendF
     case "rate_limited":
       return LOGIN_COPY.rateLimited(mmss(e.retryAfterSec));
     case "delivery_failed":
-      return LOGIN_COPY.deliveryFailed(channel);
+      return e.emailOnly ? LOGIN_COPY.deliveryFailedEmailOnly : LOGIN_COPY.deliveryFailed(channel);
     case "resend_cooldown":
       return ""; // never shown: the code step's resend countdown says it
     default:

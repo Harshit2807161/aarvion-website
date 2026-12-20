@@ -7,6 +7,7 @@ import {
 } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
 import { SITE_CONFIG } from "@/config/site";
+import { smsOffered } from "@/server/notifications/sms-config";
 import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
 const SUB = "The terms for using the Aarvion store and ordering medicines.";
@@ -44,8 +45,9 @@ export default function TermsPage() {
 
       <LegalSection title="Signing in">
         <p>
-          You sign in with a one-time code that we send by SMS or email. Each code expires after 5
-          minutes. Keep the code private: Aarvion staff will never ask you for it.
+          You sign in with a one-time code that we send by {smsOffered() ? "SMS or email" : "email"}
+          . Each code expires after 5 minutes. Keep the code private: Aarvion staff will never ask
+          you for it.
         </p>
       </LegalSection>
 

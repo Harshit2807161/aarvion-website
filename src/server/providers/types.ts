@@ -6,7 +6,7 @@ import type { SmsTemplate } from "../notifications/rules.ts";
  * `ProviderError` (provider-error.ts) carrying a code, never the body.
  */
 export interface SmsProvider {
-  readonly kind: "mock" | "msg91";
+  readonly kind: "mock" | "msg91" | "none";
   send(msg: {
     to: string;
     templateId: SmsTemplate;

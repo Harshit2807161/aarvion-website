@@ -2,6 +2,7 @@ import { z } from "zod";
 import { POLICY_VERSION } from "../../config/site.ts";
 import { appendAudit } from "../audit.ts";
 import { hitRateLimit, peekRateLimit, resetRateLimit } from "../security/rate-limit.ts";
+import { assertCodesOffered } from "../notifications/sms-config.ts";
 import { deliverOtp } from "./deliver.ts";
 import { normalizeIdentifier, identifierKey, type Channel } from "./identifier.ts";
 import {
@@ -46,7 +47,7 @@ export type SendOtpResult =
   | { ok: false; error: "delivery_failed" };
 
 /**
- * Order is fixed: normalise, resend cooldown (spends no budget), per-IP limit,
+ * Order is fixed: a phone while SMS is off (403 `phone_codes_off`), normalise, resend cooldown (spends no budget), per-IP limit,
  * per-identifier limit, issue, deliver. The result never depends on whether an
  * account exists, and the code is never logged or returned.
  */
@@ -56,6 +57,7 @@ export async function sendOtp(i: {
   ipBucket: string;
   now: Date;
 }): Promise<SendOtpResult> {
+  assertCodesOffered(i.channel);
   const id = normalizeIdentifier(i.channel, i.identifier);
   if (!id) return { ok: false, error: "invalid_identifier" };
 
@@ -180,6 +182,7 @@ export async function verifyOtpAndLogin(i: {
   existingToken: string | null;
   now: Date;
 }): Promise<VerifyOtpResult> {
+  assertCodesOffered(i.channel);
   const id = normalizeIdentifier(i.channel, i.identifier);
   if (!id) return { ok: false, error: "invalid_code" };
 

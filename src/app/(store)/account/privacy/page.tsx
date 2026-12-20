@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AccountShell } from "@/components/account/account-shell";
 import { PrivacyLoader } from "@/components/account/privacy-loader";
+import { smsOffered } from "@/server/notifications/sms-config";
 
 export const metadata: Metadata = { title: "Privacy", robots: { index: false } };
 
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Privacy", robots: { index: false } }
 export default function AccountPrivacyPage() {
   return (
     <AccountShell current="privacy">
-      <PrivacyLoader />
+      <PrivacyLoader smsOffered={smsOffered()} />
     </AccountShell>
   );
 }
