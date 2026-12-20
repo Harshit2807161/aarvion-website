@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "./api";
 import { CART_GUEST_STORAGE_KEY, CART_LIMITS, CART_SIGNED_IN_HINT_KEY, cartCount } from "./cart";
 import { cartStore, resetCartStore, type CartIssue } from "./store";
+import { CART_WAIT_MS, cartBusy, cartSettled } from "./user-mode";
 
 vi.mock("./api", () => ({
   getCart: vi.fn(),
@@ -791,5 +792,136 @@ describe("user mode", () => {
     expect(cartStore.dispatch(inc("a"))).toBe("product_limit");
     await tick(0);
     expect(m.addItem).not.toHaveBeenCalled();
+  });
+});
+
+describe("cartSettled (Checkout waits for the cart's requests)", () => {
+  /** Adds one pack; the request answers when `reply` is called. */
+  const held = (call: "addItem" | "mergeCart" = "addItem") => {
+    let reply!: (r: unknown) => void;
+    vi.mocked<() => unknown>(m[call] as never).mockImplementationOnce(
+      () => new Promise((r) => (reply = r)),
+    );
+    return { reply: (r: unknown) => reply(r) };
+  };
+  /** Starts the wait and reports its answer: undefined while it waits. */
+  const waiting = () => {
+    const state: { done?: boolean } = {};
+    void cartSettled().then((r) => (state.done = r));
+    return state;
+  };
+  let issues: CartIssue[];
+  beforeEach(async () => {
+    m.getCart.mockImplementation(() => ok({ a: 1 }));
+    await cartStore.signIn();
+    issues = [];
+    cartStore.onIssue((i) => issues.push(i));
+  });
+
+  it("is not busy with nothing on its way, and settles at once", async () => {
+    expect(cartBusy()).toBe(false);
+    expect(await cartSettled()).toBe(true);
+    expect(m.getCart).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for every queued change, one made while it waits included", async () => {
+    const first = held();
+    const second = held();
+    const third = held();
+    cartStore.dispatch(inc("a"));
+    cartStore.dispatch(inc("a"));
+    expect(cartBusy()).toBe(true);
+    const wait = waiting();
+    await tick(0);
+    first.reply({ ok: true, view: view({ a: 2 }) });
+    await tick(0);
+    cartStore.dispatch(inc("a"));
+    second.reply({ ok: true, view: view({ a: 3 }) });
+    await tick(0);
+    expect(wait.done).toBeUndefined();
+    third.reply({ ok: true, view: view({ a: 4 }) });
+    await tick(0);
+    expect(wait.done).toBe(true);
+    expect(cartBusy()).toBe(false);
+    expect(cartStore.getSnapshot()).toEqual({ a: 4 });
+  });
+
+  it.each([
+    ["lost", () => fail("network"), { kind: "sync_failed" }],
+    [
+      "refused",
+      () => Promise.resolve({ ok: false, error: "product_limit", view: view({ a: 1 }) }) as never,
+      { kind: "refused", error: "product_limit" },
+    ],
+    ["signed out", () => fail("unauthenticated"), { kind: "signed_out" }],
+    [
+      "answered without a product no longer sold",
+      () => ok({ a: 1 }, { removed: ["x"] }),
+      { kind: "removed", slugs: ["x"] },
+    ],
+  ])("is false when a change was %s, even if a later one lands", async (_, answer, issue) => {
+    m.addItem.mockImplementationOnce(answer).mockImplementation(() => ok({ a: 2 }));
+    cartStore.dispatch(inc("a"));
+    cartStore.dispatch(inc("a"));
+    const wait = waiting();
+    await tick(0);
+    expect(wait.done).toBe(false);
+    expect(issues).toEqual([issue]);
+  });
+
+  it("a lost change stays busy until a reply shows the server's cart", async () => {
+    m.addItem.mockImplementation(() => fail("network"));
+    m.getCart.mockImplementation(() => fail("network"));
+    cartStore.dispatch(inc("a"));
+    await tick(0);
+    expect(cartBusy()).toBe(true);
+    const still = waiting();
+    await tick(0);
+    expect(still.done).toBe(false);
+    m.getCart.mockImplementation(() => ok({ a: 2 })); // the add had landed after all
+    const shown = waiting();
+    await tick(0);
+    expect(shown.done).toBe(false); // the cart just changed: the shopper looks at it first
+    expect(cartStore.getSnapshot()).toEqual({ a: 2 });
+    expect(cartBusy()).toBe(false);
+  });
+
+  it("gives up after 10 s: the server's lines, one issue, and what still waited is never sent", async () => {
+    const slow = held();
+    cartStore.dispatch(inc("a"));
+    cartStore.dispatch(inc("a"));
+    const wait = waiting();
+    await tick(CART_WAIT_MS - 1);
+    expect(wait.done).toBeUndefined();
+    await tick(1);
+    expect(wait.done).toBe(false);
+    expect(cartStore.getSnapshot()).toEqual({ a: 1 });
+    expect(issues).toEqual([{ kind: "sync_failed" }]);
+    expect(cartBusy()).toBe(true);
+    // The slow request landed on the server: the reload behind it shows that.
+    m.getCart.mockImplementation(() => ok({ a: 2 }));
+    slow.reply({ ok: true, view: view({ a: 2 }) });
+    await tick(0);
+    expect(cartStore.getSnapshot()).toEqual({ a: 2 });
+    expect(cartBusy()).toBe(false);
+    expect(m.addItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a sign-in's merge, and for the taps made during it", async () => {
+    resetCartStore();
+    cartStore.dispatch(inc("b"));
+    const merge = held("mergeCart");
+    const add = held();
+    void cartStore.signIn();
+    await vi.dynamicImportSettled();
+    cartStore.dispatch(inc("b"));
+    expect(cartBusy()).toBe(true);
+    const wait = waiting();
+    merge.reply({ ok: true, view: view({ b: 1 }) });
+    await tick(0);
+    expect(wait.done).toBeUndefined();
+    add.reply({ ok: true, view: view({ b: 2 }) });
+    await tick(0);
+    expect(wait.done).toBe(true);
   });
 });

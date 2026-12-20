@@ -4,10 +4,9 @@ import { useEffect, useRef } from "react";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { SIGNED_IN_EVENT } from "@/components/auth/events";
 import { announce } from "@/components/feedback/live-region";
-import { cartStore, type CartIssue } from "@/lib/cart/store";
-import { CART_LIMITS } from "@/lib/cart/cart";
+import { cartStore } from "@/lib/cart/store";
 import { setSignedInHint } from "@/lib/cart/signed-in-hint";
-import { CART_SENTENCES } from "./cart-sentences";
+import { COPY, issueSentence } from "./cart-issues";
 
 /**
  * The cart drawer's loader, re-exported so `CartPill` reaches the drawer through this module's
@@ -15,34 +14,6 @@ import { CART_SENTENCES } from "./cart-sentences";
  * pill would add a chunk-list entry to every page's first-load JS (about 165 B). See cart-pill.tsx.
  */
 export { loadCartDrawer } from "./load-cart-drawer";
-
-/** What the shopper hears (awaiting owner approval, like every new customer string). Lazy with this module. */
-const COPY = {
-  removed: "A medicine in your cart is no longer available, so it was removed.",
-  trimmed: "Your cart was full, so some packs weren’t added.",
-  syncFailed: "We couldn’t update your cart. Check your connection and try again.",
-  notFound: "That medicine isn’t available right now.",
-  productLimit: `You can order up to ${CART_LIMITS.perProduct} packs of one medicine.`,
-  orderLimit: CART_SENTENCES.orderLimit,
-  // NEW: awaiting owner approval. The server cart is kept, so "cleared" would be untrue (Phase P ruling).
-  signedOut: "You’ve been signed out. Sign in again to see your cart.",
-} as const;
-
-function sentence(issue: CartIssue): string {
-  switch (issue.kind) {
-    case "removed":
-      return COPY.removed;
-    case "trimmed":
-      return COPY.trimmed;
-    case "sync_failed":
-      return COPY.syncFailed;
-    case "signed_out":
-      return COPY.signedOut;
-    case "refused":
-      if (issue.error === "product_limit") return COPY.productLimit;
-      return issue.error === "order_limit" ? COPY.orderLimit : COPY.notFound;
-  }
-}
 
 /**
  * Drops guest lines for products the catalogue no longer has, so they never count toward the cap.
@@ -98,7 +69,7 @@ export function CartSync({ slugs }: { slugs: readonly string[] }) {
         if (saidSignInFailure) return;
         saidSignInFailure = true;
       }
-      say(sentence(issue));
+      say(issueSentence(issue));
     });
 
     const signIn = () => {
