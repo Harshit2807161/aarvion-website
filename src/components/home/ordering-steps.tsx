@@ -17,7 +17,15 @@ import { SITE_CONFIG } from "@/config/site";
 const BARCODE =
   "M2 0v40M6 0v40M9 0v40M15 0v40M18 0v40M24 0v40M26 0v40M31 0v40M37 0v40M40 0v40M44 0v40M50 0v40M53 0v40M55 0v40M61 0v40M66 0v40M69 0v40M74 0v40M78 0v40M80 0v40M86 0v40M91 0v40M94 0v40M98 0v40M104 0v40M107 0v40M110 0v40M116 0v40M120 0v40M123 0v40M128 0v40M131 0v40M137 0v40M140 0v40M145 0v40M149 0v40M152 0v40M158 0v40M162 0v40M165 0v40M170 0v40M174 0v40M177 0v40M183 0v40M186 0v40M191 0v40M195 0v40M198 0v40M204 0v40M208 0v40M211 0v40M217 0v40";
 
-export function OrderingSteps({ onlinePayments }: { onlinePayments: boolean }) {
+export function OrderingSteps({
+  onlinePayments,
+  smsOffered = true,
+}: {
+  onlinePayments: boolean;
+  /** False while SMS is off (`smsOffered()`, from the page): only email is promised. */
+  smsOffered?: boolean;
+}) {
+  const by = smsOffered ? "SMS or email" : "email";
   return (
     <section className="act act-steps" id="how" data-act="pin" aria-labelledby="how-title">
       <div className="stage">
@@ -45,8 +53,8 @@ export function OrderingSteps({ onlinePayments }: { onlinePayments: boolean }) {
                 A registered pharmacist matches your order against the prescription before anything
                 is packed.{" "}
                 {onlinePayments
-                  ? "If it can’t be approved, we cancel the order and refund your payment. We tell you by SMS or email; the order page says why."
-                  : "If it can’t be approved, we cancel the order. We tell you by SMS or email; the order page says why."}
+                  ? `If it can’t be approved, we cancel the order and refund your payment. We tell you by ${by}; the order page says why.`
+                  : `If it can’t be approved, we cancel the order. We tell you by ${by}; the order page says why.`}
               </p>
             </li>
             <li className="step">
