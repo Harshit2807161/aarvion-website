@@ -6,6 +6,7 @@
  * Each state is reached by driving the real `loginReducer` from the start with fixture events,
  * never hand-built, so a demo can never show a state the machine could not reach.
  */
+import type { Channel } from "./api";
 import { type LoginEvent, type LoginState, initialLoginState, loginReducer } from "./login-machine";
 
 export const LOGIN_DEMO_STATES = ["otp-sent", "otp-error", "otp-locked", "new-account"] as const;
@@ -13,6 +14,8 @@ export type LoginDemoState = (typeof LOGIN_DEMO_STATES)[number];
 
 /** The prototype's fixtures: a mobile number and the code shown in the boxes. */
 export const DEMO_MOBILE = "9876543210";
+/** The same, while SMS is off. */
+export const DEMO_EMAIL = "name@example.com";
 export const DEMO_CODE = "482913";
 
 /** How long the locked demo's countdown has left, as in the prototype (`startTimer(18)`). */
@@ -27,6 +30,7 @@ export function isLoginDemoState(v: string | null): v is LoginDemoState {
 export function demoLoginState(
   name: LoginDemoState,
   now: number,
+  channel: Channel = "phone",
 ): { state: LoginState; code: string } {
   const wrong: LoginEvent[] = [
     { type: "verifyStart" },
@@ -35,7 +39,7 @@ export function demoLoginState(
   // The locked demo's code was sent 12 s ago, so a new one may be asked for in 18 s.
   const sentAt = name === "otp-locked" ? now - (RESEND_MS - LOCKED_WAIT_MS) : now;
   const events: LoginEvent[] = [
-    { type: "input", raw: DEMO_MOBILE },
+    { type: "input", raw: channel === "phone" ? DEMO_MOBILE : DEMO_EMAIL },
     { type: "submitId" },
     { type: "sendOk", now: sentAt },
   ];
@@ -47,7 +51,7 @@ export function demoLoginState(
       { type: "verifyFail", error: "signup_required", now, code: DEMO_CODE },
     );
   }
-  const state = events.reduce(loginReducer, initialLoginState());
+  const state = events.reduce(loginReducer, initialLoginState(channel));
   const code = name === "otp-error" || name === "otp-locked" ? DEMO_CODE : "";
   return { state, code };
 }
