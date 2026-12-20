@@ -2,6 +2,7 @@ import type { AddressSnapshot } from "../account/addresses.ts";
 import type { CartTotals } from "../catalogue/cart-totals.ts";
 import { RX_HOLD_REASON } from "../admin/rules.ts";
 import { verifiedDestination } from "../notifications/rules.ts";
+import { smsOffered } from "../notifications/sms-config.ts";
 import type { RxListItem } from "../prescriptions/review.ts";
 import type { OrderDoc } from "./orders.ts";
 import { canCustomerCancel, ON_HOLD_TTL_MS, stripsOf, type OrderLine } from "./rules.ts";
@@ -212,7 +213,7 @@ export function toOrderView(
       onlineEnabled,
     holdEndsAt: holdAutoCancelAt(order)?.toISOString() ?? null,
     notify: {
-      sms: verifiedDestination(user, "sms") !== null,
+      sms: smsOffered() && verifiedDestination(user, "sms") !== null,
       email: verifiedDestination(user, "email") !== null,
     },
     cancel: order.cancel ? { reason: order.cancel.reason, by: order.cancel.by } : null,

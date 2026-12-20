@@ -10,10 +10,10 @@ import { ProfileLoading } from "./profile-loading";
  */
 const PrivacyPage = lazy(() => import("./privacy-page").then((m) => ({ default: m.PrivacyPage })));
 
-export function PrivacyLoader() {
+export function PrivacyLoader({ smsOffered }: { smsOffered?: boolean }) {
   return (
     <Suspense fallback={<ProfileLoading />}>
-      <PrivacyPage />
+      <PrivacyPage smsOffered={smsOffered} />
     </Suspense>
   );
 }

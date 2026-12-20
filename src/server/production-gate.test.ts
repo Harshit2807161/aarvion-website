@@ -82,6 +82,33 @@ describe("productionGateProblems", () => {
     expect(keysOf(env)).toEqual([]);
   });
 
+  describe("SMS_PROVIDER=none (email sign-in only)", () => {
+    const off: Env = { ...GOOD, SMS_PROVIDER: "none" };
+    for (const k of ["MSG91_AUTH_KEY", "MSG91_SENDER_ID", "MSG91_TEMPLATES"]) delete off[k];
+
+    it("passes without any MSG91 key", () => {
+      expect(keysOf(off)).toEqual([]);
+    });
+
+    it.each<[string, Env]>([
+      ["EMAIL_PROVIDER", { EMAIL_PROVIDER: undefined }],
+      ["EMAIL_PROVIDER", { EMAIL_PROVIDER: "mock" }],
+      ["RESEND_API_KEY", { RESEND_API_KEY: undefined }],
+      ["EMAIL_FROM", { EMAIL_FROM: undefined }],
+      ["EMAIL_FROM", { EMAIL_FROM: "Aarvion <onboarding@resend.dev>" }],
+    ])("still needs working email: %s", (key, bad) => {
+      expect(keysOf({ ...off, ...bad })).toEqual([key]);
+    });
+
+    it("turning SMS on again needs the three MSG91 keys", () => {
+      expect(keysOf({ ...off, SMS_PROVIDER: "msg91" })).toEqual([
+        "MSG91_AUTH_KEY",
+        "MSG91_SENDER_ID",
+        "MSG91_TEMPLATES",
+      ]);
+    });
+  });
+
   it("checks nothing outside VERCEL_ENV=production, even with every key broken", () => {
     const broken: Env = { VERCEL_ENV: "preview", SMS_PROVIDER: "mock", DEBUG: "blob" };
     const ctx = { pendingRoutes: ["/account"], legalPending: ["gstin"], onlinePayments: true };

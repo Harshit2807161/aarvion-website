@@ -77,6 +77,8 @@ export type InventoryEntry = {
   retention: Retention;
   /** The plain-English line the privacy page shows. */
   notice: string;
+  /** The notice while SMS is off (`smsOffered()`), where the usual one names SMS. */
+  noticeEmailOnly?: string;
   /** Exists only in development and Preview; the privacy page skips it. */
   devOnly?: true;
 };
@@ -141,6 +143,8 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
     notice:
       "Our records of the order messages and enquiry replies we send you by SMS and email are deleted after 90 days.",
+    noticeEmailOnly:
+      "Our records of the order messages and enquiry replies we send you by email are deleted after 90 days.",
   },
   {
     collection: "audit_logs",

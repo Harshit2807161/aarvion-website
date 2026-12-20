@@ -17,11 +17,12 @@ import { getCachedCategories, getCachedProducts } from "@/lib/catalogue/cached";
  * `not-found`, which Next renders for URLs that match no route and which sits outside the
  * `(store)` group. Both call this, so the chrome exists once. It is a function, not a component,
  * so the two callers (and their tests) can await it directly. `onlinePayments` is the checkout's
- * switch for the footer's "Pay with" line (the callers read `onlinePaymentsEnabled()`).
+ * switch for the footer's "Pay with" line (the callers read `onlinePaymentsEnabled()`),
+ * and `smsOffered` (`smsOffered()`) is whether the header's sign-in dialog offers a phone.
  */
 export async function withStoreChrome(
   children: ReactNode,
-  { onlinePayments }: { onlinePayments?: boolean } = {},
+  { onlinePayments, smsOffered }: { onlinePayments?: boolean; smsOffered?: boolean } = {},
 ): Promise<ReactNode> {
   // Read at build time (cached, tagged `catalogue`): the build needs a seeded database.
   const live = (await getCachedCategories()).filter((c) => c.status === "live");
@@ -45,7 +46,11 @@ export async function withStoreChrome(
         <SkipLink />
       </Suspense>
       <AnnounceBar />
-      <StoreHeader search={<HeaderSearch />} account={<AccountPill />} cart={<CartPill />} />
+      <StoreHeader
+        search={<HeaderSearch />}
+        account={<AccountPill smsOffered={smsOffered} />}
+        cart={<CartPill />}
+      />
       <CartSyncLoader slugs={slugs} />
       <script
         id={CART_KNOWN_ID}

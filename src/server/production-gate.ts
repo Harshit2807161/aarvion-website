@@ -89,7 +89,10 @@ export function productionGateProblems(env: Env, ctx: GateContext = {}): GatePro
     const short = (env[key]?.trim().length ?? 0) < MIN_SECRET_LENGTH;
     if (short) refuse(key, `must be set to at least ${MIN_SECRET_LENGTH} characters.`);
   }
-  if (env.SMS_PROVIDER !== "msg91") refuse("SMS_PROVIDER", "must be msg91 in production.");
+  // `none` launches with email sign-in only, so Resend below is then the only way in.
+  if (env.SMS_PROVIDER !== "msg91" && env.SMS_PROVIDER !== "none") {
+    refuse("SMS_PROVIDER", "must be msg91, or none (SMS off), in production.");
+  }
   if (env.EMAIL_PROVIDER !== "resend") refuse("EMAIL_PROVIDER", "must be resend in production.");
   if (env.PAYMENTS_PROVIDER !== "razorpay" && env.PAYMENTS_PROVIDER !== "none") {
     refuse("PAYMENTS_PROVIDER", "must be razorpay or none in production.");

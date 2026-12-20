@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LegalPage, LegalSection, legalMetadata } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
+import { smsOffered } from "@/server/notifications/sms-config";
 
 const SUB = "What a valid prescription is, how we check it, and how long it lasts.";
 
@@ -44,7 +45,7 @@ export default function PrescriptionPolicyPage() {
           <li>Approved, valid until a date shown on it.</li>
           <li>
             Rejected. The order is cancelled, and refunded in full if you paid online. We tell you
-            by SMS or email; the order page says why.
+            by {smsOffered() ? "SMS or email" : "email"}; the order page says why.
           </li>
         </ul>
       </LegalSection>

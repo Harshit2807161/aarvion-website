@@ -66,6 +66,7 @@ export function ProfileStep({
   setNow,
   onName,
   focus,
+  smsOffered,
 }: {
   p: string;
   s: ProfileState;
@@ -75,6 +76,7 @@ export function ProfileStep({
   onName(name: string | null): void;
   /** Focuses the element with this id after the next render. */
   focus(id: string): void;
+  smsOffered: boolean;
 }) {
   // Refilled from the details already sent, so a refused name can be corrected in place.
   const [name, setName] = useState(s.signup?.name ?? "");
@@ -170,7 +172,7 @@ export function ProfileStep({
           <Checkbox
             id={`${p}-news`}
             label={LOGIN_COPY.marketing}
-            sub={LOGIN_COPY.marketingSub}
+            sub={smsOffered ? LOGIN_COPY.marketingSub : LOGIN_COPY.marketingSubEmail}
             checked={marketing}
             onChange={(e) => setMarketing(e.target.checked)}
           />

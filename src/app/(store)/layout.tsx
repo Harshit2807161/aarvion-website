@@ -1,4 +1,5 @@
 import { withStoreChrome } from "@/components/shell/store-chrome";
+import { smsOffered } from "@/server/notifications/sms-config";
 import { onlinePaymentsOffered } from "@/server/orders/payments-config";
 
 /**
@@ -7,5 +8,8 @@ import { onlinePaymentsOffered } from "@/server/orders/payments-config";
  * mounted here, not in the root layout, so admin, staff and /dev routes get none of it.
  */
 export default async function StoreLayout({ children }: { children: React.ReactNode }) {
-  return withStoreChrome(children, { onlinePayments: onlinePaymentsOffered() });
+  return withStoreChrome(children, {
+    onlinePayments: onlinePaymentsOffered(),
+    smsOffered: smsOffered(),
+  });
 }

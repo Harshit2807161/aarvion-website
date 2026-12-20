@@ -8,6 +8,7 @@ import {
 } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
 import { SITE_CONFIG } from "@/config/site";
+import { smsOffered } from "@/server/notifications/sms-config";
 import { BACKUP_NOTICE, PERSONAL_DATA } from "@/server/privacy/inventory";
 
 const SUB = "How Aarvion Pharmaceuticals collects, uses and protects your personal data.";
@@ -23,6 +24,7 @@ export const metadata = legalMetadata("Privacy policy", SUB);
  */
 export default function PrivacyPage() {
   const { storeName, address } = SITE_CONFIG;
+  const sms = smsOffered(); // while SMS is off no phone signs in, and MSG91 gets nothing
   return (
     <LegalPage title="Privacy policy" sub={SUB}>
       <LegalSection title="Who we are">
@@ -35,7 +37,9 @@ export default function PrivacyPage() {
 
       <LegalSection title="What we collect">
         <ul>
-          <li>The mobile number or email address you sign in with, and your name.</li>
+          <li>
+            The {sms ? "mobile number or email" : "email"} address you sign in with, and your name.
+          </li>
           <li>The delivery addresses you save, with the name and phone number for each.</li>
           <li>The prescriptions you upload, and the patient name you enter with each one.</li>
           <li>Your orders and their payment status, and the medicines in your cart.</li>
@@ -56,7 +60,7 @@ export default function PrivacyPage() {
           <li>To sign you in.</li>
           <li>So that a registered pharmacist can check your prescriptions.</li>
           <li>To process and deliver your orders.</li>
-          <li>To send you order updates by SMS and email.</li>
+          <li>To send you order updates by {sms ? "SMS and email" : "email"}.</li>
           <li>
             To reply to a bulk-order enquiry, usually starting with an email that says we have it.
           </li>
@@ -83,13 +87,15 @@ export default function PrivacyPage() {
           <li>Aarvion’s pharmacists and staff, to check prescriptions and fulfil orders.</li>
           <li>The courier, who receives the name, address and phone number for delivery.</li>
           <li>Razorpay, if you pay online.</li>
-          <li>MSG91, which delivers our SMS, and Resend, which delivers our email.</li>
+          <li>
+            {sms ? "MSG91, which delivers our SMS, and " : ""}Resend, which delivers our email.
+          </li>
           <li>Vercel, which hosts the store, and MongoDB Atlas, which hosts its database.</li>
           <li>Google, whose Gmail runs our customer care mailbox.</li>
         </ul>
         <p>
-          We never sell your personal data. Our SMS and email messages never include the contents of
-          a prescription or a diagnosis.
+          We never sell your personal data. Our {sms ? "SMS and email" : "email"} messages never
+          include the contents of a prescription or a diagnosis.
         </p>
       </LegalSection>
 
@@ -104,8 +110,9 @@ export default function PrivacyPage() {
             wherever Vercel offers it.
           </li>
           <li>
-            MSG91, Resend, Google and, if you pay online, Razorpay hold what they need to do their
-            part, under their own policies. Some of them may handle it outside India.
+            {sms ? "MSG91, " : ""}Resend, Google and, if you pay online, Razorpay hold what they
+            need to do their part, under their own policies. Some of them may handle it outside
+            India.
           </li>
         </ul>
         <p>
@@ -115,7 +122,7 @@ export default function PrivacyPage() {
         </p>
         <ul>
           {PERSONAL_DATA.filter((e) => e.personal && !e.devOnly).map((e) => (
-            <li key={e.collection}>{e.notice}</li>
+            <li key={e.collection}>{sms ? e.notice : (e.noticeEmailOnly ?? e.notice)}</li>
           ))}
         </ul>
         <p>{BACKUP_NOTICE}</p>

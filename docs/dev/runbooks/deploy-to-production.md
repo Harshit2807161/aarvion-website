@@ -159,7 +159,8 @@ edit after the build.
      Firefox are not a substitute. (This is also handoff row 29, owner gate G11.)
 
 3. **Manual smoke on production** (G13's team number and email):
-   - a real OTP arrives by SMS and by email, and signs in;
+   - a real OTP arrives by email (and by SMS, unless `SMS_PROVIDER=none`), and signs in; with `none`,
+     `/login` shows no Mobile tab;
    - a staff COD test order is placed, then cancelled by staff; check the customer messages for
      both;
    - an Rx upload (Blob) and view; the Safari / iOS and Android Chrome checks of the file view
@@ -222,7 +223,7 @@ tick in the launch issue.
 - [ ] Deployed from `main`; build gate green; `pnpm smoke:prod` all PASS (steps 5, 6).
 - [ ] Preview checks: one CSP on admin, `/admin-viewer/pdfjs/` served, real Safari viewer (step 6).
 - [ ] Manual smoke done; week-one watch on OTP volume and 429s scheduled.
-- [ ] `/legal/privacy` still true of this deploy: the Atlas region, and Vercel Blob, MSG91, Resend and Razorpay as named.
+- [ ] `/legal/privacy` still true of this deploy: the Atlas region, and Vercel Blob, MSG91, Resend and Razorpay as named (MSG91 is not named while `SMS_PROVIDER=none`).
 - [ ] KR8 M4: `CART_UI_STORAGE_KEY` and `forgetLegacy` removed (done in the PR that added this
       runbook: the pre-launch cart-key cleanup is no longer needed once nobody holds the key).
 - [ ] CHANGELOG updated, [handoff.md](../../handoff.md) current, this runbook corrected.
@@ -238,7 +239,8 @@ Production refuses to build or boot until section B is right and until section E
 1. **Domain** (G1): DNS at a registrar you control. HSTS stays without `preload` until you decide.
 2. **Resend** (G2): add the domain, verify SPF, DKIM and DMARC, turn **open and click tracking
    off**, and create a sending-only API key.
-3. **MSG91 and DLT** (G2): register the entity and the six-letter header; register the
+3. **MSG91 and DLT** (G2; put off by the owner on 2026-12-19: the store launches with
+   `SMS_PROVIDER=none` and this can follow): register the entity and the six-letter header; register the
    **11 templates** word for word from [register-sms-templates.md](register-sms-templates.md)
    (`otp`, `order_placed`, `rx_approved`, `rx_rejected`, `shipped`, `delivered`, `cancelled`,
    `refunded`, `out_of_stock`, `returned_to_sender`, `on_hold`); whitelist `https://<domain>/order/`. Only
@@ -274,7 +276,7 @@ Preview gets its own, different values; the full rules are the gate table in
 | `MONGODB_URI` | the Atlas production URI (a path database, if any, must be `aarvion_prod`) |
 | `MONGODB_DB` | `aarvion_prod` |
 | `CRON_SECRET`, `OTP_PEPPER` | each `openssl rand -hex 32` (at least 32 characters), different from Preview |
-| `SMS_PROVIDER` | `msg91`, with `MSG91_AUTH_KEY`, `MSG91_SENDER_ID` (six capitals) and `MSG91_TEMPLATES` (JSON with `otp` and all 11 templates) |
+| `SMS_PROVIDER` | `none` at an email-only launch (no `MSG91_*` key), or `msg91`, with `MSG91_AUTH_KEY`, `MSG91_SENDER_ID` (six capitals) and `MSG91_TEMPLATES` (JSON with `otp` and all 11 templates) |
 | `EMAIL_PROVIDER` | `resend`, with `RESEND_API_KEY` (`re_…`) and `EMAIL_FROM` = `Name <address@your-domain>` (not `resend.dev`). `EMAIL_REPLY_TO` is optional but must be a valid email if set: the gate refuses any key the env schema refuses |
 | `PAYMENTS_PROVIDER` | `none` at a cash-on-delivery launch, or `razorpay` with `RAZORPAY_KEY_ID` (`rzp_live_…` once online payments are on), `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` |
 | `ENQUIRY_INBOX` | `aarvionpharmaceuticals@gmail.com` (handoff row 36) |
