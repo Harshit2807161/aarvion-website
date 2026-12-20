@@ -147,6 +147,10 @@ step per run; see `src/server/orders/reconcile.ts`).
 - **Enquiry indexes of B1** (`enquiries.expiresAt_ttl`, `phone`, `email`, and `status_id` for the staff Enquiries
   list) are created by `pnpm db:indexes` too: on every existing database (Preview, and production once it exists)
   run `pnpm db:indexes --check`, then `pnpm db:indexes`, after the deploy that adds them; until then the list scans.
+- **Google sign-in indexes** (`users.googleSub_unique`, `google_signins.expiresAt_ttl`): run
+  `pnpm db:indexes --check`, then `pnpm db:indexes`, on every existing database **before** setting
+  the Google values in that scope. Until `googleSub_unique` exists, nothing at the database stops
+  two accounts holding one Google account.
 - With `PAYMENTS_PROVIDER=none`, every gateway check fails (`payments_disabled`): a prepaid order
   still awaiting payment is checked six times, then left for staff with a
   `payment.check_blocked` audit row. Switching a store with prepaid orders to `none` therefore

@@ -26,6 +26,8 @@ import {
   getUserById,
   toPublicUser,
   type PublicUser,
+  type UserConsents,
+  type UserDoc,
 } from "./users.ts";
 import { log } from "../log.ts";
 
@@ -128,6 +130,20 @@ export const SignupInput = z.strictObject({
 });
 export type SignupInput = z.infer<typeof SignupInput>;
 
+/** The consent record of a sign-up, whichever way the person was verified. */
+export function signupConsents(
+  signup: SignupInput,
+  channel: UserConsents["channel"],
+  now: Date,
+): UserConsents {
+  return {
+    channel,
+    termsPrivacy: { version: CONSENT_VERSION, at: now },
+    adult: { at: now },
+    marketing: marketingConsent(signup.marketing, now),
+  };
+}
+
 /**
  * F6: `code` is a loose string so every bad code, including a malformed one,
  * takes the same invalid_code path as a wrong one. A bad `signup` is 400 invalid_request.
@@ -135,6 +151,8 @@ export type SignupInput = z.infer<typeof SignupInput>;
 export const VerifyOtpBody = SendOtpBody.extend({
   code: z.string().max(16),
   signup: SignupInput.optional(),
+  /** The code proves the address of a waiting Google sign-in: tie that Google account too. */
+  google: z.literal(true).optional(),
 });
 
 /**
@@ -154,6 +172,45 @@ export type VerifyOtpResult =
   | { ok: false; error: "signup_required" }
   | { ok: false; error: "account_suspended" }
   | { ok: false; error: "too_many_attempts" | "rate_limited"; retryAfterSec: number };
+
+/**
+ * Opens the session of a proven sign-in, for every way in: revoke any presented session
+ * (anti-fixation), create a fresh one, read the account again, then the audit row. The re-read
+ * catches a suspension (or, for Google, a staff role) that landed since the caller's own check, so
+ * the race leaves no live session.
+ */
+export async function openLoginSession(i: {
+  user: UserDoc;
+  isNewUser: boolean;
+  channel: Channel | "google";
+  existingToken: string | null;
+  now: Date;
+}): Promise<{ token: string; kind: SessionKind } | { refused: "suspended" | "staff" }> {
+  const { user, channel, now } = i;
+  if (i.existingToken) await revokeSession(i.existingToken);
+  const { token } = await createSession(user, now);
+  const current = await getUserById(user._id);
+  if (current?.status === "suspended") {
+    await revokeUserSessions(user._id);
+    return { refused: "suspended" };
+  }
+  if (channel === "google" && current && current.role !== "customer") {
+    await revokeSession(token);
+    return { refused: "staff" };
+  }
+  // F7: the audit trail must not be able to break a login that already succeeded.
+  try {
+    await appendAudit({
+      at: now,
+      action: "auth.login",
+      actor: { type: "user", userId: user._id, role: user.role },
+      meta: { channel, isNewUser: i.isNewUser },
+    });
+  } catch (err) {
+    log.error("audit write failed", err);
+  }
+  return { token, kind: sessionKindForRole(user.role) };
+}
 
 /**
  * Order is fixed: normalise, per-IP limit, failure cap (peek), check the
@@ -228,44 +285,22 @@ export async function verifyOtpAndLogin(i: {
   // Written on insert only: an existing user's name and consents are never replaced.
   const signup = i.signup && {
     name: i.signup.name,
-    consents: {
-      channel: id.channel,
-      termsPrivacy: { version: CONSENT_VERSION, at: i.now },
-      adult: { at: i.now },
-      marketing: marketingConsent(i.signup.marketing, i.now),
-    },
+    consents: signupConsents(i.signup, id.channel, i.now),
   };
   const { user, created } = await findOrCreateUserByIdentifier(id, i.now, signup);
-  if (i.existingToken) await revokeSession(i.existingToken);
-  const { token } = await createSession(user, i.now);
-  // A suspension that landed after the check above: read the status again now the session
-  // exists, so the race leaves no live session (getAuth would refuse it anyway).
-  if ((await getUserById(user._id))?.status === "suspended") {
-    await revokeUserSessions(user._id);
-    return { ok: false, error: "account_suspended" };
-  }
+  const opened = await openLoginSession({
+    user,
+    isNewUser: created,
+    channel: id.channel,
+    existingToken: i.existingToken,
+    now: i.now,
+  });
+  if ("refused" in opened) return { ok: false, error: "account_suspended" };
   // C6: the user is logged in by now, so a failing counter reset is logged, never a 500.
   try {
     await resetRateLimit(failureKey);
   } catch (err) {
     log.error("rate limit reset failed", err);
   }
-  // F7: the audit trail must not be able to break a login that already succeeded.
-  try {
-    await appendAudit({
-      at: i.now,
-      action: "auth.login",
-      actor: { type: "user", userId: user._id, role: user.role },
-      meta: { channel: id.channel, isNewUser: created },
-    });
-  } catch (err) {
-    log.error("audit write failed", err);
-  }
-  return {
-    ok: true,
-    user: toPublicUser(user),
-    isNewUser: created,
-    token,
-    kind: sessionKindForRole(user.role),
-  };
+  return { ok: true, user: toPublicUser(user), isNewUser: created, ...opened };
 }

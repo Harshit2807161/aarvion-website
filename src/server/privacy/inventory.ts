@@ -81,6 +81,10 @@ export type InventoryEntry = {
   noticeEmailOnly?: string;
   /** Exists only in development and Preview; the privacy page skips it. */
   devOnly?: true;
+  /** Exists only with Google sign-in: the privacy page lists it while `googleSignInOffered()`. */
+  googleOnly?: true;
+  /** Added to the notice while Google sign-in is offered. */
+  withGoogle?: string;
 };
 
 export const PERSONAL_DATA: readonly InventoryEntry[] = [
@@ -90,6 +94,8 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     retention: { kind: "kept", why: "account" },
     notice:
       "Your account (your name, the number or email you sign in with, your saved addresses and your consents) is kept for as long as you have the account. If you ask us to delete the account, we do so once no order or refund is open, unless the law requires us to keep it.",
+    withGoogle:
+      "If you connect Google, the account also holds your Google account id until you disconnect it.",
   },
   {
     collection: "sessions",
@@ -103,6 +109,14 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
     notice:
       "One-time sign-in codes are kept only in scrambled form, and are deleted shortly after they expire (5 minutes).",
+  },
+  {
+    collection: "google_signins",
+    personal: true,
+    retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
+    googleOnly: true,
+    notice:
+      "If you start signing in with Google and have not finished, the name, email address and account id Google gave us are deleted shortly after 10 minutes.",
   },
   {
     collection: "rate_limits",

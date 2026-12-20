@@ -22,17 +22,23 @@ registerIndexes(USERS_COLLECTION, [
     unique: true,
     partialFilterExpression: { email: { $type: "string" } },
   },
+  {
+    key: { googleSub: 1 },
+    name: "googleSub_unique",
+    unique: true,
+    partialFilterExpression: { googleSub: { $type: "string" } },
+  },
 ]);
 
 export { STAFF_ROLES, type Role, type StaffRole } from "./roles.ts";
 
 /**
  * The consent record a sign-up stores (DPDP): which policy version was accepted, when, and on
- * which OTP channel the person was verified. Written once, on insert; a later login never
- * overwrites it.
+ * how the person was verified (an OTP channel, or Google for an address Google runs). Written
+ * once, on insert; a later login never overwrites it.
  */
 export type UserConsents = {
-  channel: Channel;
+  channel: Channel | "google";
   termsPrivacy: { version: string; at: Date };
   adult: { at: Date };
   /** Read with `marketingChannelsOf` (account/marketing.ts), never `optedIn` alone. */
@@ -53,6 +59,12 @@ export type UserDoc = {
   email?: string;
   phoneVerifiedAt?: Date;
   emailVerifiedAt?: Date;
+  /**
+   * Google's permanent id (`sub`) of the one Google account that opens this account, and when it
+   * was tied. Set and removed together, and only by the functions below; never Google's tokens.
+   */
+  googleSub?: string;
+  googleLinkedAt?: Date;
   /** Absent on users created before sign-up consent existed, and on staff inserted by hand. */
   name?: string;
   consents?: UserConsents;
@@ -126,17 +138,24 @@ export async function findUserByIdentifier(id: Identifier): Promise<UserDoc | nu
 
 /**
  * Atomic find-or-create keyed on the verified identifier; first verification time is kept.
- * `signup` (name and consents) goes in `$setOnInsert` only: an existing user's never change.
+ * `signup` (name, consents, a Google account) goes in `$setOnInsert` only: an existing user's
+ * never change. A Google account another user holds is a duplicate-key error (11000).
  */
 export async function findOrCreateUserByIdentifier(
   id: Identifier,
   now: Date,
-  signup?: { name: string; consents: UserConsents },
+  signup?: { name: string; consents: UserConsents; googleSub?: string },
 ): Promise<{ user: UserDoc; created: boolean }> {
   const col = await users();
   const filter = identifierFilter(id);
   const verifiedField = VERIFIED_FIELD[id.channel];
-  const onInsert = signup ? { name: signup.name, consents: signup.consents } : {};
+  const onInsert = signup
+    ? {
+        name: signup.name,
+        consents: signup.consents,
+        ...(signup.googleSub && { googleSub: signup.googleSub, googleLinkedAt: now }),
+      }
+    : {};
   const run = () =>
     col.findOneAndUpdate(
       filter,
@@ -158,6 +177,79 @@ export async function findOrCreateUserByIdentifier(
   const user = res.value;
   if (!user) throw new Error("findOrCreateUserByIdentifier: upsert returned no document");
   return { user, created: res.lastErrorObject?.updatedExisting === false };
+}
+
+const ACTIVE_CUSTOMER = { role: "customer", status: { $ne: "suspended" } } as const;
+
+/** The user this Google account opens, or null. Index-backed (see identifierFilter). */
+export async function findUserByGoogleSub(sub: string): Promise<UserDoc | null> {
+  return (await users()).findOne({ googleSub: { $eq: sub, $type: "string" } });
+}
+
+/** Stamps a Google sign-in; null when the account is no longer tied, active or a customer. */
+export async function recordGoogleLogin(
+  userId: ObjectId,
+  sub: string,
+  now: Date,
+): Promise<UserDoc | null> {
+  return (await users()).findOneAndUpdate(
+    { _id: userId, googleSub: sub, ...ACTIVE_CUSTOMER },
+    { $set: { lastLoginAt: now, updatedAt: now } },
+    { returnDocument: "after" },
+  );
+}
+
+/**
+ * Ties a Google account to the active customer who holds `email`, in one conditional write. The
+ * caller has proved the address. Null, with nothing written, when the user is already tied to any
+ * Google account, no longer holds the address, is staff or suspended, or another user holds `sub`.
+ */
+export async function linkGoogleSub(
+  userId: ObjectId,
+  email: string,
+  sub: string,
+  now: Date,
+): Promise<UserDoc | null> {
+  try {
+    return await (
+      await users()
+    ).findOneAndUpdate(
+      { _id: userId, email, googleSub: { $exists: false }, ...ACTIVE_CUSTOMER },
+      {
+        $set: { googleSub: sub, googleLinkedAt: now, lastLoginAt: now, updatedAt: now },
+        $min: { emailVerifiedAt: now },
+      },
+      { returnDocument: "after" },
+    );
+  } catch (err) {
+    if ((err as { code?: number }).code === 11000) return null;
+    throw err;
+  }
+}
+
+/**
+ * Unties Google in the caller's transaction: true when it was tied. Only an account with a verified
+ * email matches, so the email code always remains a way in.
+ */
+export async function unlinkGoogleSub(
+  userId: ObjectId,
+  now: Date,
+  session: ClientSession,
+): Promise<boolean> {
+  const res = await (
+    await users()
+  ).updateOne(
+    {
+      _id: userId,
+      googleSub: { $type: "string" },
+      email: { $type: "string" },
+      emailVerifiedAt: { $type: "date" },
+      ...ACTIVE_CUSTOMER,
+    },
+    { $unset: { googleSub: "", googleLinkedAt: "" }, $set: { updatedAt: now } },
+    { session },
+  );
+  return res.modifiedCount === 1;
 }
 
 export async function getUserById(id: ObjectId): Promise<UserDoc | null> {
@@ -233,6 +325,8 @@ export async function upsertUserByIdentifier(
  * (another account holds the identifier) is `identifier_taken`; the server aborts the transaction
  * on that error, so the caller must throw out of it rather than write on. A user who is not an
  * active customer (staff, suspended, gone) is `not_eligible` and nothing is written.
+ * A new email also unties Google: that account was tied through the old address, whose next holder
+ * (an employer, say) must not keep a way in.
  */
 export async function setVerifiedIdentifier(
   userId: ObjectId,
@@ -248,7 +342,10 @@ export async function setVerifiedIdentifier(
       // Customers only, and never a suspended one: a role grant or suspension that commits
       // between the request's reads and this write leaves no match (the caller aborts).
       { _id: userId, role: "customer", status: { $ne: "suspended" } },
-      { $set: { [field]: id.value, [VERIFIED_FIELD[id.channel]]: now, updatedAt: now } },
+      {
+        $set: { [field]: id.value, [VERIFIED_FIELD[id.channel]]: now, updatedAt: now },
+        ...(id.channel === "email" && { $unset: { googleSub: "", googleLinkedAt: "" } }),
+      },
       { returnDocument: "before", session },
     );
     if (!before) return { error: "not_eligible" };

@@ -8,6 +8,7 @@ import {
 } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
 import { SITE_CONFIG } from "@/config/site";
+import { googleSignInOffered } from "@/server/auth/google-config";
 import { smsOffered } from "@/server/notifications/sms-config";
 import { BACKUP_NOTICE, PERSONAL_DATA } from "@/server/privacy/inventory";
 
@@ -25,6 +26,7 @@ export const metadata = legalMetadata("Privacy policy", SUB);
 export default function PrivacyPage() {
   const { storeName, address } = SITE_CONFIG;
   const sms = smsOffered(); // while SMS is off no phone signs in, and MSG91 gets nothing
+  const google = googleSignInOffered(); // Google is named only while it signs anyone in
   return (
     <LegalPage title="Privacy policy" sub={SUB}>
       <LegalSection title="Who we are">
@@ -40,6 +42,13 @@ export default function PrivacyPage() {
           <li>
             The {sms ? "mobile number or email" : "email"} address you sign in with, and your name.
           </li>
+          {google ? (
+            <li>
+              If you sign in with Google: the name, email address and account id Google gives us,
+              and whether Google has confirmed the email. We get no Google password, and we keep no
+              Google photo or token.
+            </li>
+          ) : null}
           <li>The delivery addresses you save, with the name and phone number for each.</li>
           <li>The prescriptions you upload, and the patient name you enter with each one.</li>
           <li>Your orders and their payment status, and the medicines in your cart.</li>
@@ -87,6 +96,7 @@ export default function PrivacyPage() {
           <li>Aarvion’s pharmacists and staff, to check prescriptions and fulfil orders.</li>
           <li>The courier, who receives the name, address and phone number for delivery.</li>
           <li>Razorpay, if you pay online.</li>
+          {google ? <li>Google, if you sign in with Google: it tells us who you are.</li> : null}
           <li>
             {sms ? "MSG91, which delivers our SMS, and " : ""}Resend, which delivers our email.
           </li>
@@ -121,9 +131,14 @@ export default function PrivacyPage() {
           For each kind of data:
         </p>
         <ul>
-          {PERSONAL_DATA.filter((e) => e.personal && !e.devOnly).map((e) => (
-            <li key={e.collection}>{sms ? e.notice : (e.noticeEmailOnly ?? e.notice)}</li>
-          ))}
+          {PERSONAL_DATA.filter((e) => e.personal && !e.devOnly && (google || !e.googleOnly)).map(
+            (e) => (
+              <li key={e.collection}>
+                {sms ? e.notice : (e.noticeEmailOnly ?? e.notice)}
+                {google && e.withGoogle ? ` ${e.withGoogle}` : ""}
+              </li>
+            ),
+          )}
         </ul>
         <p>{BACKUP_NOTICE}</p>
       </LegalSection>

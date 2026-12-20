@@ -4,6 +4,7 @@ import "../catalogue/collections.ts";
 import "../security/rate-limit.ts";
 import "../auth/otp.ts";
 import "../auth/users.ts";
+import "../auth/google-pending.ts";
 import "../auth/sessions.ts";
 import "../audit.ts";
 import "../prescriptions/prescriptions.ts";

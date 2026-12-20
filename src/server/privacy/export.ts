@@ -56,6 +56,8 @@ export type PersonalExport = {
     email: string | null;
     phoneVerifiedAt: string | null;
     emailVerifiedAt: string | null;
+    /** The Google account that signs in to this one: Google's id for it, and since when. */
+    google: { id: string; connectedAt: string | null } | null;
     name: string | null;
     createdAt: string;
     lastLoginAt: string;
@@ -224,6 +226,10 @@ export async function buildExport(userId: ObjectId, now: Date): Promise<Personal
       email: user.email ?? null,
       phoneVerifiedAt: iso(user.phoneVerifiedAt),
       emailVerifiedAt: iso(user.emailVerifiedAt),
+      google:
+        user.googleSub === undefined
+          ? null
+          : { id: user.googleSub, connectedAt: iso(user.googleLinkedAt) },
       name: user.name ?? null,
       createdAt: user.createdAt.toISOString(),
       lastLoginAt: user.lastLoginAt.toISOString(),

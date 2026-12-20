@@ -691,3 +691,14 @@ Shown only while `SMS_PROVIDER=none`; the approved wording returns when SMS is t
 - [ ] Account, an account with no email yet: "Add your email to sign in next time. We save it after we verify it with a code."
 - [ ] Sign-in, a page opened before SMS was turned off: "We can’t send codes by SMS right now. Please sign in with your email."
 - [ ] Staff messages, an SMS row: "Cannot resend (SMS is off)", with the hint "SMS is turned off, so an SMS is not resent."
+
+
+## Sign in with Google, privacy policy (2026-12-20), awaiting owner approval
+
+Shown only while Google sign-in is offered (both Google values set); without it the policy does not
+name Google sign-in.
+
+- [ ] What we collect: "If you sign in with Google: the name, email address and account id Google gives us, and whether Google has confirmed the email. We get no Google password, and we keep no Google photo or token."
+- [ ] Who we share it with: "Google, if you sign in with Google: it tells us who you are."
+- [ ] How long we keep it, added to the account line: "If you connect Google, the account also holds your Google account id until you disconnect it."
+- [ ] How long we keep it, new line: "If you start signing in with Google and have not finished, the name, email address and account id Google gave us are deleted shortly after 10 minutes."
