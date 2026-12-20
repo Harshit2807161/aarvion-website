@@ -277,6 +277,16 @@ describe("the order detail", () => {
     expect(screen.queryByRole("link", { name: /prescriptions/i })).toBeNull();
   });
 
+  it("links the prescription's own review page, not the list, for a role that may read it", async () => {
+    const v = view();
+    mockApi([v]);
+    await mount(PHARMACIST);
+    expect(screen.getByRole("link", { name: v.rx!.id.slice(-6) })).toHaveAttribute(
+      "href",
+      `/admin/prescriptions/${v.rx!.id}`,
+    );
+  });
+
   it("explains a blocked refund, points to the queues and offers only Mark refunded for amount_mismatch", async () => {
     const v = view({
       status: "cancelled",

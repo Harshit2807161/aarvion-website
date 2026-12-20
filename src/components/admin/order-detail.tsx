@@ -436,7 +436,7 @@ export function OrderDetail({ number }: { number: string }) {
                   {order.rx && hasCap(me, "rx.read") && (
                     <>
                       {" "}
-                      <Link href={`/admin/prescriptions#${order.rx.id}`} prefetch={false}>
+                      <Link href={`/admin/prescriptions/${order.rx.id}`} prefetch={false}>
                         {order.rx.id.slice(-6)}
                       </Link>
                     </>
