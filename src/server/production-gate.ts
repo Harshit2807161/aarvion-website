@@ -97,7 +97,23 @@ export function productionGateProblems(env: Env, ctx: GateContext = {}): GatePro
     // H16 m1: the footer and terms would promise UPI, cards and netbanking checkout never offers.
     refuse("PAYMENTS_PROVIDER", "must be razorpay while SITE_CONFIG.onlinePayments is on.");
   }
-  for (const key of ["ALLOW_MOCKS_IN_PROD_BUILD", "ONLINE_PAYMENTS_PREVIEW"]) {
+  // Both or neither: one alone would ship a sign-in that cannot work, or hide it by mistake.
+  const google = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] as const;
+  if (google.some((key) => set(env[key]))) {
+    for (const key of google) {
+      if (!validSet(env, key)) {
+        refuse(
+          key,
+          "must be valid when Google sign-in is on (set both Google values, or neither).",
+        );
+      }
+    }
+  }
+  for (const key of [
+    "ALLOW_MOCKS_IN_PROD_BUILD",
+    "ONLINE_PAYMENTS_PREVIEW",
+    "GOOGLE_SIGN_IN_FAKE",
+  ]) {
     if (set(env[key])) refuse(key, "must be unset in production (a Preview-only switch).");
   }
   if (env.PAYMENTS_PROVIDER === "razorpay") {

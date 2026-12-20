@@ -110,6 +110,13 @@ describe("productionGateProblems", () => {
     ["PAYMENTS_PROVIDER", { PAYMENTS_PROVIDER: "fake" }],
     ["ALLOW_MOCKS_IN_PROD_BUILD", { ALLOW_MOCKS_IN_PROD_BUILD: "1" }],
     ["ONLINE_PAYMENTS_PREVIEW", { ONLINE_PAYMENTS_PREVIEW: "1" }],
+    ["GOOGLE_SIGN_IN_FAKE", { GOOGLE_SIGN_IN_FAKE: "1" }],
+    ["GOOGLE_CLIENT_SECRET", { GOOGLE_CLIENT_ID: "123-a.apps.googleusercontent.com" }],
+    ["GOOGLE_CLIENT_ID", { GOOGLE_CLIENT_SECRET: "a-google-secret-value" }],
+    [
+      "GOOGLE_CLIENT_ID",
+      { GOOGLE_CLIENT_ID: "nope", GOOGLE_CLIENT_SECRET: "a-google-secret-value" },
+    ],
     ["RAZORPAY_KEY_ID", { RAZORPAY_KEY_ID: unset }],
     ["RAZORPAY_KEY_SECRET", { RAZORPAY_KEY_SECRET: unset }],
     ["RAZORPAY_WEBHOOK_SECRET", { RAZORPAY_WEBHOOK_SECRET: unset }],
@@ -331,5 +338,17 @@ describe("assertProductionReady", () => {
   it("returns outside production", () => {
     expect(() => assertProductionReady({ VERCEL_ENV: "preview" })).not.toThrow();
     expect(() => assertProductionReady({})).not.toThrow();
+  });
+});
+
+describe("Google sign-in in production", () => {
+  it("passes with both values set, or neither", () => {
+    const env: Env = {
+      ...GOOD,
+      GOOGLE_CLIENT_ID: "123-a.apps.googleusercontent.com",
+      GOOGLE_CLIENT_SECRET: secret(),
+    };
+    expect(keysOf(env)).toEqual([]);
+    expectNoValues(productionGateProblems({ ...env, GOOGLE_CLIENT_ID: "x" }, READY), env);
   });
 });
