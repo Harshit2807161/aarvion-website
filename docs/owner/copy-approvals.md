@@ -643,3 +643,16 @@ Shown only where online payment is on.
 - [ ] Terms, Prices (contractual), only once online payments are live: "If you pay online, you get a further 10% off the total of the order, and what you pay is rounded down to a whole rupee. This does not apply to cash on delivery."; always: "A refund of an order is the amount you paid for it."
 - [ ] Checkout, a price that changed while paying online, after the changed lines: "These pack prices are before the 10% off for paying online. The total includes it."
 - [ ] Footer: the line "About Aarvion, To be added" is removed
+
+## Final check fixes (2026-12-19), awaiting owner approval
+
+- [ ] Order page, the total once nothing is left to pay: "Amount paid" (money was taken) or "Order total" (was "Total payable")
+- [ ] Order page, an approved return, after "Delivered on <date>.": "Your return is approved." then "We are refunding ₹X to the account you paid from.", "We refunded ₹X to the account you paid from.", "We will hand back the ₹X you paid in cash.", "We will hand back any cash you paid on delivery." (cash not recorded) or "Your cash has been handed back."
+- [ ] Order page, an approval withdrawn later: "Approved for this order" with "We approved this prescription for this order and later withdrew the approval. This order is not affected, but the prescription can’t be used for new orders." (a cancelled order: "... The prescription can’t be used for new orders.")
+- [ ] Staff, reject question: "<order> is already packed, so it goes on hold. …"; "The customer gets a message for each order that is cancelled or put on hold, and another when a refund is done. Nothing is sent for an order that is not changed. This cannot be undone." (only the parts that apply); "The customer gets no message. This cannot be undone." (was "The customer gets one message for each order. …")
+- [ ] Staff, reason "Other": label "Note to the customer"; "Explain the reason in the note."
+- [ ] Staff, approved cash return: "The cash is not recorded as handed back yet. When the customer has it, mark it under Queues, COD return cash to hand back."; "The cash has been handed back to the customer."
+- [ ] Shipping policy: "When it ships, we send you the courier’s name and tracking number by SMS or email."; "We do not promise a delivery time. Once you have the courier’s name and tracking number, you can ask the courier where your parcel is. Your order page shows the order’s status."
+- [ ] Complaints: a section "Who you are buying from" with the licence number and GSTIN, as on Contact
+- [ ] Account deletion: "Some records, such as order records, may have to be kept …" (was "invoices")
+- [ ] Qraft’s pack reads "200 ml bottle" (was "200 ml"), like the eye drops

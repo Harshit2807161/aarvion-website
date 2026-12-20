@@ -72,6 +72,11 @@ bottom use commit SHAs.
 
 ### Fixed
 
+- Every page names the payment methods checkout offers: the home sections and the terms read `onlinePaymentsOffered()` like the footer and the cart, as a required prop (#PR2)
+- Order page: the total is "Amount paid" or "Order total" once nothing is left to pay; a held, paid order's cancel names the refund; an approved return says where the money is (`OrderView.return`); an approval withdrawn after shipping no longer shows as "Rejected"; a liquid keeps its "bottle" (`packDisplay` reads it from the label) (#PR2)
+- Staff: the product questions are centred and the table shows its photos; the reject question says which messages are sent and calls a packed order packed; the reason "Other" needs a note (form and `RxRejectInput`); a returned COD order says whether the cash was handed back (#PR2)
+- Shipping promises no delivery time and no tracking link by SMS; Complaints shows the licence and GSTIN; the deletion text names order records, not invoices (#PR2)
+- Tall photos stay inside their tile; the footer never breaks the licence number, GSTIN or email; the price rows of narrow cards line up (#PR2)
 - A held order's page says what really settles it (contact customer care), when it is cancelled (`holdEndsAt`) and that the customer can order again; it no longer asks for an upload, which never reached the order, nor says a refund is under way. Any staff or system cancel of an unpaid order on a rejected prescription is `prescription_rejected`, so the customer is told. (#547)
 - A rejected prescription can no longer be paid for (build D4 review): a prepaid placement judges its prescription under the lock, `/pay` refuses one that is rejected, a rejection asks the gateway about every unpaid order with a gateway order, and an order it had to leave is ended as `prescription_rejected` so the customer is told. Staff see a mismatched payment as that, and the policy page, FAQ and ordering steps say the order page gives the reason. (#543)
 
