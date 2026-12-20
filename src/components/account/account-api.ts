@@ -98,6 +98,12 @@ function toProfile(body: Record<string, unknown> | null | undefined): ProfileVie
 }
 
 export type ProfileResult = { ok: true; profile: ProfileView } | Failure;
+
+/** `DELETE /api/account/google`: 200; 409 `email_required` (no verified email to sign in with); 401; 429. */
+export async function disconnectGoogle(): Promise<{ ok: true } | Failure<"email_required">> {
+  const r = await send("/api/account/google", { method: "DELETE" });
+  return r?.status === 200 ? { ok: true } : failure(r, ["email_required"] as const);
+}
 export type SaveNameResult = { ok: true; profile: ProfileView } | Failure<"invalid_request">;
 
 /** `GET /api/account/profile`: 200 `{ profile }`; 401. */
@@ -214,8 +220,7 @@ function toBook(v: unknown): AddressView[] | null {
 
 export type AddressBookResult = { ok: true; addresses: AddressView[] } | Failure;
 export type AddressSaveResult<E extends string = never> =
-  | { ok: true; address: AddressView; addresses: AddressView[] }
-  | Failure<E>;
+  { ok: true; address: AddressView; addresses: AddressView[] } | Failure<E>;
 
 /** A 2xx body that carries `address` and `addresses`, else the failure for the reply. */
 function savedOr<E extends string>(r: Reply, own: readonly E[]): AddressSaveResult<E> {
@@ -238,7 +243,10 @@ const addressPath = (id: string) => `/api/account/addresses/${encodeURIComponent
 
 /** `GET /api/account/addresses`: 200 `{ addresses }`, the default first; 401. */
 export async function listAddresses(signal?: AbortSignal): Promise<AddressBookResult> {
-  return bookOr(await send("/api/account/addresses", { method: "GET", cache: "no-store" }, signal), []);
+  return bookOr(
+    await send("/api/account/addresses", { method: "GET", cache: "no-store" }, signal),
+    [],
+  );
 }
 
 /**
@@ -277,7 +285,9 @@ export async function deleteAddress(id: string) {
 
 /** `POST /api/account/addresses/[id]/default` (no body): 200 `{ addresses }`; 404 `not_found`; 401; 429. */
 export async function setDefaultAddress(id: string) {
-  return bookOr(await send(`${addressPath(id)}/default`, { method: "POST" }), ["not_found"] as const);
+  return bookOr(await send(`${addressPath(id)}/default`, { method: "POST" }), [
+    "not_found",
+  ] as const);
 }
 
 export type SetMarketingResult = { ok: true; profile: ProfileView } | Failure<"no_consent_record">;

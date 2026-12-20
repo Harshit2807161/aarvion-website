@@ -28,11 +28,12 @@ import { toast } from "@/components/feedback/toast";
 import { Segmented } from "@/components/form/segmented";
 import { TextField } from "@/components/form/text-field";
 import { sanitizeNext } from "@/lib/next-url";
-import { type Channel, sendCode } from "./api";
+import { type Channel, finishGoogle, type GoogleStop, googlePending, sendCode } from "./api";
 import { fetchSession } from "./session-call";
 import { CodeStep } from "./code-step";
 import { type LoginDemoState, demoLoginState, isLoginDemoState } from "./demo-states";
 import { announceSignedIn } from "./events";
+import { GoogleButton } from "./google-button";
 import { ProfileStep } from "./profile-step";
 import {
   LOGIN_COPY,
@@ -55,11 +56,22 @@ export type LoginFlowProps = {
   next?: string;
   /** False while SMS is off (`smsOffered()`, read by the page): an email, with no choice of phone. */
   smsOffered?: boolean;
+  /** "Continue with Google" above the email code (`googleSignInOffered()`, read by the page). */
+  googleOffered?: boolean;
 };
 
-/** The machine's reducer, plus the one event only a demo state may send: replace the state. */
-function flowReducer(s: LoginState, e: LoginEvent | { type: "demo"; state: LoginState }) {
-  return e.type === "demo" ? e.state : loginReducer(s, e);
+/**
+ * After Google (page mode, `?google=`): `signup` finishes a new customer whose address Google
+ * proved, with the usual details; `code` proves any other address with our email code, which then
+ * ties Google too. `note` is the one sentence on how Google ended, or what to do next.
+ */
+type GoogleReturn = { note: string | null; mode: "signup" | "code" | null; name?: string | null };
+const stopNote = (stop: string) =>
+  LOGIN_COPY.googleStops[stop as GoogleStop] ?? LOGIN_COPY.googleStops.failed;
+
+/** The machine's reducer, plus the event only a demo state or a Google return sends: replace the state. */
+function flowReducer(s: LoginState, e: LoginEvent | { type: "replace"; state: LoginState }) {
+  return e.type === "replace" ? e.state : loginReducer(s, e);
 }
 
 const CHANNELS = [
@@ -76,6 +88,7 @@ export function LoginFlow({
   onDone,
   next: nextProp,
   smsOffered = true,
+  googleOffered = false,
 }: LoginFlowProps) {
   const p = mode === "page" ? "pg" : "dlg";
   const router = useRouter();
@@ -108,11 +121,83 @@ export function LoginFlow({
   const demoCode = demo ? demoLoginState(demo, 0).code : "";
   const openDemo = useEffectEvent((name: LoginDemoState) => {
     // Built at the flow's own clock, so the first countdown frame reads exactly.
-    dispatch({ type: "demo", state: demoLoginState(name, now, firstChannel).state });
+    dispatch({ type: "replace", state: demoLoginState(name, now, firstChannel).state });
   });
   useEffect(() => {
     if (demo) openDemo(demo);
   }, [demo]);
+
+  // Back from Google: say how it ended, or pick up the waiting sign-in (`continue`).
+  const [google, setGoogle] = useState<GoogleReturn>({ note: null, mode: null });
+  const googleParam = mode === "page" ? searchParams.get("google") : null;
+  const stopped = googleParam && googleParam !== "continue" ? stopNote(googleParam) : null;
+  const note = google.note ?? (google.mode === null ? stopped : null);
+  useEffect(() => {
+    if (stopped) announce(stopped);
+  }, [stopped]);
+  // Signed in by the code, but the code did not tie Google: say so (the done step and its toast).
+  const unlinked = useRef(false);
+  const linkedOrSay = (linked: boolean) => {
+    unlinked.current = !linked;
+    say(linked ? null : LOGIN_COPY.googleNotLinked, google.mode);
+  };
+  const say = (note: string | null, m: GoogleReturn["mode"]) => {
+    setGoogle({ note, mode: m });
+    if (note) announce(note); // the one polite live region, not a second one here
+  };
+  const restart = (note: string) => {
+    say(note, null);
+    dispatch({ type: "replace", state: initialLoginState(firstChannel) });
+  };
+  const resume = useEffectEvent((w: Awaited<ReturnType<typeof googlePending>>) => {
+    if (!w) return say(LOGIN_COPY.googleStops.expired, null);
+    if (w.needsCode) {
+      say(LOGIN_COPY.googleNeedsCode, "code");
+      focusNext.current = `${p}-email`; // the address is filled in: Send code is next
+      dispatch({
+        type: "replace",
+        state: { step: "id", channel: "email", raw: w.email, error: null, busy: false },
+      });
+      return;
+    }
+    name.current = w.name;
+    setGoogle({ note: null, mode: "signup", name: w.name });
+    focusNext.current = `${p}-name`;
+    const t = Date.now();
+    dispatch({
+      type: "replace",
+      state: {
+        step: "profile",
+        channel: "email",
+        identifier: w.email,
+        sentTo: w.email,
+        sentAt: t,
+        resendAt: t,
+        code: "",
+        error: null,
+        fieldErrors: {},
+        busy: false,
+        lockedUntil: null,
+        signup: null,
+        sessionCheck: false,
+      },
+    });
+  });
+  useEffect(() => {
+    if (googleParam !== "continue") return;
+    let live = true;
+    void googlePending().then((p) => {
+      if (live) resume(p);
+    });
+    return () => {
+      live = false;
+    };
+  }, [googleParam]);
+  // The dialog's Google button comes back to the page it was opened on.
+  const googleNext =
+    mode === "page" || nextProp !== undefined || typeof window === "undefined"
+      ? next
+      : sanitizeNext(location.pathname + location.search);
 
   // Already signed in (another tab, or a back button): complete at once.
   useEffect(() => {
@@ -137,7 +222,11 @@ export function LoginFlow({
     const t = setTimeout(() => {
       goNext();
       // The page is going away, so confirm in the layout's toast, as the header dialog does.
-      toast(LOGIN_COPY.signedInToast(name.current?.trim().split(/\s+/)[0] || null));
+      toast(
+        unlinked.current
+          ? LOGIN_COPY.googleNotLinked
+          : LOGIN_COPY.signedInToast(name.current?.trim().split(/\s+/)[0] || null),
+      );
     }, DONE_MS);
     return () => clearTimeout(t);
   }, [doneNew, p, mode]);
@@ -217,6 +306,8 @@ export function LoginFlow({
             </h2>
             <p>{LOGIN_COPY.idSub}</p>
           </div>
+          {note ? <p className="auth-note">{note}</p> : null}
+          {googleOffered && google.mode === null ? <GoogleButton next={googleNext} /> : null}
           {smsOffered ? (
             <Segmented
               name={`${p}-via`}
@@ -284,6 +375,8 @@ export function LoginFlow({
           focus={(id) => (focusNext.current = id)}
           idInputId={idInput(state.channel)}
           smsOffered={smsOffered}
+          google={google.mode === "code"}
+          onGoogleLinked={linkedOrSay}
         />
       ) : null}
 
@@ -297,6 +390,15 @@ export function LoginFlow({
           onName={(n) => (name.current = n)}
           focus={(id) => (focusNext.current = id)}
           smsOffered={smsOffered}
+          google={google.mode}
+          initialName={google.name}
+          onGoogleLinked={linkedOrSay}
+          finishGoogle={async (signup) => {
+            const r = await finishGoogle(signup);
+            if (r.ok || r.error !== "google") return r;
+            restart(stopNote(r.stop));
+            return null;
+          }}
         />
       ) : null}
 
@@ -312,6 +414,7 @@ export function LoginFlow({
             <p className="muted">
               {next.startsWith("/checkout") ? LOGIN_COPY.doneCheckout : LOGIN_COPY.doneDefault}
             </p>
+            {google.note ? <p className="auth-note">{google.note}</p> : null}
           </div>
         </div>
       ) : null}

@@ -315,7 +315,7 @@ questions about the licence, the pharmacist, the prices and the limits were answ
 production deploy. New wording added after the owner's approval on 2026-12-19 is listed unticked in
 [owner/copy-approvals.md](owner/copy-approvals.md).
 
-**In flight (2026-12-20): Sign in with Google**, owner's request. Server in four stacked PRs (#564 settings and client, #566 data, #567 start and callback, #568 sign-up, email-code linking and disconnect); merge them in order. The pages (button, sign-up step, account page, policy wording, e2e) follow once the email-only sign-in pages have merged. Owner's step: row 55.
+**In flight (2026-12-20): Sign in with Google**, owner's request. Server merged (#564 settings and client, #566 data, #567 start and callback, #568 sign-up, email-code linking and disconnect); the pages are #572 (button, sign-up step, account page row, terms, e2e). Google stays off in production until the pages are merged (rulings). Owner's step: row 55.
 
 Every planned phase is built (see "Phases and ledgers"). Next is H17, the first production deploy,
 which is the owner's: the [H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist)

@@ -32,6 +32,8 @@ const serverEnv = (port: number) => ({
   FILE_STORE_LOCAL_DIR: ".data/e2e-files",
   // The fake gateway (/dev/pay) and the prepaid option, which are off unless a preview asks.
   ONLINE_PAYMENTS_PREVIEW: "1",
+  // The fake Google (/dev/google) for e2e/google.spec.ts.
+  GOOGLE_SIGN_IN_FAKE: "1",
   FAKE_PAYMENTS_SECRET: process.env.FAKE_PAYMENTS_SECRET!,
   // GET /api/cron/notify needs `Authorization: Bearer <CRON_SECRET>`.
   CRON_SECRET: process.env.CRON_SECRET!,

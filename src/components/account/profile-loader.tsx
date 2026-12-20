@@ -9,10 +9,16 @@ import { ProfileLoading } from "./profile-loading";
  */
 const ProfilePage = lazy(() => import("./profile-page").then((m) => ({ default: m.ProfilePage })));
 
-export function ProfileLoader({ smsOffered }: { smsOffered?: boolean }) {
+export function ProfileLoader({
+  smsOffered,
+  googleOffered,
+}: {
+  smsOffered?: boolean;
+  googleOffered?: boolean;
+}) {
   return (
     <Suspense fallback={<ProfileLoading />}>
-      <ProfilePage smsOffered={smsOffered} />
+      <ProfilePage smsOffered={smsOffered} googleOffered={googleOffered} />
     </Suspense>
   );
 }

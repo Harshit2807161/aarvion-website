@@ -18,11 +18,16 @@ import { getCachedCategories, getCachedProducts } from "@/lib/catalogue/cached";
  * `(store)` group. Both call this, so the chrome exists once. It is a function, not a component,
  * so the two callers (and their tests) can await it directly. `onlinePayments` is the checkout's
  * switch for the footer's "Pay with" line (the callers read `onlinePaymentsEnabled()`),
- * and `smsOffered` (`smsOffered()`) is whether the header's sign-in dialog offers a phone.
+ * `smsOffered` (`smsOffered()`) is whether the header's sign-in dialog offers a phone, and
+ * `googleOffered` (`googleSignInOffered()`) whether it offers Google.
  */
 export async function withStoreChrome(
   children: ReactNode,
-  { onlinePayments, smsOffered }: { onlinePayments?: boolean; smsOffered?: boolean } = {},
+  {
+    onlinePayments,
+    smsOffered,
+    googleOffered,
+  }: { onlinePayments?: boolean; smsOffered?: boolean; googleOffered?: boolean } = {},
 ): Promise<ReactNode> {
   // Read at build time (cached, tagged `catalogue`): the build needs a seeded database.
   const live = (await getCachedCategories()).filter((c) => c.status === "live");
@@ -48,7 +53,7 @@ export async function withStoreChrome(
       <AnnounceBar />
       <StoreHeader
         search={<HeaderSearch />}
-        account={<AccountPill smsOffered={smsOffered} />}
+        account={<AccountPill smsOffered={smsOffered} googleOffered={googleOffered} />}
         cart={<CartPill />}
       />
       <CartSyncLoader slugs={slugs} />

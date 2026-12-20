@@ -5,6 +5,7 @@ import { CheckoutPage } from "@/components/checkout/checkout-page";
 import { Rail } from "@/components/checkout/rail";
 import { OperateShell } from "@/components/shell/operate-shell";
 import { ROUTES } from "@/config/routes";
+import { googleSignInOffered } from "@/server/auth/google-config";
 import { smsOffered } from "@/server/notifications/sms-config";
 
 export const metadata: Metadata = { title: C.title, robots: { index: false } };
@@ -19,7 +20,7 @@ export default function CheckoutRoute() {
   return (
     <CheckoutFlow>
       <OperateShell title={C.title} back={{ href: ROUTES.cart, label: C.back }} extra={<Rail />}>
-        <CheckoutPage smsOffered={smsOffered()} />
+        <CheckoutPage smsOffered={smsOffered()} googleOffered={googleSignInOffered()} />
       </OperateShell>
     </CheckoutFlow>
   );

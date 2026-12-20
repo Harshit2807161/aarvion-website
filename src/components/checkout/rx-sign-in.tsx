@@ -14,7 +14,13 @@ import { LOGIN_EVENT } from "@/components/auth/account-pill";
 import { loadLoginDialog } from "@/components/auth/load-login-dialog";
 import type { LoginDialogProps } from "@/components/auth/login-dialog";
 
-export function RxSignIn({ smsOffered }: { smsOffered?: boolean }) {
+export function RxSignIn({
+  smsOffered,
+  googleOffered,
+}: {
+  smsOffered?: boolean;
+  googleOffered?: boolean;
+}) {
   const [Dialog, setDialog] = useState<ComponentType<LoginDialogProps> | null>(null);
   const [open, setOpen] = useState(false);
   const returnId = useRef<string | undefined>(undefined);
@@ -44,6 +50,12 @@ export function RxSignIn({ smsOffered }: { smsOffered?: boolean }) {
   }, []);
 
   return Dialog ? (
-    <Dialog open={open} onOpenChange={setOpen} returnFocusTo={returnTo} smsOffered={smsOffered} />
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      returnFocusTo={returnTo}
+      smsOffered={smsOffered}
+      googleOffered={googleOffered}
+    />
   ) : null;
 }

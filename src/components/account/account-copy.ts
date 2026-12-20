@@ -60,6 +60,20 @@ export const ACCOUNT_COPY = {
   saveChanges: "Save changes",
   saved: "Profile saved",
   channelsTitle: "Sign-in and updates",
+  // NEW, Sign in with Google (awaiting owner approval).
+  google: "Google",
+  googleOn: "Connected",
+  googleOff: "Not connected. Choose “Continue with Google” when you sign in to connect it.",
+  googleDisconnect: "Disconnect",
+  googleDisconnecting: "Disconnecting…",
+  googleGone: "Google disconnected.",
+  // Why Google can come back, for the account's email (security review of #572): Google runs a Gmail
+  // address, and may run another one for an organisation (Google Workspace).
+  googleRelinkGmail:
+    "While your account email is this Gmail address, signing in with that Google account connects it again. To stop that, change your email.",
+  googleRelinkOther:
+    "If your organisation runs this email address on Google Workspace, signing in with that Google account connects it again; otherwise it needs an email code first. To stop that, change your email.",
+  googleNeedsEmail: "Add an email first, so you can still sign in without Google.",
   mobile: "Mobile",
   email: "Email",
   verified: "Verified",

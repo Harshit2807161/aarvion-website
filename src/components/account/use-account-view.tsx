@@ -98,7 +98,8 @@ export function useAccountView<T>(
         const was = shown.current;
         if (v.kind === "failed" && was.kind === "in") return;
         if (afterSignIn && was.kind === "out" && v.kind === "in") focusTo.current = heading;
-        if (retry) focusTo.current = v.kind === "in" ? heading : v.kind === "failed" ? failed : null;
+        if (retry)
+          focusTo.current = v.kind === "in" ? heading : v.kind === "failed" ? failed : null;
         if (v.kind === "in" && was.kind === "in" && v.userId !== was.userId) forget();
         setView(v);
       });

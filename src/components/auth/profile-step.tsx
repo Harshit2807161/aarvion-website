@@ -25,7 +25,7 @@ import { Checkbox } from "@/components/form/checkbox";
 import { ErrorSummary } from "@/components/form/error-summary";
 import { TextField } from "@/components/form/text-field";
 import { ROUTES } from "@/config/routes";
-import { verifyCode } from "./api";
+import { type SignupPayload, verifyCode, type VerifyResult } from "./api";
 import { liveCodeMessage, withMonoTimes } from "./code-step";
 import { LOGIN_COPY, type LoginEvent, type LoginState, loginReducer, mmss } from "./login-machine";
 
@@ -67,6 +67,10 @@ export function ProfileStep({
   onName,
   focus,
   smsOffered,
+  google = null,
+  initialName = null,
+  finishGoogle,
+  onGoogleLinked,
 }: {
   p: string;
   s: ProfileState;
@@ -77,9 +81,17 @@ export function ProfileStep({
   /** Focuses the element with this id after the next render. */
   focus(id: string): void;
   smsOffered: boolean;
+  /** `signup`: Google proved the address and `finishGoogle` creates the account (no code); `code`: the code also ties Google. */
+  google?: "signup" | "code" | null;
+  /** The name Google gave, to start the field with. */
+  initialName?: string | null;
+  /** Null when the Google sign-in had to start again (the flow already said why). */
+  finishGoogle?(signup: SignupPayload): Promise<VerifyResult | null>;
+  /** After a code entered to connect Google: whether it was connected. */
+  onGoogleLinked?(linked: boolean): void;
 }) {
   // Refilled from the details already sent, so a refused name can be corrected in place.
-  const [name, setName] = useState(s.signup?.name ?? "");
+  const [name, setName] = useState(s.signup?.name ?? initialName ?? "");
   const [adult, setAdult] = useState(s.signup?.adult ?? false);
   const [terms, setTerms] = useState(s.signup?.termsPrivacy ?? false);
   const [marketing, setMarketing] = useState(s.signup?.marketing ?? false);
@@ -106,12 +118,17 @@ export function ProfileStep({
       return;
     }
     sending.current = true;
-    const r = await verifyCode(s.channel, s.identifier, s.code, next.signup);
+    const r =
+      google === "signup" && finishGoogle
+        ? await finishGoogle(next.signup)
+        : await verifyCode(s.channel, s.identifier, s.code, next.signup, google === "code");
     sending.current = false;
+    if (!r) return;
     const t = Date.now();
     setNow(t);
     if (r.ok) {
       onName(r.user.name);
+      if (google === "code") onGoogleLinked?.(r.googleLinked === true);
       dispatch({ type: "verifyOk", isNewUser: r.isNewUser });
       return;
     }
@@ -137,7 +154,8 @@ export function ProfileStep({
       <div className="auth-head">
         <h2 tabIndex={-1}>{LOGIN_COPY.profileTitle}</h2>
         <p>
-          <b>{s.sentTo}</b> {LOGIN_COPY.profileSub}
+          <b>{s.sentTo}</b>{" "}
+          {google === "signup" ? LOGIN_COPY.googleProfileSub : LOGIN_COPY.profileSub}
         </p>
       </div>
       <form className="form" noValidate onSubmit={submit}>

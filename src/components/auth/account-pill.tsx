@@ -70,7 +70,13 @@ function initialOf(name: string | null): string | null {
   return first ? first.toLocaleUpperCase("en-IN") : null;
 }
 
-export function AccountPill({ smsOffered }: { smsOffered?: boolean }) {
+export function AccountPill({
+  smsOffered,
+  googleOffered,
+}: {
+  smsOffered?: boolean;
+  googleOffered?: boolean;
+}) {
   // undefined: not asked yet; null: signed out.
   const [user, setUser] = useState<{ name: string | null } | null | undefined>(undefined);
   const [dialog, setDialog] = useState<{ Dialog: ComponentType<LoginDialogProps> } | null>(null);
@@ -163,6 +169,7 @@ export function AccountPill({ smsOffered }: { smsOffered?: boolean }) {
           next={next}
           returnFocusTo={returnTo}
           smsOffered={smsOffered}
+          googleOffered={googleOffered}
         />
       ) : null}
     </>

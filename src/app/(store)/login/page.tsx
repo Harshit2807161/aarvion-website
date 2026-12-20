@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { LoginFlow } from "@/components/auth/login-flow";
 import { Icon } from "@/components/base/icon";
+import { googleSignInOffered } from "@/server/auth/google-config";
 import { smsOffered } from "@/server/notifications/sms-config";
 import { isMockForbidden } from "@/server/providers/guard";
 
@@ -36,7 +37,14 @@ const WHY_EMAIL = WHY.map((w) =>
  */
 async function LoginCard() {
   await connection();
-  return <LoginFlow mode="page" allowDemo={!isMockForbidden()} smsOffered={smsOffered()} />;
+  return (
+    <LoginFlow
+      mode="page"
+      allowDemo={!isMockForbidden()}
+      smsOffered={smsOffered()}
+      googleOffered={googleSignInOffered()}
+    />
+  );
 }
 
 /** /login: sign in or create an account with a one-time code (spec A5). */
