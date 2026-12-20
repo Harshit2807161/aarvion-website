@@ -72,6 +72,7 @@ bottom use commit SHAs.
 
 ### Fixed
 
+- Store pages no longer scroll sideways between 881 and 1060 px (the category bar was too wide for tablets); the staff order page links to the prescription itself; an approval withdrawn after the customer cancelled reads the same in the order's timeline and prescription box (#555)
 - Checkout no longer opens with fewer packs than the cart showed (signed in, quick taps, a slow connection): the link waits, busy, until the cart's requests are done, and stays with a message if one failed or after 10 s (`cartBusy`, `cartSettled` in `user-mode.ts`). Cart writes are sent `keepalive` (#553)
 - Search suggestions show the whole pack ("Pack of 5 strips (35 tablets)") beside the price on phones; only the composition is cut (#553)
 - The home rails' "View all" no longer moves 108 px when the arrows appear, so a tap while the page wakes up is not lost: the arrows come before it (#553)

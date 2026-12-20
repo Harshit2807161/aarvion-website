@@ -830,6 +830,16 @@ describe("what the page says about the money and the prescription (final check)"
     expect(box()).toHaveTextContent("Approved for this order");
     expect(text()).not.toMatch(/Rejected|not affected/);
   });
+
+  it("an approval withdrawn after the customer cancelled leaves the box and the timeline agreeing", async () => {
+    const timeline = orderViewOf("confirmed").timeline.filter((s) => s.state === "done");
+    const cancel = { reason: "ordered_by_mistake", by: "customer" } as const;
+    await show(orderViewOf("cancelled", { rx: orderViewOf("on_hold").rx, timeline, cancel }));
+    const box = screen.getByRole("heading", { name: "Prescription" }).parentElement!;
+    expect(box).toHaveTextContent("Approved for this order");
+    expect(box).toHaveTextContent("The prescription can’t be used for new orders.");
+    expect(text()).not.toMatch(/Rejected|not affected/);
+  });
 });
 
 describe("the order page on a shared device (P12 review I1b)", () => {
