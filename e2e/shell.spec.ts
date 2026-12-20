@@ -39,7 +39,7 @@ test("the footer never breaks the licence number, the GSTIN or the email inside"
         };
       }),
     );
-    expect(values.length).toBeGreaterThanOrEqual(5);
+    expect(values.length).toBeGreaterThanOrEqual(4); // phone, email, licence, GSTIN (no hours since 2026-12-20)
     for (const v of values) expect(v, `at ${width}px`).toMatchObject({ lines: 1, inside: true });
   }
 });
