@@ -47,6 +47,14 @@ export const RX_PENDING_RETENTION_MS = RX_RETENTION_MS + DAY_SEC * 1000;
 export const ENQUIRY_RETENTION_DAYS = 180;
 export const ENQUIRY_TTL_MS = ENQUIRY_RETENTION_DAYS * DAY_SEC * 1000; // 15,552,000,000
 
+/**
+ * The hourly database backup (`src/server/backup/`) keeps each encrypted archive this many days,
+ * so data deleted from the live database (an erase, a retention delete) survives in backups for at
+ * most this long. Provisional until the owner's lawyer confirms it (handoff open questions).
+ */
+export const BACKUP_RETENTION_DAYS = 7;
+export const BACKUP_NOTICE = `Encrypted backup copies of the database are kept for ${BACKUP_RETENTION_DAYS} days, so something deleted from the store can stay in a backup for up to ${BACKUP_RETENTION_DAYS} days more before it is gone.`;
+
 export type Retention =
   /** MongoDB expires the document: `index` names the TTL index, `seconds` its `expireAfterSeconds`
    * (0 when each document carries its own absolute `expiresAt`). `shorter`: a second, partial TTL

@@ -59,7 +59,9 @@ const READER = "server/audit-read.ts";
 
 it("no other non-test source file touches the audit_logs collection", () => {
   // The data inventory only lists the collection's name and retention; it has no database import.
-  const allowed = ["server/audit.ts", "server/privacy/inventory.ts", READER];
+  // The backup names it in its list; a restore writes the database a person names (rulings).
+  const backup = "server/backup/backup.ts";
+  const allowed = ["server/audit.ts", "server/privacy/inventory.ts", READER, backup];
   const offenders = globSync("**/*.{ts,tsx}", { cwd: srcDir })
     .filter((f) => !/\.test\.tsx?$/.test(f) && !allowed.includes(f))
     .filter((f) => readFileSync(resolve(srcDir, f), "utf8").includes("audit_logs"));

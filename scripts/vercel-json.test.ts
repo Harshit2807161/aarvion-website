@@ -18,6 +18,7 @@ const CRONS = [
   { path: "/api/cron/notify", schedule: "* * * * *" },
   { path: "/api/cron/sweep", schedule: "23 * * * *" },
   { path: "/api/cron/retention", schedule: "41 2 * * *" },
+  { path: "/api/cron/backup", schedule: "7 * * * *" },
 ];
 
 describe("vercel.json", () => {

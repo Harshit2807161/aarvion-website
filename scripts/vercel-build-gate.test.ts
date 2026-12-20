@@ -30,6 +30,8 @@ const GOOD_PROD: Record<string, string> = {
   PAYMENTS_PROVIDER: "none",
   FILE_STORE: "blob",
   BLOB_READ_WRITE_TOKEN: TOKEN,
+  BACKUP_KEY: Buffer.alloc(32, 7).toString("base64"),
+  BACKUP_BLOB_READ_WRITE_TOKEN: TOKEN,
 };
 /** The config-side keys the real repo still fails today (see GOOD_PROD). */
 const CONFIG_KEYS: string[] = [];
