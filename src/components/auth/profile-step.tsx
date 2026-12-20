@@ -126,6 +126,7 @@ export function ProfileStep({
     const after = loginReducer(next, fail);
     dispatch(fail);
     if (after.step === "profile" && after.fieldErrors.name) focus(ids.name);
+    if (after.step === "id") focus(`${p}-email`); // phone_codes_off: the email field says why
     const message = liveProfileMessage(after, t) ?? liveCodeMessage(after, t);
     if (message) announce(message);
   }

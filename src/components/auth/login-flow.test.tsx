@@ -746,3 +746,15 @@ describe("LoginFlow: SMS off (SMS_PROVIDER=none)", () => {
     expect(container.textContent).not.toMatch(/SMS|98765/);
   });
 });
+
+describe("LoginFlow: a page from before SMS was turned off", () => {
+  it("a refused phone code opens the email field with words that say to use it", async () => {
+    reply(SEND, { status: 403, body: { error: "phone_codes_off" } });
+    await toCodeStep();
+    const email = screen.getByLabelText(LOGIN_COPY.emailLabel);
+    expect(email).toHaveValue("");
+    expect(screen.getByRole("alert")).toHaveTextContent(LOGIN_COPY.phoneCodesOff);
+    expect(screen.queryByText(LOGIN_COPY.network)).toBeNull();
+    expect(email).toHaveFocus();
+  });
+});

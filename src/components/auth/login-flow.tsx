@@ -204,7 +204,7 @@ export function LoginFlow({
       now: Date.now(),
       emailOnly: !smsOffered,
     });
-    focusNext.current = idInput(state.channel);
+    focusNext.current = idInput(r.error === "phone_codes_off" ? "email" : state.channel);
   }
 
   return (

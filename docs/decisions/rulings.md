@@ -978,6 +978,9 @@ Copied from the Phase H execution ledger ([phase-h-ledger.md](phase-h-ledger.md)
 - **An SMS queued before SMS is turned off is skipped (`no_channel`), and staff cannot resend one (409 `sms_off`) (2026-12-19).** Cost if wrong: one condition each.
 - **The account page hides the mobile row, even for an account that has a verified phone (2026-12-19).** It can neither sign in nor be changed; the number stays stored and returns with SMS. Cost if wrong: one condition.
 - **`POLICY_VERSION` does not move with the switch (2026-12-19).** The terms and privacy policy name SMS and MSG91 only while SMS is on; whoever turns it on decides whether to bump it (the SMS runbook, step 5). People who opted in to news "by email" while SMS was off did not agree to SMS news. Cost if wrong: one date.
+- **A marketing opt-in records the channels it offered (2026-12-20).** `consents.marketing.channels` is `["email"]` for an opt-in given while SMS is off and `["sms", "email"]` otherwise; an opt-out records none. Senders read `marketingChannelsOf` (`src/server/account/marketing.ts`), never `optedIn` alone, so an email-only opt-in never becomes SMS news when SMS is turned on. An opt-in stored without `channels` predates this and was given to "by SMS and email", its only wording; no production data had the email-only wording before this. Cost if wrong: one field.
+- **`pnpm staff grant` refuses a staff role for a phone number while SMS is off (`phone_sign_in_off`) (2026-12-20).** A phone cannot sign in then, so the grant could never be used; demoting to `customer` still works. Cost if wrong: one condition.
+
 
 ## Hourly encrypted database backup (2026-12-19)
 

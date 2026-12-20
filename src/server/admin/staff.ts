@@ -24,6 +24,7 @@ import {
   type UserStatus,
 } from "../auth/users.ts";
 import { getDb } from "../db/client.ts";
+import { smsOffered } from "../notifications/sms-config.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { STAFF_NAME_FALLBACK } from "./guard.ts";
 
@@ -106,7 +107,8 @@ const target = (user: UserDoc) => ({ type: "user", id: user._id.toHexString() })
  * Sets the role of the user with this identifier, creating them (as an unverified customer) if
  * unknown, and with `profile` replaces their staff profile. Appends `staff.role` (and
  * `staff.profile` with a profile). A role change revokes the user's sessions after the commit,
- * so the new role needs a fresh sign-in. Refuses to demote the last active admin.
+ * so the new role needs a fresh sign-in. Refuses to demote the last active admin, and a staff role
+ * for a phone number while SMS is off (`phone_sign_in_off`: grant by email; demoting is allowed).
  */
 export async function grantStaff(i: {
   identifier: string;
@@ -115,10 +117,14 @@ export async function grantStaff(i: {
   now: Date;
 }): Promise<
   | { ok: true; userId: string; created: boolean }
-  | { ok: false; error: "bad_identifier" | "last_admin" }
+  | { ok: false; error: "bad_identifier" | "last_admin" | "phone_sign_in_off" }
 > {
   const id = parseStaffIdentifier(i.identifier);
   if (!id) return { ok: false, error: "bad_identifier" };
+  // While SMS is off a phone cannot sign in, so a staff role on one could never be used.
+  if (id.channel === "phone" && i.role !== "customer" && !smsOffered()) {
+    return { ok: false, error: "phone_sign_in_off" };
+  }
   const profile = i.profile && StaffProfileInput.parse(i.profile);
   const done = await run(async (session) => {
     const { user, created } = await upsertUserByIdentifier(id, i.now, { session });

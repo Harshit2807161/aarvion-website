@@ -98,7 +98,12 @@ export type LoginEvent =
   | {
       type: "sendFail";
       error:
-        "invalid_identifier" | "resend_cooldown" | "rate_limited" | "delivery_failed" | "network";
+        | "invalid_identifier"
+        | "resend_cooldown"
+        | "rate_limited"
+        | "delivery_failed"
+        | "phone_codes_off"
+        | "network";
       retryAfterSec?: number;
       now: number;
       /** SMS is off: a failed delivery must not suggest the mobile number instead. */
@@ -108,7 +113,13 @@ export type LoginEvent =
   | { type: "verifyOk"; isNewUser: boolean }
   | {
       type: "verifyFail";
-      error: "invalid_code" | "too_many_attempts" | "rate_limited" | "signup_required" | "network";
+      error:
+        | "invalid_code"
+        | "too_many_attempts"
+        | "rate_limited"
+        | "signup_required"
+        | "phone_codes_off"
+        | "network";
       retryAfterSec?: number;
       now: number;
       code: string;
@@ -167,6 +178,14 @@ function sendFailMessage(channel: Channel, e: Extract<LoginEvent, { type: "sendF
   }
 }
 
+/**
+ * The server refused a phone code because SMS is off (403 `phone_codes_off`), as on a page loaded
+ * before the switch: back to an empty email field that says to sign in with an email.
+ */
+function phoneCodesOff(): LoginState {
+  return { step: "id", channel: "email", raw: "", error: LOGIN_COPY.phoneCodesOff, busy: false };
+}
+
 type CodeState = Extract<LoginState, { step: "code" }>;
 type ProfileState = Extract<LoginState, { step: "profile" }>;
 
@@ -218,6 +237,8 @@ function reduceVerifyFail(
   const what = s.channel === "phone" ? "number" : "email";
   const lockMs = wholeSec(e.retryAfterSec) === null ? FALLBACK_LOCK_MS : e.retryAfterSec! * 1000;
   switch (e.error) {
+    case "phone_codes_off":
+      return phoneCodesOff();
     case "network":
       // The sign-in may have worked; the UI checks the session before showing an error.
       return { ...s, busy: true, error: null, sessionCheck: true };
@@ -286,6 +307,7 @@ export function loginReducer(s: LoginState, e: LoginEvent): LoginState {
       }
       case "sendFail": {
         if (!s.busy) return s;
+        if (e.error === "phone_codes_off") return phoneCodesOff();
         if (e.error === "resend_cooldown") {
           // The server sent this identifier a code under 30 s ago and sent none now: go to the
           // code step, which says the earlier code is the one to use (it may already be used, as
@@ -336,6 +358,7 @@ export function loginReducer(s: LoginState, e: LoginEvent): LoginState {
         };
       case "sendFail": {
         if (!s.busy || s.sessionCheck) return s;
+        if (e.error === "phone_codes_off") return phoneCodesOff();
         // The failed delivery deleted the held code on the server: nothing left to verify.
         if (e.error === "delivery_failed") return idFrom(s, sendFailMessage(s.channel, e));
         const waits = e.error === "rate_limited" || e.error === "resend_cooldown";

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { NotificationsPanel } from "@/components/admin/notifications-panel";
 import { ADMIN_COPY } from "@/components/admin/admin-copy";
+import { smsOffered } from "@/server/notifications/sms-config";
 
 export const metadata: Metadata = { title: "Messages" };
 
@@ -14,7 +15,7 @@ export default function AdminNotificationsPage() {
           <p>{ADMIN_COPY.messages.sub}</p>
         </div>
       </div>
-      <NotificationsPanel kind="dead" />
+      <NotificationsPanel kind="dead" smsOffered={smsOffered()} />
     </>
   );
 }
