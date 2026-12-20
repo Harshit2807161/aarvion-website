@@ -58,8 +58,8 @@ type TileImage = Pick<ProductImage, "src" | "width" | "height">;
  */
 export const TILE_ART: Readonly<Record<string, TileImage & { from: string }>> = {
   "sysnet-ultra": {
-    src: "/tiles/sysnet-ultra-upright-8fb44dce.webp",
-    width: 383,
+    src: "/tiles/sysnet-ultra-upright-3ff99454.webp",
+    width: 391,
     height: 420,
     from: "/products/sysnet-ultra/cutout-0d2f6619.webp",
   },

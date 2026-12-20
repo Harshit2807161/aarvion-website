@@ -73,6 +73,7 @@ bottom use commit SHAs.
 
 ### Fixed
 
+- The Sysnet Ultra bottle in the Eye care banner and tile stands upright like its box (#560)
 - Banner and tile pictures are named by their content, so a changed one shows at once: browsers and the image optimiser kept serving the old Eye care banner under the same name (#559)
 - The Eye care category tile draws its packs upright, like the banner (`public/tiles/`, `tileImage`); a photo staff change is shown as it is (#558)
 - The store's full address is back in the footer, contact, complaints, terms and privacy pages; category tiles name two brands at most and no text or arrow sits on a pack (two columns up to 1100 px); the Eye care banner's cartons stand upright, squared up from the owner's photos (#557)
