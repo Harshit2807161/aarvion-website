@@ -350,12 +350,12 @@ describe("sign-up on OTP verify", () => {
     expect(after?.consents?.marketing).toEqual({ optedIn: false, at: T });
   });
 
-  it("stores a new user's marketing opt-in as given", async () => {
+  it("stores a new user's marketing opt-in as given, with the channels it offered", async () => {
     const identifier = "meera@example.com";
     const signup = { ...SIGNUP, name: "Meera Iyer", marketing: true };
     expect((await verify(await sendAndRead(identifier), { identifier, signup })).status).toBe(200);
     const user = await (await users()).findOne({ email: identifier });
-    expect(user?.consents?.marketing).toEqual({ optedIn: true, at: T });
+    expect(user?.consents?.marketing).toEqual({ optedIn: true, at: T, channels: ["sms", "email"] });
   });
 
   // The full name matrix is the SignupInput unit table (src/server/auth/login.test.ts).
