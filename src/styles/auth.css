@@ -54,7 +54,7 @@
 /* "Continue with Google": Google's light button (white, #747775 edge, #1f1f1f text, the colour G); a pill like ours, as tall as .btn-lg. */
 .google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; padding: 0 12px; border: 1px solid #747775; border-radius: 999px; background: #fff; color: #1f1f1f; font: 500 1rem/1.25 var(--font-sans); text-decoration: none; }
 .google-btn img { flex: none; }
-@media (hover: hover) and (pointer: fine) { .google-btn:hover { background: #f8faf9; } }
+@media (hover: hover) and (pointer: fine) { .google-btn:hover { background: var(--color-neutral-50); } }
 .google-btn:focus-visible { outline: 3px solid var(--color-forest-700); outline-offset: 2px; }
 /* The plain "or" between Google and the email code, on a hairline. */
 .auth-or { display: flex; align-items: center; gap: 12px; color: var(--color-text-muted); font-size: var(--text-sm); }
