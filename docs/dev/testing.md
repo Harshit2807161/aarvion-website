@@ -200,6 +200,9 @@ Helpers in `tests/helpers/`:
   what specs send as the cron Bearer (`runNotifyCron` in `e2e/helpers/outbox.ts`); a value already
   in your shell wins, so when you reuse a server you started earlier, start it and the run with the
   same `CRON_SECRET`.
+- A second server on `E2E_PORT` + 1 serves the same build with `SMS_PROVIDER=none`, for
+  `e2e/sms-off.spec.ts` alone (the /login card and the code routes; static pages keep the build's
+  SMS-on wording, so component tests cover those).
 - It needs Mongo at `MONGODB_URI` (default: the local replica set):
   `pnpm db:up && MONGODB_DB=aarvion_e2e pnpm db:indexes && pnpm test:e2e` (not verified here).
 - Write specs in `e2e/`. Send same-origin POSTs from the page (`page.evaluate(() => fetch(…))`)
