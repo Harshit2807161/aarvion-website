@@ -26,7 +26,7 @@ reopened.
 | --- | --- |
 | `pr-title` | Conventional Commit title (`amannn/action-semantic-pull-request@v6`); types `feat fix refactor test docs chore perf ci build` |
 | `branch-name` | `^(feat\|fix\|chore\|ci\|test\|docs\|refactor\|perf\|build)/[a-z0-9-]+$`; `dependabot/**` allowed |
-| `pr-size` | `scripts/pr-size.ts` against `origin/<base>`; fails over 800 changed lines |
+| `pr-size` | `scripts/pr-size.ts` against `origin/<base>`; fails over 1000 changed lines |
 
 **Lighthouse (`lighthouse-preview.yml` then `lighthouse.yml`, H14)** runs Lighthouse (mobile preset,
 3 runs, median) on six URLs of a successful Vercel Preview. It is **not a required check yet** and
@@ -153,7 +153,7 @@ Everything else counts, including `docs/dev/**`, `docs/plan/**`, `AGENTS.md`, `C
 it would not be counted. **Every PR must pass it, docs included** (owner, 2026-11-18, when the
 1,740-line docs PR #47 was split; recorded in `docs/decisions/rulings.md`).
 Earlier phases treated it as advisory and let a few PRs land over 400 by ruling
-(`docs/decisions/phase-ca-ledger.md`); that no longer applies. A PR over 800 is split along
+(`docs/decisions/phase-ca-ledger.md`); that no longer applies. A PR over 1000 is split along
 commit or file seams into PRs cut fresh from `origin/main` (with cherry-picks or
 `git checkout <branch> -- <paths>`). Tests are never dropped to fit, and the guard is never
 changed to pass.
