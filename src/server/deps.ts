@@ -18,8 +18,9 @@ import { createMsg91Sms } from "./providers/msg91-sms.ts";
 import { createResendEmail } from "./providers/resend-email.ts";
 import { isTestSender } from "./notifications/sendable.ts";
 import { nonePayments } from "./providers/none-payments.ts";
+import { noneSms } from "./providers/none-sms.ts";
 import { createRazorpay } from "./providers/razorpay.ts";
-import type { Deps, GoogleProvider, PaymentGateway } from "./providers/types.ts";
+import type { Deps, GoogleProvider, PaymentGateway, SmsProvider } from "./providers/types.ts";
 
 export type { Deps } from "./providers/types.ts";
 export { readOutbox, type OutboxMessage } from "./providers/outbox.ts";
@@ -73,6 +74,18 @@ function createGoogleProvider(env: Env): GoogleProvider | null {
   return env.GOOGLE_SIGN_IN_FAKE === "1" ? createFakeGoogle() : null;
 }
 
+/** The SMS provider for SMS_PROVIDER. `none` is not a mock: production may run with SMS off. */
+function createSms(env: Env): SmsProvider {
+  switch (env.SMS_PROVIDER) {
+    case "none":
+      return noneSms;
+    case "msg91":
+      return createMsg91Sms(requireMsg91Config(env));
+    case "mock":
+      return mockSms;
+  }
+}
+
 function build(): Deps {
   const env = getEnv();
   // The file store is not in this eager check: it resolves on first use and refuses dev stores
@@ -97,7 +110,7 @@ function build(): Deps {
     }
   }
 
-  const sms = env.SMS_PROVIDER === "msg91" ? createMsg91Sms(requireMsg91Config(env)) : mockSms;
+  const sms = createSms(env);
   let email = mockEmail;
   if (env.EMAIL_PROVIDER === "resend") {
     const cfg = requireResendConfig(env);

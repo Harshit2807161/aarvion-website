@@ -117,7 +117,9 @@ function ChannelRows({
   userId,
   onChanged,
   onSignedOut,
+  smsOffered,
 }: {
+  smsOffered: boolean;
   profile: ProfileView;
   userId: string;
   onChanged: (profile: ProfileView) => void;
@@ -136,31 +138,35 @@ function ChannelRows({
         </h3>
       </div>
       <div className="rows">
-        <ChannelRow
-          kind="mobile"
-          onOpenChange={track("mobile")}
-          yieldTo={openRow === "email"}
-          value={profile.phone?.value ?? null}
-          userId={userId}
-          onChanged={onChanged}
-          onSignedOut={onSignedOut}
-        />
+        {smsOffered ? (
+          <ChannelRow
+            kind="mobile"
+            onOpenChange={track("mobile")}
+            yieldTo={openRow === "email"}
+            value={profile.phone?.value ?? null}
+            userId={userId}
+            onChanged={onChanged}
+            onSignedOut={onSignedOut}
+          />
+        ) : null}
         <ChannelRow
           kind="email"
           onOpenChange={track("email")}
           yieldTo={openRow === "mobile"}
           value={profile.email?.value ?? null}
+          smsOffered={smsOffered}
           userId={userId}
           onChanged={onChanged}
           onSignedOut={onSignedOut}
         />
       </div>
-      <p className="small muted">{C.channelsNote}</p>
+      <p className="small muted">{smsOffered ? C.channelsNote : C.channelsNoteEmail}</p>
     </section>
   );
 }
 
-export function ProfilePage() {
+/** `smsOffered` false (SMS is off): no mobile row, since a phone can neither sign in nor be added. */
+export function ProfilePage({ smsOffered = true }: { smsOffered?: boolean }) {
   const { view, update, retry, signedOut } = useAccountView(readProfile, IDS);
 
   if (view.kind === "loading") return <ProfileLoading />;
@@ -191,6 +197,7 @@ export function ProfilePage() {
         profile={view.data}
         userId={view.userId}
         onChanged={applyProfile}
+        smsOffered={smsOffered}
         onSignedOut={signedOut}
       />
     </>

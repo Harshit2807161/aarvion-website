@@ -89,7 +89,7 @@ describe("UploadPanel", () => {
     // the listener itself, so the event is never sent before anyone hears it (the old flake).
     const listen = vi.spyOn(window, "addEventListener");
     try {
-      render(<UploadPanel onUploaded={vi.fn()} onCancel={vi.fn()} />);
+      render(<UploadPanel onUploaded={vi.fn()} onCancel={vi.fn()} smsOffered={false} />);
       await screen.findByRole("button", { name: "stub send" });
       await waitFor(() => expect(listen).toHaveBeenCalledWith(LOGIN_EVENT, expect.any(Function)));
     } finally {
@@ -104,9 +104,11 @@ describe("UploadPanel", () => {
     // Stays on the page after signing in (no `next`), and focus returns to Send on close.
     const props = dialogProps.mock.calls.at(-1)![0] as {
       next?: string;
+      smsOffered?: boolean;
       returnFocusTo: { current: HTMLElement | null };
     };
     expect(props.next).toBeUndefined();
+    expect(props.smsOffered).toBe(false);
     expect(props.returnFocusTo.current).toBe(document.getElementById("rx-send"));
   });
 

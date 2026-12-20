@@ -28,6 +28,7 @@ import {
 } from "./outbox.ts";
 import { NOTIFY_RATE, SEND_BATCH, STALE_AFTER_MS, retryAt, verifiedDestination } from "./rules.ts";
 import { assertSendable } from "./sendable.ts";
+import { smsOffered } from "./sms-config.ts";
 import {
   DEV_ENQUIRY_INBOX,
   renderEmail,
@@ -157,6 +158,8 @@ async function decideOrder(
   deps: ReturnType<typeof getDeps>,
   now: Date,
 ): Promise<Decision> {
+  // Queued before SMS was turned off: no channel carries it now.
+  if (msg.channel === "sms" && !smsOffered()) return SKIPPED_NO_CHANNEL;
   const user = await findUserById(msg.userId);
   const to = user ? verifiedDestination(user, msg.channel) : null;
   if (!to) return SKIPPED_NO_CHANNEL;
@@ -233,7 +236,8 @@ const COUNTER: Record<SettleOutcome["kind"], keyof Omit<SendCounts, "recovered">
  * 1. created `STALE_AFTER_MS` (48 h) ago or more: `dead` `stale`;
  * 2. `assertSendable` refuses (a mock or the Resend test sender where mocks are forbidden): `defer`
  *    `MOCK_DEFER_MS` with `mock_in_production`, so it is never `sent` and waits for a fixed config;
- * 3. no user, or no verified destination on that channel: `skipped` `no_channel`;
+ * 3. an SMS while SMS is off, no user, or no verified destination on that channel: `skipped`
+ *    `no_channel`;
  * 4. over `notify:user:<id>:<channel>` (10 per hour): `defer` to the window's reset;
  * 5. send (email with `idempotencyKey` = `dedupeKey`), then `sent` with `toMasked`, or the failure
  *    as `onFailure` decides.

@@ -80,9 +80,11 @@ type ShipErrors = { courier?: string; awb?: string; tracking?: string };
 export function OrderActionForm({
   order,
   onResult,
+  smsOffered = true,
 }: {
   order: StaffOrderView;
   onResult: (r: ActionResult) => void;
+  smsOffered?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState<Open>(null);
@@ -295,7 +297,7 @@ export function OrderActionForm({
                   onChange={(e) => setTracking(e.target.value)}
                 />
                 <span className="hint" id={`${id}-url-h`}>
-                  {COPY.shipForm.trackingHint}
+                  {smsOffered ? COPY.shipForm.trackingHint : COPY.shipForm.trackingHintEmail}
                 </span>
                 <span
                   className="err"

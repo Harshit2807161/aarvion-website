@@ -2,11 +2,7 @@ import { z } from "zod";
 import { appendAudit } from "../audit.ts";
 import type { AuthContext } from "../auth/guards.ts";
 import { deliverOtp } from "../auth/deliver.ts";
-import {
-  normalizeIdentifier,
-  identifierKey,
-  type Channel,
-} from "../auth/identifier.ts";
+import { normalizeIdentifier, identifierKey, type Channel } from "../auth/identifier.ts";
 import {
   OTP_SEND_LIMITS,
   OTP_VERIFY_IP_LIMIT,
@@ -25,6 +21,7 @@ import { setVerifiedIdentifier, type UserDoc } from "../auth/users.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { HttpError } from "../http.ts";
 import { log } from "../log.ts";
+import { assertCodesOffered } from "../notifications/sms-config.ts";
 import { hitRateLimit, peekRateLimit } from "../security/rate-limit.ts";
 import { getProfile, type ProfileView } from "./profile.ts";
 
@@ -94,6 +91,7 @@ export async function sendChannelCode(i: {
   ipBucket: string;
   now: Date;
 }): Promise<SendChannelResult> {
+  assertCodesOffered(i.channel);
   const { user } = i.auth;
   const id = normalizeIdentifier(i.channel, i.identifier);
   if (!id) return { ok: false, error: "invalid_identifier" };
@@ -159,6 +157,7 @@ export async function verifyChannelCode(i: {
   ipBucket: string;
   now: Date;
 }): Promise<VerifyChannelResult> {
+  assertCodesOffered(i.channel);
   const id = normalizeIdentifier(i.channel, i.identifier);
   if (!id) return { ok: false, error: "invalid_code" };
   const { user, session } = i.auth;
