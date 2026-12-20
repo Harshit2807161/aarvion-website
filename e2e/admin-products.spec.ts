@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { MongoClient } from "mongodb";
 import { collectConsoleErrors } from "./helpers/console";
 import { signInByApi } from "./helpers/rx-api";
@@ -41,6 +41,20 @@ async function signInAdmin(page: Page, baseURL: string) {
   await signInByApi(page.request, origin, ip, email);
 }
 
+/** The dialog's middle is the viewport's middle (the reset's `margin: 0` put it in the corner). */
+async function expectCentred(page: Page, dialog: Locator) {
+  const { width, height } = page.viewportSize()!;
+  await expect
+    .poll(async () => {
+      const b = (await dialog.boundingBox())!;
+      return Math.max(
+        Math.abs(b.x + b.width / 2 - width / 2),
+        Math.abs(b.y + b.height / 2 - height / 2),
+      );
+    })
+    .toBeLessThanOrEqual(1);
+}
+
 test("the products page: filters, the hide question, the edit panel, Escape and a refused edit", async ({
   page,
   baseURL,
@@ -57,6 +71,9 @@ test("the products page: filters, the hide question, the edit panel, Escape and 
   // Product rows are the focusable ones; the "No products match" row is not a product.
   const products = page.locator("tbody tr[tabindex]");
   const total = await products.count();
+  // The photo has its full size: the table's narrow first column once shrank it to nothing.
+  const photo = (await products.first().locator("img.thumb").boundingBox())!;
+  expect([photo.width, photo.height]).toEqual([36, 36]);
 
   // "Needs photo swap" narrows the list and says how many.
   const swap = page.getByRole("button", { name: /Needs photo swap/ });
@@ -79,6 +96,7 @@ test("the products page: filters, the hide question, the edit panel, Escape and 
   await sw.click();
   const ask = page.getByRole("dialog", { name: `Hide ${name} from the store?` });
   await expect(ask).toBeVisible();
+  await expectCentred(page, ask);
   await page.keyboard.press("Escape");
   await expect(ask).toBeHidden();
   await expect(sw).toBeFocused();
@@ -97,6 +115,7 @@ test("the products page: filters, the hide question, the edit panel, Escape and 
     name: /^Change MRP from .* That is more than 25%\.$/,
   });
   await expect(confirm).toBeVisible();
+  await expectCentred(page, confirm);
   await confirm.getByRole("button", { name: "Go back" }).click();
   await expect(confirm).toBeHidden();
   await mrp.fill(original);
