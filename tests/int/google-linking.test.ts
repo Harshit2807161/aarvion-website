@@ -155,6 +155,18 @@ describe("an account that already has a Google account", () => {
 });
 
 describe("races", () => {
+  it("one Google account in two tabs after one store account: both are signed in", async () => {
+    const user = await account(gmail.email);
+    const tabs = [googleBrowser("203.0.113.1"), googleBrowser("203.0.113.2")];
+    for (let run = 0; run < 5; run++) {
+      await (await users()).updateOne({ _id: user._id }, { $unset: { googleSub: "" } });
+      await Promise.all(tabs.map((t) => t.start()));
+      const to = await Promise.all(tabs.map((t) => t.back(gmail)));
+      expect(to.map(where)).toEqual(["/", "/"]);
+    }
+    expect((await byEmail(gmail.email))?.googleSub).toBe("g-asha");
+  });
+
   it("two Google accounts after one store account: exactly one is tied", async () => {
     await account(gmail.email);
     const [a, b] = [googleBrowser("203.0.113.1"), googleBrowser("203.0.113.2")];
