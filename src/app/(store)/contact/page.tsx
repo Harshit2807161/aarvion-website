@@ -13,9 +13,9 @@ const SUB = "How to reach Aarvion Pharmaceuticals.";
 
 export const metadata = legalMetadata("Contact", SUB);
 
-/** /contact: customer care, the licence and GSTIN, and where to complain. No postal address. */
+/** /contact: customer care, the address, the licence and GSTIN, and where to complain. */
 export default function ContactPage() {
-  const { storeName, city } = SITE_CONFIG;
+  const { storeName, address } = SITE_CONFIG;
   return (
     <LegalPage title="Contact" sub={SUB}>
       <LegalSection title="Customer care">
@@ -25,7 +25,7 @@ export default function ContactPage() {
 
       <LegalSection title="Who you are buying from">
         <p>
-          {storeName}, {city}
+          {storeName}, {address.join(" ")}
         </p>
         <LegalDetails />
       </LegalSection>

@@ -17,12 +17,8 @@ function customerCare(): string | null {
   return care?.phone?.trim() && care.email?.trim() ? `${care.phone}, ${care.email}` : null;
 }
 
-/**
- * The marketer as the packs print it, a Legal Metrology declaration. Product pages only: the owner
- * shows no business address elsewhere, so it is not in SITE_CONFIG.
- */
-const MARKETER =
-  "Aarvion Pharmaceuticals, Plot No. 70, Second Floor, Functional Industrial Estate, Patparganj, New Delhi 110092";
+/** The marketer as the packs print it, a Legal Metrology declaration: the name and the address on one line. */
+const MARKETER = `${SITE_CONFIG.storeName}, ${SITE_CONFIG.address.join(" ")}`;
 
 /**
  * The Legal Metrology declarations every product page shows, as one definition list. A fact the

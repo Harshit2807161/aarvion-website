@@ -2,8 +2,7 @@
  * Site identity and the legal facts the owner supplied (2026-12-19). Pure data and pure
  * functions: no env reads and no import-time throws, so client and server code may import it.
  *
- * By the owner's decision the site names no pharmacist, grievance officer or registered business
- * name and address: add no fields for them. A fact set to `null` renders as LEGAL_PLACEHOLDER and
+ * By the owner's decision the site names no pharmacist or grievance officer: add no fields for them. A fact set to `null` renders as LEGAL_PLACEHOLDER and
  * the production gate (assertLegalConfigComplete, the H4 hook) refuses to ship.
  */
 export const LEGAL_PLACEHOLDER = "To be added";
@@ -12,9 +11,10 @@ export const LEGAL_PLACEHOLDER = "To be added";
 export const POLICY_VERSION = "2026-12-20";
 
 export type SiteConfig = {
-  /** The name the store trades under, as printed on the packs. Not the registered business name. */
+  /** The name the store trades under, as printed on the packs. */
   storeName: string;
-  city: string;
+  /** The store's address, as on the packs, one entry per printed line (owner, 2026-12-19). */
+  address: readonly string[];
   copyrightYear: number;
   drugLicenceNumbers: readonly string[] | null;
   gstin: string | null;
@@ -29,7 +29,10 @@ export type SiteConfig = {
 
 export const SITE_CONFIG: SiteConfig = {
   storeName: "Aarvion Pharmaceuticals",
-  city: "New Delhi",
+  address: [
+    "Plot No. 70, Second Floor, Functional Industrial Estate,",
+    "Patparganj, New Delhi 110092",
+  ],
   copyrightYear: 2026,
   drugLicenceNumbers: ["WLF21B2025DL000397"],
   gstin: "07AROPK1998E1ZD",

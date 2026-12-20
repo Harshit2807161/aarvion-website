@@ -23,7 +23,10 @@ describe("SITE_CONFIG", () => {
   it("holds the legal facts the owner supplied on 2026-12-19", () => {
     expect(SITE_CONFIG).toEqual({
       storeName: "Aarvion Pharmaceuticals",
-      city: "New Delhi",
+      address: [
+        "Plot No. 70, Second Floor, Functional Industrial Estate,",
+        "Patparganj, New Delhi 110092",
+      ],
       copyrightYear: 2026,
       drugLicenceNumbers: ["WLF21B2025DL000397"],
       gstin: "07AROPK1998E1ZD",
@@ -37,8 +40,8 @@ describe("SITE_CONFIG", () => {
     expect(POLICY_VERSION).toBe("2026-12-20");
   });
 
-  it("holds no pharmacist, grievance officer, registered name or address (owner decision)", () => {
-    expect(Object.keys(SITE_CONFIG).join(" ")).not.toMatch(/pharmacist|grievance|legal|address/i);
+  it("holds no pharmacist or grievance officer (owner decision)", () => {
+    expect(Object.keys(SITE_CONFIG).join(" ")).not.toMatch(/pharmacist|grievance/i);
   });
 });
 

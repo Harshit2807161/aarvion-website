@@ -1,6 +1,5 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { SITE_CONFIG } from "@/config/site";
 import { findClaims } from "../../../tests/helpers/claims";
 import { OrderingSteps } from "./ordering-steps";
 
@@ -57,7 +56,7 @@ describe("OrderingSteps (static composition, C3)", () => {
     const c = setup();
     expect(c.querySelector(".label-fee dd")?.textContent).toBe("₹0");
     const dds = [...c.querySelectorAll(".label dd")].map((d) => d.textContent);
-    expect(dds).toContain(`${SITE_CONFIG.storeName}, ${SITE_CONFIG.city}`);
+    expect(dds).toContain("Aarvion Pharmaceuticals, Patparganj, New Delhi 110092");
   });
 
   it("carries the film attributes the engine reads", () => {

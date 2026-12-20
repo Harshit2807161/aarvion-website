@@ -22,13 +22,13 @@ export const metadata = legalMetadata("Privacy policy", SUB);
  * substance.
  */
 export default function PrivacyPage() {
-  const { storeName, city } = SITE_CONFIG;
+  const { storeName, address } = SITE_CONFIG;
   return (
     <LegalPage title="Privacy policy" sub={SUB}>
       <LegalSection title="Who we are">
         <p>
-          The Aarvion store is run by {storeName}, {city}. In this policy, “Aarvion”, “we” and “us”
-          mean {storeName}.
+          The Aarvion store is run by {storeName}, {address.join(" ")}. In this policy, “Aarvion”,
+          “we” and “us” mean {storeName}.
         </p>
         <LegalDetails />
       </LegalSection>

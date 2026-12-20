@@ -21,14 +21,15 @@ export const metadata = legalMetadata("Terms of use", SUB);
  * claim about the catalogue [C25]. Bump POLICY_VERSION when the copy changes in substance.
  */
 export default function TermsPage() {
-  const { storeName, city } = SITE_CONFIG;
+  const { storeName, address } = SITE_CONFIG;
   const onlinePayments = onlinePaymentsOffered();
   return (
     <LegalPage title="Terms of use" sub={SUB}>
       <LegalSection title="About these terms">
         <p>
           These terms apply when you use the Aarvion store and order medicines from it. The store is
-          run by {storeName}, {city}. In these terms, “Aarvion”, “we” and “us” mean {storeName}.
+          run by {storeName}, {address.join(" ")}. In these terms, “Aarvion”, “we” and “us” mean{" "}
+          {storeName}.
         </p>
         <LegalDetails />
         <p>
