@@ -1,7 +1,8 @@
 import { orderForShelf } from "@/server/catalogue/order";
 import type { PublicProduct } from "@/server/catalogue/queries";
 import type { Category, CategorySlug } from "@/server/catalogue/schema";
-import { categoryAnchor, shortName } from "./display";
+import type { ProductImage } from "@/server/catalogue/schema";
+import { categoryAnchor, pocketImage, shortName } from "./display";
 
 // What the home page's "Shop by category" bento needs, computed from the cached catalogue reads.
 // Pure and client-safe: only `catalogue/order` is imported at runtime from src/server.
@@ -46,6 +47,40 @@ export const BENTO_LAYOUT = {
   orthopaedics: { tile: "tile-more", art: ["imecal-xt"] },
   urology: { tile: "tile-more", art: ["silonice-d8"] },
 } as const satisfies Partial<Record<CategorySlug, { tile: string; art: readonly string[] }>>;
+
+/** Tile art is decorative (alt ""), so it carries no alt text. */
+type TileImage = Pick<ProductImage, "src" | "width" | "height">;
+
+/**
+ * The Eye care tile's packs, squared up: their photos were taken from above, so the cartons lean
+ * (owner, 2026-12-19). Made from the cutout named in `from` by scripts/composite_store_banners.py.
+ */
+export const TILE_ART: Readonly<Record<string, TileImage & { from: string }>> = {
+  "sysnet-ultra": {
+    src: "/tiles/sysnet-ultra-upright.webp",
+    width: 383,
+    height: 420,
+    from: "/products/sysnet-ultra/cutout-0d2f6619.webp",
+  },
+  "hyloage-pg": {
+    src: "/tiles/hyloage-pg-upright.webp",
+    width: 459,
+    height: 420,
+    from: "/products/hyloage-pg/cutout-bd026e8e.webp",
+  },
+  hyloage: {
+    src: "/tiles/hyloage-upright.webp",
+    width: 489,
+    height: 420,
+    from: "/products/hyloage/cutout-474047b0.webp",
+  },
+};
+
+/** A pack as its tile draws it: the upright picture, unless staff have since changed the photo it came from. */
+export function tileImage(p: Pick<PublicProduct, "slug" | "cutout" | "images">): TileImage {
+  const upright = TILE_ART[p.slug];
+  return upright && p.cutout?.src === upright.from ? upright : pocketImage(p);
+}
 
 export type BentoTile = {
   category: Category;

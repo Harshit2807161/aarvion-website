@@ -1,8 +1,8 @@
 import { Fragment } from "react";
 import { Icon } from "@/components/base/icon";
 import { ROUTES } from "@/config/routes";
-import { pocketImage, plural } from "@/lib/catalogue/display";
-import { bentoTiles, type HomeModel } from "@/lib/catalogue/home-model";
+import { plural } from "@/lib/catalogue/display";
+import { bentoTiles, tileImage, type HomeModel } from "@/lib/catalogue/home-model";
 
 /**
  * "Shop by category": the static composition of the home page's category act (spec C3), the
@@ -65,7 +65,7 @@ export function CategoryBento({ model }: { model: HomeModel }) {
                 </span>
                 <span className="tile-art" aria-hidden="true">
                   {t.art.map((p, n) => {
-                    const img = pocketImage(p);
+                    const img = tileImage(p);
                     return (
                       // eslint-disable-next-line @next/next/no-img-element -- pre-optimised, content-hashed webp
                       <img

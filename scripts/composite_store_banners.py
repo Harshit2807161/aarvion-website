@@ -7,6 +7,7 @@ Inputs  assets/banners/store/{sacuwin,eye,rx,delivery}-scene.png   (1792x768, no
         assets/products/cutout/<slug>.webp                        (transparent pack cutouts)
 Outputs design/prototype/assets/banners/<scene>-{1792,1280,m}.webp  + <file>.json provenance sidecars
         assets/banners/provenance/<scene>-{1792,m}.webp.json   (the sidecars of the two served crops)
+        public/tiles/<slug>-upright.webp                        (the eye packs alone, for the category tile)
         --review <dir>: full-size PNG composites with no crop, for inspection at 1:1
 
 Placement reuses the shadowed place() idea from scripts/composite_banners.py, with the shadow split in
@@ -31,6 +32,9 @@ OUT = ROOT / "design/prototype/assets/banners"
 # The site serves the 1792 and phone crops from public/banners/. Their sidecars name the Figma file and the
 # generator, so they are kept here and never copied into public/ (scripts/public-provenance.test.ts).
 PROVENANCE = ROOT / "assets/banners/provenance"
+# The same upright packs for the home's Eye care tile (TILE_ART in src/lib/catalogue/home-model.ts).
+TILES = ROOT / "public/tiles"
+TILE_H = 420  # drawn about 150px high, so sharp at 2x
 SCRIPT = "scripts/composite_store_banners.py"
 
 # Scene provenance, from assets/banners/store/PROVENANCE.md
@@ -271,6 +275,13 @@ for name, job in JOBS.items():
     mob = rgb.crop(mc).resize(MOB, Image.LANCZOS)
     f = OUT / f"{name}-m.webp"; q = fit(mob, f)
     sidecar(f, name, used, mc, mob.size, q); report.append((f.name, mob.size, f.stat().st_size, q))
+
+if not ONLY or ONLY == "eye":
+    TILES.mkdir(parents=True, exist_ok=True)
+    for slug in UPRIGHT:
+        p = cut(slug); p = p.resize((round(p.width * TILE_H / p.height), TILE_H), Image.LANCZOS)
+        f = TILES / f"{slug}-upright.webp"; p.save(f, "WEBP", quality=86, method=6)
+        report.append((f.name, p.size, f.stat().st_size, 86))
 
 for r in report:
     print(f"{r[0]:22} {r[1][0]}x{r[1][1]:<5} {r[2]/1024:6.1f} KB  q{r[3]}")

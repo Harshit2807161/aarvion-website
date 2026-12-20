@@ -74,6 +74,9 @@ and the inactive `bemptor-180` (Win2Age). This runbook replaces any of them with
    pnpm lint && pnpm typecheck && pnpm test:unit && pnpm test:int && pnpm build
    ```
 
+   The Eye care tile draws `hyloage`, `hyloage-pg` and `sysnet-ultra` upright from `public/tiles/`, made
+   by the same script as the banners: run it, then update `TILE_ART` (size and `from`) in
+   `src/lib/catalogue/home-model.ts`. Until then the tile shows the new photo as it is.
 7. Banners: if the product is in a banner (the Eye slide shows `hyloage`, `hyloage-pg` and
    `sysnet-ultra`), re-composite with
    `python3 -I scripts/composite_store_banners.py . --review <dir>` (Pillow; the scene PNGs in
