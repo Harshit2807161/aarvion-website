@@ -1012,3 +1012,7 @@ The owner's words: "also add google sign-in to the website directly, so either u
 - **The Google button uses Geist 500, not Google Sans (2026-12-20).** Google's guidelines name Google Sans Medium, which we cannot self-host; everything else follows them (white, the #747775 edge, #1F1F1F text, the standard colour G at 20px, "Continue with Google"). The G is served from `public/auth/`, so no Google host joins the CSP. Cost if wrong: a font swap if Google's review asks.
 - **Back from Google, a stop word is one sentence above the sign-in form, spoken through the one live region (2026-12-20).** A new customer Google proved goes straight to the usual sign-up step; any other address gets the email form filled in, and the code ties Google. Cost if wrong: copy only.
 - **The staff audit labels `account.channel_add` and `account.channel_change` read "Sign-in method added" and "Sign-in method changed" (2026-12-20).** They now cover Google as well as a phone or email. Cost if wrong: two strings.
+
+## Customer care without opening hours (owner, 2026-12-20)
+
+- **No opening hours are shown anywhere (owner, 2026-12-20; supersedes the "9 AM to 5 PM" care hours given on 2026-12-19).** The owner asked to remove them. `SITE_CONFIG.customerCare` holds the phone and email only, and `pendingLegalFields()` no longer needs hours. Cost if wrong: a customer may call outside working hours; adding a line back is one field and two components.

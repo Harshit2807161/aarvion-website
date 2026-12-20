@@ -89,11 +89,11 @@ describe("StoreFooter", () => {
     expect(facts).toEqual([
       ["Phone", "+91 99119 70955"],
       ["Email", "aarvionpharmaceuticals@gmail.com"],
-      ["Hours", "9 AM to 5 PM"],
       ["Drug licence no.", "WLF21B2025DL000397"],
       ["GSTIN", "07AROPK1998E1ZD"],
     ]);
     expect(container.textContent).not.toMatch(/grievance|registered pharmacist|retail licence/i);
+    expect(container.textContent).not.toMatch(/\bHours\b|9 AM|5 PM/);
   });
 
   it("offers cash on delivery only while online payments are off", () => {
@@ -122,13 +122,12 @@ describe("StoreFooter", () => {
       customerCare: {
         phone: "+91 11 0000 0000",
         email: "care@example.test",
-        hours: "9 AM to 5 PM",
       },
     };
     const { container } = render(<StoreFooter categories={categories} config={config} />);
     const dds = [...container.querySelectorAll("dd")].map((d) => d.textContent);
     expect(dds.join(" | ")).toBe(
-      "+91 11 0000 0000 | care@example.test | 9 AM to 5 PM | DL-20B-1, DL-21B-2 | 07AAAAA0000A1Z5",
+      "+91 11 0000 0000 | care@example.test | DL-20B-1, DL-21B-2 | 07AAAAA0000A1Z5",
     );
   });
 

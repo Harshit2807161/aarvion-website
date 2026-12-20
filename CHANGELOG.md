@@ -38,6 +38,7 @@ bottom use commit SHAs.
 
 ### Changed
 
+- Customer care no longer shows opening hours (owner, 2026-12-20): the footer, the contact, complaints, refunds and privacy pages and the bulk-order acknowledgement email give the phone and email only, and `SITE_CONFIG.customerCare` and the production gate no longer have or need `hours`. (#PR)
 - The test inbox (`/dev/outbox`, development and Preview only) opens in a browser as a readable page with the newest login code in large type; scripts still get JSON (#562)
 - The SMS registration runbook now follows the rules checked on 2026-12-19: one DLT portal, fee and documents, chain binding to MSG91, typed variables (numeric, alphanumeric, url) with MSG91's variable names and its own template id, the link and `shipped` (four variables) risks, parts with real values, and MSG91's IP security (error 418) on Vercel; `runbook.test.ts` keeps its table equal to `DLT_TEXT`. Proposed `shipped` wording is in `copy-approvals.md`. (#561)
 - Docs: the handoff and the final-pass page say what was merged, checked and decided on 2026-12-19 and what only the owner can settle; AGENTS.md gives the 1000-line PR cap and the tenth check (#556)

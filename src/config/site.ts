@@ -18,8 +18,8 @@ export type SiteConfig = {
   copyrightYear: number;
   drugLicenceNumbers: readonly string[] | null;
   gstin: string | null;
-  /** `hours` has no days: the owner gave none, so never print any. */
-  customerCare: { phone: string | null; email: string | null; hours: string | null } | null;
+  /** No opening hours are shown: the owner removed them (2026-12-20). */
+  customerCare: { phone: string | null; email: string | null } | null;
   /**
    * Whether online payments (UPI, cards, netbanking through Razorpay) are live. Keep false until
    * live Razorpay keys exist (plan Stage 6): the footer then offers cash on delivery only.
@@ -39,7 +39,6 @@ export const SITE_CONFIG: SiteConfig = {
   customerCare: {
     phone: "+91 99119 70955",
     email: "aarvionpharmaceuticals@gmail.com",
-    hours: "9 AM to 5 PM",
   },
   onlinePayments: false,
 };
@@ -54,7 +53,7 @@ function isPending(value: SiteConfig[LegalField]): boolean {
   if (Array.isArray(value)) return value.length === 0;
   // Partial customer care details (only a phone, or only an email) are still pending.
   const care = value as NonNullable<SiteConfig["customerCare"]>;
-  return !care.phone?.trim() || !care.email?.trim() || !care.hours?.trim();
+  return !care.phone?.trim() || !care.email?.trim();
 }
 
 /** The legal fields that are still unset, in display order. */

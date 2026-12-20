@@ -298,7 +298,7 @@ when it fails, in this order:
 | `BACKUP_KEY` | unset, or not base64 for exactly 32 bytes |
 | `BACKUP_BLOB_READ_WRITE_TOKEN` | unset (connect the backup Blob store to Production) |
 | `DEBUG`, `NEXT_PUBLIC_DEBUG` | contains `blob` (the Blob SDK then logs its requests) |
-| `SITE_CONFIG` | any `pendingLegalFields()` (drug licence numbers, GSTIN, customer care phone, email and hours); all are set since D1 |
+| `SITE_CONFIG` | any `pendingLegalFields()` (drug licence numbers, GSTIN, customer care phone and email; no opening hours since 2026-12-20); all are set since D1 |
 | `NODE_ENV` | `development` (`next.config.ts` would add `'unsafe-eval'` and `ws:` to the CSP) |
 | any other key | refused by the env schema in `src/server/env.ts` (`envProblemKeys()`), for example `EMAIL_REPLY_TO=support` (not an email), a `FAKE_PAYMENTS_SECRET` under 32 characters or an unknown `NODE_ENV`. Without this row such a deploy would pass the gate and then answer 500 on every `getEnv()` caller, and `/api/health` 503 `misconfigured`. The message names the key, never the value (H16 I1) |
 

@@ -398,7 +398,8 @@ describe("renderEnquiryAck", () => {
     expect(text).toContain("Hello Asha,");
     expect(text).not.toContain("Verma");
     expect(text).toContain("We will contact you on the mobile number or email address you gave.");
-    expect(text).toContain("aarvionpharmaceuticals@gmail.com, +91 99119 70955, 9 AM to 5 PM");
+    expect(text).toContain("Customer care: aarvionpharmaceuticals@gmail.com, +91 99119 70955.");
+    expect(text).not.toMatch(/9 AM|5 PM/);
     expect(text).toContain("If you did not send this enquiry, you can ignore this email.");
     expect(html).not.toMatch(/<a |<img|<script/);
     expect(findClaims(text)).toEqual([]);

@@ -91,13 +91,12 @@ describe("ProductFacts", () => {
     SITE_CONFIG.customerCare = {
       phone: "+91 11 5555 0100",
       email: "care@example.test",
-      hours: "9 AM to 5 PM",
     };
     expect(facts("sacuwin-100").get("Customer care").textContent).toBe(
       "+91 11 5555 0100, care@example.test",
     );
     document.body.innerHTML = "";
-    SITE_CONFIG.customerCare = { phone: "+91 11 5555 0100", email: null, hours: null };
+    SITE_CONFIG.customerCare = { phone: "+91 11 5555 0100", email: null };
     expect(facts("sacuwin-100").get("Customer care").textContent).toBe("To be added");
   });
 

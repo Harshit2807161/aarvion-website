@@ -47,14 +47,13 @@ function Line(p: { label: string; value: string | null | undefined; scheme?: "te
   );
 }
 
-/** Customer care's phone, email and hours, the same three lines on every page that gives them. */
+/** Customer care's phone and email, the same two lines on every page that gives them. */
 export function CustomerCare() {
   const care = SITE_CONFIG.customerCare;
   return (
     <>
       <Line label="Phone" value={care?.phone} scheme="tel" />
       <Line label="Email" value={care?.email} scheme="mailto" />
-      <Line label="Hours" value={care?.hours} />
     </>
   );
 }
