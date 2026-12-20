@@ -31,7 +31,7 @@ handoff row numbers). Tick them off here, in the PR or issue tracking the launch
 | G4 Atlas (Mumbai), Preview and Production databases seeded and indexed | any build |
 | G5 two private Blob stores, `FILE_STORE=blob` per scope, the residency call | uploads |
 | G6 Razorpay live keys, webhook, then set `SITE_CONFIG.onlinePayments` to `true` in `src/config/site.ts` (with a new `POLICY_VERSION`). Until that is deployed checkout refuses online payment and the 10% off it, and every page says cash on delivery only | online payments only; COD launches without it |
-| G7 licence, GSTIN and customer care: in `SITE_CONFIG` since D1. Still open: counsel on whether the `WLF21B` licence covers retail sale, and on Schedule H online | launch |
+| G7 licence, GSTIN and customer care: in `SITE_CONFIG` since D1. The owner confirmed on 2026-12-19 that Aarvion may sell at retail online; add the retail licence number if it is a different one | — |
 | G8 privacy and terms: decided by the owner and published (D1); counsel may review | — |
 | G9 lawyer's view of what an erase keeps | the first real erase |
 | G10 copy approvals ([copy-approvals.md](../../owner/copy-approvals.md)) | launch |
@@ -110,7 +110,7 @@ If not, grant one: [manage-staff.md](manage-staff.md#create-the-first-admin-once
 
 ## 5. Deploy and watch the build gate
 
-**First production deploy:** #545 and #548 must be in it together. A browser tab left open on the old
+**First production deploy:** #545, #548, #549 and #550 must be in it together. A browser tab left open on the old
 price rule cannot price the new packs.
 
 Deploy `main` (merging to `main` deploys it; or Redeploy without cache in Vercel). Watch the build
@@ -313,8 +313,8 @@ or `NEXT_PUBLIC_DEBUG` containing `blob`. `VERCEL_ENV` and `NODE_ENV` come from 
 
 **E. Legal, content and decisions** (G7–G10, G14)
 
-1. **G7:** the licence number, GSTIN and customer care are on the site (D1). Counsel still confirms
-   that licence `WLF21B2025DL000397` covers retail sale, and selling Schedule H medicines online.
+1. **G7:** the licence number, GSTIN and customer care are on the site (D1). The owner
+   confirmed on 2026-12-19 that Aarvion may sell these medicines at retail online.
 2. **G8:** the privacy policy's storage and retention, and the terms' liability and governing law,
    are published on the owner's decisions of 2026-12-19 (D1). Counsel may review; a change of
    substance bumps `POLICY_VERSION`.
