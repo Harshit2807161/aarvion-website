@@ -114,7 +114,7 @@ export default function PrivacyPage() {
           For each kind of data:
         </p>
         <ul>
-          {PERSONAL_DATA.filter((e) => e.personal && !e.devOnly).map((e) => (
+          {PERSONAL_DATA.filter((e) => e.personal && !e.devOnly && !e.unlisted).map((e) => (
             <li key={e.collection}>{e.notice}</li>
           ))}
         </ul>

@@ -173,15 +173,16 @@ export type VerifyOtpResult =
 /**
  * Opens the session of a proven sign-in, for every way in: revoke any presented session
  * (anti-fixation), create a fresh one, read the account again, then the audit row. The re-read
- * catches a suspension that landed since the caller's own check, so the race leaves no live session.
+ * catches a suspension (or, for Google, a staff role) that landed since the caller's own check, so
+ * the race leaves no live session.
  */
 export async function openLoginSession(i: {
   user: UserDoc;
   isNewUser: boolean;
-  channel: Channel;
+  channel: Channel | "google";
   existingToken: string | null;
   now: Date;
-}): Promise<{ token: string; kind: SessionKind } | { refused: "suspended" }> {
+}): Promise<{ token: string; kind: SessionKind } | { refused: "suspended" | "staff" }> {
   const { user, channel, now } = i;
   if (i.existingToken) await revokeSession(i.existingToken);
   const { token } = await createSession(user, now);
@@ -189,6 +190,10 @@ export async function openLoginSession(i: {
   if (current?.status === "suspended") {
     await revokeUserSessions(user._id);
     return { refused: "suspended" };
+  }
+  if (channel === "google" && current && current.role !== "customer") {
+    await revokeSession(token);
+    return { refused: "staff" };
   }
   // F7: the audit trail must not be able to break a login that already succeeded.
   try {

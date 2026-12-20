@@ -17,7 +17,7 @@ describe("Privacy policy: how long we keep each kind of data", () => {
     const { container } = render(<PrivacyPage />);
     const section = keepSection(container);
     const items = [...section.querySelectorAll("li")].map((li) => li.textContent);
-    const personal = PERSONAL_DATA.filter((e) => e.personal && !e.devOnly);
+    const personal = PERSONAL_DATA.filter((e) => e.personal && !e.devOnly && !e.unlisted);
     expect(personal.length).toBeGreaterThan(5);
     for (const e of personal) expect(items).toContain(e.notice);
     expect(section.textContent).toContain("within 6 months (180 days)");

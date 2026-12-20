@@ -71,6 +71,8 @@ export type InventoryEntry = {
   notice: string;
   /** Exists only in development and Preview; the privacy page skips it. */
   devOnly?: true;
+  /** Nothing offers it yet, so the privacy page skips it; the pages that do remove this. */
+  unlisted?: true;
 };
 
 export const PERSONAL_DATA: readonly InventoryEntry[] = [
@@ -93,6 +95,14 @@ export const PERSONAL_DATA: readonly InventoryEntry[] = [
     retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
     notice:
       "One-time sign-in codes are kept only in scrambled form, and are deleted shortly after they expire (5 minutes).",
+  },
+  {
+    collection: "google_signins",
+    personal: true,
+    retention: { kind: "ttl", index: "expiresAt_ttl", seconds: 0 },
+    unlisted: true,
+    notice:
+      "If you start signing in with Google and have not finished, the name, email address and account id Google gave us are deleted shortly after 10 minutes.",
   },
   {
     collection: "rate_limits",

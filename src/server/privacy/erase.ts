@@ -21,8 +21,8 @@ import { privacyRequests, type PrivacyRefusalReason, type PrivacyRequestDoc } fr
  * The owner's erase (DPDP right to erasure), run by `pnpm privacy erase`. What it deletes and keeps
  * is provisional until the owner's lawyer confirms it (gate G9):
  *
- * - Deleted: the `users` document (identifiers, name, addresses, consents), every session, the
- *   cart, the user's notifications, their unused upload slots (`rx_staging`) and every
+ * - Deleted: the `users` document (identifiers, Google id, name, addresses, consents), every
+ *   session, the cart, the user's notifications, their unused upload slots (`rx_staging`) and every
  *   prescription no order references, with its file.
  * - Kept: every order (the sale record: lines, totals, the address snapshot), the prescriptions an
  *   order references (the dispensing record), and the audit rows (ids only).
@@ -42,7 +42,8 @@ import { privacyRequests, type PrivacyRefusalReason, type PrivacyRequestDoc } fr
  * erase finds and deletes the new record, or the finish finds no slot and drops its file.
  *
  * Left to their TTL, not erased: OTP challenges and OTP rate-limit rows (they carry the phone,
- * minutes to hours) and the dev outbox (phone and email, development and Preview only, 24 h).
+ * minutes to hours), an unfinished Google sign-in (`google_signins`, 10 minutes: it holds no user
+ * id) and the dev outbox (phone and email, development and Preview only, 24 h).
  */
 
 export type EraseCounts = {
