@@ -970,3 +970,15 @@ Copied from the Phase H execution ledger ([phase-h-ledger.md](phase-h-ledger.md)
 - **The cash-on-delivery limit is judged on the cash amount (2026-12-20).** An order over ₹5,000 in cash is refused for cash even where its online amount is under the limit. Cost if wrong: one argument.
 - **Messages do not show the discount (2026-12-20).** Emails and SMS carry no amount at all (the notification rule), so there is no figure to add up; they link to the order page, which shows it. Cost if wrong: an amount in an email, which needs that rule changed first.
 - **`POLICY_VERSION` stays 2026-12-20 (2026-12-20).** The terms it names are not published yet. Cost if wrong: one date.
+
+## Sign in with Google (owner request, 2026-12-20)
+
+The owner's words: "also add google sign-in to the website directly, so either user will sign in via email or directly google". Rulings 1 to 11 of the build brief (code flow with PKCE, state and nonce, no Google script or library; both values or neither; `sub` as the identity; link by email only where Google is authoritative; staff refused; the fake provider) are carried out as given. Decisions made while building it:
+
+- **Four stacked server PRs instead of one (2026-12-20).** The server alone is about 2,300 changed lines against the 1,000 cap, so it lands as settings and client (#564), data (#566), start and callback, then sign-up, email-code linking and disconnect. Each passes on its own. Cost if wrong: review overhead only.
+- **"Authoritative" is stricter than Google's own wording (2026-12-20).** Google calls an address authoritative for any `@gmail.com` address, or when `email_verified` is true and `hd` is set. We also require `email_verified` for Gmail, and `hd` equal to the address's own domain, so a Workspace account whose address is on a secondary domain proves it with our email code once. Cost if wrong: one extra email code for those customers.
+- **A replaced email unties Google (2026-12-20).** The account was tied through the old address, and that address's next holder must not inherit a way in. The customer reconnects by signing in with Google again (an address Google runs) or after our email code. Cost if wrong: one reconnect.
+- **The Google callback shares the email code's per-IP verify budget, `otp-verify:ip` (60 an hour) (2026-12-20).** Each state also works once (`google-state:<sha256>`, 10 minutes), even if the cookie is put back. Cost if wrong: a busy shared IP that waits for an hour.
+- **`prompt=select_account` on every Google sign-in (2026-12-20).** Family devices are shared, so the person always picks the account. Cost if wrong: one extra click.
+- **Linking an account to Google ends no other session (2026-12-20).** Linking needs the address proved, by Google or by our code, and that already lets the person sign in. Disconnecting does end the other sessions, as any change of a way in does. Cost if wrong: an old session lives on until it expires.
+- **The staff audit labels `account.channel_add` and `account.channel_change` read "Sign-in method added" and "Sign-in method changed" (2026-12-20).** They now cover Google as well as a phone or email. Cost if wrong: two strings.
