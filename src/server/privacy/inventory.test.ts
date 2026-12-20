@@ -7,6 +7,8 @@ import "../db/register-all.ts";
 import {
   ACCOUNT_AUDIT_ACTIONS,
   AUDIT_TTL_SEC,
+  BACKUP_NOTICE,
+  BACKUP_RETENTION_DAYS,
   CART_TTL_SEC,
   ENQUIRY_RETENTION_DAYS,
   ENQUIRY_TTL_MS,
@@ -104,6 +106,11 @@ describe("PERSONAL_DATA", () => {
       const { shorter } = e.retention;
       if (shorter) expect(ttlSeconds(e.collection, shorter.index)).toBe(shorter.seconds);
     }
+  });
+
+  it("pins the backup retention, which the policy states (owner's lawyer to confirm)", () => {
+    expect(BACKUP_RETENTION_DAYS).toBe(7);
+    expect(BACKUP_NOTICE).toContain("kept for 7 days");
   });
 
   it("pins the Business retention periods", () => {
