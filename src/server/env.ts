@@ -221,6 +221,23 @@ export function getCronSecret(): string {
   return parsed.data;
 }
 
+/** True when `raw` is base64 for exactly 32 bytes (`openssl rand -base64 32`), the AES-256 key. */
+export function isValidBackupKey(raw: string | undefined): boolean {
+  const v = raw?.trim() ?? "";
+  return /^[A-Za-z0-9+/]{43}=$/.test(v) && Buffer.from(v, "base64").length === 32;
+}
+
+/**
+ * `BACKUP_KEY`, the hourly backup's AES-256-GCM key, parsed on its own like `CRON_SECRET`. Unset:
+ * `null` (no backup). Not 32 bytes of base64: an `EnvError` naming the variable, never the value.
+ */
+export function getBackupKey(): Buffer | null {
+  const raw = process.env.BACKUP_KEY?.trim();
+  if (!raw) return null;
+  if (!isValidBackupKey(raw)) throw new EnvError("BACKUP_KEY must be 32 bytes in base64");
+  return Buffer.from(raw, "base64");
+}
+
 export function resetEnvForTests(): void {
   cached = undefined;
 }

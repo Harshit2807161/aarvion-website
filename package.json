@@ -31,6 +31,7 @@
     "catalogue:migrate": "tsx --env-file-if-exists=.env.local scripts/catalogue-migrate.ts",
     "staff": "tsx --env-file-if-exists=.env.local scripts/staff.ts",
     "privacy": "tsx --env-file-if-exists=.env.local scripts/privacy.ts",
+    "backup": "tsx --env-file-if-exists=.env.local scripts/backup.ts",
     "smoke:prod": "tsx scripts/prod-smoke.ts"
   },
   "dependencies": {
