@@ -1,11 +1,13 @@
 import Link from "next/link";
 import {
   CustomerCare,
+  LegalDetails,
   LegalPage,
   LegalSection,
   legalMetadata,
 } from "@/components/legal/legal-page";
 import { ROUTES } from "@/config/routes";
+import { SITE_CONFIG } from "@/config/site";
 
 const SUB = "How to raise a complaint with Aarvion Pharmaceuticals.";
 
@@ -21,6 +23,13 @@ export default function ComplaintsPage() {
       <LegalSection title="How to raise a complaint">
         <p>Call or email customer care.</p>
         <CustomerCare />
+      </LegalSection>
+
+      <LegalSection title="Who you are buying from">
+        <p>
+          {SITE_CONFIG.storeName}, {SITE_CONFIG.city}
+        </p>
+        <LegalDetails />
       </LegalSection>
 
       <LegalSection title="What to include">
