@@ -125,13 +125,15 @@ def cut(slug):
 # The eye packs were photographed from above, so each carton's front is wider at the top than at the
 # base and leans out of the scene. `front` is that face in the trimmed cutout (top left, top right,
 # bottom right, bottom left) and `size` the upright rectangle it is mapped to; the lid follows the same
-# mapping. `side` is the tray or bottle beside it, kept as photographed or squared the same way, and stood
+# mapping. `side` is the tray or bottle beside it, kept as photographed or squared the same way (a bottle by the
+# upright box its axis and taper define), and stood
 # on the carton's baseline `gap` px away. Geometry only: no pixel is painted or generated.
 UPRIGHT = {
     "hyloage": {"front": [(2, 81), (528, 81), (513, 718), (142, 703)], "size": (452, 668), "gap": 10},
     "hyloage-pg": {"front": [(2, 77), (516, 80), (520, 740), (137, 732)], "size": (452, 684), "gap": 26,
                    "side": [(557, 62), (864, 51), (895, 654), (591, 659)], "side_size": (305, 600)},
-    "sysnet-ultra": {"front": [(4, 171), (535, 159), (511, 880), (108, 892)], "size": (462, 742), "gap": 8, "edge": 8},
+    "sysnet-ultra": {"front": [(4, 171), (535, 159), (511, 880), (108, 892)], "size": (462, 742), "gap": 14, "edge": 3,
+                     "side": [(532, 150), (884, 150), (786, 893), (524, 893)], "side_size": (312, 724)},
 }
 
 
@@ -161,11 +163,17 @@ def square(im, quad, size, pad):
 def upright(im, spec):
     """The cutout with its carton squared up and the piece beside it on the same baseline."""
     _, (rx, ry), (bx, by), _ = spec["front"]
-    edge = lambda y: rx + (bx - rx) * (y - ry) / (by - ry) + spec.get("edge", 4)  # the carton's right edge
-    H = im.height; left = Image.new("L", im.size, 0)
-    ImageDraw.Draw(left).polygon([(0, 0), (edge(0), 0), (edge(H), H), (0, H)], fill=255)
-    a = im.getchannel("A"); box = im.copy(); box.putalpha(ImageChops.multiply(a, left))
-    side = im.copy(); side.putalpha(ImageChops.multiply(a, ImageChops.invert(left)))
+    H = im.height; a = im.getchannel("A")
+
+    def left_of(px):   # everything up to `px` past the carton's right edge
+        edge = lambda y: rx + (bx - rx) * (y - ry) / (by - ry) + px
+        m = Image.new("L", im.size, 0); ImageDraw.Draw(m).polygon([(0, 0), (edge(0), 0), (edge(H), H), (0, H)], fill=255)
+        return m
+
+    # `edge` px belong to the carton; the rest of an 8px strip is the cut line between the two, dropped
+    e = spec.get("edge", 4)
+    box = im.copy(); box.putalpha(ImageChops.multiply(a, left_of(e)))
+    side = im.copy(); side.putalpha(ImageChops.multiply(a, ImageChops.invert(left_of(8 if "edge" in spec else e))))
     box = square(box, spec["front"], spec["size"], (20, 190, 20, 12))
     side = square(side, spec["side"], spec["side_size"], (20, 20, 20, 20)) if "side" in spec else trim(side)
     out = Image.new("RGBA", (box.width + spec["gap"] + side.width, max(box.height, side.height)), (0, 0, 0, 0))

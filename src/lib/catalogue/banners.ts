@@ -26,7 +26,7 @@ export type BannerSlide = {
  */
 const HASHES: Record<BannerSlide["id"], { desktop: string; phone: string }> = {
   sacuwin: { desktop: "8345d5bd", phone: "906da435" },
-  eye: { desktop: "e131adca", phone: "19e803d8" },
+  eye: { desktop: "0809c5bd", phone: "eed96b2f" },
   rx: { desktop: "fad8151a", phone: "9a5c4cbd" },
   delivery: { desktop: "410c850f", phone: "471ef09d" },
 };
