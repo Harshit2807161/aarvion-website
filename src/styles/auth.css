@@ -35,7 +35,7 @@
 .auth-head { display: grid; gap: 6px; }
 .auth-head h1, .auth-head h2 { font: 700 1.625rem/1.15 var(--font-display); letter-spacing: -0.02em; color: var(--color-ink); text-wrap: balance; }
 .auth-head p { color: var(--color-text-muted); font-size: 0.9375rem; text-wrap: pretty; }
-.auth-head p b { color: var(--color-ink); font-weight: 600; font-family: var(--font-mono); font-size: 0.9375rem; white-space: nowrap; }
+.auth-head p b { color: var(--color-ink); font-weight: 600; font-family: var(--font-mono); font-size: 0.9375rem; overflow-wrap: anywhere; } /* a long email wraps rather than widening the card at 390px */
 .auth-sent { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
 /* The 32px link keeps the prototype line height; ::after pads its hit area to 44px (DESIGN.md targets). */
 .auth-sent .link { position: relative; min-height: 32px; }
