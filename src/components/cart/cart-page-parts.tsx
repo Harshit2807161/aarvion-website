@@ -1,13 +1,16 @@
 "use client";
 
-import type { MouseEvent, ReactNode, Ref } from "react";
+import { type MouseEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { RxBadge } from "@/components/base/badge";
 import { Icon } from "@/components/base/icon";
 import { openLogin } from "@/components/auth/account-pill";
 import { fetchSessionState } from "@/components/auth/session-state";
 import { announce } from "@/components/feedback/live-region";
+import { toast } from "@/components/feedback/toast";
 import { ROUTES } from "@/config/routes";
 import { cartStore } from "@/lib/cart/store";
+import { cartBusy, cartSettled } from "@/lib/cart/user-mode";
+import { cx } from "@/lib/cx";
 import { CART_COPY } from "./cart-copy";
 import { TrashIcon } from "./cart-line";
 
@@ -101,7 +104,13 @@ export function Group({
  * sign-in dialog. With `checkSession` (the store has not learnt who is signed in yet) a plain click
  * asks the session first and goes straight to /checkout for someone already signed in. The sign-in
  * dialog returns focus to the element with id `returnFocusId` (the drawer passes the cart pill's,
- * since the drawer has closed by then), else to the account pill.
+ * since the drawer has closed by then), else to the account pill. `onLeave` runs just before the
+ * page or the dialog takes over.
+ *
+ * /checkout is a full page load: it would abort the cart request in flight and drop the ones queued
+ * behind it. So while the server may not hold the cart shown (`cartBusy`) a plain click waits, busy,
+ * and goes only once it does. If a change failed or the wait timed out it stays here, with the cart
+ * as the server has it and a toast that says so (`CartSync` speaks the reason).
  */
 export function CheckoutLink({
   signedIn,
@@ -110,6 +119,7 @@ export function CheckoutLink({
   className,
   tabIndex,
   anchorRef,
+  onLeave,
   children,
 }: {
   signedIn: boolean;
@@ -118,29 +128,67 @@ export function CheckoutLink({
   className: string;
   tabIndex?: number;
   anchorRef?: Ref<HTMLAnchorElement>;
+  onLeave?: () => void;
   children: ReactNode;
 }) {
+  const [waiting, setWaiting] = useState(false);
+  const held = useRef(false); // a click is being answered: a second one does nothing more
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+
+  const login = () => {
+    onLeave?.();
+    openLogin(ROUTES.checkout, { returnFocusId });
+  };
+  async function go() {
+    if (cartBusy()) {
+      setWaiting(true);
+      announce(P.checkoutWaiting);
+      const settled = await cartSettled();
+      if (!shown.current) return; // the drawer was closed, or the cart emptied: stay here
+      setWaiting(false);
+      if (!settled) return toast(P.updateFailed, { icon: "alert" });
+    }
+    onLeave?.();
+    window.location.assign(ROUTES.checkout);
+  }
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (signedIn || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (held.current) return e.preventDefault();
+    if (signedIn && !cartBusy()) return onLeave?.(); // the browser follows the link
     e.preventDefault();
-    const login = () => openLogin(ROUTES.checkout, { returnFocusId });
-    if (!checkSession) return login();
-    void fetchSessionState().then((session) => {
-      if (session.state === "in") window.location.assign(ROUTES.checkout);
+    if (!signedIn && !checkSession) return login();
+    held.current = true;
+    void (async () => {
+      if (signedIn || (await fetchSessionState()).state === "in") await go();
       else login();
-    });
+    })().finally(() => (held.current = false));
   };
   // A plain <a>: /checkout is pending until phase O, so it is not prefetched.
   return (
     <a
       ref={anchorRef}
-      className={className}
+      className={cx(className, waiting && "is-busy")}
+      aria-busy={waiting || undefined}
+      aria-disabled={waiting || undefined}
       href={signedIn ? ROUTES.checkout : guestCheckout}
       tabIndex={tabIndex}
       onClick={onClick}
       data-checkout
     >
-      {children}
+      {waiting ? (
+        <>
+          <span className="spin" aria-hidden="true" />
+          {P.checkoutWaiting}
+        </>
+      ) : (
+        children
+      )}
     </a>
   );
 }

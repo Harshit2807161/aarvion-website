@@ -71,6 +71,17 @@ describe("cart api", () => {
     expect(fetchMock.mock.calls[0]![1].headers).toEqual({ "Content-Type": "application/json" });
   });
 
+  it("sends every write keepalive, so leaving the page does not abort it; a read or a quote is not", async () => {
+    await addItem("a", 1);
+    await setQty("a", 2);
+    await removeItem("a");
+    await mergeCart([{ slug: "a", qty: 1 }]);
+    await getCart();
+    await quoteCart([{ slug: "a", qty: 1 }]);
+    const sent = fetchMock.mock.calls.map(([, init]) => init.keepalive);
+    expect(sent).toEqual([true, true, true, true, false, false]);
+  });
+
   it("cuts merge and quote lines to what the route accepts", async () => {
     const lines = [
       { slug: "a", qty: 10 },

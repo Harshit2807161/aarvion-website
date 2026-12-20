@@ -88,7 +88,9 @@ function Options({ id, items, tokens, active, onChoose, emptyText, optionId }: P
               )}
             </span>
             <span className="sugg-meta">
-              {p.salt} · {p.pack}
+              <span className="sugg-salt">{p.salt}</span>
+              <span className="sr-only"> · </span>
+              <span className="sugg-pack">{p.pack}</span>
             </span>
           </span>
           <PriceInline mrpPaise={p.mrpPaise} packLabel={p.packLabel} />

@@ -3,7 +3,7 @@
  * and imports the server's types with `import type`. Nothing here throws: a transport failure, a
  * 15 s timeout, a non-JSON body, a body that is not a cart or any status the UI cannot act on
  * becomes `{ ok: false, error: "network" }`. A refusal that carries the unchanged cart (404, a
- * 409 cap) returns it as `view`. Nothing is logged: slugs and quantities are the shopper's.
+ * 409 cap) returns it as `view`. Writes are sent `keepalive`, so the one in flight survives a reload. Nothing is logged: slugs and quantities are the shopper's.
  */
 import type { CartView } from "@/server/cart/service";
 import { capLines, type CartLine } from "@/server/cart/rules";
@@ -33,7 +33,12 @@ function timeoutSignal(ms: number): { signal: AbortSignal; clear: () => void } {
   return { signal: ctl.signal, clear: () => clearTimeout(timer) };
 }
 
-async function call(path: string, method: string, payload?: unknown): Promise<Reply> {
+async function call(
+  path: string,
+  method: string,
+  payload: unknown,
+  keepalive: boolean,
+): Promise<Reply> {
   const { signal, clear } = timeoutSignal(REQUEST_TIMEOUT_MS);
   try {
     const res = await fetch(path, {
@@ -41,6 +46,7 @@ async function call(path: string, method: string, payload?: unknown): Promise<Re
       credentials: "same-origin",
       cache: "no-store",
       signal,
+      keepalive,
       headers: payload === undefined ? undefined : { "Content-Type": "application/json" },
       body: payload === undefined ? undefined : JSON.stringify(payload),
     });
@@ -72,8 +78,13 @@ function asView(v: unknown): (CartView & { trimmed?: boolean }) | undefined {
 
 const REFUSALS = ["product_limit", "order_limit"] as const;
 
-async function run(path: string, method: string, payload?: unknown): Promise<CartApiResult> {
-  const r = await call(path, method, payload);
+async function run(
+  path: string,
+  method: string,
+  payload?: unknown,
+  keepalive = method !== "GET",
+): Promise<CartApiResult> {
+  const r = await call(path, method, payload, keepalive);
   if (!r) return { ok: false, error: "network" };
   if (r.status === 200) {
     const view = asView(r.body);
@@ -109,4 +120,4 @@ export const mergeCart = (lines: readonly CartLine[]) =>
   run("/api/cart/merge", "POST", { lines: sendable(lines) });
 /** Prices lines without a session; nothing is written. */
 export const quoteCart = (lines: readonly CartLine[]) =>
-  run("/api/cart/quote", "POST", { lines: sendable(lines) });
+  run("/api/cart/quote", "POST", { lines: sendable(lines) }, false);
