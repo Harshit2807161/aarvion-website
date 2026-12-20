@@ -325,6 +325,11 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   (`CONSENT_VERSION` = `POLICY_VERSION`, times, OTP channel) are written on insert only and never
   overwritten by a later login.
 - Sign-in channels: a phone or email is added or replaced only with a code sent to it, in the link challenge scope (`link:<userIdHex>:<channel>:<value>`, never a login code); every `otp.ts` call passes its scope explicitly. A change ends the account's other sessions in the same transaction as the write, adding or replacing a channel needs a session under 10 minutes old (403 `reauth_required`), and staff sessions are refused (403 `staff_account`).
+  Google ([google.ts](src/server/auth/google.ts)) is tied by `sub` only through `linkGoogleSub`, for
+  an address Google proves (`googleProvesEmail`) or our email code proved, and only with
+  `email_verified`; a link ends no other session but always emails the account's verified address
+  (no personal data). Staff never use Google. A Google session is opened only while the account is
+  an active customer still tied to that `sub` (`openLoginSession` re-reads it).
 - Client IP comes only from `x-real-ip`; IPv6 is bucketed by /64. Never trust
   `x-forwarded-for`.
 - Sessions: a 32-byte random token; only its SHA-256 is stored. Cookie

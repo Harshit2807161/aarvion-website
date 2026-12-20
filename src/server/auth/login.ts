@@ -183,9 +183,13 @@ export async function openLoginSession(i: {
   user: UserDoc;
   isNewUser: boolean;
   channel: Channel | "google";
+  /** With channel `google`: the Google account signing in, which must still be tied at the re-read. */
+  googleSub?: string;
   existingToken: string | null;
   now: Date;
-}): Promise<{ token: string; kind: SessionKind } | { refused: "suspended" | "staff" }> {
+}): Promise<
+  { token: string; kind: SessionKind } | { refused: "suspended" | "staff" | "unlinked" }
+> {
   const { user, channel, now } = i;
   if (i.existingToken) await revokeSession(i.existingToken);
   const { token } = await createSession(user, now);
@@ -197,6 +201,11 @@ export async function openLoginSession(i: {
   if (channel === "google" && current && current.role !== "customer") {
     await revokeSession(token);
     return { refused: "staff" };
+  }
+  // A disconnect (or an email change) that landed after the caller's read unties Google.
+  if (channel === "google" && current?.googleSub !== i.googleSub) {
+    await revokeSession(token);
+    return { refused: "unlinked" };
   }
   // F7: the audit trail must not be able to break a login that already succeeded.
   try {

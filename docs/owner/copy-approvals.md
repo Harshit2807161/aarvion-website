@@ -702,3 +702,11 @@ name Google sign-in.
 - [ ] Who we share it with: "Google, if you sign in with Google: it tells us who you are."
 - [ ] How long we keep it, added to the account line: "If you connect Google, the account also holds your Google account id until you disconnect it."
 - [ ] How long we keep it, new line: "If you start signing in with Google and have not finished, the name, email address and account id Google gave us are deleted shortly after 10 minutes."
+
+## Sign in with Google, staff audit labels (2026-12-20), awaiting owner approval
+
+The staff audit page names these two actions. They now cover Google as well as a phone or email.
+The customer wording for Google sign-in comes with the pages PR.
+
+- [ ] `account.channel_add`: "Sign-in method added" (was "Phone or email added")
+- [ ] `account.channel_change`: "Sign-in method changed" (was "Phone or email changed")
