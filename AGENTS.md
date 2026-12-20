@@ -347,7 +347,8 @@ otherwise). How to write each kind: [docs/dev/testing.md](docs/dev/testing.md).
   "referenced": never copy it. Never keep a record the law does not need, and never delete one it
   does. OTP challenges, OTP rate-limit rows and the dev outbox hold a phone number (the outbox also
   an email) and are left to their TTL (minutes to hours; 24 h for the dev outbox, development and
-  Preview only).
+  Preview only), as is an unfinished Google sign-in (`google_signins`: email, name and Google id,
+  no user id, 10 minutes).
 - It refuses `open_orders` while any order is not `delivered` or `cancelled` (or still owes a
   refund), and `staff_account` for any non-customer role (demote with `pnpm staff` first).
 - Concurrency rule: every order placement writes the user's `carts` document in its transaction
