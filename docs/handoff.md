@@ -12,14 +12,22 @@ PRs ([project plan](plan/project-plan.md), Context, point 3); every ruling made 
 
 ## Current state
 
-**As of 2026-12-19, `main` is at `aa130a0b` (#530). Work in progress: see
-[review/2026-12-19-final-pass.md](review/2026-12-19-final-pass.md), the resume point.** On
-2026-12-19 three PRs merged (#528 Safari/Firefox home rails, #529 dependency audit clean, #530 only
-the owner's products and photos), a whole-codebase security review found nothing reportable, and
-four vision testers drove every customer and staff flow. Three fix PRs from that testing were in
-progress (`fix/account-checkout-polish`, `fix/storefront-phone-polish`, `fix/admin-polish`), and the
-owner answered the launch decisions below; building those answers (D1-D7 in the review page) comes
-after the three fix PRs merge.
+**As of 2026-12-19, `main` is at #554. Everything the owner asked for is built and merged; nothing is
+deployed.** What is left before launch is the owner's: accounts, keys and the questions in the table
+below. What happened on 2026-12-19 (details in
+[review/2026-12-19-final-pass.md](review/2026-12-19-final-pass.md)):
+
+- **Security review** of the whole codebase: nothing reportable; the dependency audit is clean (#529).
+- **Four testers drove every flow**; what they found is fixed (#532, #533, #534, #541, #542, #546).
+- **The owner's decisions are built:** legal details, policies and 6-month retention (#536, #540, #544);
+  one admin role, and a rejected prescription cancels and refunds at once (#537, #538, #539, #543,
+  #547); 30% off MRP sold in packs of at least 30 tablets (#545, #548, #549, #552); a further 10% off
+  for paying online (#550); banner provenance out of `public/` (#535).
+- **Product facts** checked against 1mg's Aarvion listing (#551; questions in row 48).
+- **Final check** of the finished build by three testers in WebKit and Chromium: no blockers; every
+  price, pack and total right for all 51 products. What they found is fixed (#553, #554). Left as they
+  are: search forgives typos in brand names, not in salt names; on a reload or a typed address, cart
+  changes still queued behind the one being saved can be lost (Checkout itself waits for them).
 
 ### Owner decisions, 2026-12-19 (binding; they replace older defaults)
 
@@ -38,14 +46,15 @@ The owner answered the launch questions after talking to counsel in India.
   Mumbai, or an India-region store if Vercel does not offer it).
 - **Terms (row 24):** jurisdiction Delhi; the controller drafts the liability clause and the rest from
   comparable Indian online pharmacies.
-- **Pricing (row 32, superseded):** there is no ₹20 discount. A flat **30% off MRP**, shown on the
+- **Pricing (row 32, superseded; built, D2 and D3):** there is no ₹20 discount. A flat **30% off MRP**, shown on the
   product page and applied at checkout; **an extra 10% off prepaid orders**; **delivery free** either
   way. **Minimum sale 30 tablets:** a strip of 15 sells as 2 strips, a strip of 10 as 3
   (ceil(30 / tablets per strip)); bottles and other packs from 1. The product page shows the price for
   that unit with the discount, and the cart enforces the minimum.
-- **Returns and out of stock (row 41):** rules and copy confirmed. The two DLT templates are drafted;
-  the owner registers them (pending).
-- **Rejected prescription on a held order (row 42):** cancel (and refund if paid) **immediately**.
+- **Returns and out of stock (row 41):** rules and copy confirmed. The owner registers
+  the DLT templates (pending; all 11 texts are in [the runbook](dev/runbooks/register-sms-templates.md)).
+- **Rejected prescription on a held order (row 42):** cancel (and refund if paid) **immediately**
+  (built, D4).
 - **Roles (row 40):** one simple **admin role with full access**, including prescription decisions;
   the sandboxed viewer and command-line role changes stay as built.
 - **Bulk enquiries (row 36):** inbox `aarvionpharmaceuticals@gmail.com`; keep 6 months; the buyer
@@ -54,7 +63,7 @@ The owner answered the launch questions after talking to counsel in India.
   Small calls delegated (rows 21, 35): Sacuwin stays first; the "Looking for another" card stays out.
 - **Banner provenance JSON:** moved out of `public/` (row 45, done).
 - **Pending on the owner:** HSN codes and GST rates (do not block launch), Schedule H vs OTC (row 33),
-  the Atlas tier and backups (row 43), DLT registration of two templates (row 41), photos (row 15),
+  the Atlas tier and backups (row 43), DLT registration of the 11 templates (row 41), photos (row 15),
   manufacturer names (rows 13, 15), list-vs-photo checks (row 14), product information copy (row 20),
   Hindi claim terms (row 42).
 
@@ -274,21 +283,30 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 | 38 | **Done (2026-12-19, build D4):** no pharmacist is shown, and an admin decides prescriptions without a registration number; each decision records the name and role (and a number only if there is one) | — | — |
 | 39 | **Real Safari check of the admin Rx viewer** on the first Preview (distinct from row 29's customer file route): open a photo and a multi-page PDF on `/admin/prescriptions/[id]` in Safari on a Mac and an iPhone; `curl -sI <preview>/admin-viewer/pdfjs/pdf.min.mjs` answers 200; `curl -sI <preview>/admin/x` shows exactly one `Content-Security-Policy` with a fresh nonce per call (H16 preview smoke) | CI runs the viewer in Chromium, Firefox and WebKit, not real Safari; two CSPs would stop the admin from loading | production deploy |
 | 40 | **Done (2026-12-19, build D4):** one admin role with full access (owner), deciding prescriptions included; the opaque-origin sandboxed Rx viewer and command-line role changes stay as built | — | — |
-| 41 | **Confirmed 2026-12-19** (owner): the courier-return and out-of-stock rules (full refunds, no deduction) and their copy. **Pending (owner):** register the DLT templates `out_of_stock` and `returned_to_sender` (texts in [the runbook](dev/runbooks/register-sms-templates.md)) and add their ids to `MSG91_TEMPLATES`; until then those SMS are skipped and the email still goes | — | launch |
+| 41 | **Confirmed 2026-12-19** (owner): the courier-return and out-of-stock rules (full refunds, no deduction) and their copy. **Pending (owner):** register all 11 DLT templates (texts in [the runbook](dev/runbooks/register-sms-templates.md); `out_of_stock`, `returned_to_sender` and `on_hold` are new and `rx_rejected` is reworded) and add their ids to `MSG91_TEMPLATES`; an SMS without an id is skipped and the email still goes | — | launch |
 | 42 | **Copy approved 2026-12-19. Done (build D4): a rejected prescription cancels the orders still waiting on it at once** (full refund if paid); revoking an approval still puts confirmed and packed orders on hold for 7 days. **Pending (owner):** Hindi and Roman-script terms for the claims list. At deploy: drop the old `audit_logs` index `at_desc` by hand once `pnpm db:indexes --check` lists it as unregistered | — | launch |
 
 | 43 | **Pending (owner, 2026-12-19: "will do"):** choose the Atlas production tier (dedicated M10+ with Continuous Cloud Backup recommended; Flex keeps one snapshot a day), set snapshot retention, run one restore drill into a scratch cluster, and name who receives Atlas alerts and reads error logs; then the [H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist) | the orders and prescriptions exist only in this database | launch |
-| 44 | **Pricing, sale unit, prepaid discount, delivery (owner, 2026-12-19):** builds D2 and D3 in [the final-pass page](review/2026-12-19-final-pass.md) | the price rule is shown on every product and in the terms | launch |
+| 44 | ~~Pricing, sale unit, prepaid discount, delivery~~ **Done 2026-12-19 (builds D2 and D3):** 30% off MRP, packs of at least 30 tablets, a further 10% off online orders, free delivery | — | — |
 | 45 | ~~Banner provenance out of `public/`~~ **Done 2026-12-19 (build D5):** the banner and foil sidecars are in `assets/{banners,foil}/provenance/`, and a test fails if any JSON is under `public/` | — | — |
 | 46 | **Show the courier AWB on the customer order page? (owner decision, fix PR C, V3 m11)** Today the AWB is in the shipped SMS and email only; the customer order page shows the courier and the tracking link (rulings: kept off the customer view) | a customer whose staff left the tracking link empty has no number to give the courier on the page | — |
 | 47 | **Log retention against the DPDP Rules, 2025 (counsel, raised by the D1 review).** Sign-in, contact-change and data-download log rows, staff sign-ins included, go after 180 days, as the owner asked. Secondary sources, to be confirmed: rule 8(3) sets a one-year minimum for certain personal data, traffic data and logs, for the purposes in the Rules' Seventh Schedule, and commentary puts its start 18 months after notification, about 13 May 2027. With counsel, raise these periods before then (`ACCOUNT_AUDIT_TTL_SEC` and the other 180-day periods in `src/server/privacy/inventory.ts`) | a legal minimum; deleted rows do not come back | May 2027 |
-| 48 | **Pending (owner): check what 1mg shows against your packs (2026-12-19).** (a) Nine MRPs where 1mg's Aarvion listing is lower than your list (yours / 1mg): Mucohelp 209 / 196, Qcerin-50 155 / 145, Sacuwin 50 281 / 263, Sacuwin 100 407 / 382, Sacuwin 200 290 / 272, Natesure Plus 298 / 290, Natesure Forte 320 / 300, Qdapa-10 191 / 173, Imecal-XT 415 / 389. Your list stays in force. Please confirm each is the MRP printed on the packs now being shipped; the site shows 1mg's figure struck through, so it may be an older print. (b) Bemptor-R40's manufacturer plot: 52 in our data, 79-80 on 1mg (Bemptor-180 and Sacuwin use 79-80). (c) Empamed, Febuneo-40, Repage-2, Irbepex-AM and Telmineo-CT are listed on 1mg under another marketer, Shilpex Pharmysis, with the same brand names. Please confirm which company's name is on the packs, because our product pages name Aarvion as the marketer | a wrong MRP or marketer on a product page is a Legal Metrology and pricing error | before launch |
+| 48 | **Pending (owner): check what 1mg shows against your packs (2026-12-19).** (a) Nine MRPs where 1mg's Aarvion listing is lower than your list (yours / 1mg): Mucohelp 209 / 196, Qcerin-50 155 / 145, Sacuwin 50 281 / 263, Sacuwin 100 407 / 382, Sacuwin 200 290 / 272, Natesure Plus 298 / 290, Natesure Forte 320 / 300, Qdapa-10 191 / 173, Imecal-XT 415 / 389. Your list stays in force. Please confirm each is the MRP printed on the packs now being shipped; 1mg shows its figure as the struck-through MRP, which may come from an older print. (b) Bemptor-R40's manufacturer plot: 52 in our data, 79-80 on 1mg (Bemptor-180 and Sacuwin use 79-80). (c) Empamed, Febuneo-40, Repage-2, Irbepex-AM and Telmineo-CT are listed on 1mg under another marketer, Shilpex Pharmysis, with the same brand names. Please confirm which company's name is on the packs, because our product pages name Aarvion as the marketer | a wrong MRP or marketer on a product page is a Legal Metrology and pricing error | before launch |
 | 49 | **Cash on delivery limit (₹5,000) against the larger packs?** A pack now costs ₹146 to ₹1,365. Ten packs of one medicine pass the limit for 24 of the 51 medicines, and Bemptor-R40 passes it at 4 packs (₹5,460). The limit is unchanged: keep ₹5,000, or set a new one | larger cash orders are refused, or more cash is at risk with the courier | launch |
 | 50 | **10 packs of one medicine per order?** The limit was 10 strips; a pack now holds at least 30 tablets, so it allows 300 or more tablets of one medicine (and 20 packs an order). Unchanged: keep 10 and 20, or lower them | a prescription is valid for 6 months; the pharmacist still checks every order | launch |
+| 51 | **Who checks the prescriptions? (owner)** The site promises "a registered pharmacist checks every prescription"; row 40 gives one admin account every power, deciding prescriptions included, with no registration number asked. Confirm that whoever decides is a registered pharmacist, or have the wording changed everywhere | a false promise to customers on a medicine | before launch |
+| 52 | **Require the Firefox and Safari-engine check on GitHub? (owner)** `e2e-browsers` runs on every PR but branch protection does not list it, so a PR could be merged with it failing | it is the only automatic check in Safari's engine | — |
 
 ## What is next
 
-**Start here (2026-12-19):** the ordered open work is in [review/2026-12-19-final-pass.md](review/2026-12-19-final-pass.md): (1) finish, review and merge fix PRs A, B and C; (2) build the owner's decisions D1-D7; (3) the owner's pending items. The rest of this section is older context.
+**Start here:** nothing is left to build for launch. The owner's items are the open rows above; before
+selling to patients, the first are the retail licence question (row 7), the MRP and marketer checks
+(row 48), the cash and pack limits (rows 49 and 50), the Atlas tier (row 43) and the DLT templates
+(row 41). **Also before launch (owner):** the site says a registered pharmacist checks every
+prescription (header, home, footer, terms, privacy, prescription and shipping pages), but the one admin
+account can decide them too. If the person deciding is not a registered pharmacist, that wording must
+change (row 51). Then the first production deploy. New wording added after the owner's approval on
+2026-12-19 is listed unticked in [owner/copy-approvals.md](owner/copy-approvals.md).
 
 Every planned phase is built (see "Phases and ledgers"). Next is H17, the first production deploy,
 which is the owner's: the [H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist)
@@ -338,7 +356,7 @@ what each phase carried.
 1. Read [AGENTS.md](../AGENTS.md), this page, [dev/README.md](dev/README.md) and the
    [project plan](plan/project-plan.md).
 2. See what changed since "Current state" was written:
-   `git fetch origin && git log --oneline ba4da32b..origin/main` (the `main` commit this page was last refreshed at), `gh pr list --state open`, and
+   `git fetch origin && git log --oneline origin/main` down to #554 (the last PR this page covers), `gh pr list --state open`, and
    the `[Unreleased]` section of the CHANGELOG. Update "Current state" first if it is stale.
 3. Find each task's status by matching merged and open PR branch names against the task table
    (the plan names every branch), and read new rulings in `docs/decisions/rulings.md`. If you

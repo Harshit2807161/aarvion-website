@@ -1,7 +1,7 @@
 # Final pass, 2026-12-19: security review, vision testing, owner decisions and the open work
 
-This page is the resume point for the work in progress on 2026-12-19. [handoff.md](../handoff.md)
-links here from "Current state" and "What is next". Update the status column as each item lands.
+The record of the 2026-12-19 final pass. **All of it is built and merged**; the owner's open items are in
+[handoff.md](../handoff.md), which is the resume point.
 
 ## Merged on 2026-12-19
 
@@ -10,6 +10,16 @@ links here from "Current state" and "What is next". Update the status column as 
 | #528 | Home rails showed an empty foil sliver in Safari and Firefox (pockets are inline-size containers inside a fit-content strip); fixed with `min-width: var(--pw)`; `e2e/rails-layout.spec.ts` runs in Chromium, Firefox and WebKit |
 | #529 | `pnpm audit --prod` clean: overrides pin cross-spawn ^7.1.2 and zod ^4.6.7 under the Vercel SDK's OIDC helper |
 | #530 | Only the owner's products and photos: the Eye care banner shows Hyloage, Hyloage-PG and Sysnet Ultra (drawn solid like the Sacuwin banner), the Eye tile uses them, Caftop and Oloage-KT moved to the placeholder pack (migration `catalogue-owner-photos-2026-12-19`), the Win2Age FAQ item and footer link removed, phone tile band layout |
+| #532, #541 | PR A: sign-in, account, checkout and order pages (list below); the sign-in API moved out of the first load |
+| #533, #542, #546 | PR B: storefront and phone layout; `OPTIONS` on admin assets answers 405; contrast of the bulk form's Send button |
+| #534 | PR C: staff admin |
+| #535 | D5: banner and foil provenance out of `public/` |
+| #536, #540, #544 | D1: legal details, policies and retention; the enquiry acknowledgement email; prescriptions never reviewed expire after 180 days |
+| #537, #538, #539, #543, #547 | D4: an admin decides prescriptions; a rejection cancels and refunds at once; held-order wording |
+| #545, #548, #549, #552 | D2: 30% off MRP, packs of at least 30 tablets, and the review's fixes |
+| #550 | D3: a further 10% off for paying online |
+| #551 | Four manufacturers and four settled list-or-photo questions, from 1mg's Aarvion listing |
+| #553, #554 | Fixes from the final check (below) |
 
 ## Security review (whole codebase, main at 0504ce99)
 
@@ -49,16 +59,30 @@ because a tester added an `x-real-ip` header to every request, which forces a CO
 (a clean session draws the PDF); broken Caftop/Oloage-KT images came from an old build reading a
 migrated database.
 
-## Open work, in order
+## Final check (the finished build, WebKit and Chromium)
 
-### 1. Three fix PRs from the vision testing (in progress when this page was written)
+Three testers on a production build with online payment on (fake gateway). **0 blockers.**
 
-Each runs in its own branch; check `gh pr list` for their PRs. If a branch has no PR, the work was
-cut off: read its commits and finish the list. Shared rules: reproduce, fix at the cause, add a test
-that would have caught it, check visually in WebKit (desktop and iPhone) and Chromium on a
-production build with its own database, list new wording in `docs/owner/copy-approvals.md`
-(the owner approved all copy up to 2026-12-19), CHANGELOG line with the PR number, CI green, then
-review and merge.
+- **Prices and checkout:** all 51 products right on the card, product page and cart against figures worked
+  out from the MRPs; no way found to get the online discount on a cash order; the order page tells the
+  truth after failed, replaced and cancelled payments. Found: quick taps lost on the way to checkout on
+  a slow connection, and the pack size cut off in phone search (both #553).
+- **Staff and prescriptions:** approve, reject, revoke, hold, pack, ship, deliver, cash, returns and
+  out of stock, with double clicks and two tabs: one outcome, one refund, the right messages. Found:
+  nine small wording and layout faults (#554).
+- **Legal, enquiry, phones:** 76 pages at five widths, none wider than the screen; every figure in the terms
+  and privacy pages backed by the code except the 5 to 7 working days for refunds, which is the
+  gateway's. Found: pages reading two different switches for online payment, and small copy and layout
+  faults (#554).
+- While merging, CI caught a tap on the home rails' "View all" being lost as the arrows appeared (#553).
+
+After #553 the lost-pack case was repeated 16 times in both engines with saves delayed up to 1.5 s: all 3
+packs reached checkout every time, and a failed save kept the customer in the cart with a message.
+Not covered: the real Razorpay window, real SMS and email, and a physical iPhone.
+
+## The work list (all done)
+
+### 1. Three fix PRs from the vision testing (done: #532, #533, #534)
 
 **PR A — `fix/account-checkout-polish` (customer sign-in, account, checkout, order pages):**
 1. MAJOR: after signing in on `/login` the header still says "Sign in" until a reload (the dialog
@@ -114,7 +138,7 @@ review and merge.
 10. Smaller: "Customer" vs patient label, no search on Admin Products, AWB visibility, admin console
     errors, pharmacist dashboard layout polish.
 
-### 2. The owner's decisions to build (after PRs A, B and C merge, to avoid conflicts)
+### 2. The owner's decisions (done)
 
 The decisions themselves are in [handoff.md](../handoff.md), "Owner decisions, 2026-12-19".
 
@@ -148,13 +172,6 @@ The decisions themselves are in [handoff.md](../handoff.md), "Owner decisions, 2
 - **D7 Final docs pass:** handoff "Current state", rows and "What is next"; CHANGELOG; PRODUCT.md,
   DESIGN.md, AGENTS.md where pricing and roles changed.
 
-### 3. Pending on the owner (information to supply)
+### 3. Pending on the owner
 
-HSN codes and GST rates per product (Aarvion issues the invoice; D23 waits, does not block launch);
-Schedule H or OTC per pack for Imecal-XT, Qraft, Hyloage, Hyloage-PG, Sysnet Ultra (left as Rx);
-the Atlas production tier, snapshot retention, a restore drill and alert owners; registering the two
-DLT templates `out_of_stock` and `returned_to_sender` (texts in the runbook); pack photos for the 21
-placeholder products; manufacturer names; the list-vs-photo disagreements (handoff row 14); legally
-reviewed product information copy; Hindi and Roman-script terms for the claims list; a check with
-counsel that the drug licence covers retail sale to patients (its `WLF21B` prefix usually marks a
-wholesale Form 21B licence).
+The open rows of [handoff.md](../handoff.md#open-owner-actions-and-blockers) are the one list.

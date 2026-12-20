@@ -110,7 +110,7 @@ If not, grant one: [manage-staff.md](manage-staff.md#create-the-first-admin-once
 
 ## 5. Deploy and watch the build gate
 
-**First production deploy:** #545 and #548 must be in it together. A browser tab left open on the old
+**First production deploy:** #545, #548, #549 and #550 must be in it together. A browser tab left open on the old
 price rule cannot price the new packs.
 
 Deploy `main` (merging to `main` deploys it; or Redeploy without cache in Vercel). Watch the build
