@@ -15,6 +15,8 @@ export type ProfileView = {
   name: string | null;
   phone: { value: string; verifiedAt: string } | null;
   email: { value: string; verifiedAt: string } | null;
+  /** Whether a Google account signs in to this one (never its id). */
+  google: boolean;
   consents: {
     termsVersion: string;
     termsAt: string;
@@ -39,6 +41,7 @@ function toProfileView(u: UserDoc): ProfileView {
     name: u.name ?? null,
     phone: channel(u.phone, u.phoneVerifiedAt),
     email: channel(u.email, u.emailVerifiedAt),
+    google: u.googleSub !== undefined,
     consents: c
       ? {
           termsVersion: c.termsPrivacy.version,

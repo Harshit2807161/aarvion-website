@@ -99,6 +99,7 @@ describe("GET /api/account/profile", () => {
       name: "Asha Rao",
       phone: null,
       email: { value: "asha@example.com", verifiedAt: "2026-12-01T10:00:00.000Z" },
+      google: false,
       consents: {
         termsVersion: "2026-11-01",
         termsAt: "2026-12-01T10:00:00.000Z",

@@ -26,6 +26,7 @@ const PROFILE: ProfileView = {
   name: "Asha Rao",
   phone: { value: "+919876543210", verifiedAt: AT },
   email: null,
+  google: false,
   consents: null,
 };
 const withEmail = (value: string): ProfileView => ({

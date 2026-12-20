@@ -31,6 +31,7 @@ const PROFILE: ProfileView = {
   name: "Asha Rao",
   phone: { value: "+919876543210", verifiedAt: "2026-11-01T00:00:00.000Z" },
   email: null,
+  google: false,
   consents: null,
 };
 const IN = { state: "in", name: "Asha", id: "aaa" } as const;

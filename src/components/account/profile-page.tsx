@@ -15,6 +15,7 @@ import { LOGIN_COPY, waitText } from "@/components/auth/login-copy";
 import { Button } from "@/components/base/button.client";
 import { toast } from "@/components/feedback/toast";
 import { TextField } from "@/components/form/text-field";
+import { GoogleRow } from "./google-row";
 import { ACCOUNT_COPY as C } from "./account-copy";
 import { type ProfileView, fetchProfile, saveName } from "./account-api";
 import { ChannelRow } from "./channel-row";
@@ -118,8 +119,10 @@ function ChannelRows({
   onChanged,
   onSignedOut,
   smsOffered,
+  googleOffered,
 }: {
   smsOffered: boolean;
+  googleOffered: boolean;
   profile: ProfileView;
   userId: string;
   onChanged: (profile: ProfileView) => void;
@@ -159,6 +162,13 @@ function ChannelRows({
           onChanged={onChanged}
           onSignedOut={onSignedOut}
         />
+        {googleOffered || profile.google ? (
+          <GoogleRow
+            connected={profile.google}
+            onDisconnected={() => onChanged({ ...profile, google: false })}
+            onSignedOut={onSignedOut}
+          />
+        ) : null}
       </div>
       <p className="small muted">
         {smsOffered ? C.channelsNote : profile.email ? C.channelsNoteEmail : C.channelsNoteAddEmail}
@@ -168,7 +178,13 @@ function ChannelRows({
 }
 
 /** `smsOffered` false (SMS is off): no mobile row, since a phone can neither sign in nor be added. */
-export function ProfilePage({ smsOffered = true }: { smsOffered?: boolean }) {
+export function ProfilePage({
+  smsOffered = true,
+  googleOffered = false,
+}: {
+  smsOffered?: boolean;
+  googleOffered?: boolean;
+}) {
   const { view, update, retry, signedOut } = useAccountView(readProfile, IDS);
 
   if (view.kind === "loading") return <ProfileLoading />;
@@ -200,6 +216,7 @@ export function ProfilePage({ smsOffered = true }: { smsOffered?: boolean }) {
         userId={view.userId}
         onChanged={applyProfile}
         smsOffered={smsOffered}
+        googleOffered={googleOffered}
         onSignedOut={signedOut}
       />
     </>
