@@ -1,7 +1,7 @@
 """Store hero banners: real Aarvion pack cutouts composited onto the generated store scenes,
 then cropped and encoded for the home page carousel.
 
-Usage: python3 -I scripts/composite_store_banners.py <project_root> [--review <dir>]
+Usage: python3 -I scripts/composite_store_banners.py <project_root> [--only <scene>] [--review <dir>]
 
 Inputs  assets/banners/store/{sacuwin,eye,rx,delivery}-scene.png   (1792x768, no products or text)
         assets/products/cutout/<slug>.webp                        (transparent pack cutouts)
@@ -24,6 +24,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageEnhance
 
 ROOT = pathlib.Path(sys.argv[1]).resolve()
 REVIEW = pathlib.Path(sys.argv[sys.argv.index("--review") + 1]) if "--review" in sys.argv else None
+ONLY = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None   # leave the other banners untouched
 SCENES = ROOT / "assets/banners/store"
 CUT = ROOT / "assets/products/cutout"
 OUT = ROOT / "design/prototype/assets/banners"
@@ -107,9 +108,65 @@ def place(scene, prod, cx, base_y, width, *, light=-1.0, haze=0.0, haze_rgb=(220
     return Image.composite(bg, scene, ring)
 
 
-def cut(slug):
-    im = Image.open(CUT / f"{slug}.webp").convert("RGBA")
+def trim(im):
     return im.crop(im.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox())
+
+
+def cut(slug):
+    im = trim(Image.open(CUT / f"{slug}.webp").convert("RGBA"))
+    return upright(im, UPRIGHT[slug]) if slug in UPRIGHT else im
+
+
+# The eye packs were photographed from above, so each carton's front is wider at the top than at the
+# base and leans out of the scene. `front` is that face in the trimmed cutout (top left, top right,
+# bottom right, bottom left) and `size` the upright rectangle it is mapped to; the lid follows the same
+# mapping. `side` is the tray or bottle beside it, kept as photographed or squared the same way, and stood
+# on the carton's baseline `gap` px away. Geometry only: no pixel is painted or generated.
+UPRIGHT = {
+    "hyloage": {"front": [(2, 81), (528, 81), (513, 718), (142, 703)], "size": (452, 668), "gap": 10},
+    "hyloage-pg": {"front": [(2, 77), (516, 80), (520, 740), (137, 732)], "size": (452, 684), "gap": 26,
+                   "side": [(557, 62), (864, 51), (895, 654), (591, 659)], "side_size": (305, 600)},
+    "sysnet-ultra": {"front": [(4, 171), (535, 159), (511, 880), (108, 892)], "size": (462, 742), "gap": 8, "edge": 8},
+}
+
+
+def solve(rows):
+    """Gauss-Jordan on an augmented matrix (Pillow is the only dependency)."""
+    n = len(rows)
+    for i in range(n):
+        k = max(range(i, n), key=lambda r: abs(rows[r][i])); rows[i], rows[k] = rows[k], rows[i]
+        rows[i] = [v / rows[i][i] for v in rows[i]]
+        for r in range(n):
+            if r != i and rows[r][i]:
+                f = rows[r][i]; rows[r] = [a - f * b for a, b in zip(rows[r], rows[i])]
+    return [r[-1] for r in rows]
+
+
+def square(im, quad, size, pad):
+    """Map `quad` to an upright `size` rectangle, with `pad` px kept around it (the lid is above)."""
+    (w, h), (l, t, r, b) = size, pad
+    dst = [(l, t), (l + w, t), (l + w, t + h), (l, t + h)]
+    rows = []
+    for (x, y), (u, v) in zip(dst, quad):   # output pixel -> source pixel, as Image.transform wants
+        rows.append([x, y, 1, 0, 0, 0, -u * x, -u * y, u]); rows.append([0, 0, 0, x, y, 1, -v * x, -v * y, v])
+    out = im.convert("RGBa").transform((l + w + r, t + h + b), Image.PERSPECTIVE, solve(rows), Image.BICUBIC)
+    return trim(out.convert("RGBA"))
+
+
+def upright(im, spec):
+    """The cutout with its carton squared up and the piece beside it on the same baseline."""
+    _, (rx, ry), (bx, by), _ = spec["front"]
+    edge = lambda y: rx + (bx - rx) * (y - ry) / (by - ry) + spec.get("edge", 4)  # the carton's right edge
+    H = im.height; left = Image.new("L", im.size, 0)
+    ImageDraw.Draw(left).polygon([(0, 0), (edge(0), 0), (edge(H), H), (0, H)], fill=255)
+    a = im.getchannel("A"); box = im.copy(); box.putalpha(ImageChops.multiply(a, left))
+    side = im.copy(); side.putalpha(ImageChops.multiply(a, ImageChops.invert(left)))
+    box = square(box, spec["front"], spec["size"], (20, 190, 20, 12))
+    side = square(side, spec["side"], spec["side_size"], (20, 20, 20, 20)) if "side" in spec else trim(side)
+    out = Image.new("RGBA", (box.width + spec["gap"] + side.width, max(box.height, side.height)), (0, 0, 0, 0))
+    out.alpha_composite(side, (box.width + spec["gap"], out.height - side.height))
+    out.alpha_composite(box, (0, out.height - box.height))
+    return out
 
 
 # (slug, cx, base_y, width, options). Back-to-front order: later packs draw over earlier ones.
@@ -156,7 +213,7 @@ def sidecar(path, name, used, crop, size, q):
         # "prompt" + "createdAt" are the keys `impeccable embed-prompt --scan` reads. The scene's own
         # generation prompt was not recorded, so the origin is stated instead.
         "prompt": (f"Composite, not generated as one image. Scene: {o['source']} ({o['generator']}; {node}; generation prompt not recorded; no products, text or logos in it). "
-                   + (f"Real pack cutouts placed by {SCRIPT}: " + ", ".join(used) + "." if used else f"No packs; cropped and encoded by {SCRIPT}.")),
+                   + (f"Real pack cutouts placed by {SCRIPT}: " + ", ".join(used) + "." + (" Carton fronts squared up by perspective correction, geometry only." if any(s in UPRIGHT for s in used) else "") if used else f"No packs; cropped and encoded by {SCRIPT}.")),
         "createdAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
         "file": path.name,
         "origin": "AI-generated scene with real product photographs composited on top" if used else "AI-generated scene, no products",
@@ -193,6 +250,8 @@ def fit(img, path, budget=120_000):
 OUT.mkdir(parents=True, exist_ok=True)
 report = []
 for name, job in JOBS.items():
+    if ONLY and name != ONLY:
+        continue
     scene = Image.open(SCENES / f"{name}-scene.png").convert("RGBA")
     lm = lightmap(scene) if any(o.get("relit") for *_, o in job["packs"]) else None
     for slug, cx, by, w, opt in job["packs"]:
