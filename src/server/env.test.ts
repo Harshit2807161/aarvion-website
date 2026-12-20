@@ -304,3 +304,35 @@ describe("Resend config", () => {
     },
   );
 });
+
+describe("Google sign-in config", () => {
+  const ID = "123-abc.apps.googleusercontent.com";
+  afterEach(() => vi.unstubAllEnvs());
+  const load = async (vars: Record<string, string>) => {
+    vi.resetModules();
+    for (const [k, v] of Object.entries(vars)) vi.stubEnv(k, v);
+    return import("./env.ts");
+  };
+
+  it("accepts both values, or neither", async () => {
+    const both = await load({ GOOGLE_CLIENT_ID: ID, GOOGLE_CLIENT_SECRET: "s".repeat(24) });
+    expect(both.getEnv().GOOGLE_CLIENT_ID).toBe(ID);
+    const none = await load({ GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "" });
+    expect(none.getEnv().GOOGLE_CLIENT_ID).toBeUndefined();
+  });
+
+  it.each([
+    [{ GOOGLE_CLIENT_ID: ID, GOOGLE_CLIENT_SECRET: "" }, "GOOGLE_CLIENT_SECRET"],
+    [{ GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "s".repeat(24) }, "GOOGLE_CLIENT_ID"],
+    [
+      { GOOGLE_CLIENT_ID: "not-a-client-id", GOOGLE_CLIENT_SECRET: "s".repeat(24) },
+      "GOOGLE_CLIENT_ID",
+    ],
+    [{ GOOGLE_SIGN_IN_FAKE: "yes" }, "GOOGLE_SIGN_IN_FAKE"],
+  ])("refuses %j, naming %s and never the value", async (vars, key) => {
+    const env = await load(vars);
+    expect(() => env.getEnv()).toThrow(key);
+    expect(env.envProblemKeys({ ...vars })).toEqual([key]);
+    expect(() => env.getEnv()).not.toThrow("s".repeat(24));
+  });
+});

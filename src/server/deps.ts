@@ -8,6 +8,8 @@ import {
   type Env,
 } from "./env.ts";
 import { isMockForbidden } from "./providers/guard.ts";
+import { createFakeGoogle } from "./providers/fake-google.ts";
+import { createGoogle } from "./providers/google-identity.ts";
 import { createFakePayments } from "./providers/fake-payments.ts";
 import { createFileStore } from "./providers/file-store.ts";
 import { mockEmail } from "./providers/mock-email.ts";
@@ -18,7 +20,7 @@ import { isTestSender } from "./notifications/sendable.ts";
 import { nonePayments } from "./providers/none-payments.ts";
 import { noneSms } from "./providers/none-sms.ts";
 import { createRazorpay } from "./providers/razorpay.ts";
-import type { Deps, PaymentGateway, SmsProvider } from "./providers/types.ts";
+import type { Deps, GoogleProvider, PaymentGateway, SmsProvider } from "./providers/types.ts";
 
 export type { Deps } from "./providers/types.ts";
 export { readOutbox, type OutboxMessage } from "./providers/outbox.ts";
@@ -27,7 +29,7 @@ let cached: Deps | undefined;
 let overrides: Partial<Deps> = {};
 
 const MOCKS_REFUSED =
-  "Mock providers are not allowed in production: set SMS_PROVIDER, EMAIL_PROVIDER and PAYMENTS_PROVIDER to real providers.";
+  "Mock providers are not allowed in production: set SMS_PROVIDER, EMAIL_PROVIDER and PAYMENTS_PROVIDER to real providers, and unset GOOGLE_SIGN_IN_FAKE.";
 
 const APP_URL_REFUSED =
   "APP_URL must be the site's https URL in production: order messages link to it";
@@ -65,6 +67,13 @@ export function createPaymentGateway(env: Env): PaymentGateway {
   }
 }
 
+/** Google sign-in: real with both credentials, the fake when asked for (never in production), else off. */
+function createGoogleProvider(env: Env): GoogleProvider | null {
+  const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = env;
+  if (clientId && clientSecret) return createGoogle({ clientId, clientSecret });
+  return env.GOOGLE_SIGN_IN_FAKE === "1" ? createFakeGoogle() : null;
+}
+
 /** The SMS provider for SMS_PROVIDER. `none` is not a mock: production may run with SMS off. */
 function createSms(env: Env): SmsProvider {
   switch (env.SMS_PROVIDER) {
@@ -84,7 +93,8 @@ function build(): Deps {
   const usesMocks =
     env.SMS_PROVIDER === "mock" ||
     env.EMAIL_PROVIDER === "mock" ||
-    env.PAYMENTS_PROVIDER === "fake";
+    env.PAYMENTS_PROVIDER === "fake" ||
+    env.GOOGLE_SIGN_IN_FAKE === "1";
   if (usesMocks && isMockForbidden()) {
     throw new Error(MOCKS_REFUSED);
   }
@@ -109,6 +119,7 @@ function build(): Deps {
     email = createResendEmail(cfg);
   }
   return {
+    google: createGoogleProvider(env),
     sms,
     email,
     payments: createPaymentGateway(env),

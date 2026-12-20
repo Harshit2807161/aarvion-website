@@ -41,7 +41,7 @@ const msg91Templates = z.preprocess(
     .optional(),
 );
 
-const schema = z.object({
+const fields = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   MONGODB_URI: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   MONGODB_DB: z.preprocess(emptyToUndefined, z.string().min(1).default("aarvion")),
@@ -111,6 +111,29 @@ const schema = z.object({
   BLOB_READ_WRITE_TOKEN: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   OTP_PEPPER: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
   ALLOW_MOCKS_IN_PROD_BUILD: z.preprocess(emptyToUndefined, z.literal("1").optional()),
+  /** Google sign-in: both or neither (`googleSignInOffered`). From the Google Cloud console. */
+  GOOGLE_CLIENT_ID: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$/)
+      .optional(),
+  ),
+  /** Vercel env and .env.local only; never commit it. */
+  GOOGLE_CLIENT_SECRET: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
+  /** `1` offers a fake Google (`/dev/google`) to dev and test runs; refused where mocks are. */
+  GOOGLE_SIGN_IN_FAKE: z.preprocess(emptyToUndefined, z.literal("1").optional()),
+});
+
+/** Half a Google configuration is a mistake, never a way to turn the sign-in off. */
+const schema = fields.superRefine((env, ctx) => {
+  if (Boolean(env.GOOGLE_CLIENT_ID) === Boolean(env.GOOGLE_CLIENT_SECRET)) return;
+  const missing = env.GOOGLE_CLIENT_ID ? "GOOGLE_CLIENT_SECRET" : "GOOGLE_CLIENT_ID";
+  ctx.addIssue({
+    code: "custom",
+    path: [missing],
+    message: "must be set when the other Google sign-in value is",
+  });
 });
 
 export type Env = z.infer<typeof schema>;
@@ -120,7 +143,7 @@ export type Env = z.infer<typeof schema>;
  * allows it). The production gate uses it so a build cannot pass a value that `getEnv()` refuses.
  */
 export function envValueValid(key: keyof Env, value: string | undefined): boolean {
-  return schema.shape[key].safeParse(value).success;
+  return fields.shape[key].safeParse(value).success;
 }
 
 /**
