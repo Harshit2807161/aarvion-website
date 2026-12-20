@@ -102,8 +102,8 @@ strength around it. Swap it for real photos with
 Banner composites (`scripts/composite_store_banners.py`, Python with Pillow) place the cutouts on
 the generated scenes in `assets/banners/store/` and write `design/prototype/assets/banners/` with
 `.json` provenance sidecars, and the served crops' sidecars to `assets/banners/provenance/` (they name
-the Figma file and the generator, so they never go under `public/`). The served copies are `public/banners/<scene>-1792.webp` and
-`<scene>-m.webp`, copied unchanged (the 1280 exports are not served);
+the Figma file and the generator, so they never go under `public/`). The served copies are `public/banners/<scene>-1792-<hash>.webp` and
+`<scene>-m-<hash>.webp` (the hash is of the content, in `HASHES` of `banners.ts`), copied unchanged (the 1280 exports are not served);
 `scripts/public-provenance.test.ts` checks the file set, the sidecars, the pixel sizes (1792 × 588,
 840 × 472), the generator and a 120 KB cap. Text is never baked into a banner.
 

@@ -72,7 +72,8 @@ e2e/                Playwright specs (production build)
 scripts/            pr-size, merge-gate.sh, sync-product-images, seed, db-indexes (+ Python asset tools)
 data/               products.json (seed source), product-images.json (generated), source/
 public/products/    generated, content-hashed product images (never edit by hand)
-public/foil/, public/banners/  rasters copied unchanged from design/prototype/assets/; their .json
+public/foil/, public/banners/  rasters copied unchanged from design/prototype/assets/ (banner and tile names
+                    end in a content hash, so a cache never serves a replaced one); their .json
                     provenance sidecars are in assets/{foil,banners}/provenance/, never in public/
                     (pinned by scripts/public-provenance.test.ts)
 assets/             source photos, cutouts, brand/official/ (logo masters), banner scenes, fonts/

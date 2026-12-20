@@ -53,23 +53,24 @@ type TileImage = Pick<ProductImage, "src" | "width" | "height">;
 
 /**
  * The Eye care tile's packs, squared up: their photos were taken from above, so the cartons lean
- * (owner, 2026-12-19). Made from the cutout named in `from` by scripts/composite_store_banners.py.
+ * (owner, 2026-12-19). Made from the cutout named in `from` by scripts/composite_store_banners.py;
+ * the file names end in a content hash, as the banners' do.
  */
 export const TILE_ART: Readonly<Record<string, TileImage & { from: string }>> = {
   "sysnet-ultra": {
-    src: "/tiles/sysnet-ultra-upright.webp",
+    src: "/tiles/sysnet-ultra-upright-8fb44dce.webp",
     width: 383,
     height: 420,
     from: "/products/sysnet-ultra/cutout-0d2f6619.webp",
   },
   "hyloage-pg": {
-    src: "/tiles/hyloage-pg-upright.webp",
+    src: "/tiles/hyloage-pg-upright-d19fda24.webp",
     width: 459,
     height: 420,
     from: "/products/hyloage-pg/cutout-bd026e8e.webp",
   },
   hyloage: {
-    src: "/tiles/hyloage-upright.webp",
+    src: "/tiles/hyloage-upright-7ed7e2aa.webp",
     width: 489,
     height: 420,
     from: "/products/hyloage/cutout-474047b0.webp",

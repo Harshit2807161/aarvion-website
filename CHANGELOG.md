@@ -73,6 +73,7 @@ bottom use commit SHAs.
 
 ### Fixed
 
+- Banner and tile pictures are named by their content, so a changed one shows at once: browsers and the image optimiser kept serving the old Eye care banner under the same name (#559)
 - The Eye care category tile draws its packs upright, like the banner (`public/tiles/`, `tileImage`); a photo staff change is shown as it is (#558)
 - The store's full address is back in the footer, contact, complaints, terms and privacy pages; category tiles name two brands at most and no text or arrow sits on a pack (two columns up to 1100 px); the Eye care banner's cartons stand upright, squared up from the owner's photos (#557)
 - Store pages no longer scroll sideways between 881 and 1060 px (the category bar was too wide for tablets); the staff order page links to the prescription itself; an approval withdrawn after the customer cancelled reads the same in the order's timeline and prescription box (#555)

@@ -21,6 +21,8 @@ const FOIL = [
 ].map((n) => `${n}.webp`);
 
 const SCENES = ["sacuwin", "eye", "rx", "delivery"];
+// A banner's file name ends in a content hash; its sidecar is named without one.
+const plain = (file: string) => file.replace(/-[0-9a-f]{8}(?=\.webp$)/, "");
 const BANNERS = SCENES.flatMap((s) => [`${s}-1792.webp`, `${s}-m.webp`]);
 const BANNER_SIZES: Record<string, [number, number]> = {
   "-1792": [1792, 588],
@@ -30,7 +32,15 @@ const BANNER_SIZES: Record<string, [number, number]> = {
 function rasters(dir: string): string[] {
   return readdirSync(path.join(root, dir))
     .filter((f) => f.endsWith(".webp"))
+    .map(plain)
     .sort();
+}
+
+/** The served file behind a plain name: "eye-m.webp" is banners/eye-m-<hash>.webp. */
+function served(dir: string, file: string): string {
+  const found = readdirSync(path.join(root, dir)).find((f) => plain(f) === file);
+  if (!found) throw new Error(`no ${dir}/${file}`);
+  return path.join(root, dir, found);
 }
 
 function sidecar(dir: string, file: string): Record<string, unknown> {
@@ -65,7 +75,7 @@ describe.each([
   });
 
   it("serves only rasters, with one sidecar each in the provenance folder", () => {
-    expect(readdirSync(path.join(root, dir)).sort()).toEqual([...expected].sort());
+    expect(readdirSync(path.join(root, dir)).map(plain).sort()).toEqual([...expected].sort());
     expect(readdirSync(provenance(dir)).sort()).toEqual(
       expected.map((f) => `${f}.json`).sort(),
     );
@@ -81,7 +91,7 @@ describe.each([
   it.each(expected)("%s matches its recorded pixels", async (file) => {
     const meta = sidecar(dir, file);
     if (!Array.isArray(meta.pixels)) return;
-    const m = await sharp(path.join(root, dir, file)).metadata();
+    const m = await sharp(served(dir, file)).metadata();
     expect([m.width, m.height]).toEqual(meta.pixels);
   });
 });
@@ -94,7 +104,7 @@ describe("public/banners specifics", () => {
   });
 
   it.each(BANNERS)("%s is <= 120000 bytes and the right size", async (file) => {
-    const p = path.join(root, "banners", file);
+    const p = served("banners", file);
     expect(statSync(p).size).toBeLessThanOrEqual(120_000);
     const key = file.includes("-1792") ? "-1792" : "-m";
     const m = await sharp(p).metadata();

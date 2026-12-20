@@ -28,7 +28,7 @@ describe("HeroBanner", () => {
     const el = await ssr();
     const imgs = [...el.querySelectorAll(".slide > picture > img")];
     expect(imgs).toHaveLength(4);
-    expect(imgs[0]!.getAttribute("src")).toContain("sacuwin-1792.webp");
+    expect(imgs[0]!.getAttribute("src")).toMatch(/sacuwin-1792-[0-9a-f]{8}\.webp/);
     expect(imgs[0]).toHaveAttribute("loading", "eager");
     expect(imgs[0]).toHaveAttribute("fetchpriority", "high");
     expect(imgs[0]).toHaveAttribute("width", "1792");
@@ -40,8 +40,12 @@ describe("HeroBanner", () => {
       // No src or srcset before load: the hook reveals them, so no request precedes the LCP.
       expect(img).not.toHaveAttribute("src");
       expect(img).not.toHaveAttribute("srcset");
-      expect(img.getAttribute("data-src")).toContain(`${ids(el)[i + 1]}-1792.webp`);
-      expect(img.getAttribute("data-srcset")).toContain(`${ids(el)[i + 1]}-1792.webp`);
+      expect(img.getAttribute("data-src")).toMatch(
+        new RegExp(`${ids(el)[i + 1]}-1792-[0-9a-f]{8}\\.webp`),
+      );
+      expect(img.getAttribute("data-srcset")).toMatch(
+        new RegExp(`${ids(el)[i + 1]}-1792-[0-9a-f]{8}\\.webp`),
+      );
     }
     expect(el.querySelector("link[rel=preload]")).toBeNull(); // [C24]
   });
@@ -55,9 +59,9 @@ describe("HeroBanner", () => {
       expect(ns, `slide ${i + 2} has a noscript fallback`).not.toBeNull();
       // happy-dom keeps noscript content as text, as a browser with JS on does.
       const html = ns!.textContent || ns!.innerHTML;
-      expect(html).toContain(`${ids(el)[i + 1]}-1792.webp`);
+      expect(html).toMatch(new RegExp(`${ids(el)[i + 1]}-1792-[0-9a-f]{8}\\.webp`));
       expect(html).toMatch(/<img[^>]* src="/);
-      expect(html).toContain(`${ids(el)[i + 1]}-m.webp`);
+      expect(html).toMatch(new RegExp(`${ids(el)[i + 1]}-m-[0-9a-f]{8}\\.webp`));
     });
   });
 
@@ -71,7 +75,7 @@ describe("HeroBanner", () => {
       expect(s).toHaveAttribute("height", "472");
       expect(s).toHaveAttribute("sizes", "86vw");
       const set = s.getAttribute(i === 0 ? "srcset" : "data-srcset");
-      expect(set).toContain(`${ids(el)[i]}-m.webp`);
+      expect(set).toMatch(new RegExp(`${ids(el)[i]}-m-[0-9a-f]{8}\\.webp`));
       if (i > 0) expect(s).not.toHaveAttribute("srcset");
     });
   });
@@ -106,7 +110,7 @@ describe("HeroBanner", () => {
     const el = await ssr();
     expect(ids(el)).toEqual(["rx", "delivery", "eye"]);
     const lead = el.querySelector("img")!;
-    expect(lead.getAttribute("src")).toContain("rx-1792.webp");
+    expect(lead.getAttribute("src")).toMatch(/rx-1792-[0-9a-f]{8}\.webp/);
     expect(lead).toHaveAttribute("fetchpriority", "high");
     expect(slides(el).map((s) => s.getAttribute("aria-label"))).toEqual([
       "1 of 3",
