@@ -4,9 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountPill } from "@/components/auth/account-pill";
 import { ProfileLoader } from "@/components/account/profile-loader";
 import { PrivacyLoader } from "@/components/account/privacy-loader";
-import { AdminGate } from "@/components/admin/admin-gate";
 import { LoginFlow } from "@/components/auth/login-flow";
-import { OrderDetail } from "@/components/admin/order-detail";
 import { CheckoutPage } from "@/components/checkout/checkout-page";
 import { Faq } from "@/components/home/faq";
 import { OrderingSteps } from "@/components/home/ordering-steps";
@@ -14,7 +12,8 @@ import { findClaims } from "../../tests/helpers/claims";
 
 /**
  * Every page that names SMS or offers a phone code, with SMS on and off (`SMS_PROVIDER=none`): off,
- * no text promises an SMS, and each client component is told so by its page.
+ * no text promises an SMS, and each client component is told so by its page. The staff pages are
+ * checked in `(admin)/sms-off.test.tsx`: nothing outside the admin group imports admin code.
  */
 const sms = vi.hoisted(() => ({ on: true }));
 vi.mock("@/server/notifications/sms-config", () => ({ smsOffered: () => sms.on }));
@@ -26,8 +25,6 @@ vi.mock("@/lib/catalogue/cached", () => ({
   getCachedCategories: async () => [],
 }));
 
-import AdminOrderPage from "./(admin)/admin/orders/[number]/page";
-import AdminLayout from "./(admin)/layout";
 import CheckoutRoute from "./(checkout)/checkout/page";
 import AccountPage from "./(store)/account/page";
 import AccountPrivacyPage from "./(store)/account/privacy/page";
@@ -118,8 +115,6 @@ describe("pages with SMS on and off", () => {
   });
 
   it("every page tells its client components", async () => {
-    const order = () => AdminOrderPage({ params: Promise.resolve({ number: "AAR-2612-00001" }) });
-    const admin = () => AdminLayout({ children: null });
     const routes: [string, () => unknown, unknown][] = [
       ["home steps", Home, OrderingSteps],
       ["home questions", Home, Faq],
@@ -128,8 +123,6 @@ describe("pages with SMS on and off", () => {
       ["checkout", CheckoutRoute, CheckoutPage],
       ["account", AccountPage, ProfileLoader],
       ["account privacy", AccountPrivacyPage, PrivacyLoader],
-      ["staff gate", admin, AdminGate],
-      ["staff order", order, OrderDetail],
     ];
     // The login card renders per request: its async component is called to get the flow.
     const loginCard = async () => {
