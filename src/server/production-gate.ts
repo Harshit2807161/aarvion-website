@@ -16,7 +16,7 @@
  */
 import { PENDING_ROUTES } from "../config/routes.ts";
 import { pendingLegalFields, SITE_CONFIG } from "../config/site.ts";
-import { envProblemKeys, envValueValid, type Env as ParsedEnv } from "./env.ts";
+import { envProblemKeys, envValueValid, isValidBackupKey, type Env as ParsedEnv } from "./env.ts";
 import { isTestSender } from "./notifications/sendable.ts";
 import { PRODUCTION_DB_NAME, uriDatabase } from "./providers/guard.ts";
 
@@ -134,6 +134,10 @@ export function productionGateProblems(env: Env, ctx: GateContext = {}): GatePro
   if (env.FILE_STORE !== "blob") refuse("FILE_STORE", "must be blob (dev stores do not persist).");
   if (!set(env.BLOB_READ_WRITE_TOKEN)) {
     refuse("BLOB_READ_WRITE_TOKEN", "must be set (connect the private Blob store).");
+  }
+  // The hourly backup does nothing without its key, and Atlas Flex keeps one snapshot a day.
+  if (!isValidBackupKey(env.BACKUP_KEY)) {
+    refuse("BACKUP_KEY", "must be 32 bytes in base64 (openssl rand -base64 32).");
   }
   // @vercel/blob logs its requests when either variable contains "blob" (its own `includes` check).
   for (const key of ["DEBUG", "NEXT_PUBLIC_DEBUG"]) {
