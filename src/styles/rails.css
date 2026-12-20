@@ -26,7 +26,8 @@
 /* the slot holds no box of its own: its children (arrows, View all) are the head's items */
 [data-rail-controls] { display: contents; }
 .rail-arrows { display: flex; gap: 6px; }
-/* off arrows take no room, so "View all" sits at the head's right edge when the strip fits. Not the
+/* the arrows come before "View all", which stays at the head's right edge whether they show or not:
+   it must not move when they appear. Off arrows take no room (the shared rail has no link). Not the
    `hidden` attribute: Tailwind's preflight makes that display:none !important */
 .rail-arrows[data-off] { display: none; }
 .rail-btn {

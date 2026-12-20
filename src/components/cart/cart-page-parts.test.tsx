@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LOGIN_EVENT } from "@/components/auth/account-pill";
@@ -7,10 +7,13 @@ import { LiveRegion } from "@/components/feedback/live-region";
 import { cartStore, resetCartStore } from "@/lib/cart/store";
 import { findClaims } from "../../../tests/helpers/claims";
 import { seedGuest } from "../../../tests/helpers/cart";
+import { cartBusy, cartSettled } from "@/lib/cart/user-mode";
+import { Toaster } from "@/components/feedback/toast";
 import { CheckoutLink, Group, PendingLine, ReceiptNotes } from "./cart-page-parts";
 
 vi.mock("@/lib/cart/api", () => ({ quoteCart: vi.fn(() => new Promise(() => {})) }));
 vi.mock("@/components/auth/session-state", () => ({ fetchSessionState: vi.fn() }));
+vi.mock("@/lib/cart/user-mode", () => ({ cartBusy: vi.fn(() => false), cartSettled: vi.fn() }));
 const session = vi.mocked(sessionState.fetchSessionState);
 
 const text = () => document.body.textContent!.replace(/\s+/g, " ");
@@ -143,6 +146,95 @@ describe("CheckoutLink before the store knows who is signed in (checkSession)", 
       expect(assign).not.toHaveBeenCalled();
       document.body.innerHTML = "";
     }
+  });
+});
+
+describe("CheckoutLink while cart changes are still being saved", () => {
+  const onLeave = vi.fn();
+  let assign: ReturnType<typeof vi.spyOn>;
+  let answer: (ok: boolean) => void;
+  beforeEach(() => {
+    onLeave.mockReset();
+    assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    assign.mockClear();
+    vi.mocked(cartBusy).mockReturnValue(true);
+    vi.mocked(cartSettled).mockReset();
+    vi.mocked(cartSettled).mockImplementation(() => new Promise((r) => (answer = r)));
+    return () => void vi.mocked(cartBusy).mockReturnValue(false);
+  });
+  const mount = () =>
+    render(
+      <>
+        <CheckoutLink signedIn className="btn" onLeave={onLeave}>
+          Checkout
+        </CheckoutLink>
+        <LiveRegion />
+        <Toaster />
+      </>,
+    );
+  const link = () => document.querySelector<HTMLAnchorElement>("[data-checkout]")!;
+  const reply = (ok: boolean) => act(async () => answer(ok));
+  const said = async () => {
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60)));
+    return document.getElementById("live")!.textContent;
+  };
+
+  it("waits busy and focusable, says so once, ignores a second click, then goes", async () => {
+    mount();
+    link().focus();
+    expect(fireEvent.click(link())).toBe(false);
+    expect(link()).toHaveAttribute("aria-busy", "true");
+    expect(link()).toHaveClass("is-busy");
+    expect(link()).toHaveTextContent("Updating cart…");
+    expect(link()).toHaveFocus();
+    expect(await said()).toBe("Updating cart…");
+    expect(fireEvent.click(link())).toBe(false);
+    expect(cartSettled).toHaveBeenCalledTimes(1);
+    expect(assign).not.toHaveBeenCalled();
+    expect(onLeave).not.toHaveBeenCalled(); // the drawer stays open meanwhile
+    await reply(true);
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    expect(assign.mock.calls).toEqual([["/checkout"]]);
+  });
+
+  it("stays and shows the existing sentence when a change failed, and can be pressed again", async () => {
+    mount();
+    fireEvent.click(link());
+    await reply(false);
+    expect(assign).not.toHaveBeenCalled();
+    expect(onLeave).not.toHaveBeenCalled();
+    const sentence = "We couldn’t update your cart. Check your connection and try again.";
+    expect(document.querySelector(".toast")).toHaveTextContent(sentence);
+    expect(link()).toHaveTextContent("Checkout");
+    expect(link()).not.toHaveAttribute("aria-busy");
+    fireEvent.click(link());
+    expect(cartSettled).toHaveBeenCalledTimes(2);
+    await reply(true);
+    expect(assign).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not go once the link is gone (the drawer was closed)", async () => {
+    const { unmount } = mount();
+    fireEvent.click(link());
+    unmount();
+    await reply(true);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("leaves a modified click to the browser", () => {
+    mount();
+    for (const key of ["metaKey", "ctrlKey", "shiftKey", "altKey"]) {
+      expect(fireEvent.click(link(), { [key]: true })).toBe(true);
+    }
+    expect(cartSettled).not.toHaveBeenCalled();
+  });
+
+  it("with nothing on its way the browser follows the link at once", () => {
+    vi.mocked(cartBusy).mockReturnValue(false);
+    mount();
+    expect(fireEvent.click(link())).toBe(true);
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    expect(cartSettled).not.toHaveBeenCalled();
   });
 });
 

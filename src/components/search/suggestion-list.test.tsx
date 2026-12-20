@@ -43,6 +43,9 @@ describe("SuggestionList", () => {
     expect(opts[0]).toHaveAttribute("id", "o0");
     expect(opts[0]).toHaveTextContent("Entresto 50");
     expect(opts[0]).toHaveTextContent("Sacubitril 24 mg + Valsartan 26 mg · 10 tablets");
+    // The pack is its own line: only the composition above it is ever cut.
+    expect(opts[0]!.querySelector(".sugg-pack")?.textContent).toBe("10 tablets");
+    expect(opts[0]!.querySelector(".sugg-salt")?.textContent).not.toContain("10 tablets");
     expect(opts[0]!.querySelector("mark")!.textContent).toBe("Entr");
     expect(opts[0]!.querySelector("img")).toHaveAttribute("width", "44");
     expect(opts[0]!.querySelector(".price-inline")).not.toBeNull();

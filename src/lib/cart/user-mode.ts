@@ -40,6 +40,32 @@ export type UserMode = {
   abandon(): void;
 };
 
+/** How long Checkout waits for the cart's requests before it gives up. */
+export const CART_WAIT_MS = 10_000;
+
+/** The page's one instance, for `cartBusy` and `cartSettled` (kept out of store.ts: first-load JS). */
+let current: { busy(): boolean; drain(): Promise<boolean>; giveUp(): void } | null = null;
+
+/** Whether the server may not hold the cart shown: a change is on its way, or one was lost. */
+export const cartBusy = (): boolean => current?.busy() ?? false;
+
+/**
+ * Waits until the server holds the cart shown. True: it does. False: a change was refused or lost,
+ * or it took longer than `CART_WAIT_MS` (the changes still waiting are dropped). The cart then
+ * shows what the server last confirmed, and the store has emitted the issue that says so.
+ */
+export async function cartSettled(): Promise<boolean> {
+  const mine = current;
+  if (!mine) return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), CART_WAIT_MS)));
+  const end = await Promise.race([mine.drain(), late]);
+  clearTimeout(timer);
+  if (end !== "late") return end;
+  mine.giveUp();
+  return false;
+}
+
 const toRecord = (lines: readonly { slug: string; qty: number }[]): CartLines => {
   const out: Record<string, number> = Object.create(null);
   for (const l of lines) out[l.slug] = l.qty;
@@ -52,6 +78,9 @@ export function createUserMode(host: Host): UserMode {
   let epoch = 0; // bumped when the queue is abandoned: older replies are ignored
   let chain: Promise<void> = Promise.resolve();
   let refreshQueued = false; // a refresh is already waiting in the queue
+  let merging: Promise<unknown> | null = null; // a sign-in's request is in flight
+  let unsure = false; // a request was lost and no reply has shown the server's cart since
+  let failures = 0; // replies after which the cart is not the one the shopper asked for
 
   /**
    * A 401 on a signed-in cart: empty to guest and say why, once. Only a cart that was in user mode
@@ -66,6 +95,7 @@ export function createUserMode(host: Host): UserMode {
   }
 
   function adopt(v: CartView): void {
+    unsure = false;
     serverLines = toRecord(v.lines.map((l) => ({ slug: l.slug, qty: l.qty })));
     host.setView(v);
   }
@@ -90,12 +120,14 @@ export function createUserMode(host: Host): UserMode {
 
   function settle(res: api.CartApiResult, quiet: boolean): void {
     if (res.ok) {
+      if (unsure || res.view.removed.length > 0) failures++;
       adopt(res.view);
       if (pending === 0) host.setLines(serverLines); // an older reply must not undo a newer optimistic tap
       if (res.view.removed.length > 0) host.emit({ kind: "removed", slugs: res.view.removed });
       host.notify();
       return;
     }
+    if (!quiet || unsure || res.error === "unauthenticated") failures++;
     if (res.error === "unauthenticated") return dropToGuest();
     if (quiet) return; // a failed background reload changes nothing and says nothing
     if (res.view) adopt(res.view);
@@ -104,8 +136,39 @@ export function createUserMode(host: Host): UserMode {
     if (res.error === "network" || res.error === "rate_limited") host.emit({ kind: "sync_failed" });
     else host.emit({ kind: "refused", error: res.error });
     // A request that timed out may still have been applied: look at the server's cart before any retry.
-    if (res.error === "network") refresh();
+    if (res.error === "network") {
+      unsure = true;
+      refresh();
+    }
   }
+
+  /** Waits for the queue, what joins it meanwhile and a sign-in; resolves whether nothing failed. */
+  async function drain(): Promise<boolean> {
+    const before = failures;
+    if (unsure && pending === 0) refresh();
+    let seen;
+    do {
+      await merging;
+      seen = chain;
+      await seen;
+    } while (seen !== chain || merging);
+    return failures === before;
+  }
+
+  /** Drops the changes still waiting and goes back to the lines the server last confirmed. */
+  function giveUp(): void {
+    if (cartStore.getMode() === "user") {
+      epoch++;
+      pending = 0;
+      refreshQueued = false;
+      unsure = true; // the request in flight may still land: read the cart once it ends
+      host.setLines(serverLines);
+      host.notify();
+      refresh();
+    }
+    host.emit({ kind: "sync_failed" });
+  }
+  current = { busy: () => pending > 0 || unsure || merging !== null, drain, giveUp };
 
   function refresh(): void {
     if (refreshQueued) return;
@@ -125,9 +188,13 @@ export function createUserMode(host: Host): UserMode {
       ? []
       : Object.entries(cartStore.getSnapshot()).map(([slug, qty]) => ({ slug, qty }));
     host.beginSignIn();
-    const res = guest.length > 0 ? await api.mergeCart(guest) : await api.getCart();
+    const asked = guest.length > 0 ? api.mergeCart(guest) : api.getCart();
+    merging = asked;
+    const res = await asked;
+    merging = null;
     const replay = host.endSignIn();
     if (!res.ok) {
+      failures++;
       if (res.error === "unauthenticated") {
         dropToGuest();
         return none; // signed out: asking again cannot help
@@ -149,6 +216,7 @@ export function createUserMode(host: Host): UserMode {
     }
     const removed = res.view.removed;
     const trimmed = res.view.trimmed === true;
+    if (trimmed || removed.length > 0) failures++;
     if (removed.length > 0) host.emit({ kind: "removed", slugs: removed });
     if (trimmed) host.emit({ kind: "trimmed" });
     return { trimmed, removed };
@@ -170,6 +238,7 @@ export function createUserMode(host: Host): UserMode {
       epoch++;
       pending = 0;
       refreshQueued = false;
+      unsure = false;
       serverLines = toRecord([]);
     },
   };

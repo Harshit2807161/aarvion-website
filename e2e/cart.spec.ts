@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { CART_GUEST_STORAGE_KEY, CART_LIMITS } from "../src/lib/cart/cart";
+import { newShopper } from "./helpers/checkout";
 import { collectConsoleErrors } from "./helpers/console";
 
 /**
@@ -299,4 +300,38 @@ test("the phone dock's room at the end of /cart does not follow the shopper home
   await expect.poll(padding).toBe("0px");
   await page.goBack();
   await expect.poll(padding).toBe("80px");
+});
+
+test("Checkout waits for packs added with quick taps, and opens with all of them", async ({
+  page,
+  baseURL,
+}) => {
+  await newShopper(page, baseURL);
+  let sent = 0;
+  await page.route("**/api/cart/items**", async (route) => {
+    sent++;
+    await new Promise((r) => setTimeout(r, 800)); // a slow connection, not a wait for the page
+    await route.continue();
+  });
+  // Taps made before the signed-in cart has loaded go up in one merge; these must queue.
+  const loaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/cart");
+  await page.goto("/product/sacuwin-100");
+  await loaded;
+  const ctl = page.locator(".cart-ctl").first();
+  await ctl.getByRole("button", ADD).click();
+  const more = ctl.getByRole("button", { name: "Add one more Sacuwin 100" });
+  await more.click();
+  await more.click();
+  await expect(pill(page)).toHaveAttribute("aria-label", "Cart, 3 packs");
+  await pill(page).click();
+  const checkout = page.getByRole("dialog", { name: /^Your cart/ }).locator("[data-checkout]");
+  await checkout.click();
+  await expect(checkout).toHaveAttribute("aria-busy", "true");
+  await expect(page).toHaveURL(/\/checkout$/, { timeout: 15_000 });
+  expect(sent).toBe(3);
+  await expect(page.locator(".co-sum")).toContainText("3 packs", { timeout: 15_000 });
+  const cart = (await (await page.request.get("/api/cart")).json()) as {
+    totals: { packs: number };
+  };
+  expect(cart.totals.packs).toBe(3);
 });

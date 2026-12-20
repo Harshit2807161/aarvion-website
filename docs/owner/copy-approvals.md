@@ -643,3 +643,8 @@ Shown only where online payment is on.
 - [ ] Terms, Prices (contractual), only once online payments are live: "If you pay online, you get a further 10% off the total of the order, and what you pay is rounded down to a whole rupee. This does not apply to cash on delivery."; always: "A refund of an order is the amount you paid for it."
 - [ ] Checkout, a price that changed while paying online, after the changed lines: "These pack prices are before the 10% off for paying online. The total includes it."
 - [ ] Footer: the line "About Aarvion, To be added" is removed
+
+## Checkout waits for the cart (2026-12-19), awaiting owner approval
+
+- [ ] On the Checkout link, also spoken, while the last cart changes are being saved: "Updating cart…"
+- If a change failed it shows a sentence already in use: "We couldn’t update your cart. Check your connection and try again."
