@@ -15,7 +15,8 @@ const SETTLE_MS = 80;
  * the arrows page it by 80% of its width. "View all N" is a link to the category page, always
  * visible, for a rail of one category; pass no `slug` for the shared rail of several, which has
  * no page of its own and shows none. The arrows render hidden until the first measurement, so no
- * JS means no dead buttons. Scrolling is instant under `prefers-reduced-motion: reduce`.
+ * JS means no dead buttons. They come before the link, which so keeps the head's right edge: after
+ * it, they pushed it 108px left as they appeared, out from under a tap. Scrolling is instant under `prefers-reduced-motion: reduce`.
  * (The in-place "open into a sheet" toggle of the prototype is gone: the category page is that.)
  */
 export function RailControls({
@@ -70,13 +71,6 @@ export function RailControls({
 
   return (
     <>
-      {slug && (
-        <Link className="rail-all" href={ROUTES.category(slug)}>
-          <span className="rail-all-t">View all {count}</span>
-          <span className="sr-only"> {title.toLowerCase()} medicines</span>
-          <Icon name="arrow" />
-        </Link>
-      )}
       <div className="rail-arrows" data-off={overflow ? undefined : ""}>
         <button
           type="button"
@@ -99,6 +93,13 @@ export function RailControls({
           <Icon name="arrow" />
         </button>
       </div>
+      {slug && (
+        <Link className="rail-all" href={ROUTES.category(slug)}>
+          <span className="rail-all-t">View all {count}</span>
+          <span className="sr-only"> {title.toLowerCase()} medicines</span>
+          <Icon name="arrow" />
+        </Link>
+      )}
     </>
   );
 }

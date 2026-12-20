@@ -39,3 +39,39 @@ for (const width of [768, 1280]) {
     });
   });
 }
+
+/**
+ * The arrows appear once the strip has been measured. "View all" must not move then: a tap that
+ * starts while the page wakes up would land beside it and be lost. Without script the arrows never
+ * show, which is the page as it was first painted.
+ */
+test("View all stays where it was first painted once the arrows show", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const viewport = { width: 1280, height: 900 };
+  const place = async (p: typeof page) => {
+    const link = p.locator("#heart-care .rail-all");
+    await expect(link).toBeVisible();
+    return link.evaluate(async (a) => {
+      await document.fonts.ready;
+      const head = a.closest(".rail-head")!.getBoundingClientRect();
+      const box = a.getBoundingClientRect();
+      return { x: Math.round(box.x), fromRight: Math.round(head.right - box.right) };
+    });
+  };
+
+  const still = await browser.newContext({ javaScriptEnabled: false, viewport, baseURL });
+  const first = await still.newPage();
+  await first.goto("/");
+  await expect(first.locator("#heart-care .rail-arrows")).toBeHidden();
+  const before = await place(first);
+  await still.close();
+
+  await page.setViewportSize(viewport);
+  await page.goto("/");
+  await expect(page.locator("#heart-care .rail-arrows")).toBeVisible();
+  expect(await place(page)).toEqual(before);
+  expect(before.fromRight).toBe(0);
+});

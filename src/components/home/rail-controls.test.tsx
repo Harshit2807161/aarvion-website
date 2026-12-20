@@ -61,6 +61,12 @@ describe("RailControls", () => {
     expect(viewAll()).not.toBeNull();
   });
 
+  it("puts the arrows before View all, so the link keeps the head's right edge when they appear", () => {
+    const { container } = setup();
+    const follows = arrows(container).compareDocumentPosition(viewAll()!);
+    expect(follows & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("links View all 5 to the category page, always visible", () => {
     setup();
     expect(viewAll()!.getAttribute("href")).toBe("/category/cardiology");
