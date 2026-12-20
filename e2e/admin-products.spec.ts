@@ -43,10 +43,11 @@ async function signInAdmin(page: Page, baseURL: string) {
 
 /** The dialog's middle is the page area's middle (the reset's `margin: 0` put it in the corner). */
 async function expectCentred(page: Page, dialog: Locator) {
-  // Without a classic scrollbar (Linux), which the dialog is centred beside.
+  // The body's width, not the viewport's: base.css reserves a scrollbar gutter, which Linux leaves
+  // empty beside the page and `clientWidth` does not subtract when no scrollbar is drawn.
   const { width, height } = await page.evaluate(() => ({
-    width: document.documentElement.clientWidth,
-    height: document.documentElement.clientHeight,
+    width: document.body.getBoundingClientRect().width,
+    height: innerHeight,
   }));
   await expect
     .poll(async () => {
