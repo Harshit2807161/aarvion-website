@@ -283,6 +283,7 @@ Preview gets its own, different values; the full rules are the gate table in
 | `FILE_STORE` | `blob` (build and run time) |
 | `BLOB_READ_WRITE_TOKEN` | set by connecting the Production Blob store |
 | `BACKUP_KEY` | `openssl rand -base64 32`, different from Preview; save it in the owner's password manager too ([restore-from-backup.md](restore-from-backup.md)) |
+| `BACKUP_BLOB_READ_WRITE_TOKEN` | set by connecting `aarvion-backups-prod` (prefix `BACKUP_BLOB`, Production only) |
 
 Must stay **unset** in Production: `ALLOW_MOCKS_IN_PROD_BUILD`, `ONLINE_PAYMENTS_PREVIEW`,
 `FAKE_PAYMENTS_SECRET`, `NEXT_PUBLIC_VERCEL_BLOB_API_URL`, `VERCEL_BLOB_API_URL`, and any `DEBUG`

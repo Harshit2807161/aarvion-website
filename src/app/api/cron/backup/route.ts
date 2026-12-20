@@ -13,7 +13,8 @@ export const maxDuration = 120;
 
 /**
  * `GET /api/cron/backup`: Vercel Cron, hourly at minute 7 (`vercel.json`), `assertCronAuth` like
- * every cron. Without `BACKUP_KEY` it logs `backup skipped` and does nothing (a malformed key is
+ * every cron. Without `BACKUP_KEY`, or off production without BACKUP_BLOB_READ_WRITE_TOKEN, it
+ * logs `backup skipped` and does nothing (a malformed key is
  * 500 `server_misconfigured`); otherwise `runBackup`, answering its counts (`no-store`). Runs
  * may overlap: each writes its own archive.
  */
@@ -21,15 +22,17 @@ export const GET = withErrors(async (req) => {
   await connection();
   assertCronAuth(req);
   const key = getBackupKey();
-  if (!key) {
-    log.warn("backup skipped", { reason: "no_key" });
-    return jsonResponse({ skipped: "no_key" });
+  const store = key && (await createBackupStore(getEnv()));
+  if (!key || !store) {
+    const reason = key ? "no_store" : "no_key";
+    log.warn("backup skipped", { reason });
+    return jsonResponse({ skipped: reason });
   }
   const run = await runBackup({
     client: await getMongoClient(),
     db: await getDb(),
     key,
-    store: await createBackupStore(getEnv()),
+    store,
     now: getDeps().now(),
   });
   return jsonResponse(run);

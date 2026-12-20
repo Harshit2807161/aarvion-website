@@ -40,7 +40,7 @@ beforeEach(async () => {
   ENV.forEach((k, i) => (process.env[k] = values[i]));
   resetEnvForTests();
   resetDepsForTests();
-  store = await createBackupStore(getEnv());
+  store = (await createBackupStore(getEnv()))!;
   await clearCollections(...BACKUP_COLLECTIONS, "sessions");
   return () => rm(dir, { recursive: true, force: true });
 });
@@ -104,6 +104,13 @@ describe("GET /api/cron/backup", () => {
     expect(await store.list()).toEqual([]);
     expect(String(vi.mocked(console.warn).mock.calls[0]?.[0])).toContain('"backup skipped"');
   });
+
+  it("does nothing on a Preview without the backup store's token", async () => {
+    process.env.VERCEL_ENV = "preview";
+    resetEnvForTests();
+    expect(await (await call(`Bearer ${secret}`)).json()).toEqual({ skipped: "no_store" });
+    delete process.env.VERCEL_ENV;
+  });
 });
 
 describe("export and restore", () => {
@@ -149,13 +156,13 @@ describe("export and restore", () => {
 describe("pruning", () => {
   const put = (at: string) => store.put(backupKeyFor(new Date(at)), [Buffer.from("x")]);
 
-  it("deletes archives older than 7 days and keeps the rest", async () => {
-    for (const at of ["2026-12-11T05:00:00Z", "2026-12-12T05:06:59Z", "2026-12-12T05:07:00Z"]) {
+  it("deletes archives over 7 days less an hour old, so none outlives 7 days", async () => {
+    for (const at of ["2026-12-12T05:07:00Z", "2026-12-12T06:06:59Z", "2026-12-12T06:07:00Z"]) {
       await put(at);
     }
     expect(await pruneBackups(store, NOW)).toEqual({ pruned: 2, pruneFailed: 0 });
     expect((await store.list()).map((i) => i.at.toISOString())).toEqual([
-      "2026-12-12T05:07:00.000Z", // exactly 7 days old: kept
+      "2026-12-12T06:07:00.000Z", // 6 days 23 hours: kept, and the next run deletes it
     ]);
   });
 

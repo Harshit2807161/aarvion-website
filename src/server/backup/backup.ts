@@ -40,7 +40,8 @@ export const NOT_BACKED_UP: Record<string, string> = {
   dev_fake_gateway: "development and Preview only",
 };
 
-const RETENTION_MS = BACKUP_RETENTION_DAYS * 86_400_000;
+// An hour less than the promise: the next hourly run deletes it before it is 7 days old.
+const RETENTION_MS = BACKUP_RETENTION_DAYS * 86_400_000 - 3_600_000;
 const INSERT_BATCH = 500;
 // Keep BSON's own number types (int32, int64, double) so the archive restores them unchanged.
 const { EJSON } = BSON;

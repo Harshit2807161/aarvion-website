@@ -142,6 +142,9 @@ export function productionGateProblems(env: Env, ctx: GateContext = {}): GatePro
   if (!isValidBackupKey(env.BACKUP_KEY)) {
     refuse("BACKUP_KEY", "must be 32 bytes in base64 (openssl rand -base64 32).");
   }
+  if (!set(env.BACKUP_BLOB_READ_WRITE_TOKEN)) {
+    refuse("BACKUP_BLOB_READ_WRITE_TOKEN", "must be set (connect the private backup Blob store).");
+  }
   // @vercel/blob logs its requests when either variable contains "blob" (its own `includes` check).
   for (const key of ["DEBUG", "NEXT_PUBLIC_DEBUG"]) {
     if (env[key]?.includes("blob")) refuse(key, "must not turn on the Blob SDK's debug logging.");

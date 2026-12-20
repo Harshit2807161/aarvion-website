@@ -35,6 +35,7 @@ const GOOD: Env = {
   FILE_STORE: "blob",
   BLOB_READ_WRITE_TOKEN: `vercel_blob_rw_${secret()}`,
   BACKUP_KEY: randomBytes(32).toString("base64"),
+  BACKUP_BLOB_READ_WRITE_TOKEN: `vercel_blob_rw_${secret()}`,
 };
 
 /** No pending routes, no legal gaps, online payments off: the config side of a ready store. */
@@ -167,6 +168,7 @@ describe("productionGateProblems", () => {
     ["BACKUP_KEY", { BACKUP_KEY: unset }],
     ["BACKUP_KEY", { BACKUP_KEY: randomBytes(16).toString("base64") }],
     ["BACKUP_KEY", { BACKUP_KEY: randomBytes(32).toString("hex") }],
+    ["BACKUP_BLOB_READ_WRITE_TOKEN", { BACKUP_BLOB_READ_WRITE_TOKEN: unset }],
     ["DEBUG", { DEBUG: "blob" }],
     ["DEBUG", { DEBUG: "next:*,blob" }],
     ["NEXT_PUBLIC_DEBUG", { NEXT_PUBLIC_DEBUG: "blob" }],
@@ -276,6 +278,7 @@ describe("productionGateProblems", () => {
       "FILE_STORE",
       "BLOB_READ_WRITE_TOKEN",
       "BACKUP_KEY",
+      "BACKUP_BLOB_READ_WRITE_TOKEN",
       "DEBUG",
       "NEXT_PUBLIC_DEBUG",
       "SITE_CONFIG",

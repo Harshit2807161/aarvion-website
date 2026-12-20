@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { EnvError, requireEnv, type Env } from "../env.ts";
+import { EnvError, type Env } from "../env.ts";
 import { isMockForbidden } from "../providers/guard.ts";
 
 /**
@@ -40,13 +40,16 @@ export function backupTimeOf(key: string): Date | null {
 
 const sorted = (items: BackupItem[]) => items.sort((a, b) => a.at.getTime() - b.at.getTime());
 
-/** Blob where FILE_STORE=blob; else a local folder, refused wherever mocks are and on Vercel. */
-export async function createBackupStore(env: Env): Promise<BackupStore> {
-  if (env.FILE_STORE === "blob") return blobStore(requireEnv("BLOB_READ_WRITE_TOKEN"));
-  if (isMockForbidden() || env.VERCEL_ENV !== undefined) {
-    throw new EnvError("backups need FILE_STORE=blob here");
-  }
-  return localStore(env.FILE_STORE_LOCAL_DIR);
+/**
+ * The backups' own private Blob store (BACKUP_BLOB_READ_WRITE_TOKEN, never the prescription store's
+ * token). Unset: an EnvError wherever mocks are forbidden, `null` (no backup) on other Vercel
+ * scopes, and a local folder elsewhere.
+ */
+export async function createBackupStore(env: Env): Promise<BackupStore | null> {
+  const token = process.env.BACKUP_BLOB_READ_WRITE_TOKEN?.trim();
+  if (token) return blobStore(token);
+  if (isMockForbidden()) throw new EnvError("BACKUP_BLOB_READ_WRITE_TOKEN must be set");
+  return env.VERCEL_ENV === undefined ? localStore(env.FILE_STORE_LOCAL_DIR) : null;
 }
 
 async function blobStore(token: string): Promise<BackupStore> {

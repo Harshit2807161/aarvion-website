@@ -15,7 +15,7 @@ const USAGE = `usage:
   pnpm -s backup verify  --at <latest|time> | --file <path>
   pnpm -s backup restore --at <latest|time> | --file <path>  --to <database> [--replace] [--confirm-production]
 --at picks the newest archive at or before that time (as list prints it). verify and restore need
-BACKUP_KEY; without --file, FILE_STORE=blob and BLOB_READ_WRITE_TOKEN. restore writes into --to on
+BACKUP_KEY; without --file, BACKUP_BLOB_READ_WRITE_TOKEN (the backup store's own token). restore writes into --to on
 MONGODB_URI's cluster, then creates its indexes; it refuses a database holding data unless
 --replace (which empties the backed-up collections first), and aarvion_prod unless
 --confirm-production.`;
@@ -52,7 +52,7 @@ async function main(argv: string[]): Promise<void> {
     strict: true,
   });
   if (command !== "list" && command !== "verify" && command !== "restore") fail("bad_usage");
-  const store = values.file ? null : await createBackupStore(getEnv());
+  const store = values.file ? null : ((await createBackupStore(getEnv())) ?? fail("no_store"));
   if (command === "list") {
     const items = await store!.list();
     for (const i of items) console.log(`${i.at.toISOString()}  ${mb(i.size)}  ${i.key}`);

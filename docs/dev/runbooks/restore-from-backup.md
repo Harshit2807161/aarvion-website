@@ -1,7 +1,8 @@
 # Runbook: restore the database from the hourly backup
 
 Every hour, at minute 7, the store copies its database into one encrypted file (an "archive") in
-the private Vercel Blob store, under `backups/db/`, and deletes archives older than 7 days. Atlas
+its own private Vercel Blob store (`aarvion-backups-prod`, not the prescription store), under
+`backups/db/`, and deletes archives older than 7 days. Atlas
 setup, alerts and the Atlas restore are in [back-up-and-restore.md](back-up-and-restore.md).
 
 ## Which copy to use
@@ -33,8 +34,8 @@ After a key change, older archives still need the old key for their 7 days.
 
 - A checkout of the repo with `pnpm install` done.
 - In your shell (never in a file in the repo): `BACKUP_KEY` (Production's value), and either the
-  Production store's `BLOB_READ_WRITE_TOKEN` with `FILE_STORE=blob`, or an archive you downloaded
-  from the Vercel dashboard (Storage, the Blob store, `backups/db/`) to pass with `--file`.
+  backup store's `BACKUP_BLOB_READ_WRITE_TOKEN`, or an archive downloaded from the Vercel dashboard
+  (Storage, `aarvion-backups-prod`, `backups/db/`) to pass with `--file`.
 - For `restore`: `MONGODB_URI` of the cluster to restore into, and a **new, empty database** name
   (for example `aarvion_restore_0105`). Close the shell afterwards.
 
