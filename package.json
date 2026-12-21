@@ -66,7 +66,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.5.0",
+    "eslint-config-next": "^16.5.3",
     "fontkit": "^3.0.0",
     "geist": "^1.9.2",
     "happy-dom": "^21.0.4",
