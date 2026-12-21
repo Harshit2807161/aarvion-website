@@ -64,21 +64,26 @@
 
 /* Actions */
 .sh-actions { grid-area: actions; display: flex; align-items: center; gap: 4px; }
-.sh-actions :is(.sh-rx, .sh-btn) {
+.sh-actions :is(.sh-rx, .sh-bulk, .sh-btn) {
   display: inline-flex; align-items: center; gap: 8px; height: 44px; border-radius: var(--radius-pill);
   font: 500 0.9375rem/1 var(--font-sans); text-decoration: none; white-space: nowrap; cursor: pointer;
   transition: transform var(--duration-press) var(--ease-out), background-color var(--duration-fast) ease;
 }
-.sh-actions .sh-rx { margin-right: 6px; padding: 0 18px 0 16px; background: var(--color-forest-800); color: var(--color-white); font-weight: 600; }
+.sh-actions .sh-rx { margin-right: 4px; padding: 0 18px 0 16px; background: var(--color-forest-800); color: var(--color-white); font-weight: 600; }
+/* Bulk orders is the quiet companion (DESIGN.md Buttons, Quiet): white, ink text, a 1.5px neutral-300
+   edge, so Upload prescription stays the one primary action in the row. */
+.sh-actions .sh-bulk { margin-right: 6px; padding: 0 16px 0 14px; background: var(--color-white); color: var(--color-ink); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--color-neutral-300); }
 .sh-actions .sh-btn { padding: 0 12px; color: var(--color-ink); }
 /* signed in or out, the account pill keeps one width, so the search never resizes between pages */
 .sh-acct { min-width: 7.5rem; justify-content: center; }
 .sh-rx .i { width: 20px; height: 20px; }
+.sh-bulk .i { width: 20px; height: 20px; color: var(--color-forest-700); }
 .sh-btn .i { width: 20px; height: 20px; color: var(--color-forest-700); }
-.sh-actions :is(.sh-rx, .sh-btn):active { transform: scale(0.97); }
+.sh-actions :is(.sh-rx, .sh-bulk, .sh-btn):active { transform: scale(0.97); }
 @media (hover: hover) and (pointer: fine) {
   .sh-rx:hover { background: var(--color-forest-700); }
   .sh-btn:hover { background: var(--color-neutral-100); }
+  .sh-bulk:hover { background: var(--color-neutral-50); box-shadow: inset 0 0 0 1.5px var(--color-neutral-400); }
 }
 .sh-btn[aria-current="page"] { background: var(--color-forest-50); }
 .acct-dot { display: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--color-sand-200); color: var(--color-forest-900); font: 700 0.8125rem/1 var(--font-display); }
@@ -98,6 +103,15 @@
   font: 600 0.75rem/1 var(--font-mono); font-variant-numeric: tabular-nums;
 }
 
+/* Bulk orders gives up room before the rest: its label drops at 1199px and below (a 44px icon pill)
+   and the link itself at 959px and below, so the search placeholder is never clipped. */
+@media (max-width: 1199px) {
+  .sh-bulk .bulk-label { display: none; }
+  .sh-actions .sh-bulk { width: 44px; margin-right: 2px; padding: 0; justify-content: center; }
+}
+@media (max-width: 959px) {
+  .sh-actions .sh-bulk { display: none; }
+}
 @media (max-width: 1100px) {
   .sh-btn .acct-label, .sh-btn .cart-label { display: none; }
   .sh-actions .sh-btn { padding: 0 10px; }

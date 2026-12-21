@@ -351,7 +351,7 @@ React components, added task by task. The folders below exist today:
   - `OperateShell` (the band with an optional back link, title, sub line and `extra` content, then the white work sheet)
   - `SkipLink`
   - `StoreFooter`
-  - `StoreHeader` (client; `search` (`HeaderSearch`), `account` (`AccountPill`) and `cart` slots with static defaults; `is-stuck` shadow from an IntersectionObserver on `[data-announce]`, never a scroll listener)
+  - `StoreHeader` (client; the actions row is Upload prescription (`.sh-rx`, primary), Bulk orders (`.sh-bulk`, the quiet outline companion: a `next/link` to `ROUTES.bulkOrders`, its label dropped to a 44px icon at 1199px and below and the link left off at 959px and below, `header.css`), then the account and cart; `search` (`HeaderSearch`), `account` (`AccountPill`) and `cart` slots with static defaults; `is-stuck` shadow from an IntersectionObserver on `[data-announce]`, never a scroll listener)
   - `withStoreChrome` (the shared store chrome)
 - `admin/` (D14; only `src/app/(admin)/` imports it, pinned by `boundary.test.ts`): the staff admin's client frame
   - `admin-api.ts` (`adminFetch<T>(path, { method?, body?, raw? })` → `{ ok: true, data } | { ok: false, status, error, data? }`; never throws, 15 s timeout (60 s for a `raw` upload body, `ADMIN_UPLOAD_TIMEOUT_MS`), `same-origin`, `no-store`; a transport failure, a timeout or a 2xx that is not JSON is `{ status: 0, error: "network" }`; a 401 dispatches `ADMIN_SIGNED_OUT_EVENT` on `window`; `lastAdminAnswerAt()` is when the server last answered this tab, any status, for the gate's keep-alive) and `admin-api.test.ts`
