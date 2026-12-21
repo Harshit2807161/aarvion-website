@@ -57,6 +57,18 @@ describe("StoreHeader", () => {
     ).toHaveAttribute("data-count", "0");
   });
 
+  it("links Bulk orders to its page, after Upload prescription and before Sign in", () => {
+    const { container } = render(<StoreHeader />);
+    const bulk = screen.getByRole("link", { name: "Bulk orders" });
+    expect(bulk).toHaveAttribute("href", "/bulk-orders");
+    expect(bulk).toHaveAttribute("aria-label", "Bulk orders");
+    expect(bulk).toHaveClass("sh-bulk");
+    expect(bulk).not.toHaveClass("sh-rx");
+    const links = [...container.querySelectorAll(".sh-actions > a")].map((a) => a.className);
+    expect(links).toEqual(["sh-rx", "sh-bulk", "sh-btn sh-acct", "sh-btn sh-cart"]);
+    expect(bulk.querySelector(".bulk-label")).toHaveTextContent("Bulk orders");
+  });
+
   it("keeps the Sign in name when the visible label is hidden", () => {
     render(<StoreHeader />);
     const link = screen.getByRole("link", { name: "Sign in" });

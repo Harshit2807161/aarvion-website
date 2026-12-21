@@ -48,7 +48,7 @@ function Cart() {
 }
 
 /**
- * The sticky store header: logo, search, Upload prescription, account, cart. Each slot has a
+ * The sticky store header: logo, search, Upload prescription, Bulk orders, account, cart. Each slot has a
  * static default so the header works alone; later tasks pass live versions (search: Task 37,
  * account: Task 43, cart: Task 15).
  *
@@ -86,6 +86,12 @@ export function StoreHeader({
           <Link className="sh-rx" href={ROUTES.uploadRx}>
             <Icon name="upload" />
             <span>Upload prescription</span>
+          </Link>
+          {/* The quieter companion: a plain link, named by its own text, whose label `.bulk-label`
+              drops at 1100px and below (the aria-label keeps the name, like Sign in). */}
+          <Link className="sh-bulk" href={ROUTES.bulkOrders} aria-label="Bulk orders">
+            <Icon name="box" />
+            <span className="bulk-label">Bulk orders</span>
           </Link>
           {account ?? <SignIn />}
           {cart ?? <Cart />}

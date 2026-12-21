@@ -669,6 +669,12 @@ Asked for by the owner; the exact words are new.
 
 - [ ] Small category tiles name two brands: "Vildage-M, Glyciwin-M1 and more", "Mucohelp, Erdogem and more", "Dexmore-60, Qraft", "Imecal-XT, Qcerin-50 and more", "Silonice 8, Silonice D8"
 
+## Bulk orders in the header (2026-12-21), awaiting owner approval
+
+Asked for by the owner ("move the bulk order form to top along with upload prescription button").
+
+- [ ] Store header, beside "Upload prescription": a quieter link "Bulk orders" (the footer's own label) to `/bulk-orders`. Its words drop to an icon at 1199px and below and the link is left off at 959px and below, like Upload prescription on phones
+
 ## SMS wording the DLT rules need (2026-12-19), proposed, awaiting owner approval
 
 Not in the code yet: the code changes only after you approve, in the same PR that updates
