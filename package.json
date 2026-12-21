@@ -68,7 +68,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.0",
     "fontkit": "^3.0.0",
-    "geist": "^1.9.2",
+    "geist": "^1.10.0",
     "happy-dom": "^21.0.4",
     "mongodb-memory-server": "^11.3.0",
     "msw": "^3.0.10",
