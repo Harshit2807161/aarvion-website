@@ -87,8 +87,8 @@ export function StoreHeader({
             <Icon name="upload" />
             <span>Upload prescription</span>
           </Link>
-          {/* The quieter companion: a plain link, named by its own text, whose label `.bulk-label`
-              drops at 1100px and below (the aria-label keeps the name, like Sign in). */}
+          {/* The quieter companion, at every width: where the search shares its row, `.bulk-label`
+              drops to the icon (the aria-label keeps the name, like Sign in); phones show the words. */}
           <Link className="sh-bulk" href={ROUTES.bulkOrders} aria-label="Bulk orders">
             <Icon name="box" />
             <span className="bulk-label">Bulk orders</span>

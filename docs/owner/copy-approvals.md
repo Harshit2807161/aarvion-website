@@ -673,7 +673,7 @@ Asked for by the owner; the exact words are new.
 
 Asked for by the owner ("move the bulk order form to top along with upload prescription button").
 
-- [ ] Store header, beside "Upload prescription": a quieter link "Bulk orders" (the footer's own label) to `/bulk-orders`. Its words drop to an icon at 1199px and below and the link is left off at 959px and below, like Upload prescription on phones
+- [ ] Store header, beside "Upload prescription": a quieter link "Bulk orders" (the footer's own label) to `/bulk-orders`. Its words drop to an icon from 881 to 1199px; phones show the words in the header too (owner, 2026-12-28)
 
 ## SMS wording the DLT rules need (2026-12-19), proposed, awaiting owner approval
 

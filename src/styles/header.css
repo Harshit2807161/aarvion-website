@@ -46,7 +46,7 @@
 }
 .search-pill .i { color: var(--color-forest-700); }
 .search-pill:focus-within { background: var(--color-white); box-shadow: inset 0 0 0 1.5px var(--color-forest-600), 0 0 0 4px var(--color-forest-100); }
-.search-pill input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font-size: 1rem; caret-color: var(--color-forest-600); }
+.search-pill input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font-size: 1rem; caret-color: var(--color-forest-600); text-overflow: ellipsis; }
 .search-pill input:focus-visible { outline: none; }
 /* Keyboard focus draws the site's own ring on the pill (base.css :focus-visible), not just the halo. */
 .search-pill:has(input:focus-visible) { outline: 2px solid var(--focus, var(--color-focus-light)); outline-offset: 3px; box-shadow: inset 0 0 0 1.5px var(--color-forest-600); }
@@ -103,14 +103,19 @@
   font: 600 0.75rem/1 var(--font-mono); font-variant-numeric: tabular-nums;
 }
 
-/* Bulk orders gives up room before the rest: its label drops at 1199px and below (a 44px icon pill)
-   and the link itself at 959px and below, so the search placeholder is never clipped. */
-@media (max-width: 1199px) {
+/* Bulk orders gives up room before the rest, so the search placeholder is never clipped. Beside the
+   search (881 to 1199px) its label drops: a 44px icon pill, and at 959px and below Upload
+   prescription gives up its icon, and the logo takes its phone size, to make that room. Stacked (880px and below) the logo row has room
+   to spare, so the label is back, on a pill the size of the category chips under it. */
+@media (min-width: 881px) and (max-width: 1199px) {
   .sh-bulk .bulk-label { display: none; }
   .sh-actions .sh-bulk { width: 44px; margin-right: 2px; padding: 0; justify-content: center; }
 }
-@media (max-width: 959px) {
-  .sh-actions .sh-bulk { display: none; }
+@media (min-width: 881px) and (max-width: 959px) {
+  .sh-row { column-gap: 20px; }
+  .brand-logo { height: 34px; }
+  .sh-actions .sh-rx { padding: 0 12px; }
+  .sh-rx .i { display: none; }
 }
 @media (max-width: 1100px) {
   .sh-btn .acct-label, .sh-btn .cart-label { display: none; }
@@ -126,6 +131,10 @@
   .brand-logo { height: 34px; }
   .sh-actions { justify-self: end; margin-right: -10px; }
   .sh-actions .sh-rx { display: none; }
+  /* 36px like the chips, with the same 44px hit area (::before) */
+  .sh-actions .sh-bulk { position: relative; height: 36px; gap: 6px; margin-right: 2px; padding: 0 12px 0 10px; font-size: 0.8125rem; }
+  .sh-bulk::before { content: ""; position: absolute; inset: -4px 0; }
+  .sh-bulk .i { width: 16px; height: 16px; }
   .sh-actions .sh-btn { width: 44px; padding: 0; justify-content: center; }
   .sh-cart .cart-count { position: absolute; top: 3px; right: -1px; min-width: 19px; height: 19px; padding: 0 5px; font-size: 0.6875rem; box-shadow: 0 0 0 2px var(--color-white); }
   .search { max-width: none; }
@@ -137,6 +146,17 @@
   :root { --hdr-h: 52px; }
   .sh-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "brand search actions"; column-gap: 16px; padding-bottom: 0; }
   .search-pill { height: 44px; }
+}
+/* The smallest phones: the words matter more than the box icon, and the logo keeps its clear space. */
+@media (max-width: 359px) {
+  .sh-actions .sh-bulk { padding: 0 9px; font-size: 0.75rem; }
+  .sh-bulk .i { display: none; }
+}
+/* A small phone in landscape: one row with the search again, so the icon alone. */
+@media (max-width: 700px) and (max-height: 500px) {
+  .sh-actions .sh-bulk { width: 36px; padding: 0; justify-content: center; }
+  .sh-bulk .i { width: 18px; height: 18px; }
+  .sh-bulk .bulk-label { display: none; }
 }
 @media (max-width: 720px) {
   /* The suggestion panel spans the whole screen width (the search sits one gutter in), so nothing
