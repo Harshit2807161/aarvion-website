@@ -12,9 +12,14 @@ PRs ([project plan](plan/project-plan.md), Context, point 3); every ruling made 
 
 ## Current state
 
-**As of 2026-12-19, `main` is at #560. Everything the owner asked for is built and merged; nothing is
-deployed.** What is left before launch is the owner's: accounts, keys and the questions in the table
-below. What happened on 2026-12-19 (details in
+**The store has been live since 2026-12-20 at <https://aarvionpharmaceuticals.com>; merging to `main`
+deploys it.** As of 2026-12-28, `main` is at #580. What is on: sign-in by email code or Google (#563 to
+#568, #570, #572), cash on delivery, email through Resend, hourly encrypted database backups (#569, #571).
+What is off: SMS (`SMS_PROVIDER=none`, until the owner registers with DLT and MSG91) and online payment,
+with its 10% discount (until the Razorpay live keys). Since launch: no opening hours on the site (#573),
+"Bulk orders" in the header (#574) and on phones too (#580).
+
+What happened on 2026-12-19, before launch (details in
 [review/2026-12-19-final-pass.md](review/2026-12-19-final-pass.md)):
 
 - **Security review** of the whole codebase, then a second pass over everything changed since: nothing
@@ -308,17 +313,14 @@ UI plan tasks: all 44 are merged; K+R's 14 tasks are merged. The ledgers have th
 
 ## What is next
 
-**Start here:** nothing is left to build for launch. The owner's items are the open rows above. The
-questions about the licence, the pharmacist, the prices and the limits were answered on 2026-12-19 (rows
-7, 48 to 51). Left before launch: the accounts and keys, the Atlas tier (row 43), the DLT templates (row
-41), the first admin (row 37) and a phone and email for the launch test. Then the first
-production deploy. New wording added after the owner's approval on 2026-12-19 is listed unticked in
-[owner/copy-approvals.md](owner/copy-approvals.md).
+**Start here:** the store is live (see "Current state"), so a merge to `main` reaches customers: keep every
+check green and run `pnpm smoke:prod https://aarvionpharmaceuticals.com` after a risky one. Not switched on
+yet, both the owner's: online payment (Razorpay live keys, then `SITE_CONFIG.onlinePayments`) and SMS (DLT
+and MSG91, [runbook](dev/runbooks/register-sms-templates.md)). The other owner items are the open rows
+above, and the wording to approve is unticked in [owner/copy-approvals.md](owner/copy-approvals.md).
 
-**In flight (2026-12-20): Sign in with Google**, owner's request. Server merged (#564 settings and client, #566 data, #567 start and callback, #568 sign-up, email-code linking and disconnect); the pages are #572 (button, sign-up step, account page row, terms, e2e). Google stays off in production until the pages are merged (rulings). Owner's step: row 55.
-
-Every planned phase is built (see "Phases and ledgers"). Next is H17, the first production deploy,
-which is the owner's: the [H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist)
+Every planned phase is built (see "Phases and ledgers"). H17, the first production deploy, was
+done on 2026-12-20: the [H17 owner checklist](dev/runbooks/deploy-to-production.md#h17-owner-checklist)
 and then [the runbook](dev/runbooks/deploy-to-production.md). After launch: the orphaned
 product-photo cleanup job and D23 invoices (owner action 8). The table below is the history of
 what each phase carried.
@@ -365,7 +367,7 @@ what each phase carried.
 1. Read [AGENTS.md](../AGENTS.md), this page, [dev/README.md](dev/README.md) and the
    [project plan](plan/project-plan.md).
 2. See what changed since "Current state" was written:
-   `git fetch origin && git log --oneline origin/main` down to #560 (the last PR this page covers), `gh pr list --state open`, and
+   `git fetch origin && git log --oneline origin/main` down to #580 (the last PR this page covers), `gh pr list --state open`, and
    the `[Unreleased]` section of the CHANGELOG. Update "Current state" first if it is stale.
 3. Find each task's status by matching merged and open PR branch names against the task table
    (the plan names every branch), and read new rulings in `docs/decisions/rulings.md`. If you
